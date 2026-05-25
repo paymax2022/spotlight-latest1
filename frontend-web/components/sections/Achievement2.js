@@ -4,12 +4,12 @@ import CounterUp from "../elements/CounterUp"
 export default function Achievement2() {
     return (
         <>
-            <section className="achievement-section-2 fix section-bg-2">
+            <section className="achievement-section-2 fix">
                 <div className="container">
                     <div className="achievement-wrapper style-2">
                         <div className="section-title mb-0">
-                            <span className="text-white wow fadeInUp">achievement</span>
-                            <h2 className="text-white wow fadeInUp" data-wow-delay=".3s">
+                            <span className="wow fadeInUp">achievement</span>
+                            <h2 className="wow fadeInUp" data-wow-delay=".3s">
                                 We Are Increasing <br /> Business Success
                             </h2>
                         </div>

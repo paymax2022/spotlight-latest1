@@ -37,7 +37,7 @@ const swiperOptions = {
 export default function Testimonial3() {
     return (
         <>
-            <section className="tesimonial-section-3 section-padding section-bg-2 bg-cover">
+            <section className="tesimonial-section-3 section-padding bg-cover">
                 <div className="line-shape">
                     <img src="/assets/img/team/line-shape.png" alt="shape-img" />
                 </div>
@@ -50,8 +50,8 @@ export default function Testimonial3() {
                 </div>
                 <div className="container">
                     <div className="section-title text-center">
-                        <span className="text-white">Testimonials</span>
-                        <h2 className="text-white">
+                        <span>Testimonials</span>
+                        <h2>
                             People Who Already Love Us
                         </h2>
                     </div>

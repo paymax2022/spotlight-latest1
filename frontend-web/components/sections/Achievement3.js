@@ -4,15 +4,15 @@ import CounterUp from "../elements/CounterUp"
 export default function Achievement3() {
     return (
         <>
-            <section className="achievement-section-3 fix section-bg-2">
+            <section className="achievement-section-3 fix">
                 <div className="shape-image">
                     <img src="/assets/img/achiv-shape.png" alt="shape-img" />
                 </div>
                 <div className="container">
                     <div className="achievement-wrapper style-2">
                         <div className="section-title mb-0">
-                            <span className="text-white wow fadeInUp">achievement</span>
-                            <h2 className="text-white wow fadeInUp" data-wow-delay=".3s">
+                            <span className="wow fadeInUp">achievement</span>
+                            <h2 className="wow fadeInUp" data-wow-delay=".3s">
                                 We Are Increasing <br /> Business Success
                             </h2>
                         </div>

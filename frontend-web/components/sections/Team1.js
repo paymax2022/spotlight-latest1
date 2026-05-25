@@ -27,7 +27,7 @@ export default function Team1() {
     }, [])
     return (
         <>
-            <section className="team-section section-padding pt-0 section-bg-2" id="team">
+            <section className="team-section section-padding pt-0" id="team">
                 <div className="line-shape">
                     <img src="/assets/img/team/line-shape.png" alt="shape-img" />
                 </div>
@@ -37,8 +37,8 @@ export default function Team1() {
                 <div className="container">
                     <div className="section-title-area">
                         <div className="section-title">
-                            <span className="text-white wow fadeInUp">EXPERT PEOPLE</span>
-                            <h2 className="text-white wow fadeInUp" data-wow-delay=".3s">Dedicated Team Members</h2>
+                            <span className="wow fadeInUp">EXPERT PEOPLE</span>
+                            <h2 className="wow fadeInUp" data-wow-delay=".3s">Dedicated Team Members</h2>
                         </div>
                         <Link href="/team" className="theme-btn hover-white wow fadeInUp" data-wow-delay=".5s">
                             All Member

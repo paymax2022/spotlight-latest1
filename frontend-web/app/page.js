@@ -31,7 +31,7 @@ export default function Home() {
                 <Team1 />
                 <Pricing1 />
                 <Faq1 />
-                <News1 />
+                {/* <News1 /> */}
                 <Cta1 />
             </Layout>
         </>

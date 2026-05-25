@@ -19,7 +19,7 @@ export default function About2() {
                                             <img src="/assets/img/about/icon-1.svg" alt="icon-img" />
                                         </div>
                                         <div className="content">
-                                            <h3><CounterUp count={25}/>Years</h3>
+                                            <h3><CounterUp count={25}/>ssssYears</h3>
                                             <p>Of Experience</p>
                                         </div>
                                     </div>

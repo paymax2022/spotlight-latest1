@@ -13,7 +13,7 @@ export default function Faq2() {
                                     <img src="/assets/img/faq/faq-2.png" alt="faq-img" />
                                 </div>
                             </div>
-                            <div className="col-lg-6">
+                            {/* <div className="col-lg-6">
                                 <div className="faq-content style-2">
                                     <div className="section-title">
                                         <span className="wow fadeInUp">See Our Faqs</span>
@@ -25,7 +25,7 @@ export default function Faq2() {
                                         <Accordion1 />
                                     </div>
                                 </div>
-                            </div>
+                            </div> */}
                         </div>
                     </div>
                 </div>

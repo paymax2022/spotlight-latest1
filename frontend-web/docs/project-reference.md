@@ -6,7 +6,7 @@ Spotlight is a full-stack talent and media platform built around public discover
 The product currently includes:
 - public signup and candidate onboarding
 - Film Academy applications, payment confirmation, and LMS progression
-- audition registration and schedule management
+- Film academy audition registration and schedule management
 - contestant registration and public profiles
 - paid, free, and referral voting
 - contest browsing, results, and leaderboard views

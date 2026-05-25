@@ -125,6 +125,22 @@ export default function ProjectSlider1({ showDots }) {
                             </div>
                         </div>
                     </SwiperSlide>
+                          <SwiperSlide>
+                        <div className="project-items">
+                            <div className="project-image">
+                                <img src="/assets/img/shape/2face.jpeg" alt="project-img" />
+                                <div className="project-content">
+                                    <p>2 Baba</p>
+                                    <h4>
+                                        <Link href="/project-details">Supporter</Link>
+                                    </h4>
+                                    <Link href="/project-details" className="icon">
+                                        <i className="fa-solid fa-arrow-right" />
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+                    </SwiperSlide>
                     <SwiperSlide>
                         <div className="project-items">
                             <div className="project-image">
