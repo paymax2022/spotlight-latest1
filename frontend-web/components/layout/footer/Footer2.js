@@ -67,14 +67,17 @@ export default function Footer2() {
                                     </div>
                                     <div className="footer-content">
                                         <p>
-                                            Phasellus ultricies aliquam volutpat
-                                            ullamcorper laoreet neque, a lacinia
-                                            curabitur lacinia mollis
+                                           Premium platform to own transformation, create desire,
+                                            drive product trial, activate retail sales, 
+                                            grow e-commerce traffic, build social proof, and 
+                                            convert beauty influence into measurable consumer growth.
                                         </p>
                                         <div className="social-icon d-flex align-items-center">
-                                            <Link href="#"><i className="fab fa-facebook-f" /></Link>
+                                                <Link href="https://www.instagram.com/spotlighttalentng/"><i className="fab fa-instagram" /></Link>
+                                                      <Link href="#"><i className="fab fa-tiktok" /></Link>
+                                                <Link href="#"><i className="fab fa-facebook-f" /></Link>
                                             <Link href="#"><i className="fab fa-twitter" /></Link>
-                                            <Link href="#"><i className="fa-brands fa-linkedin-in" /></Link>
+                                          
                                             <Link href="#"><i className="fa-brands fa-youtube" /></Link>
                                         </div>
                                     </div>

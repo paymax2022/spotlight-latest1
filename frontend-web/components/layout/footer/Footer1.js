@@ -23,7 +23,7 @@ export default function Footer1() {
                                     </div>
                                     <div className="footer-content">
                                         <p>
-                                            Phasellus ultricies aliquam volutpat
+                                            dsdsdsd ultricies aliquam volutpat
                                             ullamcorper laoreet neque, a lacinia
                                             curabitur lacinia mollis
                                         </p>
