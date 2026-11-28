@@ -19,13 +19,18 @@ import {
   PATCH as itemPATCH,
   DELETE as itemDELETE,
 } from '@/app/api/admin/voting/contest-templates/[templateId]/route';
+import { PUT as slotsPUT } from '@/app/api/admin/voting/contest-templates/[templateId]/slots/route';
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { ApiError } from '@/src/lib/api/responses';
 // Shared with tests/unit/voting/contest-templates-studio.test.ts — one fake, both files.
 import { makeSupabase } from './_contest-template-fake';
 
-function ctx(templateId = 'tpl-1') {
+// A real UUID: once the [templateId] routes gate on `uuidOr` (review B2), the
+// happy-path fixtures have to arrive as UUIDs or they would read the new 400.
+const TEMPLATE_UUID = '3b1c0d2e-4f5a-6b7c-8d9e-0f1a2b3c4d5e';
+
+function ctx(templateId = TEMPLATE_UUID) {
   return { params: Promise.resolve({ templateId }) };
 }
 
@@ -118,10 +123,10 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(jsonReq('PATCH', { status: 'active' }), ctx('tpl-1'));
+    const res = await itemPATCH(jsonReq('PATCH', { status: 'active' }), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(200);
     expect(calls.rpcCalls).toEqual([
-      { fn: 'publish_contest_template', args: { p_template_id: 'tpl-1', p_actor: null } },
+      { fn: 'publish_contest_template', args: { p_template_id: TEMPLATE_UUID, p_actor: null } },
     ]);
     expect(calls.updatePayload, 'publishing must not be a plain UPDATE').toBeNull();
     const body = await res.json();
@@ -139,7 +144,7 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(jsonReq('PATCH', { status: 'active' }), ctx('tpl-1'));
+    const res = await itemPATCH(jsonReq('PATCH', { status: 'active' }), ctx(TEMPLATE_UUID));
     const body = await res.json();
     expect(res.status).toBe(400);
     expect(body.code).toBe('publish_needs_contestant_slot');
@@ -156,7 +161,7 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(jsonReq('PATCH', { status: 'active' }), ctx('tpl-1'));
+    const res = await itemPATCH(jsonReq('PATCH', { status: 'active' }), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.code).toBe('template_not_found');
@@ -166,7 +171,7 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     const { client } = makeSupabase({ templateRow: { id: 'tpl-1', status: 'active' } });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemDELETE(jsonReq('DELETE'), ctx('tpl-1'));
+    const res = await itemDELETE(jsonReq('DELETE'), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(409);
   });
 
@@ -174,7 +179,7 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     const { client, calls } = makeSupabase({ templateRow: { id: 'tpl-1', status: 'draft' } });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemDELETE(jsonReq('DELETE'), ctx('tpl-1'));
+    const res = await itemDELETE(jsonReq('DELETE'), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(200);
     expect(calls.deletedFrom).toContain('contest_templates');
   });
@@ -183,7 +188,7 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     const { client } = makeSupabase({ templateRow: { id: 'tpl-1', status: 'archived' } });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemDELETE(jsonReq('DELETE'), ctx('tpl-1'));
+    const res = await itemDELETE(jsonReq('DELETE'), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(200);
   });
 
@@ -191,8 +196,79 @@ describe('AD-003/CS-004: contest-templates admin API', () => {
     const { client } = makeSupabase({ templateRow: null });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemGET(jsonReq('GET'), ctx('missing'));
+    const res = await itemGET(jsonReq('GET'), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(404);
+  });
+});
+
+// ─── Review B2/B3: the [templateId] route family's input gates ────────────────
+
+/** Mirrors tests/unit/voting/contest-templates-studio.test.ts's helper. */
+function baseSlot(over: Record<string, unknown> = {}) {
+  return {
+    slotName: 'Center', slotType: 'contestant', slotOrder: 1, x: 120, y: 240,
+    width: 600, height: 800, rotation: 0, zIndex: 2, scale: 1, cropMode: 'cover',
+    borderRadius: 12, opacity: 1,
+    ...over,
+  };
+}
+
+function slotsReq(slots: unknown[]) {
+  return new Request('https://x.test/api/admin/voting/contest-templates/tpl-1/slots', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ slots }),
+  });
+}
+
+describe('non-UUID templateId is refused before any query (review B2)', () => {
+  // What the reviewer measured: without the gate, PostgREST answers 22P02 for
+  // `.eq('id', 'not-a-uuid')` and the route surfaces it as a 500 — while the
+  // sibling publish/versions routes already answer 400 `template_id_invalid`.
+  const BAD = 'not-a-uuid';
+
+  it('item GET answers 400 template_id_invalid without touching the database', async () => {
+    const res = await itemGET(jsonReq('GET'), ctx(BAD));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe('template_id_invalid');
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('item PATCH refuses before the body is parsed or the database is touched', async () => {
+    const res = await itemPATCH(jsonReq('PATCH', { name: 'Renamed' }), ctx(BAD));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe('template_id_invalid');
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('item DELETE refuses before the database is touched', async () => {
+    const res = await itemDELETE(jsonReq('DELETE'), ctx(BAD));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe('template_id_invalid');
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('slots PUT refuses before the database is touched', async () => {
+    const res = await slotsPUT(slotsReq([baseSlot()]), ctx(BAD));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe('template_id_invalid');
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+});
+
+describe('every [templateId] route refuses before any query without votes:manage (review B3)', () => {
+  it.each([
+    ['GET', () => itemGET(jsonReq('GET'), ctx())],
+    ['PATCH', () => itemPATCH(jsonReq('PATCH', { name: 'Renamed' }), ctx())],
+    ['DELETE', () => itemDELETE(jsonReq('DELETE'), ctx())],
+    ['slots PUT', () => slotsPUT(slotsReq([baseSlot()]), ctx())],
+  ])('%s answers 403 and never builds a client', async (_name, call) => {
+    vi.mocked(assertAdminPermission).mockRejectedValueOnce(new ApiError('Forbidden', 403));
+    const res = await call();
+    expect(res.status).toBe(403);
+    expect(createAdminClient).not.toHaveBeenCalled();
   });
 });
 

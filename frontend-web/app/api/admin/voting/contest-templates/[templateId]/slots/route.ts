@@ -2,7 +2,11 @@ import { errorResponse, handleApiError, successResponse } from '@/src/lib/api/re
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { mapSlotRow } from '../../_shared';
-import { isEditableStatus, parseStudioSlotFields } from '@/src/server/template-studio/authoring';
+import {
+  isEditableStatus,
+  parseStudioSlotFields,
+  uuidOr,
+} from '@/src/server/template-studio/authoring';
 
 type RouteContext = { params: Promise<{ templateId: string }> };
 
@@ -147,6 +151,14 @@ export async function PUT(request: Request, ctx: RouteContext) {
   try {
     await assertAdminPermission(request, 'votes:manage');
     const { templateId } = await ctx.params;
+    // Same gate the publish route has: PostgREST answers 22P02 for `.eq('id', …)`
+    // on a non-UUID, which this route used to surface as a 500 instead of the
+    // sibling 400 `template_id_invalid`. Before the body is parsed, for the same
+    // reason the item PATCH puts its gate there.
+    const templateUuid = uuidOr(templateId);
+    if (!templateUuid) {
+      return errorResponse('templateId must be the UUID of a contest template.', 400, 'template_id_invalid');
+    }
     const body = await request.json().catch(() => null);
     if (!body) return errorResponse('Invalid JSON body', 400);
 
@@ -158,7 +170,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
     const { data: template, error: fetchError } = await supabase
       .from('contest_templates')
       .select('id, status')
-      .eq('id', templateId)
+      .eq('id', templateUuid)
       .maybeSingle();
 
     if (fetchError) {
@@ -180,7 +192,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
     const { data: storedRows, error: storedError } = await supabase
       .from('template_slots')
       .select('id, slot_name, image_url')
-      .eq('template_id', templateId);
+      .eq('template_id', templateUuid);
     if (storedError) {
       console.error('[admin/voting/contest-templates/slots PUT] stored art:', storedError.message);
       return errorResponse('Failed to load stored slots', 500);
@@ -214,7 +226,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
       );
     }
 
-    const { error: deleteError } = await supabase.from('template_slots').delete().eq('template_id', templateId);
+    const { error: deleteError } = await supabase.from('template_slots').delete().eq('template_id', templateUuid);
     if (deleteError) {
       console.error('[admin/voting/contest-templates/slots PUT] clear:', deleteError.message);
       return errorResponse('Failed to clear existing slots', 500);
@@ -225,7 +237,7 @@ export async function PUT(request: Request, ctx: RouteContext) {
     }
 
     const rows = slots.map((s) => ({
-      template_id: templateId,
+      template_id: templateUuid,
       slot_name: s.slotName,
       slot_type: s.slotType,
       slot_order: s.slotOrder,

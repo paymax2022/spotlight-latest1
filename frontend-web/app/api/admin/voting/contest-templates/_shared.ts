@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/server';
-import { ApiError, errorResponse } from '@/src/lib/api/responses';
+import { errorResponse } from '@/src/lib/api/responses';
 
 const VALID_STATUSES = ['draft', 'active', 'archived'] as const;
 export type TemplateStatus = (typeof VALID_STATUSES)[number];
@@ -84,37 +84,6 @@ export function mapOverlayRow(row: any) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-/**
- * True if `templateId` currently has at least one `slot_type = 'contestant'`
- * row in template_slots. Shared by:
- *   - PATCH .../[templateId] when moving status -> 'active'
- *   - PUT .../[templateId]/slots when the template's CURRENT status is
- *     already 'active' (replacing the slot list on a live template must not
- *     be able to strip its last contestant slot without an explicit
- *     archive-first step).
- *
- * An active template with no contestant slot is exactly the "looks
- * configured but isn't" trap this module exists to prevent — see brief
- * AD-003/CS-004.
- */
-export async function hasContestantSlot(templateId: string): Promise<boolean> {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from('template_slots')
-    .select('id')
-    .eq('template_id', templateId)
-    .eq('slot_type', 'contestant')
-    .limit(1);
-
-  if (error) {
-    // ApiError's message IS the client-facing text — a PostgREST message here
-    // would reach the response body verbatim.
-    console.error('[admin/voting/contest-templates] slot check failed:', error.message);
-    throw new ApiError('Failed to check template slots', 500);
-  }
-  return Boolean(data && data.length > 0);
 }
 
 /**
