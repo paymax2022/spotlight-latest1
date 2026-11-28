@@ -478,3 +478,64 @@ func TestLiveDB_TemplateStudio_ArchiveIsIdempotent(t *testing.T) {
 		t.Fatalf("active count after archiving the only live template = %d, want 0", n)
 	}
 }
+
+// D2 under concurrency — the review's F8 finding. READ COMMITTED means a second
+// publisher's archive CTE reads only committed rows: while the first publish is
+// still uncommitted, the second one sees every other template as 'draft', sweeps
+// nothing, activates its own row and commits. When the first transaction then
+// commits, the contest holds TWO active rows — exactly the state the CTE exists to
+// make impossible, and one a sequential test can never reach. The serialization is
+// `pg_advisory_xact_lock(hashtextextended(connect_contest_id::text, 0))` inside the
+// function: both publishers of one contest take the same lock, so the second waits
+// for the first to commit and then reads the row it just made active.
+//
+// Deterministic shape: tx1 publishes A and holds its transaction open; a goroutine
+// publishes C on a second connection; only after that do we commit tx1. Without the
+// lock the goroutine completes immediately (nothing blocks: the two FOR UPDATE row
+// locks are on different rows, and A reads as 'draft' in the goroutine's snapshot),
+// and the final count is 2. With it, the goroutine parks on the advisory lock until
+// the commit, then archives A, and the count is 1.
+func TestLiveDB_TemplateStudio_ConcurrentPublishesLeaveOneActive(t *testing.T) {
+	pool := votingPool(t)
+	ctx := context.Background()
+	actor := anyVoter(t, ctx, pool)
+	contest := newContest(t, ctx, pool, contestOpts{status: "open"})
+	a := newStudioTemplate(t, ctx, pool, contest, true)
+	c := newStudioTemplate(t, ctx, pool, contest, true)
+
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("acquire tx connection: %v", err)
+	}
+	defer conn.Release()
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin tx1: %v", err)
+	}
+	if _, err := tx.Exec(ctx, "select publish_contest_template($1, $2)", a, actor); err != nil {
+		t.Fatalf("tx1 publish A: %v", err)
+	}
+	// tx1 is deliberately NOT committed yet — its UPDATE of A is invisible to
+	// every other transaction until the commit below.
+
+	done := make(chan error, 1)
+	go func() {
+		var raw []byte
+		done <- pool.QueryRow(ctx, "select publish_contest_template($1, $2)::text", c, actor).Scan(&raw)
+	}()
+
+	// Give the goroutine its window: either it finishes (no lock — the bug) or it
+	// parks on the advisory lock (fixed). Either way the commit then resolves it.
+	time.Sleep(500 * time.Millisecond)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit tx1: %v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("concurrent publish C failed: %v", err)
+	}
+
+	if n := countActive(t, ctx, pool, contest); n != 1 {
+		t.Fatalf("active count after two racing publishes = %d, want 1 — the second publish did not see the first's just-committed row (D2)", n)
+	}
+}

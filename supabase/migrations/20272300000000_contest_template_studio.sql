@@ -148,6 +148,20 @@ begin
       using errcode = '22023';
   end if;
 
+  -- F8 (review): the one-transaction swap is not enough under concurrency. READ
+  -- COMMITTED means a second publisher's archive CTE below reads only committed
+  -- rows, so while THIS transaction is still open every other row of the contest
+  -- still reads 'draft' to it: it sweeps nothing, activates its own row, commits —
+  -- and this commit then leaves the contest with TWO active rows. Proven live by
+  -- TestLiveDB_TemplateStudio_ConcurrentPublishesLeaveOneActive, which was red
+  -- with count=2 before this line existed. Serializing the publishers of one
+  -- contest on a transaction-scoped advisory lock closes it without a schema
+  -- object: the second publisher waits here, so it commits this transaction's row
+  -- into its own read and its CTE archives it — D2 restored, and the lock key is
+  -- the contest, so different contests never wait on each other. Precedent:
+  -- five earlier migrations use pg_advisory_* the same way.
+  perform pg_advisory_xact_lock(hashtextextended(v.connect_contest_id::text, 0));
+
   -- §10 of the P2 design: an active template with no contestant slot is
   -- unresolvable, and the pipeline drops it with a warning. Publishing one is the
   -- studio telling the admin they shipped a frame nobody can be photographed into.
