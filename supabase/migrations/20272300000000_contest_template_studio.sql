@@ -8,7 +8,7 @@
 --
 -- Version note: 20272100000000 is P1, 20272200000000 is P2, and main's ceiling at
 -- the time of writing is 20272000000000. Per scripts/ci/check-migration-versions.sh
--- the NEWCOMER moves: if main gains a 202723* version while PR #1182 is open,
+-- the NEWCOMER moves: if main gains a 202723* version while PR #1189 is open,
 -- renumber this file above the new maximum and re-run the merged-chain replay,
 -- because `db push` silently skips a duplicate version.
 --
