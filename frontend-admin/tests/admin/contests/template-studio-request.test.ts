@@ -507,3 +507,57 @@ describe('getStudioConfig', () => {
     expect(body).not.toHaveProperty('blend_settings');
   });
 });
+
+describe('snap/grid survive the console model — slot rows are replaced, not merged', () => {
+  /**
+   * The 2026-11-28 review found the one field pair a save could silently reset:
+   * `PUT …/slots` deletes every row and re-inserts the payload, and this console
+   * did not model `snapToGrid`/`gridSize` at all — so a template configured with
+   * snapping by another client lost it the first time this panel saved slots,
+   * because the re-inserted rows fell back to the column defaults
+   * (20260405700000:126-127: `snap_to_grid DEFAULT false`, `grid_size DEFAULT 10`).
+   */
+  it('a stored slot with snapping configured round-trips it instead of reverting to the column defaults', async () => {
+    const stored = {
+      id: 's-1', slotName: 'contestant', slotType: 'contestant', slotOrder: 0,
+      x: 10, y: 20, width: 300, height: 400, rotation: 0, zIndex: 1, scale: 1,
+      cropMode: 'cover', borderRadius: 8, opacity: 1,
+      snapToGrid: true, gridSize: 25,
+      imageUrl: 'https://x.test/a.png', anchor: 'bottom', bleed: true, faceProtect: false,
+    };
+    const calls = stubFetch(() => jsonResponse({ success: true, slots: [stored] }));
+    const [out] = await replaceTemplateSlots('t-1', [
+      geometryOnly({ imageUrl: 'https://x.test/a.png', anchor: 'bottom', bleed: true, faceProtect: false }),
+    ]);
+
+    expect(calls[0].init.method).toBe('PUT');
+    expect(out.snapToGrid).toBe(true);
+    expect(out.gridSize).toBe(25);
+  });
+
+  it('states snapToGrid/gridSize on the wire whenever the caller carries them', async () => {
+    const calls = stubFetch(() => jsonResponse({ success: true, slots: [] }));
+    await replaceTemplateSlots('t-1', [
+      geometryOnly({ imageUrl: null, snapToGrid: true, gridSize: 25 } as Partial<TemplateSlot>),
+    ]);
+
+    const [slot] = bodyOf(calls[0]).slots as Record<string, unknown>[];
+    expect(slot).toMatchObject({ snapToGrid: true, gridSize: 25 });
+  });
+});
+
+describe('updateContestTemplate surfaces the route clamp report', () => {
+  it('returns clamped alongside the saved template so the panel can say what the server adjusted', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        success: true,
+        template: { id: 't-1', name: 'F', status: 'draft', version: 2, connectContestId: 'c-1', templateUrl: '' },
+        clamped: ['blendSettings.featherPx'],
+      }),
+    );
+
+    const result = await updateContestTemplate('t-1', { blendPreset: 'studio' });
+    expect(result.clamped).toEqual(['blendSettings.featherPx']);
+    expect(result.template.id).toBe('t-1');
+  });
+});

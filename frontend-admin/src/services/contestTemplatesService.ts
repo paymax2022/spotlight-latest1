@@ -30,6 +30,15 @@ export type TemplateSlot = {
   borderRadius: number;
   opacity: number;
   /**
+   * Grid snapping (20260405700000:126-127). Both must be modelled even though
+   * the panel has no UI for them yet: `PUT …/slots` replaces rows, so a save
+   * from a client that does not state them reverts a slot another client
+   * configured back to the column defaults (`false` / `10`). The route accepts
+   * and stores both; `mapSlotRow` returns both; this console keeps both.
+   */
+  snapToGrid: boolean;
+  gridSize: number;
+  /**
    * Slot art (P2 migration 20272200000000). `null` means "this slot has no
    * image", which is a different fact from "nobody said" — and the difference is
    * load-bearing, because `PUT …/slots` is a replace and the web route refuses a
@@ -111,6 +120,8 @@ function toSlot(row: Record<string, unknown>): TemplateSlot {
     cropMode: (row.cropMode as TemplateCropMode) ?? 'cover',
     borderRadius: Number(row.borderRadius ?? 0),
     opacity: Number(row.opacity ?? 1),
+    snapToGrid: row.snapToGrid === true,
+    gridSize: Number(row.gridSize ?? 10),
     // The four art fields, stated even when the row has none. `imageUrl` is the
     // one that must never come back `undefined`: a draft that round-trips through
     // `replaceTemplateSlots` would otherwise look like an art-unaware client and
@@ -242,14 +253,29 @@ export type ContestTemplatePatch = Partial<{
   blendSettings: Record<string, unknown>;
 }>;
 
-export async function updateContestTemplate(id: string, patch: ContestTemplatePatch): Promise<ContestTemplate> {
+/**
+ * PATCH the three studio fields plus name/geometry (`ContestTemplatePatch`).
+ *
+ * Returns the saved template **and** the route's `clamped` report: the route
+ * clamps out-of-range knob values to the renderer's own bounds before storing
+ * and lists what it adjusted (`[templateId]/route.ts` answers `clamped` at the
+ * top level). Dropping it would leave the admin's stored value quietly
+ * different from the one they typed, with nothing on screen saying so.
+ */
+export async function updateContestTemplate(
+  id: string,
+  patch: ContestTemplatePatch,
+): Promise<{ template: ContestTemplate; clamped: string[] }> {
   const res = await fetch(`${webProxyBase()}${BASE}/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(patch),
   });
   const json = await readJsonOrThrow(res, 'Updating template');
-  return toTemplate((json.template ?? json) as Record<string, unknown>);
+  return {
+    template: toTemplate((json.template ?? json) as Record<string, unknown>),
+    clamped: Array.isArray(json.clamped) ? (json.clamped as string[]) : [],
+  };
 }
 
 /** Fails with 409 if the template is `active` — must be archived first. */
