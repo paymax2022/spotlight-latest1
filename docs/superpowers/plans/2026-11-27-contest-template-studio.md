@@ -1210,7 +1210,27 @@ The survivor is the finding, not a rounding error: with two *drafts*, the CTE's 
   So the stack carries the nine contexts `ci.yml` can produce, green, and the remaining five will appear the moment the PR is rebased to target `main` — nothing here hides a red.
 
   **This record is itself a docs-only commit.** Per #1181's lesson (the commit that records a census restarts the lanes), the new head's gate numbers go into the PR body rather than into another commit; `git diff --stat 8bb5feb40..HEAD` is one markdown file.
-- [ ] **Step 4:** Report. **Do not merge.**
+- [x] **Step 4:** Report. **Do not merge.**
+
+  Delivered in chat and in the PR body: the diff summary, the gate numbers, the commands and their
+  output, and the P3b list that stays deferred. **Nothing was merged** — landing this stack on `main`
+  is itself a production release (`release.yml` has no `paths-ignore`, and a `proceed` verdict deploys),
+  so the integration decision belongs to the owner. Merge order is stack order: #1180 → #1181 → #1189.
+
+  What ticking this box cost, measured rather than assumed: the head this checkbox lives on
+  (`d33f76e99814cd6c272560c0506aeee625ef710e`) first read **68 `completed/success` + 1 failure**, and
+  the failure was not a test. `Realtor CI / migration-apply-and-rpc-tests` died at
+  `Initialize containers` with `Error response from daemon: error from registry: Data limit exceeded`
+  while pulling `public.ecr.aws/docker/library/postgres:14` — a 9-second job in which
+  `Run actions/checkout@v4` and all four test steps report `skipped`, so no SQL ran.
+  `gh run rerun 46147243697 --job 140985992175` on the **same commit** → attempt 2, **57/57 jobs and 69
+  check-runs `completed/success`**, `mergeStateStatus=CLEAN`. `.github/workflows/realtor-ci.yml:78-83`
+  routes that pull to ECR Public *because* Docker Hub throttling "would kill this job at Initialize
+  containers before any step could retry" — the mirror turned out not to be exempt, and unlike
+  `.github/workflows/integration-verify.yml:34-41`, which replaced the declarative `services:` block
+  with a retry-wrapped pull (`scripts/ci/start-postgres-service.sh`, called at `:62`), the realtor lane
+  has no shim. Porting it is a CI-infra change inside another module's workflow file, deliberately kept
+  out of this PR and reported instead.
 
 ---
 
