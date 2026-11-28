@@ -16,12 +16,19 @@ export async function GET(request: Request, ctx: RouteContext) {
   try {
     await assertAdminPermission(request, 'votes:manage');
     const { templateId } = await ctx.params;
+    // Same gate the publish route has: PostgREST answers 22P02 for `.eq('id', …)`
+    // on a non-UUID, which this route used to surface as a 500 instead of the
+    // sibling 400 `template_id_invalid`.
+    const templateUuid = uuidOr(templateId);
+    if (!templateUuid) {
+      return errorResponse('templateId must be the UUID of a contest template.', 400, 'template_id_invalid');
+    }
 
     const supabase = createAdminClient();
     const { data: template, error } = await supabase
       .from('contest_templates')
       .select('*')
-      .eq('id', templateId)
+      .eq('id', templateUuid)
       .maybeSingle();
 
     if (error) {
@@ -32,11 +39,11 @@ export async function GET(request: Request, ctx: RouteContext) {
 
     const [{ data: slotRows, error: slotsError }, { data: overlayRows, error: overlaysError }] =
       await Promise.all([
-        supabase.from('template_slots').select('*').eq('template_id', templateId).order('slot_order', { ascending: true }),
+        supabase.from('template_slots').select('*').eq('template_id', templateUuid).order('slot_order', { ascending: true }),
         supabase
           .from('template_text_overlays')
           .select('*')
-          .eq('template_id', templateId)
+          .eq('template_id', templateUuid)
           .order('z_index', { ascending: true }),
       ]);
 
@@ -93,6 +100,12 @@ export async function PATCH(request: Request, ctx: RouteContext) {
   try {
     const identity = await assertAdminPermission(request, 'votes:manage');
     const { templateId } = await ctx.params;
+    // Before the body is parsed: an unparseable body plus a bad id must answer
+    // the id, which is the input the admin typed into a URL.
+    const templateUuid = uuidOr(templateId);
+    if (!templateUuid) {
+      return errorResponse('templateId must be the UUID of a contest template.', 400, 'template_id_invalid');
+    }
     const body = await request.json().catch(() => null);
     if (!body) return errorResponse('Invalid JSON body', 400);
 
@@ -100,7 +113,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
     const { data: existing, error: fetchError } = await supabase
       .from('contest_templates')
       .select('id, status')
-      .eq('id', templateId)
+      .eq('id', templateUuid)
       .maybeSingle();
 
     if (fetchError) {
@@ -163,7 +176,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
       const { data: updated, error: updateError } = await supabase
         .from('contest_templates')
         .update(updates)
-        .eq('id', templateId)
+        .eq('id', templateUuid)
         .select('*')
         .single();
 
@@ -178,7 +191,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
 
     if (wantsPublish) {
       const { data: published, error: rpcError } = await supabase.rpc('publish_contest_template', {
-        p_template_id: templateId,
+        p_template_id: templateUuid,
         p_actor: uuidOr(identity?.actorId),
       });
       if (rpcError) return studioRpcFailure('[admin/voting/contest-templates PATCH]', rpcError);
@@ -187,7 +200,7 @@ export async function PATCH(request: Request, ctx: RouteContext) {
       // updates: the UPDATE returned the row as it was *before* the publish, so its
       // `status`/`published_at`/`version` are stale by exactly the fields the RPC
       // just wrote. The console needs to see the state it is now in.
-      const read = await supabase.from('contest_templates').select('*').eq('id', templateId).maybeSingle();
+      const read = await supabase.from('contest_templates').select('*').eq('id', templateUuid).maybeSingle();
       if (read.error) {
         console.error('[admin/voting/contest-templates PATCH] re-read:', read.error.message);
         return errorResponse('Published the template but could not read it back', 500);
@@ -219,12 +232,16 @@ export async function DELETE(request: Request, ctx: RouteContext) {
   try {
     await assertAdminPermission(request, 'votes:manage');
     const { templateId } = await ctx.params;
+    const templateUuid = uuidOr(templateId);
+    if (!templateUuid) {
+      return errorResponse('templateId must be the UUID of a contest template.', 400, 'template_id_invalid');
+    }
 
     const supabase = createAdminClient();
     const { data: existing, error: fetchError } = await supabase
       .from('contest_templates')
       .select('id, status')
-      .eq('id', templateId)
+      .eq('id', templateUuid)
       .maybeSingle();
 
     if (fetchError) {
@@ -237,7 +254,7 @@ export async function DELETE(request: Request, ctx: RouteContext) {
       return errorResponse('Cannot delete an active template — archive it first.', 409);
     }
 
-    const { error: deleteError } = await supabase.from('contest_templates').delete().eq('id', templateId);
+    const { error: deleteError } = await supabase.from('contest_templates').delete().eq('id', templateUuid);
     if (deleteError) {
       console.error('[admin/voting/contest-templates DELETE]', deleteError.message);
       return errorResponse('Failed to delete template', 500);

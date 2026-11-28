@@ -38,10 +38,11 @@ import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { makeSupabase } from './_contest-template-fake';
 
+const TEMPLATE_UUID = '3b1c0d2e-4f5a-6b7c-8d9e-0f1a2b3c4d5e';
 const CONTEST_UUID = '7f0f1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b';
 const ADMIN_UUID = '9c0d1e2f-3c4d-5e6f-7a8b-7f0f1a2b3c4d';
 
-function ctx(templateId = 'tpl-1') {
+function ctx(templateId = TEMPLATE_UUID) {
   return { params: Promise.resolve({ templateId }) };
 }
 
@@ -189,7 +190,7 @@ describe('D6: studio fields are writable on draft rows only', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(patchReq({ photoMode: 'background' }), ctx('tpl-1'));
+    const res = await itemPATCH(patchReq({ photoMode: 'background' }), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -206,7 +207,7 @@ describe('D6: studio fields are writable on draft rows only', () => {
     const { client, calls } = makeSupabase({ templateRow: draftRow(), updatedTemplate: draftRow() });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(patchReq({ blendSettings: { dropOpacity: 0.9 } }), ctx('tpl-1'));
+    const res = await itemPATCH(patchReq({ blendSettings: { dropOpacity: 0.9 } }), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(200);
     // An object body is legal too — PATCH is JSON, not multipart.
     expect(calls.updatePayload).toEqual({ blend_settings: { dropOpacity: 0.28 } });
@@ -217,7 +218,7 @@ describe('D6: studio fields are writable on draft rows only', () => {
     const { client, calls } = makeSupabase({ templateRow: draftRow({ status: 'active' }) });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(patchReq({ name: 'Renamed', photoMode: 'photo_area' }), ctx('tpl-1'));
+    const res = await itemPATCH(patchReq({ name: 'Renamed', photoMode: 'photo_area' }), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(409);
@@ -232,7 +233,7 @@ describe('D6: studio fields are writable on draft rows only', () => {
     const { client, calls } = makeSupabase({ templateRow: draftRow({ status: 'archived' }) });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(patchReq({ blendPreset: 'bold' }), ctx('tpl-1'));
+    const res = await itemPATCH(patchReq({ blendPreset: 'bold' }), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe('template_is_published');
     expect(calls.updatePayload).toBeNull();
@@ -245,13 +246,13 @@ describe('D6: studio fields are writable on draft rows only', () => {
     // template that can no longer be archived — and DELETE refuses active rows.
     const { client, calls } = makeSupabase({ templateRow: draftRow({ status: 'active' }) });
     vi.mocked(createAdminClient).mockReturnValue(client);
-    const archived = await itemPATCH(patchReq({ status: 'archived' }), ctx('tpl-1'));
+    const archived = await itemPATCH(patchReq({ status: 'archived' }), ctx(TEMPLATE_UUID));
     expect(archived.status).toBe(200);
     expect(calls.updatePayload).toEqual({ status: 'archived' });
 
     const { client: c2, calls: calls2 } = makeSupabase({ templateRow: draftRow({ status: 'active' }) });
     vi.mocked(createAdminClient).mockReturnValue(c2);
-    const renamed = await itemPATCH(patchReq({ name: 'Renamed' }), ctx('tpl-1'));
+    const renamed = await itemPATCH(patchReq({ name: 'Renamed' }), ctx(TEMPLATE_UUID));
     expect(renamed.status).toBe(200);
     expect(calls2.updatePayload).toEqual({ name: 'Renamed' });
   });
@@ -263,7 +264,7 @@ describe('D6: studio fields are writable on draft rows only', () => {
     const { client } = makeSupabase({ templateRow: draftRow({ status: 'active' }) });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemPATCH(patchReq({ blendPreset: 'vivid' }), ctx('tpl-1'));
+    const res = await itemPATCH(patchReq({ blendPreset: 'vivid' }), ctx(TEMPLATE_UUID));
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe('blend_preset_invalid');
   });
@@ -275,7 +276,7 @@ describe('studio fields read back', () => {
     const { client } = makeSupabase({ templateRow: row });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await itemGET(new Request('https://x.test/api/admin/voting/contest-templates/tpl-1'), ctx('tpl-1'));
+    const res = await itemGET(new Request('https://x.test/api/admin/voting/contest-templates/tpl-1'), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -345,7 +346,7 @@ describe('slot art round-trips through PUT', () => {
 
     const res = await slotsPUT(
       slotsReq([baseSlot({ imageUrl: slotArtUrl, anchor: 'centre', bleed: true, faceProtect: false })]),
-      ctx('tpl-1'),
+      ctx(TEMPLATE_UUID),
     );
     const body = await res.json();
 
@@ -369,7 +370,7 @@ describe('slot art round-trips through PUT', () => {
     const { client, calls } = makeSupabase({ templateRow: draftRow(), existingSlots: [] });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot()]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot()]), ctx(TEMPLATE_UUID));
 
     expect(res.status).toBe(200);
     // Stated in the row, not left to the DDL: the response has to describe what
@@ -386,7 +387,7 @@ describe('slot art round-trips through PUT', () => {
     const { client, calls } = makeSupabase({ templateRow: draftRow(), existingSlots: [] });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ imageUrl: 'https://evil.test/x.png' })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ imageUrl: 'https://evil.test/x.png' })]), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(400);
@@ -406,7 +407,7 @@ describe('slot art round-trips through PUT', () => {
       const { client, calls } = makeSupabase({ templateRow: draftRow(), existingSlots: [] });
       vi.mocked(createAdminClient).mockReturnValue(client);
 
-      const res = await slotsPUT(slotsReq([baseSlot(over)]), ctx('tpl-1'));
+      const res = await slotsPUT(slotsReq([baseSlot(over)]), ctx(TEMPLATE_UUID));
       expect(res.status, JSON.stringify(over)).toBe(400);
       expect((await res.json()).code, JSON.stringify(over)).toBe(code);
       expectNothingCleared(calls.deletedFrom);
@@ -421,7 +422,7 @@ describe('slot art round-trips through PUT', () => {
     vi.mocked(createAdminClient).mockReturnValue(client);
 
     // The shipped console's exact request: geometry only.
-    const res = await slotsPUT(slotsReq([baseSlot()]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot()]), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(400);
@@ -437,7 +438,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot()]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot()]), ctx(TEMPLATE_UUID));
 
     expect(res.status).toBe(200);
     expect(calls.deletedFrom).toContain('template_slots');
@@ -450,7 +451,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ imageUrl: null, anchor: 'centre' })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ imageUrl: null, anchor: 'centre' })]), ctx(TEMPLATE_UUID));
 
     expect(res.status).toBe(200);
     expect(calls.insertRows![0].image_url).toBeNull();
@@ -464,7 +465,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ imageUrl: slotArtUrl })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ imageUrl: slotArtUrl })]), ctx(TEMPLATE_UUID));
 
     expect(res.status).toBe(200);
     expect(calls.insertRows![0].image_url).toBe(slotArtUrl);
@@ -477,7 +478,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ anchor: 'bottom' })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ anchor: 'bottom' })]), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(409);
@@ -493,7 +494,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ x: 10, y: 20 })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ x: 10, y: 20 })]), ctx(TEMPLATE_UUID));
 
     expect(res.status).toBe(200);
     expect(calls.insertRows![0]).toMatchObject({ x: 10, y: 20, anchor: 'auto', image_url: null });
@@ -509,7 +510,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ anchor: 'top' })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ anchor: 'top' })]), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(400);
@@ -528,7 +529,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([]), ctx(TEMPLATE_UUID));
 
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe('slot_art_would_be_dropped');
@@ -542,7 +543,7 @@ describe('slot art round-trips through PUT', () => {
     });
     vi.mocked(createAdminClient).mockReturnValue(client);
 
-    const res = await slotsPUT(slotsReq([baseSlot({ slotName: 'Badge', slotType: 'badge' })]), ctx('tpl-1'));
+    const res = await slotsPUT(slotsReq([baseSlot({ slotName: 'Badge', slotType: 'badge' })]), ctx(TEMPLATE_UUID));
     const body = await res.json();
 
     expect(res.status).toBe(400);
