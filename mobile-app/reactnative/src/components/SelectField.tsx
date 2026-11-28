@@ -12,6 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { ChevronDown, Check, Search, X } from 'lucide-react-native';
+import { selectEmptyText } from './selectEmptyText';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -144,7 +145,7 @@ export default function SelectField({
                 );
               }}
               ListEmptyComponent={
-                <Text style={styles.emptyText}>No results for "{query}"</Text>
+                <Text style={styles.emptyText}>{selectEmptyText(options.length, query)}</Text>
               }
             />
           </View>

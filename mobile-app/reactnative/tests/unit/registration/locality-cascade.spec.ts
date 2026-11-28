@@ -218,6 +218,40 @@ describe('locality cascade — the fields the wizard renders', () => {
   });
 });
 
+describe('locality cascade — the LGA box is never an empty picker', () => {
+  // The complaint this pins: "LGA option is not fetching any local government, after
+  // state is selected." The applicant had chosen a state — their state of RESIDENCE,
+  // which the account pre-filled and which drives the city picker. The LGA list follows
+  // the optional state of ORIGIN, so it was empty, and an enabled select with no options
+  // opens a sheet that reads like a broken search box. Unavailable has to LOOK unavailable.
+  const freeTextChoice: VillagesChoice = { mode: 'free_text', villages: [] };
+
+  it('marks the LGA select unavailable while no state of origin is chosen', () => {
+    const out = withLocalityOptions(lgaField, (key) => (key === STATE_OF_ORIGIN_KEY ? '' : undefined), freeTextChoice);
+    assert.equal(out.disabled, true, 'an enabled select with zero options is a dead end');
+    assert.match(out.placeholder ?? '', /state of origin/i);
+  });
+
+  it('enables the LGA select the moment the state resolves', () => {
+    const out = withLocalityOptions(lgaField, (key) => (key === STATE_OF_ORIGIN_KEY ? 'Anambra' : undefined), freeTextChoice);
+    assert.equal(out.disabled, false);
+    assert.ok((out.options ?? []).includes('Onitsha North'));
+  });
+
+  it('names the state when a chosen state has nothing on file', () => {
+    // The other way this bug is reported. A state with no published LGAs must say so
+    // about that state rather than show a picker with nothing in it.
+    const out = withLocalityOptions(lgaField, (key) => (key === STATE_OF_ORIGIN_KEY ? 'Atlantis' : undefined), freeTextChoice);
+    assert.equal(out.disabled, true);
+    assert.match(out.placeholder ?? '', /Atlantis/);
+  });
+
+  it('leaves the other fields selectable', () => {
+    const city = field({ key: 'personal.city', type: 'select' });
+    assert.equal(withLocalityOptions(city, () => undefined, freeTextChoice).disabled, undefined);
+  });
+});
+
 describe('locality cascade — what the renderer may turn into pills', () => {
   // FieldRenderer reads this instead of testing `field.options.length` itself: no
   // other field in the schema is allowed to grow suggestions just because somebody

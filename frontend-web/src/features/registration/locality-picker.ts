@@ -37,6 +37,33 @@ export function lgaOptionsFor(originState: unknown): string[] {
   return NIGERIA_LGAS_BY_STATE[state] || [];
 }
 
+export interface LgaAvailability {
+  disabled: boolean;
+  placeholder: string;
+}
+
+/**
+ * What the LGA control should look like before anybody touches it.
+ *
+ * An options-less <select> is still a dropdown: the applicant clicks it, sees nothing,
+ * and reports the list as broken. That is exactly the "LGA option is not fetching any
+ * local government, after state is selected" report — the state they had selected is
+ * their state of RESIDENCE (account-prefilled, and it drives the city picker), while the
+ * LGA list follows the optional state of ORIGIN. The list was never fetched, so the fix is
+ * not a request: it is to say what the field is waiting for, on a control that cannot be
+ * opened while it is waiting.
+ *
+ * Two distinct blanks are two distinct messages. "Pick a state first" and "this state has
+ * nothing on file" lead to different next actions, and the second one is not the
+ * applicant's fault.
+ */
+export function lgaAvailabilityFor(originState: unknown): LgaAvailability {
+  const state = typeof originState === 'string' ? originState.trim() : '';
+  if (!state) return { disabled: true, placeholder: 'Select your state of origin first' };
+  if (lgaOptionsFor(state).length > 0) return { disabled: false, placeholder: 'Select your local government' };
+  return { disabled: true, placeholder: `No local governments listed for ${state}` };
+}
+
 function sameLocalityValue(previous: unknown, next: unknown): boolean {
   const a = typeof previous === 'string' ? previous : '';
   const b = typeof next === 'string' ? next : '';
