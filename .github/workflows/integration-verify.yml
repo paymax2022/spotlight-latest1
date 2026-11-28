@@ -153,6 +153,13 @@ jobs:
           # test does.
           go test ./internal/savings/... ./internal/handlers/... ./internal/trading/wallet/... ./tests/voting/... \
             -race -p 1 -v -run 'TestLiveDB_|TestAdminConsole_|TestTally_|TestRegistration_|TestMirror_' 2>&1 | tee /tmp/livedb-test.log
+          # P3 (contest template studio, 2026-11-28): the eight live-DB studio tests listed
+          # below are named here because this step's own rule is "add a name only after the
+          # test does" — all eight exist in backend/tests/voting/template_studio_live_db_test.go,
+          # all eight resolve under `go test ./tests/voting/ -list 'TestLiveDB_TemplateStudio_.*'`,
+          # and all eight print `--- PASS` in integration-verify run 46169962652 on head 8a7dd4e98.
+          # Without a name they still execute (the -run pattern above already covers them), but a
+          # future skip would leave this lane green: exactly the failure it exists to catch.
           for t in TestLiveDB_BalanceForOwner_RejectsNonOwner \
                    TestLiveDB_TargetBalanceForMember_RejectsNonMember \
                    TestLiveDB_PenaltyRate_IsServerSideNotCallerSupplied \
@@ -162,6 +169,14 @@ jobs:
                    TestTally_CountsThePurchaseWhenTheWebhookCreditsIt \
                    TestTally_RefusesToReCreditAfterARefundAndRecordsWhy \
                    TestRegistration_RejectsASecondLiveApplicationForTheSameContest \
+                   TestLiveDB_TemplateStudio_PublishActivatesTheDraftInPlace \
+                   TestLiveDB_TemplateStudio_SecondPublishArchivesTheFirst \
+                   TestLiveDB_TemplateStudio_RepublishingTheLiveRowArchivesNothing \
+                   TestLiveDB_TemplateStudio_PublishRefusesAMissingContestantSlot \
+                   TestLiveDB_TemplateStudio_PublishRefusesAnUnlinkedTemplate \
+                   TestLiveDB_TemplateStudio_DuplicateMintsTheNextVersionAndCopiesAuthoring \
+                   TestLiveDB_TemplateStudio_VersionsReturnsTheLineageNewestFirst \
+                   TestLiveDB_TemplateStudio_ArchiveIsIdempotent \
                    TestMirror_CreatesTheLegacyRowSoTheContestCanHoldPackages; do
             grep -q -- "--- PASS: $t" /tmp/livedb-test.log \
               || { echo "::error::$t did not run (skipped?) — live-DB coverage is not gating"; exit 1; }
