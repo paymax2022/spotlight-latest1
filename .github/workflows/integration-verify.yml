@@ -177,6 +177,7 @@ jobs:
                    TestLiveDB_TemplateStudio_DuplicateMintsTheNextVersionAndCopiesAuthoring \
                    TestLiveDB_TemplateStudio_VersionsReturnsTheLineageNewestFirst \
                    TestLiveDB_TemplateStudio_ArchiveIsIdempotent \
+                   TestLiveDB_TemplateStudio_ConcurrentPublishesLeaveOneActive \
                    TestMirror_CreatesTheLegacyRowSoTheContestCanHoldPackages; do
             grep -q -- "--- PASS: $t" /tmp/livedb-test.log \
               || { echo "::error::$t did not run (skipped?) — live-DB coverage is not gating"; exit 1; }
