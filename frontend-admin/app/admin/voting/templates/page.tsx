@@ -10,10 +10,11 @@
 // static preview of the template image with a proportionally-scaled overlay
 // box gives a rough visual sense of placement per slot.
 
-import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, Suspense, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Page, PageHeader, Card, Button, Input, Badge, colors, tint, thCell, tdCell } from '@/components/ui/vuexy';
+import { isCurrent } from './studio-sequence';
 import { listVotingContests } from '@/services/competitionsService';
 import {
   listContestTemplates, createContestTemplate, updateContestTemplate, getContestTemplate,
@@ -60,6 +61,10 @@ function newDraft(order: number): SlotDraft {
     anchor: 'auto' as TemplateSlotAnchor,
     bleed: false,
     faceProtect: true,
+    // Same rule for the grid columns (20260405700000:126-127 defaults): state
+    // them, so a brand-new slot writes exactly what a stored slot round-trips.
+    snapToGrid: false,
+    gridSize: 10,
   };
 }
 
@@ -105,6 +110,13 @@ function ContestTemplatesInner() {
   const [preview, setPreview] = useState<{ url: string; applied: boolean; decisions?: string[] } | null>(null);
   const [versions, setVersions] = useState<TemplateVersion[] | null>(null);
   const previewRef = useRef<{ url: string } | null>(null);
+  /**
+   * Newest-wins token for every studio write. Issued when the admin expresses
+   * an intent (open a row, publish, duplicate, archive, save, preview, read
+   * history) and checked before anything derived from the request lands in
+   * state — see studio-sequence.ts for the race this closes.
+   */
+  const studioSeq = useRef(0);
 
   const contest = useMemo(() => contests.find((c) => c.id === contestId), [contests, contestId]);
 
@@ -195,6 +207,9 @@ function ContestTemplatesInner() {
   }
 
   function openTemplate(t: ContestTemplate) {
+    // Opening (or closing) a row invalidates every studio write still in
+    // flight: nothing an older request resolves to belongs to this draft.
+    studioSeq.current += 1;
     if (expandedId === t.id) { setExpandedId(null); return; }
     setExpandedId(t.id);
     setEditDraft({
@@ -313,9 +328,16 @@ function ContestTemplatesInner() {
     applySlotArt(slotDrafts[index]?._key, patch);
   }
 
-  /** Re-read the row after any write, so the panel shows stored truth, not intent. */
-  async function refreshStudioRow(id: string) {
+  /**
+   * Re-read the row after any write, so the panel shows stored truth, not intent.
+   * `op` is the sequence number of the write that caused the refresh: if the
+   * admin opened another row while it ran, this row's stored values must not
+   * overwrite the draft they are now looking at (they can still reach this row
+   * by opening it again, which re-reads it from scratch).
+   */
+  async function refreshStudioRow(id: string, op: number) {
     const fresh = await getContestTemplate(id);
+    if (!isCurrent(studioSeq.current, op)) return fresh;
     setStudioDraft({
       photoMode: fresh.photoMode,
       blendPreset: fresh.blendPreset,
@@ -349,6 +371,7 @@ function ContestTemplatesInner() {
       return setStudioError('Every slot needs a name');
     }
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
+    const op = ++studioSeq.current;
     try {
       const patch: ContestTemplatePatch = {};
       if (studioDraft.photoMode !== t.photoMode) patch.photoMode = studioDraft.photoMode;
@@ -359,13 +382,19 @@ function ContestTemplatesInner() {
       // Only the fields that actually moved: the route answers 400 when a PATCH
       // carries nothing updatable, and sending an unchanged preset would still be
       // a write to a row whose rendering parameters are supposed to be stable.
-      if (Object.keys(patch).length > 0) await updateContestTemplate(t.id, patch);
+      const clamped = Object.keys(patch).length > 0
+        ? (await updateContestTemplate(t.id, patch)).clamped
+        : [];
       await replaceTemplateSlots(t.id, slotDrafts.map(({ _key, id, ...rest }) => ({
         ...rest,
         slotName: rest.slotName.trim(),
       })));
-      await refreshStudioRow(t.id);
-      setStudioNotice('Studio changes saved.');
+      await refreshStudioRow(t.id, op);
+      if (!isCurrent(studioSeq.current, op)) return;
+      setStudioNotice(
+        'Studio changes saved.' +
+        (clamped.length > 0 ? ` The server clamped ${clamped.join(', ')} to the renderer's bounds.` : ''),
+      );
     } catch (e) {
       setStudioError(e instanceof Error ? e.message : 'Could not save the studio changes');
     } finally {
@@ -378,6 +407,7 @@ function ContestTemplatesInner() {
       return setStudioError('Choose an image to preview with. The preview composites your own file and stores nothing.');
     }
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
+    const op = ++studioSeq.current;
     try {
       const result = await previewContestTemplate(t.id, {
         sample: file,
@@ -385,6 +415,10 @@ function ContestTemplatesInner() {
         blendPreset: studioDraft.blendPreset,
         blendSettings: studioDraft.blendSettings,
       });
+      // A preview is annotated with the row it was asked against: if the admin
+      // opened another row while it rendered, dropping the blob here (before an
+      // object URL exists) beats pasting one row's preview onto another.
+      if (!isCurrent(studioSeq.current, op)) return;
       replacePreview({
         url: URL.createObjectURL(result.blob),
         applied: result.applied,
@@ -399,8 +433,10 @@ function ContestTemplatesInner() {
 
   async function runPublish(t: ContestTemplate) {
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
+    const op = ++studioSeq.current;
     try {
       const { template: published, archivedIds } = await publishContestTemplate(t.id);
+      if (!isCurrent(studioSeq.current, op)) return;
       setStudioNotice(
         `Published v${published.version}. ` +
         (archivedIds.length === 0
@@ -408,7 +444,7 @@ function ContestTemplatesInner() {
           : `${archivedIds.length} previously active template${archivedIds.length === 1 ? ' was' : 's'} archived.`),
       );
       setVersions(null);
-      await refreshStudioRow(t.id);
+      await refreshStudioRow(t.id, op);
     } catch (e) {
       setStudioError(e instanceof Error ? e.message : 'Could not publish the template');
     } finally {
@@ -418,10 +454,15 @@ function ContestTemplatesInner() {
 
   async function runDuplicate(t: ContestTemplate) {
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
+    const op = ++studioSeq.current;
     try {
       // The duplicate answers with the new row *and* the slots it copied, so the
       // studio can start editing the copy without a second round trip.
       const { template: copy, slots } = await duplicateContestTemplate(t.id);
+      // Opening the copy IS a write: without the guard, a duplicate of a slow
+      // row would re-seed the draft panel with the copy after the admin has
+      // already moved to another row.
+      if (!isCurrent(studioSeq.current, op)) return;
       setStudioNotice(`Duplicated as "${copy.name}" v${copy.version}, a draft with the same ${slots.length} slots. Edit the copy.`);
       setExpandedId(copy.id);
       setEditDraft({
@@ -449,12 +490,14 @@ function ContestTemplatesInner() {
 
   async function runArchive(t: ContestTemplate) {
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
+    const op = ++studioSeq.current;
     try {
       const { template: archived, changed } = await archiveContestTemplate(t.id);
+      if (!isCurrent(studioSeq.current, op)) return;
       setStudioNotice(changed
         ? `Archived v${archived.version}. This contest now has no active template, so new renders will not pick one up.`
         : `v${archived.version} was already archived.`);
-      await refreshStudioRow(t.id);
+      await refreshStudioRow(t.id, op);
     } catch (e) {
       setStudioError(e instanceof Error ? e.message : 'Could not archive the template');
     } finally {
@@ -464,8 +507,11 @@ function ContestTemplatesInner() {
 
   async function showHistory(t: ContestTemplate) {
     setStudioBusy(true); setStudioError(null);
+    const op = ++studioSeq.current;
     try {
-      setVersions(await listContestTemplateVersions(t.id));
+      const rows = await listContestTemplateVersions(t.id);
+      if (!isCurrent(studioSeq.current, op)) return;
+      setVersions(rows);
     } catch (e) {
       setStudioError(e instanceof Error ? e.message : 'Could not read the version history');
     } finally {
@@ -525,8 +571,8 @@ function ContestTemplatesInner() {
               <tr><td style={tdCell} colSpan={6}>No templates yet for this contest.</td></tr>
             )}
             {templates.map((t) => (
-              <>
-                <tr key={t.id}>
+              <Fragment key={t.id}>
+                <tr>
                   <td style={tdCell}>
                     {(t.thumbnailUrl || t.templateUrl) ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -707,7 +753,7 @@ function ContestTemplatesInner() {
                     </td>
                   </tr>
                 )}
-              </>
+              </Fragment>
             ))}
           </tbody>
         </table>

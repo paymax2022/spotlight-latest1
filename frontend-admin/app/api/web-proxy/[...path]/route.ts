@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { extractSessionToken, isSessionValid, resolveEnforce } from '../../../../middleware';
 import { describeUpstreamFailure } from '@/lib/webProxyError';
+import { passthroughHeaders } from '../passthrough-headers';
 
 /**
  * Server-side proxy to the PUBLIC WEB APP: /api/web-proxy/<...> -> <WEB_API_BASE_URL>/<...>
@@ -71,31 +72,9 @@ const LARGE_UPLOAD_TIMEOUT_MS = Number(process.env.WEB_PROXY_UPLOAD_TIMEOUT_MS ?
  */
 
 /**
- * The four headers that describe the bytes being relayed, and nothing else.
- *
- * The body below is forwarded verbatim, so the headers a client needs to read
- * that body correctly have to travel with it: `Content-Type` says what the
- * bytes are, `Content-Range` is what makes a 206 legal (a 206 without it is a
- * protocol error the media element rejects outright), `Accept-Ranges` tells the
- * player it may seek, and `Content-Disposition` is the difference between the
- * console's Download button saving a beat and opening one.
- *
- * Deliberately an allowlist rather than a copy of everything upstream returned:
- * this proxy talks to frontend-web with the admin session bearer attached, and
- * relaying a `set-cookie` — or any other header the upstream sets for its own
- * origin — back through a console response would put a second credential in the
- * browser that nothing here decided to issue.
+ * The header allowlist lives in `../passthrough-headers` — no dynamic segment
+ * in its filename, so the tests can import it. Imported above unchanged.
  */
-function passthroughHeaders(upstream: Headers): Record<string, string> {
-  const out: Record<string, string> = {
-    'Content-Type': upstream.get('content-type') || 'application/json',
-  };
-  for (const name of ['Content-Range', 'Accept-Ranges', 'Content-Disposition'] as const) {
-    const value = upstream.get(name.toLowerCase());
-    if (value) out[name] = value;
-  }
-  return out;
-}
 
 async function forward(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
   if (!WEB_API_BASE_URL) {
