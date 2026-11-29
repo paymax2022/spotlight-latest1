@@ -47,6 +47,7 @@ const SURFACES: { file: string; flag: string; route: string | null }[] = [
   { file: 'app/services/telemedicine/book/confirm.tsx', flag: 'insufficient', route: null },
   { file: 'src/components/BillReviewSecurityPanel.tsx', flag: 'review.insufficient', route: null },
   { file: 'src/components/PaymentMethodSelector.tsx', flag: 'walletInsufficient', route: null },
+  { file: 'src/features/transfers/TransferScreen.tsx', flag: 'walletGuard.reason', route: null },
 ];
 
 test('the top-up pill exists and defaults to the NGN funding screen', () => {
@@ -95,13 +96,18 @@ test('the FX screens branch on the source currency, not on a fixed route', () =>
   }
 });
 
-test('the bills and telemedicine refusals use the default NGN destination', () => {
+test('the refusals that debit the NGN wallet use the component default destination', () => {
   for (const file of [
     'src/components/BillReviewSecurityPanel.tsx',
     'src/components/PaymentMethodSelector.tsx',
+    'src/features/transfers/TransferScreen.tsx',
     'app/services/telemedicine/book/confirm.tsx',
   ]) {
     const at = read(file).indexOf('<TopUpWalletButton');
+    // Assert existence first: indexOf returns -1 when the pill is gone, and
+    // slice(-1, 159) then reads the last character, which matches no route — the
+    // test would pass on a screen that renders nothing at all.
+    assert.ok(at > 0, `${file} renders no <TopUpWalletButton>`);
     assert.doesNotMatch(read(file).slice(at, at + 160), /route=/, `${file} overrides the route`);
   }
 });
