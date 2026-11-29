@@ -21,13 +21,17 @@ needs neither.
 | # | Deliverable | Ships | Depends on | PR |
 |---|---|---|---|---|
 | B1 | Shared geometry module + drag-and-drop slot canvas (full editor) | visual slot authoring | P3 (#1189) | `#1190` |
-| B2 | Text-overlay authoring + the pipeline honouring overlays + font determinism | visual text authoring | B1 (canvas) | `#1191` |
-| B3 | CI lane for `frontend-web/tests/integration/**` with an anti-skip canary | proof, no product change | — (independent) | `#1192` |
+| B2 | Text-overlay authoring + the pipeline honouring overlays + font determinism | visual text authoring | B1 (canvas) | `#1199` |
+| B3 | CI lane for `frontend-web/tests/integration/**` with an anti-skip canary | proof, no product change | — (independent) | not opened |
 
-Base for all three is the P3 head, so the chain is #1180 → #1181 → #1189 → #1190 → #1191 → #1192 (the
-last three numbers were free when this was written — `gh pr list` topped out at 1189 — so treat them as
-labels, not reservations). **Each PR gets its own implementation plan**, because each one ends with a
-deliverable a reviewer can gate independently and B3 has no code dependency on the other two.
+Base for all three is the P3 head, so the chain is #1180 → #1181 → #1189 → #1190 → #1199. The predicted
+numbers turned out to be exactly what this paragraph warned they were: `#1191` and `#1192` were consumed
+by unrelated arcs (`feat(contestants): an optional video profile voters can watch` and
+`fix(mobile): open the onboarding funnels the provider guard sealed`, both merged to `main`), and B2
+opened at **#1199**. So the table's B2/B3 cells are the planned labels, and `gh pr view` is the only
+source for the real ones — `gh pr list` topped out at 1189 when §1 was written. **Each PR gets its own
+implementation plan**, because each one ends with a deliverable a reviewer can gate independently and B3
+has no code dependency on the other two.
 **Nothing merges here**: a merge to `main` is a production release in this repo.
 
 ## 2. Starting point (measured 2026-11-29, on `e164c6c71`)
