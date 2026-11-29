@@ -65,6 +65,56 @@ Event field `data.channel === 'dedicated_nuban'` distinguishes DVA inbound from 
 - Paystack DVA has per-account provisioning fees (variable).
 - Paystack only supports certain banks for DVA (Wema, Sterling). Default `wema-bank` may change — must monitor Paystack changelog.
 - No re-provisioning on bank failure; need a manual admin endpoint to reprovision (future work).
+- The provider must be **activated** for Dedicated NUBAN before any of this works — see the next section. `PAYSTACK_DVA_BANK` selects a bank; it cannot switch the product on.
+
+---
+
+## Activation precondition (measured 2026-11-29)
+
+This ADR assumed the DVA product was available to the business. It is not, and that assumption is
+the reason a user-visible failure took three layers to read: the client's "Couldn't load your
+account", then a BFF 503, then a 502 whose text blamed the network.
+
+Direct calls with the test secret show where the wall is:
+
+| Call | Result |
+|---|---|
+| `GET /bank` | 200 — key authenticates, egress is fine |
+| `POST /customer` | 200 `Customer created` — the money-path identity half works |
+| `POST /dedicated_account` (no `preferred_bank`) | 403 `feature_unavailable` |
+| `POST /dedicated_account` `test-bank` / `wema-bank` / `titan-paystack` | 403 `feature_unavailable` |
+| `GET /dedicated_account`, `GET /dedicated_account/banks` | 403 `feature_unavailable` |
+
+Body: `Dedicated NUBAN is not available for your business`, `nextStep`: email
+`support@paystack.com`. Paystack's own error reference states the cause as not being activated for
+the feature. `test-bank` being refused matters most: the sandbox does not stand in for an
+unenabled product, so no `PAYSTACK_DVA_BANK` value and no environment switch fixes this.
+
+**Consequence for the code.** A refusal that cannot change by retrying must not be reported as a
+transient partner outage. `paystackPost` therefore separates the two — 403/`feature_unavailable`
+becomes 503 `virtual_accounts_unavailable` ("not enabled for this business"), everything else stays
+502 — and the mobile `wallet/bank-transfer` screen renders 503 as a state with a card top-up next
+step instead of a Retry button. 503 is also the status `requireKycTier`'s neighbour already uses for
+a disabled feature, and it deliberately avoids 403, which that screen already means "verify your
+identity first".
+
+**To turn the feature on** (owner action, not a code change): request Dedicated Virtual Account
+enablement for the business from Paystack — Dashboard settings, or `support@paystack.com` per the
+`nextStep` above — for the **live** integration, then confirm the same for test mode. Nothing in the
+repo needs editing after that; the existing provisioning-on-read path starts returning real numbers
+on the first Tier-1 read. Until then, expect this at each surface: development answers 503 from the
+feature flag (the flag is off there — `frontend-web/config/production-module-flags.env` and
+`launch/apply-env.sh` both set it true, so dev is the odd environment out), while staging and
+production pass that gate and therefore depend on their deployed secret's activation state.
+
+Measured 2026-11-29 by unauthenticated `GET /api/v1/virtual-accounts/me`, which the flag check
+answers before auth, so the status alone reports the flag: development 503
+`Virtual accounts feature is not available.`, staging 401, production Railway service 401,
+`www.spotlightng.com` 401. What was **not** measured from here: whether the live integration
+behind staging and production is activated for Dedicated NUBAN — that needs the deployed secret, and
+printing it is not how to find out. A Tier-1 production user hitting this endpoint either gets a
+number or gets the 503 above; checking which is a one-call read for whoever holds that key.
+
 
 ---
 
