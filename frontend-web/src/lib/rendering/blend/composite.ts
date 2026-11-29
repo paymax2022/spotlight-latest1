@@ -112,6 +112,13 @@ export async function compositeWithBlend(args: BlendCompositingArgs): Promise<Bl
         templateWidth: args.canvas.width,
         templateHeight: args.canvas.height,
         slots: [{ ...args.slot, photo_bytes: blend.subjectPng, placement: blend.placement }, ...foreground],
+        // Not wired yet, and saying so is the point: an authored template can hold
+        // overlay rows today, and this path draws none of them. Task 6 puts
+        // `textOverlays` on `BlendCompositingArgs` and passes the resolved rows to
+        // both literals below, so the baseline, the read-degrade and the blended
+        // render all draw the same text. Until then the blend orchestrator renders
+        // the picture without its captions, which is what ships on main.
+        textOverlays: [],
         underlays: blend.underlays,
         faceSafe: blend.faceSafe,
         jpegQuality: blend.jpegQuality,
@@ -121,6 +128,8 @@ export async function compositeWithBlend(args: BlendCompositingArgs): Promise<Bl
         templateWidth: args.canvas.width,
         templateHeight: args.canvas.height,
         slots: [{ ...args.slot, photo_bytes: blend.subjectPng }, ...foreground],
+        // Same reason as above, and the same Task 6 hand-off.
+        textOverlays: [],
       };
 
   return { ...(await compositeImage(input)), decisions: blend.decisions };

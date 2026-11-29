@@ -139,6 +139,11 @@ export async function processContestantPhoto(
       templateWidth,
       templateHeight,
       slots: [{ ...slot, photo_url: photoUrlForSlot }],
+      // No overlays, and no way to have any: this is the legacy no-template path,
+      // which draws a plain photograph onto a bare frame it was handed. The overlay
+      // list belongs to a template row, and this call has no template row — which is
+      // why the empty array is the permanent answer here rather than a Task 6 hand-off.
+      textOverlays: [],
     });
     const uploadedUrl = await persistToR2(composited.buffer, composited.mimeType, 'composited');
 

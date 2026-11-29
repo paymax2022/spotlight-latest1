@@ -7,6 +7,7 @@
 import sharp, { OverlayOptions, FitEnum } from 'sharp';
 import { isAllowedRemoteImageUrl } from '@/lib/config';
 import { protectFace } from './blend/face-safe';
+import { HEX_COLOR, OVERLAY_FONT_FAMILY } from './overlay-core';
 import type { Underlay } from './blend/shadow';
 import type { Placement } from './blend/placement';
 import type { Rect } from './blend/subject-metrics';
@@ -64,6 +65,13 @@ export interface SlotConfig {
 export interface TextOverlayConfig {
   id: string;
   label: string;
+  /**
+   * Which contest value this row is supposed to show. The compositor does not know:
+   * it draws strings, not contests. `field_type` is resolved to `content` upstream —
+   * `resolveOverlayText` in `overlay-core`, called by the runner's resolver (Task 6) —
+   * so nothing here reads this field, and a row that arrives with content already
+   * filled in renders exactly as authored.
+   */
   field_type: string;
   content: string;
   x: number;
@@ -86,7 +94,18 @@ export interface CompositorInput {
   templateWidth: number;
   templateHeight: number;
   slots: SlotConfig[];
-  textOverlays?: TextOverlayConfig[];
+  /**
+   * Required, and an empty array is a legitimate answer. The field used to be optional
+   * with a default of `[]`, which meant a new call site could forget it and render a
+   * composite with no text at all — silently, and indistinguishable from a template that
+   * has no overlays. Making it required moves that question to compile time: every
+   * construction site now has to state what text it draws, and a caller with no overlays
+   * says so in writing (`textOverlays: []`) next to the reason.
+   *
+   * Drawn in ascending `z_index`, over every slot: text is the top layer because it is
+   * what the operator wrote about the picture, not part of the picture.
+   */
+  textOverlays: TextOverlayConfig[];
   /**
    * Layers that belong under every slot — §7's drop and contact shadows. They
    * arrive already positioned in canvas coordinates, so they are pasted first
@@ -351,12 +370,22 @@ async function processSlot(
 
 /**
  * Build an SVG text overlay buffer for a single text element.
+ *
+ * Exported for two reasons. The escape tests need to read the document rather than
+ * infer it from a raster — a rendered pixel cannot tell `fill="#000"` from a
+ * smuggled `onload` attribute — and the function is pure, so asking for the text
+ * costs no fetch and no font resolution. Production has one caller: step 5 below.
+ *
+ * Nothing here knows about contests. `field_type` is not read; `content` arrives
+ * already resolved by whoever built the row.
  */
-function buildTextOverlaySVG(
+export function buildTextOverlaySVG(
   overlay: TextOverlayConfig,
   templateWidth: number,
   templateHeight: number
 ): Buffer {
+  // The two weights the validator allows, and nothing else may reach the attribute:
+  // a third value in a hand-written row becomes `normal` rather than markup.
   const fontWeight = overlay.font_weight === 'bold' ? 'bold' : 'normal';
   const escapedContent = overlay.content
     .replace(/&/g, '&amp;')
@@ -364,14 +393,42 @@ function buildTextOverlaySVG(
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+  /**
+   * `content` was already escaped; `color` was not. It is interpolated into
+   * `fill="${overlay.color}"`, so a stored value containing a double quote closes the
+   * attribute and starts a new one — the only place in this pipeline where operator JSON
+   * becomes markup rather than pixels. Both defences are here on purpose: the validator
+   * (`template-studio/overlays.ts`) and the migration CHECK keep bad rows out, and this
+   * keeps a hand-written row, a pre-migration row, or a future caller from producing a
+   * different document than the one the author intended. Measured before the fix: a
+   * stored `#000" onload="alert(1)` rendered the text in black, because librsvg honoured
+   * the truncated `fill` and ignored the rest — the corruption was visible as a colour,
+   * never as an error.
+   *
+   * Substituting `#FFFFFF` rather than skipping the row is deliberate: an operator whose
+   * text vanished with no trace cannot tell a rejected colour from a broken pipeline,
+   * and a white-on-white failure is what the console warning below exists to surface.
+   * The numeric fields need no equivalent guard — `x`, `y`, `font_size` and `z_index` are
+   * typed numbers, range-checked by the validator and bounded by the migration's CHECK.
+   */
+  const safeColor = HEX_COLOR.test(overlay.color) ? overlay.color : '#FFFFFF';
+  if (safeColor !== overlay.color) {
+    console.warn(`[imageCompositor] overlay ${overlay.id} color "${overlay.color}" is not a #rrggbb value; drawing #FFFFFF`);
+  }
+  // Single-quoted attribute, because the family list itself is double-quoted — a
+  // `font-family="..."` would close on the first inner quote and repeat, exactly here, the
+  // mistake `safeColor` exists to prevent. Any single quote is stripped rather than
+  // re-escaped so the list stays a valid CSS family stack.
+  const fontAttribute = `font-family='${OVERLAY_FONT_FAMILY.replace(/'/g, '')}'`;
+
   const svg = `<svg width="${templateWidth}" height="${templateHeight}" xmlns="http://www.w3.org/2000/svg">
     <text
       x="${overlay.x}"
       y="${overlay.y}"
       font-size="${overlay.font_size}"
       font-weight="${fontWeight}"
-      fill="${overlay.color}"
-      font-family="Arial, Helvetica, sans-serif"
+      fill="${safeColor}"
+      ${fontAttribute}
     >${escapedContent}</text>
   </svg>`;
 
@@ -448,7 +505,7 @@ type FaceSafeSpec = { face: Rect; strength: number };
  * it was encoded as.
  */
 export async function compositeImage(input: CompositorInput): Promise<CompositorResult> {
-  const { templateUrl, templateBytes, templateWidth, templateHeight, slots, textOverlays = [] } = input;
+  const { templateUrl, templateBytes, templateWidth, templateHeight, slots, textOverlays } = input;
   if (!templateBytes && !templateUrl) {
     throw new Error('compositeImage needs templateBytes or templateUrl');
   }
