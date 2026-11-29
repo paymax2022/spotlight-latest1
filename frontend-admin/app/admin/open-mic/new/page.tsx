@@ -11,10 +11,16 @@
  * paste-a-URL-only path was removed because the public beat reader serves only
  * /api/open-mic/beats/… paths, so a pasted third-party URL looked fillable and
  * played for nobody.
+ *
+ * A beat takes two writes, and this page performs both: the upload stores the
+ * bytes, then fileOpenMicBeat files the returned reader paths against the id the
+ * create echoes back. POST /api/admin/open-mic/contests inserts only the contests
+ * row, so without that second call the edition is created with no active beat and
+ * every artist reads "Beat is not available for this contest".
  */
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { createOpenMicContest, uploadOpenMicBeat, type CreateOpenMicContestInput } from '@/services/openMicAdminService';
+import { createOpenMicContest, fileOpenMicBeat, uploadOpenMicBeat, type CreateOpenMicContestInput } from '@/services/openMicAdminService';
 import { adminMediaUrl, uploadContestBanner } from '@/services/contestsAdminService';
 import { beatUrlProblem } from '@/features/openmic/beat-url';
 import { Page, PageHeader, Card, Button, Input, colors } from '@/components/ui/vuexy';
@@ -143,7 +149,24 @@ export default function NewOpenMicContestPage() {
         setError(Object.values(result.errors ?? {}).join(' ') || 'Failed to create contest.');
         return;
       }
-      setMessage('Monthly Open Mic contest created successfully.');
+      // Creating the edition and filing its beat are two writes. `createContest`
+      // inserts only the `contests` row, so an edition that stops there has no
+      // active `competition_beats` row and every artist who taps play or download is
+      // told the beat is not available. The id must come from the server's echo: the
+      // page never mints one.
+      const createdId = String(result.contest?.id || '');
+      if (!createdId) {
+        setError('Contest created, but the beat could not be filed: the server returned no edition id. Open the new edition and press Save Changes to file it.');
+        return;
+      }
+      try {
+        await fileOpenMicBeat(createdId, payload.beat);
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        setError(`Contest created, but the beat was not filed: ${detail} — the mp3 is already stored, so open the new edition and press Save Changes to file it.`);
+        return;
+      }
+      setMessage('Monthly Open Mic contest created and its beat filed — artists can now play and download it.');
       window.setTimeout(() => router.push('/admin/open-mic'), 700);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

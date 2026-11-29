@@ -1,0 +1,86 @@
+{
+ "recorded_from": "GET /repos/{owner}/{repo}/actions/runs/45171028615/jobs on 2026-11-29",
+ "run_id": 45171028615,
+ "head_sha": "d5631441510aaaa27fa28993b36dfa364fc62fc7",
+ "run_conclusion": "failure",
+ "verdict": "proceed",
+ "verdict_from": "gate step log `### Release gate: **proceed**` at 2026-11-23T12:35:52Z",
+ "note": "all three `deploy Staging` legs died on Railway's upload-initiate refusal (F2), so the whole production half cascade-skipped; the run is red, and development alone shipped.",
+ "jobs": [
+  {
+   "name": "release gate (CI green for this commit)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "deploy Development (frontend-admin)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "deploy Development (frontend-web)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "deploy Development (backend)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "migrate staging database / supabase db push (staging)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "deploy Staging (frontend-web)",
+   "status": "completed",
+   "conclusion": "failure"
+  },
+  {
+   "name": "deploy Staging (frontend-admin)",
+   "status": "completed",
+   "conclusion": "failure"
+  },
+  {
+   "name": "deploy Staging (backend)",
+   "status": "completed",
+   "conclusion": "failure"
+  },
+  {
+   "name": "smoke Development (backend, false)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "smoke Development (frontend-web, true, 0dcb7b30f8805566)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "smoke Development (frontend-admin, true, c24a61adbb12bff6)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "smoke Staging",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "migrate production database",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "deploy Production (${{ matrix.service }})",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "smoke Production",
+   "status": "completed",
+   "conclusion": "skipped"
+  }
+ ]
+}

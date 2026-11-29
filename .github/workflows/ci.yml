@@ -271,6 +271,19 @@ jobs:
       # to uploading would go red here rather than on a release.
       - name: Test the staging mutation deploy leg
         run: bash scripts/ci/test-staging-deploy-watch.sh
+      # The release train's own colour has been wrong on record in both directions:
+      # run 45096552628 skipped every leg (verdict=superseded) and reported SUCCESS,
+      # while development's `!cancelled()` legs can turn a fully shipped release red.
+      # The `release outcome` job is what replaces that colour, and this pins it: the
+      # reporter's per-environment verdicts, the wiring that feeds it every leg result,
+      # and — separately — the `fetch-depth: 2` that makes smoke-*/touched able to
+      # resolve `<sha>~1` at all. That guard has been answering "touched=true" on every
+      # commit since it was written, which is why every `SAME chunks` warning in every
+      # release log was a false alarm; this test RUNS the extracted step inside real
+      # depth-1 and depth-2 clones rather than grepping for the number. Local git and
+      # recorded Actions payloads only, no network.
+      - name: Test the release outcome report
+        run: bash scripts/ci/test-release-summary.sh
       # The manual single-service lane (ops-railway-upload.yml) has no release.yml
       # matrix to copy, so it DERIVES the upload shape from the instance's live
       # rootDirectory. Wrong here is the bug class that cost 40 minutes on 2026-11-16:

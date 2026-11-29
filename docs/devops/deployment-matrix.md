@@ -719,6 +719,50 @@ all three lines from the file is the remaining work; CI needs no new value to do
 because revoking development's token and minting one replacement is one dashboard
 action plus one `gh secret put`.
 
+**2026-11-29: that work was done, and it retires the numbers in this section.**
+`gh api repos/<repo>/actions/secrets` reports the three Railway secrets re-uploaded at
+18:40:25Z (`RAILWAY_TOKEN_DEVELOPMENT`), 18:40:50Z (`RAILWAY_TOKEN_PRODUCTION`) and
+18:43:53Z (`RAILWAY_TOKEN_STAGING`), and the read-only probe dispatched on the then-tip
+`69ab57baf` (run `46296987132`, job `141453105828`) answers `PROBE_CELL auth=ok` for the
+`development`, `staging` and `production` labels through the CLI transport. The token-less
+`anonymous` control in that same run answers `auth=token-rejected`, which is what makes the
+three `ok` rows evidence instead of a sampler that accepts everything. Staging went further
+and read a live deployment row: `baseline=ok row=1cdd9726 status=SUCCESS`.
+
+**What that proves, and what it doesn't.** No value in `backend/.env` today ends with any of the
+previews this section lists — all five (`…wtix`, `…FCjl`, `…zr4I`, `…xU87`, `…keiY`) were compared
+by suffix against every `*_RAILWAY_TOKEN` line, values never printed, zero matches — so none of
+them is *in use*. Proven **revoked at the provider** is the narrower set: the two 2026-11-19
+archive copies, each of which now answers `Not Authorized`. The old development token and the old
+Actions secret have been *replaced*, which is not the same claim; confirm their dashboard state
+rather than reading it here. "Six project tokens are live" is stale for the same reason —
+`projectTokens` needs user scope, so this laptop cannot re-census it and the current count is
+**unmeasured, not known**.
+
+Two traps in that log. Thirteen `token-rejected` lines came from the **curl** transport, and
+they refused every label *including the anonymous control* — the same degeneracy measured on
+2026-11-23 — so a `transport=curl` refusal says nothing about a credential. And
+`conclusion=success` on that workflow means the probe reported, not that anything shipped.
+
+`backend/.env` was rewritten at 18:36Z with four fresh tokens, each 50 chars and
+`rlwy_proj_`-prefixed, and all four authorise against `spotlight-platform` when probed
+read-only from this machine. Two defects that paragraph describes are now closed: the doubled
+leading character in the development value, and the key `RPRODUCTION_AILWAY_TOKEN`, renamed to
+`PRODUCTION_RAILWAY_TOKEN` on 2026-11-29 with its value left byte-identical (proved by hash,
+hash not published here). No code in the repo reads any of these four names — the only
+reference was this page — so the rename is inert.
+
+The plaintext doctrine stands, and got one more datum. The file is untracked, mode 600,
+ignored at `.gitignore:11`, and now holds **live** tokens. That is why the 2026-11-19 triage
+archive (`wip-triage-20261119/`, an unregistered 136-file snapshot) was held rather than
+deleted: its `.env.dev.example` diff carried two Railway project tokens that appear in no
+commit — `git log --all -S` on the prefix is empty — and both were still authorising when first
+probed on 2026-11-29. This evening's re-mint revoked them; each now answers `Not Authorized`,
+and after re-proving that revocation the archive was removed. Its 43 unmatched added lines had
+already been traced to build churn, superseded drafts and one pasted prompt, so nothing landed
+was lost. As of that deletion, no live Railway credential on this machine exists outside
+`backend/.env` and the three GitHub Actions secrets.
+
 ## Probe contract
 
 A green deploy job is not evidence. Every stage reads back what the environment is
