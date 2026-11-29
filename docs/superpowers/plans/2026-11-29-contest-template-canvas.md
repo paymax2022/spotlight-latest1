@@ -129,7 +129,7 @@ describe('layout-core is vendorable', () => {
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `cd frontend-web && npx vitest run tests/unit/photo-jobs/blend/layout-core.test.ts`
-Expected: FAIL — `Cannot find module '@/src/lib/rendering/blend/layout-core'` (the file does not exist yet).
+Expected: FAIL — `Error: Cannot find package '@/src/lib/rendering/blend/layout-core' imported from …/layout-core.test.ts`, `Test Files 1 failed (1)`, `Tests no tests` (measured wording: vitest says *package*, not *module*, because the alias is unresolved rather than the file missing).
 
 - [ ] **Step 3: Create the core by moving the maths**
 
@@ -218,8 +218,7 @@ Replace `placement.ts:26-167` (imports, types, constants, `projectFace`, `resolv
 
 ```typescript
 import sharp from 'sharp';
-import type { SlotConfig } from '@/src/lib/rendering/imageCompositor';
-import type { CanvasSize, PhotoMode, Placement, PlacementSlot } from './layout-core';
+import type { PhotoMode, PlacementSlot } from './layout-core';
 
 /**
  * The core placement maths lives in `layout-core.ts` because frontend-admin
@@ -232,7 +231,9 @@ import type { CanvasSize, PhotoMode, Placement, PlacementSlot } from './layout-c
 export * from './layout-core';
 ```
 
-Keep `resolvePhotoMode` (`:169-206`) exactly as it is. Its parameter type `PlacementSlot` now comes from the core; `SlotConfig` and `CanvasSize`/`PhotoMode`/`Placement` stay imported for the signatures that name them.
+Keep `resolvePhotoMode` (`:169-206`) exactly as it is; its parameter type `PlacementSlot` now comes from the core.
+
+Two import lines came out of that block during implementation, because both were dead the moment the maths left: `import type { SlotConfig } from '@/src/lib/rendering/imageCompositor'` was referenced **only** by the `type PlacementSlot = SlotConfig` alias that moved (the census is in `layout-core.ts:99-101`'s comment — nothing outside this file imported `SlotConfig` *from* `placement.ts`, and the eleven other `SlotConfig` importers name `imageCompositor` directly), and `CanvasSize`/`Placement` were named by no surviving signature. `export *` carries every core name to every consumer regardless, so nothing downstream notices.
 
 - [ ] **Step 5: Run the new test and the three existing specs**
 
