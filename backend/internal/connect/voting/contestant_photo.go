@@ -167,3 +167,48 @@ func (s *Service) withVotePhotos(list []MyVote) []MyVote {
 	}
 	return list
 }
+
+// withWinnerPhoto resolves the denormalised photo on a declared winner, and
+// withWinnerPhotos the whole winners list. Third read of the same column, same
+// rule as the two above: Repository.ListWinners joins contestants.photo_url into
+// EditionWinner.ContestantPhoto, so a winner whose row came from the registration
+// upload flow would otherwise be handed to the phone as a raw upload blob — which
+// the app's own photo door deliberately resolves to nothing, so the winners card
+// showed an initial while the leaderboard beside it showed the picture.
+func (s *Service) withWinnerPhoto(w *EditionWinner) *EditionWinner {
+	if w == nil {
+		return nil
+	}
+	w.ContestantPhoto = s.resolveContestantPhoto(w.ContestantPhoto, w.ContestantID)
+	return w
+}
+
+func (s *Service) withWinnerPhotos(list []EditionWinner) []EditionWinner {
+	for i := range list {
+		s.withWinnerPhoto(&list[i])
+	}
+	return list
+}
+
+// withStagePhoto resolves the photo on one stage-roster row, and withStagePhotos
+// the whole list. Fourth read of the same column — Repository.GetContestantsByStage
+// COALESCEs contestants.photo_url straight into StageContestant.PhotoURL — so this
+// was the last way a raw upload blob could still leave the package. It matters on
+// the wire, not just in the app: the route is mounted twice (the member group's
+// GET /contests/:id/stages/:stageNum/contestants and the admin group's guarded
+// equivalent), so a caller that renders the value gets nothing, and a caller that
+// fetches it gets a private preview path it cannot open.
+func (s *Service) withStagePhoto(c *StageContestant) *StageContestant {
+	if c == nil {
+		return nil
+	}
+	c.PhotoURL = s.resolveContestantPhoto(c.PhotoURL, c.ID)
+	return c
+}
+
+func (s *Service) withStagePhotos(list []StageContestant) []StageContestant {
+	for i := range list {
+		s.withStagePhoto(&list[i])
+	}
+	return list
+}
