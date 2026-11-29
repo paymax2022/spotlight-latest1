@@ -70,12 +70,12 @@
 # red — which is the honest direction for a test to fail in.
 #
 # Run:  bash scripts/ci/test-staging-deploy-watch.sh
-# No network. Measured 143 checks in 11 s on a laptop on 2026-11-24, three runs
-# (10, 11, 11 s) — 15 stubbed legs: 6 green shapes, 9 red controls — plus the
-# classifier cells including the STARTED_AT cutoff matrix, the argument guards
-# and the wiring pins. `sleep` is stubbed so none of it waits on a clock. (The
-# 112 s this header quoted for 115 checks was never re-measured; the figure here
-# is from the three runs above.)
+# No network. Measured 172 checks in 34.6-39.5 s here on 2026-11-29 (three runs):
+# 16 stubbed legs — 7 that exit 0, 9 that exit 1 — plus the classifier cells
+# including the STARTED_AT cutoff matrix, the argument guards and the wiring pins.
+# `sleep` is stubbed so none of it waits on a clock. Wall time tracks machine
+# load, not this suite: the 143-check version at 6dc3727a5 took 36.9 s in the same
+# minute as the 38.3 s above, against the 10-11 s it was quoted at on 2026-11-24.
 # It shares the secret-hygiene runner with the other deploy tests rather than
 # getting a lane of its own.
 set -uo pipefail
@@ -134,8 +134,12 @@ cmd="${1:-}"; shift || true
 # ANSWERS sets neither — run 45319901941 at 2026-11-24T03:31:15Z resolved
 # `serviceInstance{latestDeployment}` with the same token, the same CLI and the
 # same document six minutes after train 45315222075 was refused it three times
-# per leg. A leg that changes shape between attempts has to show that in the log,
-# so every call records the env it arrived under.
+# per leg. That difference turned out to be irrelevant (Episode 25: the CLI was
+# being redirected by the variable NAME `RAILWAY_ENV`), and the leg stopped
+# alternating on 2026-11-29, so this recording no longer distinguishes two code
+# paths — it is the proof that only ONE path is ever taken: every call a leg makes
+# must arrive under the job's own env, and a `shape=stripped` line in the log is
+# this suite noticing the strip come back.
 if [ -n "${RAILWAY_PROJECT:-}" ] || [ -n "${RAILWAY_HTTP_TIMEOUT:-}" ]; then
   api_shape=inherited
 else
@@ -269,13 +273,15 @@ case "$cmd" in
         [ "$mutated" = 0 ] && kind=baseline
         printf 'latest-%s %s\n' "$kind" "$*" >> "$STUB_ROWS_LOG"
         record_api "$kind"
-        # `env-shape`: the measured discriminator stated as a stub rule. The
-        # identical read answers when the CLI is called without the release job's
-        # two env vars and is refused with the real 503 sentence when they are
-        # present. So a leg that never changes command shape cannot get past its
-        # first attempt, and a leg that changes shape but cannot remember which
-        # shape answered gets refused again on every poll.
-        if [ "${STUB_MODE}" = env-shape ] && [ "$api_shape" = inherited ]; then
+        # `env-refused`: the environment stated as a stub rule. The identical
+        # read is refused while the release job's two env vars are present and
+        # answered once they are not (release job 03:24:32Z vs probe job
+        # 03:31:15Z). The leg no longer changes command shape to get around that,
+        # because the difference was never the env vars — Episode 25 found the CLI
+        # redirecting on the NAME `RAILWAY_ENV`, which railway-deploy.sh unsets —
+        # so this scenario is the control that says a leg which cannot see the rows
+        # goes RED and loud rather than quietly deploying on a second code path.
+        if [ "${STUB_MODE}" = env-refused ] && [ "$api_shape" = inherited ]; then
           echo "Error: Railway API request failed with HTTP 503 Service Unavailable (unconditional drop overload)" >&2
           exit 1
         fi
@@ -414,7 +420,7 @@ check() { # <label> <expected> <actual>
   fi
 }
 
-# run_leg <stub-mode> -> "<rc> <up> <mutation> <watch-lookups> <name-resolved-list> <connection-doc>"
+# run_leg <stub-mode> -> "<rc> <up> <mutation> <watch-lookups> <name-resolved-list> <connection-doc> <mutation-calls-under-job-env> <mutation-calls-with-env-stripped>"
 #
 # Field 4 counts a watch lookup however it was fetched — `list10` from the
 # name-resolved reader, `rows10` from the id-addressed connection, or `rows10`
@@ -425,11 +431,11 @@ check() { # <label> <expected> <actual>
 # the three: the `deployments(input:)` connection is the read that train
 # 45302515868 was refused on with HTTP 503, so a leg that returns to it is
 # visible as a non-zero count here even though the stub still answers it.
-# Fields 7 and 8 split the MUTATION by command shape, because the two jobs that
-# reach this endpoint disagree on nothing else the leg controls: the release job
-# exports RAILWAY_PROJECT and RAILWAY_HTTP_TIMEOUT and the probe job, whose call
-# answers, exports neither. A leg that writes under the job's own env counts 1/0;
-# one that falls back after a refusal counts 1/1.
+# Fields 7 and 8 split the calls by the env they reached the stub under. The leg
+# has one shape now — the release job's own — so field 7 is "did it ask at all" and
+# field 8 must be 0 everywhere: a non-zero count means the `env -u RAILWAY_PROJECT
+# -u RAILWAY_HTTP_TIMEOUT` fallback came back, and that code path was retired with
+# the hypothesis behind it (Episode 25) rather than left as a cheap second try.
 run_leg() {
   local mode="$1" rc
   : > "$work/up.$mode"; : > "$work/api.$mode"; : > "$work/list.$mode"
@@ -562,14 +568,14 @@ check "rows-refused: the post-mutation read failure has its own name" "yes" \
 check "rows-refused: a blind watch is NOT reported as a no-op" "0" \
   "$(count "$work/out.rows-refused" 'mutation-is-noop')"
 check "rows-refused: never ran railway up" "0" "$2"
-# Three attempts, in two command shapes, and no fourth: bounded like the
-# mutation's own ladder, because a permanent refusal must reach the log while
-# the job is still interesting.
+# Three attempts and no fourth: bounded like the mutation's own ladder, because a
+# permanent refusal must reach the log while the job is still interesting. All
+# three go out the same way — the leg has one command shape now, the job's own.
 check "rows-refused: tried the baseline read EXACTLY three times, no more" "3" \
   "$(count "$work/rows.rows-refused" '^rows1$')"
-check "rows-refused: attempt 1 kept the job's env, attempts 2-3 dropped it" "1" \
+check "rows-refused: all three attempts used the job's own env" "3" \
   "$(count "$work/shape.rows-refused" '^api-call kind=baseline shape=inherited timeout=')"
-check "rows-refused: the two fallback attempts were the stripped shape" "2" \
+check "rows-refused: nothing was ever asked with the job env stripped" "0" \
   "$(count "$work/shape.rows-refused" '^api-call kind=baseline shape=stripped timeout=')"
 check "rows-refused: never fell back to the connection or the name lookup" "0" \
   "$(( $5 + $6 ))"
@@ -595,27 +601,31 @@ check "latest-errors: tried the read a bounded 3 times before degrading" "3" \
   "$(count "$work/rows.latest-errors" '^rows1$')"
 check "latest-errors: never ran railway up" "0" "$2"
 
-# The discriminator as measured, stated as a scenario: the identical read is
-# refused while the job's two env vars are present and answered once they are
-# not (release job 03:24:32Z vs probe job 03:31:15Z, same token, same CLI, same
-# document, same runner image). A leg that never changes shape dies here; a leg
-# that changes shape but cannot REMEMBER which shape answered gets refused again
-# on every poll, which the last check is for.
-out="$(run_leg env-shape)"; set -- $out
-check "env-shape: the leg goes GREEN by dropping the two env vars" "0" "$1"
-check "env-shape: gave up on the job's own env after one attempt" "1" \
-  "$(count "$work/rows.env-shape" '^rows1$')"
-check "env-shape: the log records the shape the reads ended up using" "yes" \
-  "$(grep -q 'row reads run under command shape: stripped' "$work/out.env-shape" && echo yes || echo no)"
-check "env-shape: exactly one read failure, then silence" "1" \
-  "$(count "$work/out.env-shape" 'row read failed')"
-check "env-shape: every poll reused the shape that answered" "0" \
-  "$(count "$work/shape.env-shape" '^api-call kind=lookup shape=inherited timeout=')"
-check "env-shape: the mutation still ran under the job's own env first" "1" "$7"
-check "env-shape: sent exactly one mutation" "1" "$3"
-check "env-shape: reached the deployed verdict" "yes" \
-  "$(grep -q 'deployed 1111111111.* (mutation)' "$work/out.env-shape" && echo yes || echo no)"
-check "env-shape: never ran railway up" "0" "$2"
+# The environment as it was measured, stated as a scenario: the identical read is
+# refused while the job's two env vars are present and answered once they are not
+# (release job 03:24:32Z vs probe job 03:31:15Z, same token, same CLI, same
+# document, same runner image). The leg no longer answers that by changing command
+# shape — the vars were never the fault (Episode 25: `RAILWAY_ENV`, a name the CLI
+# reads as its own API-stage selector) — so what this cell pins is the honest
+# failure of a leg that cannot see the rows: it still deploys, and then it says it
+# cannot say what it did, instead of going green down a second code path or
+# borrowing `mutation-is-noop` from the decision rule.
+out="$(run_leg env-refused)"; set -- $out
+check "env-refused: the leg is RED — an unreadable watch is not a green deploy" "1" "$1"
+check "env-refused: it fired the mutation anyway" "1" "$3"
+check "env-refused: the baseline ladder asked three times and stopped" "3" \
+  "$(count "$work/rows.env-refused" '^latest-baseline')"
+check "env-refused: nothing was ever asked with the job env stripped" "0" \
+  "$(count "$work/shape.env-refused" 'shape=stripped')"
+check "env-refused: the degraded start is announced" "yes" \
+  "$(grep -q 'continuing without a baseline id' "$work/out.env-refused" && echo yes || echo no)"
+check "env-refused: the blind watch has its own name" "yes" \
+  "$(grep -q 'could not read the deployment row after the mutation' "$work/out.env-refused" && echo yes || echo no)"
+check "env-refused: a blind watch is NOT reported as a no-op" "0" \
+  "$(count "$work/out.env-refused" 'mutation-is-noop')"
+check "env-refused: the log uses no command-shape vocabulary any more" "0" \
+  "$(count "$work/out.env-refused" 'command shape')"
+check "env-refused: never ran railway up" "0" "$2"
 
 # One dropped connection on the pre-mutation read must not be a red release: the
 # same read made again answers, and the leg deploys.
@@ -674,18 +684,17 @@ check "build-failed: still never ran railway up" "0" "$2"
 
 out="$(run_leg refused)"; set -- $out
 check "a refused mutation is RED" "1" "$1"
-# A mutation refused under the job's own env is asked once more with the two
-# variables the answer-in-CI probe job does not export, because that pair is the
-# only thing that separates a call Railway answers (run 45319901941,
-# 2026-11-24T03:31:15Z) from one it drops (train 45315222075, 03:24:32Z). The
-# first attempt still runs under the release job's env: the write cell in a
-# release job has never been measured, and 1/0 vs 1/1 is how the job log says
-# which shape it was measured under.
-check "a refused mutation asked the job's own env first, then the stripped shape" "1" "$7"
-check "a refused mutation re-asked under the stripped shape" "1" "$8"
-check "a refused mutation tried the mutation twice in total" "2" "$3"
+# The write ladder is with-retry's, not a shape loop: this stub leg runs with
+# MUT_RETRY_ATTEMPTS=1 so a refusal is asked exactly once here, and a real leg
+# asks three times 15 s apart. It used to be asked a second time with the job's
+# RAILWAY_PROJECT and RAILWAY_HTTP_TIMEOUT removed, which is how the write cell got
+# measured at all — trains 45339054031 and 46300481353 have since answered it from
+# the job's own env, so the fallback and its hypothesis are both gone.
+check "a refused mutation asked under the job's own env only" "1" "$7"
+check "a refused mutation never asked with the env stripped" "0" "$8"
+check "a refused mutation tried the mutation once" "1" "$3"
 check "a refused mutation polls ZERO times (fails at once, not after 10 min)" "0" "$4"
-check "a refused mutation logs both verdicts, not just the last" "2" \
+check "a refused mutation logs its one verdict" "1" \
   "$(count "$work/out.refused" '^mutation verdict:')"
 check "the HTTP-200 errors[] body reads as a token refusal" "yes" \
   "$(grep -q 'token-rejected' "$work/out.refused" && echo yes || echo no)"
@@ -869,21 +878,20 @@ check "no leg anywhere in this suite used the name-resolved list reader" "0" \
   "$(cat "$work"/list.* 2>/dev/null | grep -c '^list')"
 check "the document is never the latestCommit spelling" "0" \
   "$(grep -c 'latestCommit:' "$deploy")"
-# The two command shapes, pinned in the source as well as behaved above: the
-# release job's own env (RAILWAY_PROJECT + RAILWAY_HTTP_TIMEOUT) and the probe
-# job's (neither). `env` with `-u` is the only way to ask the same binary the
-# same question without those two, so a revert to "one shape, forever" has to
-# trip here as well as in the `env-shape` scenario.
-check "railway-deploy.sh can drop the release job's two env vars" "yes" \
-  "$([ "$(grep -c 'env -u RAILWAY_PROJECT -u RAILWAY_HTTP_TIMEOUT' "$deploy")" -ge 2 ] && echo yes || echo no)"
-# ... and the strip must stay off the upload path: RAILWAY_HTTP_TIMEOUT=600 is
-# why a 110 MB frontend-web upload survives at all (the CLI default is 90 s), so
+# The command-shape fallback is retired, and retired rather than dormant: no
+# `env -u` wrapper anywhere in the leg, so nothing can reach Railway through a
+# second path that no scenario claims to need. `env` with `-u` is the only way to
+# ask the same binary without those two vars, so counting zero of them is the pin.
+check "railway-deploy.sh contains no env -u strip at all" "0" \
+  "$(grep -c 'env -u' "$deploy")"
+# ... and it certainly must not strip them from an upload: RAILWAY_HTTP_TIMEOUT=600
+# is why a 110 MB frontend-web upload survives at all (the CLI default is 90 s), so
 # a leg that stripped it for `railway up` would bring F2's cousin back as a
 # truncated upload on dev and production, which this suite does not cover.
 check "the stripped shape never wraps railway up" "0" \
   "$(grep -c 'env -u RAILWAY_PROJECT -u RAILWAY_HTTP_TIMEOUT railway up' "$deploy")"
-check "every row read is given a command shape" "2" \
-  "$(grep -cE 'latest_row_api (baseline|lookup) "\$' "$deploy")"
+check "both row reads go through the one measured reader" "2" \
+  "$(grep -cE 'latest_row_api (baseline|lookup)\)?' "$deploy")"
 # The mutation branch, read off the script's own structure: it must contain no
 # upload call. `railway up` also appears in this file's PROSE (the fault
 # description), so grepping the whole script would count comments — and the
@@ -923,17 +931,19 @@ check "exactly one place in the leg sends the row document" "1" \
 # mutation (so a row the mutation minted in the same second is never dismissed).
 baseline_pos="$(printf '%s' "$mutate_branch" | grep -n 'baseline_row_id' | cut -d: -f1)"
 cutoff_pos="$(printf '%s' "$mutate_branch" | grep -n 'STARTED_AT="$(date -u' | cut -d: -f1)"
-fire_pos="$(printf '%s' "$mutate_branch" | grep -n 'mutate_deploy inherited 2>&1' | cut -d: -f1)"
+fire_pos="$(printf '%s' "$mutate_branch" | grep -n 'mutate_deploy 2>&1' | cut -d: -f1)"
 check "the cutoff is taken after the baseline read" "yes" \
   "$([ -n "$baseline_pos" ] && [ -n "$cutoff_pos" ] && [ "$cutoff_pos" -gt "$baseline_pos" ] && echo yes || echo no)"
 check "the cutoff is taken before the mutation fires" "yes" \
   "$([ -n "$cutoff_pos" ] && [ -n "$fire_pos" ] && [ "$cutoff_pos" -lt "$fire_pos" ] && echo yes || echo no)"
-# A refused WRITE must be re-asked in the shape the probe measured as answering,
-# for the same reason as the read and for a louder one: the write cell is the
-# only part of this story no job has ever gotten an answer for, and a leg that
-# dies on its first inherited-shape refusal leaves it unmeasured forever.
-check "the mutation branch re-asks a refusal under the stripped shape" "1" \
-  "$(printf '%s' "$mutate_branch" | grep -c 'mutate_deploy stripped 2>&1')"
+# The write is asked once, by one code path, with the retry ladder living inside
+# mutate_deploy. The second ask used to be a different command shape; keeping a
+# branch that only exists to re-ask in a way nobody believes is different would be
+# a second path the release depends on and no scenario owns.
+check "the mutation branch asks the write from exactly one call site" "1" \
+  "$(printf '%s' "$mutate_branch" | grep -c 'mutate_deploy 2>&1')"
+check "the mutation branch has no command-shape loop left" "0" \
+  "$(printf '%s' "$mutate_branch" | grep -c 'for MUT_SHAPE')"
 check "both classifier reads of the page carry the cutoff" "2" \
   "$(grep -c 'STARTED_AT:-}' "$deploy")"
 check "the cutoff is UTC, because createdAt is UTC and the compare is textual" "1" \
@@ -961,14 +971,16 @@ check "release.yml staging leg ships no upload shape" "0" \
   "$(printf '%s' "$staging_job" | grep -cE 'upload_path|archive_subdir|root_flag|build_dir')"
 check "release.yml staging leg keeps the staging secret on its env line" "1" \
   "$(printf '%s' "$staging_job" | grep -c -- 'RAILWAY_TOKEN: \${{ secrets.RAILWAY_TOKEN_STAGING }}')"
-# One staging mutation at a time, 2026-11-24. Three legs in one train each asked
-# the same endpoint three times inside ~30 s from three runners and all three
-# were refused, while the same read made serially in the probe job answered six
-# minutes later. Concurrency is one of the two variables left between those two
-# observations, so the legs stop mixing it into the measurement of the other
-# (the job's env), and asking Railway in series is the smaller footprint.
-check "release.yml staging legs run one service at a time" "1" \
-  "$(printf '%s' "$staging_job" | grep -c 'max-parallel: 1')"
+# Three services at a time, 2026-11-29. `max-parallel: 1` was a diagnostic control
+# for a fault that turned out to be a variable NAME (Episode 25), the fault report
+# had already measured that serialising changes nothing (run 44329801870), and train
+# 46300481353 landed all three staging rows with the legs in series — 19:58:59Z to
+# 20:05:36Z against ~3.2 minutes for the same train's three concurrent development
+# legs. So the pin is inverted: any `max-parallel` SETTING in this job is the
+# scaffolding coming back, and it now costs the release time to buy nothing.
+# Comment lines are excluded because this very note names the key it forbids.
+check "release.yml staging legs set no max-parallel" "0" \
+  "$(printf '%s\n' "$staging_job" | grep -vE '^[[:space:]]*#' | grep -c 'max-parallel')"
 # Dev and production must still upload: this change is staging-only, and a leg
 # that silently became a mutation would deploy a commit Railway's connection
 # picks rather than the tree the runner checked out.
@@ -989,4 +1001,4 @@ if [ "$failures" -ne 0 ]; then
   echo "FAIL  $failures of $checks check(s) failed"
   exit 1
 fi
-echo "ok — staging mutation leg pinned ($checks checks: 6 green legs, 9 red controls, the cutoff matrix, the readers, the retry ladder, guards and wiring)"
+echo "ok — staging mutation leg pinned ($checks checks: 16 leg scenarios — 7 exit 0, 9 exit 1 — the cutoff matrix, the readers, the retry ladder, guards and wiring)"
