@@ -176,6 +176,34 @@ async function paystackPost<T>(path: string, body: Record<string, unknown>): Pro
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     console.error(`[virtual-accounts] Paystack request failed (${path}) [${res.status}]:`, text);
+
+    // A 403 here is not a partner outage. Paystack answers 403
+    // `feature_unavailable` — "Dedicated NUBAN is not available for your
+    // business" — for an integration that has not been activated for the
+    // Dedicated Virtual Account product, and it does so for every
+    // `/dedicated_account*` call, in every `preferred_bank` variant, while
+    // `/customer` keeps answering 200 with the same secret. That last pair is
+    // what makes the distinction worth coding: the key is valid and the network
+    // is fine, so 502 "we couldn't reach our banking partner, try again in a
+    // moment" sends support toward connectivity and gives the client a Retry
+    // button that can never work — retrying cannot change an account setting.
+    // 503 is the same "not available in this environment" family the feature
+    // flag above already answers with, and unlike 403 it does not collide with
+    // requireKycTier's "verify first" signal on the mobile screen.
+    let paystackCode = '';
+    try {
+      paystackCode = String((JSON.parse(text) as { code?: unknown })?.code ?? '');
+    } catch {
+      // Not JSON (a proxy/gateway body) — fall through to the transient reading.
+    }
+    if (res.status === 403 || paystackCode === 'feature_unavailable') {
+      throw new ApiError(
+        'Virtual accounts are not available yet — our banking partner has not enabled dedicated account numbers for this business.',
+        503,
+        'virtual_accounts_unavailable',
+      );
+    }
+
     throw new ApiError("We couldn't reach our banking partner right now. Please try again in a moment.", 502);
   }
 
@@ -212,6 +240,15 @@ async function createPaystackDva(customerCode: string): Promise<DvaResult> {
   // with "not available in test mode" there, even though they're the correct
   // choice in live mode. Key off the secret key prefix so this self-corrects
   // per environment without needing a separate env var in every deploy.
+  //
+  // What this line can and cannot do: it chooses a bank. It does not enable the
+  // product. Measured 2026-11-29 with the test key, the sandbox answered
+  // 403 feature_unavailable for EVERY variant — no `preferred_bank`, `test-bank`,
+  // `wema-bank`, `titan-paystack` — and for the read-only `/dedicated_account`
+  // and `/dedicated_account/banks` too, while `POST /customer` returned 200 with
+  // the same secret. So a bank switch here is never the fix for that 403; the
+  // activation is, and `paystackPost` reports the distinction rather than
+  // calling it a partner outage. See ADR-003 "Activation precondition".
   const isTestMode = getPaystackSecretKey().startsWith('sk_test_');
   const preferredBank = process.env.PAYSTACK_DVA_BANK ?? (isTestMode ? 'test-bank' : 'wema-bank');
 
