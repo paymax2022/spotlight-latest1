@@ -23,6 +23,12 @@
  * and dropping stray objects into the shared dev bucket to prove a URL is readable
  * would leave state behind for the next session to explain.
  */
+
+// `textOverlays: []` here states a fact about the fixture rows rather than a TODO: the
+// template this test reads was authored before overlays existed and has no
+// `template_text_overlays` children, so the pixels being proved are the same pixels with
+// or without the field. Task 6's live companion is where a row that *does* carry text gets
+// rendered end to end.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -172,6 +178,7 @@ describe.skipIf(!LIVE)('live: composite a console-written template row', () => {
 
       if (blend.decisions.applied === true) {
         const composited = await compositeImage({
+          textOverlays: [],
           templateBytes: read.bytes,
           templateWidth: row.width,
           templateHeight: row.height,

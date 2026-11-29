@@ -22,10 +22,12 @@ export type OverlayFontWeight = (typeof OVERLAY_FONT_WEIGHTS)[number];
 
 /**
  * `#rrggbb` and nothing else. This is not cosmetic: `buildTextOverlaySVG` interpolates
- * the colour into `fill="${overlay.color}"`, so a value carrying a quote closes the
- * attribute and adds one. Escaping the attribute is the compositor's job; the shape rule
- * here is what lets a *stored* row be trusted by every reader, including the studio
- * preview, without each of them re-deciding what a colour is.
+ * the colour into `fill="…"`, so a value carrying a quote closes the attribute and adds
+ * one. The compositor tests this same expression before it interpolates and draws
+ * `#FFFFFF` when a row fails it; the shape rule here is what lets a *stored* row be
+ * trusted by every reader, including the studio preview, without each of them re-deciding
+ * what a colour is. Escape at render, shape at write — the two are not interchangeable,
+ * and the render-time half is why a hand-written row cannot reintroduce the defect.
  */
 export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 

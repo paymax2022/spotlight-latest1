@@ -268,6 +268,12 @@ async function chooseRender(args: {
     templateWidth: template.templateWidth,
     templateHeight: template.templateHeight,
     slots: [{ ...template.slot, photo_url: args.pasteUrl }, ...template.foregroundSlots],
+    // Not wired yet: `ResolvedTemplate` has no overlay list until Task 6 reads
+    // `template_text_overlays` in the resolver's own join. This is the paste — the
+    // baseline *and* the read-degrade — so when the rows arrive they have to appear
+    // here as well as in the blend args, or a degraded job would silently ship a
+    // portrait with its caption missing.
+    textOverlays: [],
   });
 
   if (isBlendDisabled(params)) {

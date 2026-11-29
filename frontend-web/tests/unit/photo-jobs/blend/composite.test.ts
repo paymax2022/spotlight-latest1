@@ -22,6 +22,13 @@
  * replaced, so the assertions about the recorded input are assertions about a
  * render that also produced the bytes checked below.
  */
+
+// `textOverlays: []` sits on every `compositeImage` call in this file, and it is not
+// decoration. B2 made the field required so a call site cannot forget the template's
+// authored text by accident; these fixtures describe templates holding no overlay rows,
+// so the honest answer is the empty list. Writing it out also keeps §14.11's byte-parity
+// claim testable rather than assumed: if a golden render changes after these lines exist,
+// an empty overlay list stopped being a no-op, and that is a bug in the compositor.
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { blendSubject as blendSubjectReal } from '@/src/lib/rendering/blend';
@@ -108,6 +115,7 @@ describe('compositeWithBlend', () => {
   it('changes the pixels the unblended render would have produced', async () => {
     const a = await args();
     const direct = await compositeImage({
+      textOverlays: [],
       templateBytes: a.templatePng,
       templateWidth: CANVAS.width,
       templateHeight: CANVAS.height,
@@ -134,6 +142,7 @@ describe('compositeWithBlend', () => {
     // Byte identity against the call P1 made, which is §14.11's promise written as
     // an assertion instead of as an argument about arithmetic.
     const p1 = await compositeImage({
+      textOverlays: [],
       templateBytes: a.templatePng,
       templateWidth: CANVAS.width,
       templateHeight: CANVAS.height,
@@ -160,6 +169,7 @@ describe('compositeWithBlend', () => {
     // 500 and the queue the only one that degrades.
     const a = await args();
     const fallback: CompositorInput = {
+      textOverlays: [],
       templateBytes: a.templatePng,
       templateWidth: CANVAS.width,
       templateHeight: CANVAS.height,
