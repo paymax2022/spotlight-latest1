@@ -1,0 +1,185 @@
+name: frontend-integration-ci
+
+# B3 of the contest-template-authoring arc: a lane for
+# `frontend-web/tests/integration/**`, the nine live-Supabase specs that no
+# workflow has ever run (D9 of
+# docs/superpowers/specs/2026-11-29-contest-template-authoring-design.md).
+#
+# WHY THIS WORKFLOW EXISTS AT ALL
+# The suite exits 0 when it runs nothing. Measured on the branch, env vars removed:
+# `npx vitest run --config vitest.integration.config.ts` returned rc=0 with a JSON
+# report of 9 files / 43 assertions, every one `skipped`, `numPassedTests: 0`,
+# `success: true` — because each spec is `describe.skipIf(!live)` on
+# NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. That is the right behaviour
+# on a laptop with no stack and a fatal one for a check: the exit code cannot be the
+# gate. So the verdict comes from scripts/ci/frontend-integration-canary.py, which
+# requires each named file to appear AND to hold at least one PASSED assertion, and
+# exits 2 (not 0) when the report itself is unreadable. The canary is guarded by its
+# own suite in ci.yml's hygiene job, with two mutation controls proving that suite
+# can see a crippled canary.
+#
+# WHY A SEPARATE WORKFLOW INSTEAD OF A STEP IN integration-verify.yml
+# That lane boots postgis/postgis + a psql shim, which serves the Go suites but has
+# no Kong, no storage service and no PostgREST — three of the four things these
+# specs actually assert (a storage refusal's machine code, an RLS deny that reads as
+# an empty set, a service-role-only RPC). This job needs the real stack, the real
+# stack needs ~1.5 GB of images and several minutes, and tying that to the Go lane
+# would slow every backend PR for a frontend proof.
+#
+# WHY NOT A REQUIRED CHECK
+# Deliberately absent from .github/required-checks.txt. Listing a name there changes
+# branch protection for every PR in the repo once scripts/ci/apply-branch-protection.sh
+# runs, and this lane has not yet survived a runner trip of its own. The PR body
+# carries the command that would promote it. The trade-off, stated plainly: as a
+# non-required check a red here does not block a merge, so it informs rather than
+# gates — which is the correct order for a lane whose boot step is unproven.
+
+on:
+  # Any base, so it runs on this stacked chain (#1190 -> #1199 -> here) rather than
+  # only once the work reaches main.
+  pull_request:
+    # Safe as a non-required check: a path-SKIPPED required check would sit
+    # "Expected — waiting for status" forever (the trap ci.yml documents for
+    # itself), which is why ci.yml has no paths-ignore on pull_request. This lane
+    # is not required, so it may thrift minutes on docs-only PRs.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fe-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: frontend-web integration (live Supabase)
+    runs-on: ubuntu-latest
+    # The image pull and migration replay dominate: 763 migrations against a fresh
+    # container. Generous, because a lane that times out mid-boot reads as "the
+    # stack does not work in runners" and would send the next person to the nightly
+    # fallback on a false premise.
+    timeout-minutes: 45
+    env:
+      # The stack's own URLs come from `supabase status` at runtime (the ports are
+      # config.toml's: api 54321, db 54322), so nothing here hard-codes a host that
+      # a config change would silently break.
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Not production-shaped values: these specs create contests, registrations and
+      # storage objects in a runner-local stack that dies with the job. Nothing here
+      # can reach a real project — the CLI has no access token in this job, and
+      # `supabase start` is local-only by construction.
+      NEXT_PUBLIC_SITE_URL: 'http://127.0.0.1:3000'
+      NEXT_PUBLIC_API_BASE_URL: 'http://127.0.0.1:3000/api/v1'
+      GO_BACKEND_URL: 'http://127.0.0.1:8080'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend-web/package-lock.json
+
+      # Pinned to the SAME version as _reusable-db-apply.yml:153, db-migrate.yml,
+      # ops-db-push.yml and maps-ci.yml. Four workflows already agree on how a
+      # migration applies; a fifth that quietly differs would make this lane's
+      # green mean something else from the release lane's green.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.114.0
+
+      - name: Install deps
+        working-directory: frontend-web
+        run: npm ci
+
+      # Retried with a teardown between attempts, health-gated, and it writes the
+      # four env values the specs read. See the script's header for why the retry
+      # cannot be `with-retry.sh supabase start`.
+      - name: Start the local Supabase stack
+        run: bash scripts/ci/start-supabase-stack.sh
+
+      # Loud, no `|| true`: `supabase start` applies migrations into the local
+      # database, so this is the step that proves the branch's own migrations replay
+      # in order from empty — including 20272400000000, the overlay CHECK constraints,
+      # which is the first environment outside a laptop that migration ever runs in.
+      - name: Migrations current (db push)
+        run: supabase db push
+
+      - name: Record the applied schema_migrations head
+        run: |
+          set -euo pipefail
+          # Proof, not narration: read the version rows back out of the database the
+          # specs are about to use.
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -t -A -c \
+            "select version from schema_migrations order by version desc limit 5" \
+            | sed 's/^/applied: /'
+
+      - name: Live integration suite (vitest JSON + human log)
+        working-directory: frontend-web
+        # Two reporters: `default` keeps the log readable when a test fails, `json`
+        # gives the canary something to judge. `--outputFile.json=` (not a single
+        # --outputFile) is what vitest 5 needs when more than one reporter writes a
+        # file; verified locally on this branch, 16,985 bytes, rc=0 with everything
+        # skipped — the exact green-lie this lane exists to catch.
+        #
+        # `continue-on-error` is NOT used, but the exit code is not the verdict: on a
+        # real failure we still want the report parsed so the log says WHICH file died
+        # rather than only "vitest exited 1". So the status is stashed and restored
+        # after the canary has had its turn.
+        run: |
+          set -uo pipefail
+          npx vitest run --config vitest.integration.config.ts \
+            --reporter=default --reporter=json --outputFile.json=/tmp/integration.json
+          echo "$?" > /tmp/vitest-rc
+        shell: bash
+
+      - name: Canary — the nine live specs must have really run
+        if: always()
+        run: |
+          set -uo pipefail
+          python3 scripts/ci/frontend-integration-canary.py \
+            --report /tmp/integration.json \
+            --min-files 9 \
+            --require-file tests/integration/academy/acting-level-assessment.test.ts \
+            --require-file tests/integration/open-mic/applicant-action-sources.test.ts \
+            --require-file tests/integration/open-mic/song-rehandin-replaces-own-take.test.ts \
+            --require-file tests/integration/photo-jobs.test.ts \
+            --require-file tests/integration/profile/partial-update.test.ts \
+            --require-file tests/integration/referrals/outbox-referral-live.test.ts \
+            --require-file tests/integration/registration/fraud-flag-writer.test.ts \
+            --require-file tests/integration/registration/review-refusal.test.ts \
+            --require-file tests/integration/voting/contest-template-storage.test.ts
+          canary=$?
+          vitest_rc="$(cat /tmp/vitest-rc 2>/dev/null || echo 1)"
+          if [ "$canary" -ne 0 ]; then
+            echo "::error::integration canary rejected this run (exit $canary) — see the" \
+                 "FILE lines above for which spec produced no passing test."
+            exit "$canary"
+          fi
+          # The canary only knows tests did not SKIP. A failed test IS reported by it
+          # (rc 1), but a crashed worker that never writes the report is caught by
+          # rc 2, and a vitest exit that somehow disagrees with a clean report is
+          # caught here rather than reasoned about later.
+          if [ "$vitest_rc" -ne 0 ]; then
+            echo "::error::vitest exited $vitest_rc while the canary saw passes — read" \
+                 "both the report and the suite log above."
+            exit "$vitest_rc"
+          fi
+
+      # Diagnostics only on a red, and never a full `docker logs` dump of the auth
+      # service: its request log carries fixture emails.
+      - name: Stack logs (failure only)
+        if: failure()
+        run: |
+          supabase status || true
+          supabase logs --limit 40 2>&1 | tail -60 || true
+          docker ps --format '{{.Names}} {{.Status}}' || true
+
+      - name: Tear the stack down
+        if: always()
+        run: supabase stop --no-backup || true
