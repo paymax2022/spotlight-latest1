@@ -698,12 +698,18 @@ func (s *Service) GetRulesAcceptanceBySlug(ctx context.Context, slug, userID str
 	return s.repo.GetRulesAcceptance(ctx, userID, editionID)
 }
 
-// ListWinners returns winners; publishedOnly gates public visibility.
+// ListWinners returns winners; publishedOnly gates public visibility. The rows
+// carry the joined contestants.photo_url, so they leave through the same photo
+// door the roster and the receipts use — see withWinnerPhotos.
 func (s *Service) ListWinners(ctx context.Context, editionID string, publishedOnly bool) ([]EditionWinner, error) {
 	if err := notFoundIfBadUUID(editionID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListWinners(ctx, editionID, publishedOnly)
+	out, err := s.repo.ListWinners(ctx, editionID, publishedOnly)
+	if err != nil {
+		return nil, err
+	}
+	return s.withWinnerPhotos(out), nil
 }
 
 // DeclareWinner declares/updates a winner and writes the audit trail §2 requires.

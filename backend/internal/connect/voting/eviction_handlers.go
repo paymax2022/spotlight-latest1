@@ -175,8 +175,12 @@ func (h *Handler) FinalizeEvictions(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-// GetContestantsByStage — GET /api/v1/connect/contests/:id/stages/:stageNum/contestants (public).
-// Gets all contestants in a stage with eviction status.
+// GetContestantsByStage — GET /api/v1/connect/contests/:id/stages/:stageNum/contestants.
+// Gets all contestants in a stage with eviction status. Not public: handlers.go
+// registers it read-only on the member group and again on the admin group behind
+// connect.contests.view, both copies answering from the same service method, and
+// neither registration exists unless FEATURE_CONTEST_STAGE_EVICTION_ENABLED is on
+// (default off), so an unflagged deployment 404s here by design.
 func (h *Handler) GetContestantsByStage(c *gin.Context) {
 	contestID := c.Param("id")
 	stageNum := c.Param("stageNum")
@@ -328,13 +332,16 @@ type StageContestant struct {
 	GracePeriodEnd   *time.Time `json:"grace_period_end,omitempty"`
 }
 
+// GetContestantsByStage returns the stage's contestants. The rows carry the joined
+// contestants.photo_url, so they leave through the same photo door the roster, the
+// receipts and the winners use — see withStagePhotos.
 func (s *Service) GetContestantsByStage(ctx context.Context, contestID string, stageNumber int) ([]StageContestant, error) {
 	contestants, err := s.repo.GetContestantsByStage(ctx, contestID, stageNumber)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get contestants: %w", err)
 	}
 
-	return contestants, nil
+	return s.withStagePhotos(contestants), nil
 }
 
 // EvictionInfo represents a single pending eviction
