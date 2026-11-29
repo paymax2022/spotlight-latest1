@@ -57,7 +57,13 @@ deliverable a reviewer can gate independently and B3 has no code dependency on t
   `textOverlays` to the renderer** — P3's own spec says so (studio design §286, §294). The table is
   storage nothing honours.
 - `template_slots.snap_to_grid` / `grid_size` (`20260405700000:126-127`) are stored, copied by
-  duplicate, read by `mapSlotRow` — and set by no UI. B1 is their first consumer.
+  duplicate, read by `mapSlotRow`, and round-tripped by the console's payload — `contestTemplatesService.ts:33-40`
+  models both and `page.tsx:66-67` states them on a new slot, with the comment "the panel has no UI for
+  them yet". Nothing anywhere edits them: three references in the whole admin, none an input. B1 is their
+  first consumer.
+- `ContestTemplate.textOverlays` is typed `unknown[]` in the admin service with the note "not yet modeled
+  client-side (numeric slot editor only, per scope)" (`contestTemplatesService.ts:78-80`) — the exact hole
+  B2 fills.
 - CI: `_reusable-frontend-web.yml` runs `test:regression`, `test:money`, `tests/unit/config`,
   `tests/unit/contests tests/unit/voting`; `frontend-admin` gets a type-check + `check:mock-flags`
   only; `integration-verify.yml` boots bare `postgis/postgis:17-3.4`
@@ -93,20 +99,46 @@ and a preview that *looks* authoritative while being pixel-wrong is worse than o
 layout view. The truth image is the server's own composite, and the canvas sits **over** it: after a
 gesture ends, the backdrop refreshes from `…/preview` (debounced ~600 ms, coalesced, one in flight)
 and the box layer is drawn on top of it. While a refresh is in flight the stale image is dimmed and
-labelled "previous render". *Rejected:* CSS blend approximation (a second source of visual truth);
-per-`pointermove` server calls (unusable latency, one storage object per frame); a browser WebGL
-port of the engine (that is P4's unification, not an authoring tool).
+labelled "previous render".
+
+Two facts about `…/preview` decide how that refresh has to be built (measured, not assumed): it reads
+the template's **stored** slot rows (`preview/route.ts:100-112`, `SLOT_COLUMNS`), so a drag that has not
+been saved would not appear in it; and it needs a `sample` file part (`preview.ts` `MAX_SAMPLE_BYTES`),
+which the console holds in memory from the admin's own picker. So B1 (a) extends `PreviewOverrides` with
+draft slots — a `slotsJson` part validated **per row** by the existing `parseStudioSlotFields`
+(`authoring.ts:301`, which already returns snake_case storage-shaped rows, so `slotRows` needs no new
+mapping) — and (b) re-sends the same in-memory `File` on gesture-end. When no sample has been chosen the
+canvas says so and draws on the template alone; it does not invent a placeholder face.
+
+*Rejected:* auto-saving on every gesture so the stored rows match the screen (it would write rows the
+admin has not committed, against a replace-semantics route, for every drag); CSS blend approximation (a
+second source of visual truth); per-`pointermove` server calls (unusable latency, one storage object per
+frame); a browser WebGL port of the engine (that is P4's unification, not an authoring tool).
 
 **D2 — One authored geometry module, vendored into the admin and byte-pinned.** `shared/` cannot be
 the home: each app is its own Railway Docker build context (`frontend-web/Dockerfile:6` copies
 `package*.json`, `:33` copies `.`, `railway.json` sets `dockerfilePath: Dockerfile`), so a
 repo-root package is invisible to both production images unless the owner changes each service's build
-root — a deploy-config change that is not mine to make. Instead: the module stays in
-`frontend-web/src/lib/rendering/blend/` as the authority; `scripts/sync-template-layout.sh` copies it
-verbatim into `frontend-admin/src/lib/template-layout/vendor/placement.ts` under a one-line generated
-header, and `frontend-admin/tests/admin/contests/template-layout-sync.test.ts` (node env, reads both
-files with `fs`) fails when `cmp` reports drift. One file is
-authored; the copy is mechanical; the pin is a test. *Rejected:* hand-maintained duplicate (two
+root — a deploy-config change that is not mine to make. Nor can `placement.ts` be copied as it stands:
+it imports `sharp` at `:26` and three `@/src/...` type paths at `:27-29`, and the admin resolves `@` to
+its own `./src`, so a verbatim copy would drag a native image library into the console and fail to
+compile. So the shape is an **extraction**:
+
+- new file `frontend-web/src/lib/rendering/blend/layout-core.ts`, **zero imports** — `Rect`,
+  `LayoutParams` (just `subjectFill`), `PlacementSlot` (the six fields `planPlacement` reads),
+  `SubjectMetricsCore` (the eight it reads), `PhotoMode`, `CanvasSize`, `Placement`, the three
+  constants, `projectFace`, `resolveAnchor`, `planPlacement`, and the new `projectToScreen`. The
+  declared shapes are structural subsets, so real `SlotConfig` / `BlendParams` / `SubjectMetrics` values
+  stay assignable to them and nothing at the call sites changes.
+- `placement.ts` keeps `resolvePhotoMode` (the sharp-dependent probe) and re-exports the core, so its two
+  source importers (`blend/composite.ts`, `imageCompositor.ts`) and its three existing specs
+  (`tests/unit/photo-jobs/blend/{placement,shadow}.test.ts`,
+  `tests/unit/rendering/compositor-blend.test.ts` — censused) are untouched.
+- `scripts/sync-template-layout.sh` copies `layout-core.ts` **byte-for-byte, no header** into
+  `frontend-admin/src/lib/template-layout/vendor/layout-core.ts`, provenance living in that directory's
+  `README.md`; `frontend-admin/tests/admin/contests/template-layout-sync.test.ts` (node env, `fs`)
+  fails on any `cmp` difference, and a sibling assertion keeps the vendored file import-free — a future
+  edit that adds `import sharp from 'sharp'` there fails the pin rather than the console. *Rejected:* hand-maintained duplicate (two
 sources, which this arc keeps fixing); `@shared` alias (declared in `frontend-admin/tsconfig.json:29-31`
 and empty — `git ls-files shared` prints 0 — and `frontend-web` has no such alias); the
 `web-proxy` projection endpoint (a request per frame).
