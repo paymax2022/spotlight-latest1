@@ -430,7 +430,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const AUTHORED = resolve(__dirname, '../../../../../frontend-web/src/lib/rendering/blend/layout-core.ts');
+const AUTHORED = resolve(__dirname, '../../../../frontend-web/src/lib/rendering/blend/layout-core.ts');
 const VENDORED = resolve(__dirname, '../../../src/lib/template-layout/vendor/layout-core.ts');
 
 describe('vendored layout-core', () => {
@@ -507,19 +507,26 @@ shared repo-root package would ship in neither image.
 - [ ] **Step 4: Run the sync, then the test**
 
 Run: `bash scripts/sync-template-layout.sh && cd frontend-admin && npx vitest run tests/admin/contests/template-layout-sync.test.ts`
-Expected: the script prints `copied <n> lines to frontend-admin/src/lib/template-layout/vendor/layout-core.ts`, then 3 tests PASS. Record `n`.
+Expected: the script prints `copied <n> lines to frontend-admin/src/lib/template-layout/vendor/layout-core.ts`, then 3 tests PASS. Recorded value: **214 lines**, and `shasum -a 256` of both files matches (`bc638a5f…` at the time of writing).
+
+Count the `../` segments against the test file's own directory, not against memory: from `frontend-admin/tests/admin/contests`, three ups reach `frontend-admin` (so `VENDORED` is `../../../src/…`) and **four** reach the repo root (so `AUTHORED` is `../../../../frontend-web/…`). A fifth up resolves above the worktree, and because every case in this file reads `VENDORED` first, that mistake stays invisible until the drift comparison is the one that fails.
+
+Then the whole admin suite, because a file under `src/` is now inside both apps' compile and test reach: `npx vitest run tests/admin` must show **my new file plus the four survivors** — measured 5 files / 73 tests (70 + 3) with the same 10 `Failed to start forks worker` errors and exit code 1, which is that suite's pre-existing state. An 11th error means a pragma is missing; `npm run type-check` stays rc=0.
 
 - [ ] **Step 5: Prove the pin actually pins (mutation check)**
 
-Run:
+Run from the repo root:
 
 ```bash
 printf '\n// drift\n' >> frontend-admin/src/lib/template-layout/vendor/layout-core.ts
-cd frontend-admin && npx vitest run tests/admin/contests/template-layout-sync.test.ts 2>&1 | grep -E 'byte-identical|failed' | head -3
-cd . && git checkout -- frontend-admin/src/lib/template-layout/vendor/layout-core.ts
+(cd frontend-admin && npx vitest run tests/admin/contests/template-layout-sync.test.ts) 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | grep -E '✓|×|Tests  '
+bash scripts/sync-template-layout.sh
+shasum -a 256 frontend-web/src/lib/rendering/blend/layout-core.ts frontend-admin/src/lib/template-layout/vendor/layout-core.ts
 ```
 
-Expected: the "byte-identical" test FAILS while the file is mutated, and the re-copy passes. Paste the red into the PR body. (`git checkout --` here restores a file the script just regenerated, so nothing is lost; re-run the script if the copy ever looks wrong.)
+Expected: `× is byte-identical to the file the compositor runs` while mutated — the other two cases stay green, because a comment is not an import. Paste the red into the PR body.
+
+Restore with the sync script, not `git checkout --`: the copy is **untracked until Step 6 commits it**, so `git checkout -- <path>` exits `1` with `pathspec … did not match any file` and the `// drift` line stays in the file. The shasum pair above is the proof the restore happened, and it is the same proof the script's own `cmp` gives.
 
 - [ ] **Step 6: Commit**
 
