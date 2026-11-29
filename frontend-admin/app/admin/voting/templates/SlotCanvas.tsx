@@ -17,12 +17,21 @@
  * The component is also stateless by design, like TemplateStudio.tsx: the
  * selection lives in `EditorState`, so a local copy would be a second answer to
  * "what is selected" and only one of them is gated by the reducer's tests.
+ *
+ * The toolbar and the arrow keys are dispatchers of the same kind, and they live
+ * here for one reason: `undo`, `setZ`, `setAspectLock`, `addSlot` and
+ * `deleteSelected` are correct in the reducer and had no way to be reached from
+ * the screen. What the component is allowed to decide is *when a button is
+ * available* (`CANVAS_TOOLS`, whose predicates mirror the reducer's own guards)
+ * and nothing else — the effect of a click is exactly the effect of the chord,
+ * because both are one `reduceEditor` call.
  */
-import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
+import { editorKeyAction } from '@/lib/template-layout/keys';
 import { reduceEditor } from '@/lib/template-layout/editor';
 import { projectToScreen } from '@/lib/template-layout/vendor/layout-core';
-import type { EditorState, HandleId } from '@/lib/template-layout/types';
+import type { EditorAction, EditorSlot, EditorState, HandleId } from '@/lib/template-layout/types';
 
 /** What the in-flight gesture is: a body drag, a corner/edge handle, or the rotate knob. */
 type Gesture = 'move' | 'rotate' | HandleId;
@@ -45,6 +54,68 @@ const NOTE: CSSProperties = {
   position: 'absolute', margin: 0, padding: '4px 8px', fontSize: 11, borderRadius: 4,
   background: 'rgba(0,0,0,0.55)', color: '#fff',
 };
+
+const BAR: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginBottom: 6 };
+const TOOL: CSSProperties = {
+  fontSize: 11, lineHeight: '20px', padding: '0 8px', borderRadius: 4, cursor: 'pointer',
+  border: `1px solid ${colors.inputBorder}`, background: colors.card, color: colors.text,
+};
+
+/** The buttons the bar draws, in the order it draws them. */
+export type CanvasToolId = 'undo' | 'redo' | 'front' | 'back' | 'raise' | 'lower' | 'aspect' | 'add' | 'delete';
+
+export interface CanvasTool {
+  id: CanvasToolId;
+  label: string;
+  /** The tooltip is where the chord is stated, so a button without one must not claim one. */
+  title: string;
+  /** `null` for a state the button cannot act on — the same guard `disabled` reads. */
+  action: (state: EditorState) => EditorAction | null;
+  disabled: (state: EditorState) => boolean;
+}
+
+/**
+ * The boxes a gesture may legally act on: a non-empty selection with nothing published in
+ * it. The reducer's `refusalFor` blocks the whole gesture on one locked member, so the
+ * bar must grey on `every`, not on `some` — otherwise it offers a button that only ever
+ * prints a sentence.
+ */
+function movable(state: EditorState): boolean {
+  const hit = state.slots.filter((s) => state.selection.includes(s._key));
+  return hit.length > 0 && hit.every((s) => !s.locked);
+}
+
+/** One editable box, and only one: a ratio is a property of a single slot, not of a pair. */
+function sole(state: EditorState): EditorSlot | null {
+  const hit = state.slots.filter((s) => state.selection.includes(s._key));
+  return hit.length === 1 && !hit[0].locked ? hit[0] : null;
+}
+
+/** A row whose every slot is published has nothing draftable in it, so not even `+ Slot` applies. */
+function publishedOnly(state: EditorState): boolean {
+  return state.slots.length > 0 && state.slots.every((s) => s.locked);
+}
+
+/**
+ * Written as data, not as nine JSX blocks, so the availability rules are functions a test
+ * can call. `initialEditor([])` is a real state here — the page mounts the canvas for a
+ * template whose slot list failed to load — and `addSlot` is then the only way out.
+ */
+export const CANVAS_TOOLS: CanvasTool[] = [
+  { id: 'undo', label: '↶', title: 'Undo the last gesture (⌘Z / Ctrl+Z)', action: () => ({ type: 'undo' }), disabled: (s) => s.past.length === 0 },
+  { id: 'redo', label: '↷', title: 'Redo (⇧⌘Z / Ctrl+Y)', action: () => ({ type: 'redo' }), disabled: (s) => s.future.length === 0 },
+  { id: 'front', label: 'Front', title: 'Bring the selection to the front', action: () => ({ type: 'setZ', mode: 'front' }), disabled: (s) => !movable(s) },
+  { id: 'back', label: 'Back', title: 'Send the selection to the back', action: () => ({ type: 'setZ', mode: 'back' }), disabled: (s) => !movable(s) },
+  { id: 'raise', label: 'Raise', title: 'Bring the selection forward one place', action: () => ({ type: 'setZ', mode: 'raise' }), disabled: (s) => !movable(s) },
+  { id: 'lower', label: 'Lower', title: 'Send the selection back one place', action: () => ({ type: 'setZ', mode: 'lower' }), disabled: (s) => !movable(s) },
+  {
+    id: 'aspect', label: '1:1', title: 'Lock the width-to-height ratio for the next resize',
+    action: (s) => { const one = sole(s); return one ? { type: 'setAspectLock', key: one._key, locked: !one.aspectLock } : null; },
+    disabled: (s) => sole(s) === null,
+  },
+  { id: 'add', label: '+ Slot', title: 'Add a slot at the top of the stack', action: () => ({ type: 'addSlot' }), disabled: publishedOnly },
+  { id: 'delete', label: 'Delete', title: 'Delete the selection (Delete or ⌫)', action: () => ({ type: 'deleteSelected' }), disabled: (s) => !movable(s) },
+];
 
 export interface SlotCanvasProps {
   state: EditorState;
@@ -121,6 +192,19 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     onState(next);
   }
 
+  /**
+   * The one exit for a gesture that is not a pointer drag — a chord or a button.
+   *
+   * Two rules live here. The state is published whether or not geometry moved, because the
+   * refusal sentence and the ratio toggle are both answers the admin has to see. The re-
+   * preview is not: `revision` counts committed gestures (types.ts:42), so a refused delete
+   * or a ratio toggle cannot queue a render of a layout that did not change.
+   */
+  function commit(next: EditorState) {
+    apply(next);
+    if (next.revision !== state.revision) onGestureEnd(next);
+  }
+
   function begin(ev: ReactPointerEvent, action: Gesture, key: string) {
     ev.stopPropagation();
     // Capture on the element the handler is attached to, so the frame's move/end
@@ -173,80 +257,142 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     onGestureEnd(latest.current);
   }
 
+  /**
+   * Arrow keys, Delete and the undo chords. The map lives in `keys.ts` as a pure function
+   * because nothing in this package can fire a keyboard event in a test; the two lines below
+   * are the only thing between a chord and the reducer.
+   *
+   * The base is the `state` prop, not `latest.current`: the canvas mount in `page.tsx`
+   * re-derives the prop from `slotDrafts` through `mergeCanvas` on every render, and discrete
+   * events flush before the next one arrives, so the prop is the freshest answer and the ref
+   * is the one that can be behind a row switch.
+   */
+  function key(ev: ReactKeyboardEvent<HTMLDivElement>) {
+    const action = editorKeyAction(ev.key, { shift: ev.shiftKey, meta: ev.metaKey, ctrl: ev.ctrlKey, alt: ev.altKey });
+    if (!action) return;
+    ev.preventDefault();
+    commit(reduceEditor(state, action));
+  }
+
+  /** A button and its chord dispatch the same action, so they share the guard and the exit. */
+  function runTool(tool: CanvasTool) {
+    const action = tool.action(state);
+    if (!action) return;
+    commit(reduceEditor(state, action));
+    // Focus stays on the button after a click, and the handler is on the frame: without this
+    // the bar would advertise a keyboard and then break it on the first click.
+    frame.current?.focus();
+  }
+
   return (
-    <div
-      ref={frame}
-      data-testid="slot-canvas"
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={end}
-      style={{ position: 'relative', width: '100%', aspectRatio: `${state.canvas.width} / ${state.canvas.height}`, touchAction: 'none', border: `1px solid ${colors.border}`, borderRadius: 6, overflow: 'hidden', background: colors.bg }}
-    >
-      {/* The composite when there is one, the raw template when there is not: a box
-          dragged over the template is placement, and the note below says so. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={backdropUrl ?? templateUrl}
-        alt={backdropUrl ? `The rendered composite for ${templateName}` : templateName}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', opacity: refreshing ? 0.45 : 1 }}
-      />
-      {backdropUrl === null && (
-        <p style={{ ...NOTE, left: 8, bottom: 8 }}>
-          Choose a sample image to see the real composite — boxes below are placement only.
-        </p>
-      )}
-      {refreshing && (
-        <p data-testid="stale-flag" style={{ ...NOTE, right: 8, top: 8 }}>previous render</p>
-      )}
-
-      {state.guides.map((g) => (
-        <div
-          /* `axis`+`matchedKey` alone can repeat: snapping.ts:66 dedupes a pair only
-             when the positions are within 0.5 % of each other, so a slot that meets
-             one reference on both its left and its right edge legitimately reports
-             two lines. The triple cannot repeat — an exact repeat is what :66 drops. */
-          key={`${g.axis}-${g.matchedKey}-${g.position}`}
-          data-guide={g.axis}
-          style={{ position: 'absolute', background: colors.warning, ...(g.axis === 'x' ? { left: `${g.position}%`, top: 0, width: 1, height: '100%' } : { top: `${g.position}%`, left: 0, height: 1, width: '100%' }) }}
+    <>
+      <div role="toolbar" aria-label="Slot canvas tools" style={BAR}>
+        {CANVAS_TOOLS.map((tool) => {
+          const off = tool.disabled(state);
+          return (
+            <button
+              key={tool.id}
+              type="button"
+              data-canvas-action={tool.id}
+              title={tool.title}
+              disabled={off}
+              onClick={() => runTool(tool)}
+              style={{ ...TOOL, cursor: off ? 'not-allowed' : 'pointer', opacity: off ? 0.45 : 1 }}
+            >
+              {tool.label}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        ref={frame}
+        data-testid="slot-canvas"
+        tabIndex={0}
+        aria-label={`${templateName} slot canvas — arrow keys nudge, Shift+arrows nudge by 10, Delete removes the selection`}
+        onKeyDown={key}
+        onPointerMove={move}
+        onPointerUp={end}
+        onPointerCancel={end}
+        style={{ position: 'relative', width: '100%', aspectRatio: `${state.canvas.width} / ${state.canvas.height}`, touchAction: 'none', border: `1px solid ${colors.border}`, borderRadius: 6, overflow: 'hidden', background: colors.bg }}
+      >
+        {/* The composite when there is one, the raw template when there is not: a box
+            dragged over the template is placement, and the note below says so. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={backdropUrl ?? templateUrl}
+          alt={backdropUrl ? `The rendered composite for ${templateName}` : templateName}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', opacity: refreshing ? 0.45 : 1 }}
         />
-      ))}
+        {backdropUrl === null && (
+          <p style={{ ...NOTE, left: 8, bottom: 8 }}>
+            Choose a sample image to see the real composite — boxes below are placement only.
+          </p>
+        )}
+        {refreshing && (
+          <p data-testid="stale-flag" style={{ ...NOTE, right: 8, top: 8 }}>previous render</p>
+        )}
+        {/*
+          The reducer's own sentence, verbatim (types.ts:40). Without this, pressing Delete on
+          the only contestant slot does nothing at all: the box stays, the selection stays, and
+          the admin has no way to tell a refused gesture from a dead button. `role="status"` so
+          the reason is announced, and it clears with the refusal because a message that outlives
+          the gesture that caused it reads as a property of the layout.
+        */}
+        {state.refusal && (
+          <p data-testid="canvas-refusal" role="status" style={{ ...NOTE, right: 8, bottom: 8, background: tint(colors.danger, 0.9) }}>
+            {state.refusal.reason}
+          </p>
+        )}
 
-      {state.slots.map((s) => {
-        const box = projectToScreen({ left: s.x, top: s.y, width: s.width, height: s.height }, state.canvas);
-        const selected = state.selection.includes(s._key);
-        const editable = !s.locked;
-        return (
+        {state.guides.map((g) => (
           <div
-            key={s._key}
-            data-slot={s._key}
-            data-locked={s.locked ? 'true' : 'false'}
-            onPointerDown={(ev) => { if (editable) begin(ev, 'move', s._key); }}
-            style={{
-              position: 'absolute', left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`,
-              boxSizing: 'border-box', cursor: editable ? 'move' : 'not-allowed',
-              border: `2px solid ${s.locked ? colors.muted : selected ? colors.primary : colors.info}`,
-              background: selected && editable ? tint(colors.primary, 0.18) : 'transparent',
-              transform: s.rotation ? `rotate(${s.rotation}deg)` : undefined,
-            }}
-          >
-            <span style={TAG}>{s.slotName || s.slotType}</span>
-            {selected && editable && (
-              <>
-                {HANDLES.map((h) => (
-                  <span
-                    key={h}
-                    data-handle={h}
-                    data-slot={s._key}
-                    onPointerDown={(ev) => begin(ev, h, s._key)}
-                    style={{ position: 'absolute', width: 10, height: 10, background: '#fff', border: `1px solid ${colors.primary}`, borderRadius: 2, cursor: `${h}-resize`, ...HANDLE_STYLE[h] }}
-                  />
-                ))}
-                <span data-handle="rotate" data-slot={s._key} onPointerDown={(ev) => begin(ev, 'rotate', s._key)} style={{ position: 'absolute', left: '50%', top: -22, transform: 'translateX(-50%)', width: 12, height: 12, borderRadius: '50%', background: colors.warning, cursor: 'grab' }} />
-              </>
-            )}
-          </div>
-        );
-      })}
-    </div>
+            /* `axis`+`matchedKey` alone can repeat: snapping.ts:66 dedupes a pair only
+               when the positions are within 0.5 % of each other, so a slot that meets
+               one reference on both its left and its right edge legitimately reports
+               two lines. The triple cannot repeat — an exact repeat is what :66 drops. */
+            key={`${g.axis}-${g.matchedKey}-${g.position}`}
+            data-guide={g.axis}
+            style={{ position: 'absolute', background: colors.warning, ...(g.axis === 'x' ? { left: `${g.position}%`, top: 0, width: 1, height: '100%' } : { top: `${g.position}%`, left: 0, height: 1, width: '100%' }) }}
+          />
+        ))}
+
+        {state.slots.map((s) => {
+          const box = projectToScreen({ left: s.x, top: s.y, width: s.width, height: s.height }, state.canvas);
+          const selected = state.selection.includes(s._key);
+          const editable = !s.locked;
+          return (
+            <div
+              key={s._key}
+              data-slot={s._key}
+              data-locked={s.locked ? 'true' : 'false'}
+              onPointerDown={(ev) => { if (editable) begin(ev, 'move', s._key); }}
+              style={{
+                position: 'absolute', left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`,
+                boxSizing: 'border-box', cursor: editable ? 'move' : 'not-allowed',
+                border: `2px solid ${s.locked ? colors.muted : selected ? colors.primary : colors.info}`,
+                background: selected && editable ? tint(colors.primary, 0.18) : 'transparent',
+                transform: s.rotation ? `rotate(${s.rotation}deg)` : undefined,
+              }}
+            >
+              <span style={TAG}>{s.slotName || s.slotType}</span>
+              {selected && editable && (
+                <>
+                  {HANDLES.map((h) => (
+                    <span
+                      key={h}
+                      data-handle={h}
+                      data-slot={s._key}
+                      onPointerDown={(ev) => begin(ev, h, s._key)}
+                      style={{ position: 'absolute', width: 10, height: 10, background: '#fff', border: `1px solid ${colors.primary}`, borderRadius: 2, cursor: `${h}-resize`, ...HANDLE_STYLE[h] }}
+                    />
+                  ))}
+                  <span data-handle="rotate" data-slot={s._key} onPointerDown={(ev) => begin(ev, 'rotate', s._key)} style={{ position: 'absolute', left: '50%', top: -22, transform: 'translateX(-50%)', width: 12, height: 12, borderRadius: '50%', background: colors.warning, cursor: 'grab' }} />
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }

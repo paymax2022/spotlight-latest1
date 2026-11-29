@@ -990,7 +990,7 @@ export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
  * carries no CHECK (20260405700000:121) and `validateSlots` only requires a finite
  * number (slots/route.ts:82-89). So these are the editor's own guard rails, chosen
  * from what the renderer does with the value: a non-positive `scale` is silently
- * treated as 1 by `planPlacement` (placement.ts:88 requires `> 0`), and an unbounded
+ * treated as 1 by `planPlacement` (layout-core.ts:99 requires `> 0`), and an unbounded
  * one lets `imageCompositor.ts:237` compute a box far larger than the canvas, which
  * then composites to a mostly-empty image. 12 px is the smallest box a handle grab
  * survives at.
@@ -2111,7 +2111,7 @@ Carried into Task 9: the preview this replaces guards its division (`page.tsx:64
 
 **Files:**
 - Modify: `frontend-admin/app/admin/voting/templates/page.tsx` (`:641-664` replaced; `updateSlot` reused; `slotDrafts` <-> `EditorState`)
-- Modify: `frontend-admin/app/admin/voting/templates/page.tsx:700` (the numeric field list)
+- Modify: `frontend-admin/app/admin/voting/templates/page.tsx` (the numeric field list — the `(['slotOrder', 'x', …] as const).map(…)` row that already renders ten editable fields)
 - Test: `frontend-admin/tests/admin/contests/slot-canvas-mount.test.ts`
 
 **Interfaces:**
@@ -2416,6 +2416,123 @@ which is why Step 6 runs both; and `[data-slot="hero"]` is **not** a unique sele
 once a box is selected, because the handles repeat the attribute — Task 12's
 measurement must use `div[data-slot=…]`. The scratch route and the copied
 `.env.local` are untracked and get deleted before the push (Task 13).
+
+#### Execution record (2026-11-29, Task 9b) — the toolbar and the keyboard
+
+**Why the task exists.** Tasks 4–7 gated twelve arms of `EditorAction` in
+`editor.test.ts`, and Task 8's canvas dispatched four of them (`select`, `drag`,
+`resize`, `setRotation`). The other eight had correct implementations and no caller, so
+the plan's own deliverable — an admin editing a template — could not undo, delete,
+re-order, add a slot, nudge with arrows or lock a ratio. Task 9b is not a renumbering:
+it is the reachability half of Task 8, split out because it needed its own red.
+
+**What was built.** Three seams, each testable without a DOM (frontend-admin's jsdom
+corpus cannot start a forks worker on this Node; `editor.test.ts`'s header carries the
+measurement):
+
+- `src/lib/template-layout/keys.ts` — `editorKeyAction(key, mods): EditorAction | null`,
+  plus `NUDGE_PX = 1` and `NUDGE_BIG_PX = 10`. Bare arrows nudge, Shift+arrows nudge by
+  ten, Delete/Backspace delete, Escape clears, ⌘/Ctrl+Z undoes, the shifted chord and
+  Ctrl+Y redo. Everything else is `null`, and `const bare = !mods.meta && !mods.ctrl &&
+  !mods.alt` refuses the browser's own chords (Cmd+← is "back").
+- `CANVAS_TOOLS` exported from `SlotCanvas.tsx` — nine `{ id, label, title, action,
+  disabled }` entries. The predicates (`movable`, `sole`, `publishedOnly`) are functions
+  of `EditorState`, so the grey-out rule and the reducer rule can be *called* in a test
+  rather than quoted from source.
+- In the component: `tabIndex={0}` + `onKeyDown={key}` on the frame, a `role="toolbar"`
+  bar rendered **before** the frame (the frame is `overflow: hidden` and
+  aspect-ratio-sized, so a bar inside it would be cropped on a tall canvas), and the
+  refusal note under the existing `refreshing` note with `role="status"`.
+
+**Red first.** The two new describes went in before the implementation. `slot-canvas.test.tsx`
+printed `Tests 12 failed | 13 passed (25)` — the twelve being exactly the toolbar and
+affordance tests — and `editor.test.ts`'s `mergeCanvas` describe printed 3 failures
+against a module that did not export the function yet.
+
+**Green.** `slot-canvas.test.tsx` 25, `keys.test.ts` 8, `editor.test.ts` 45,
+`slot-canvas-mount.test.ts` 12 = 90 in one run. Scoped totals: `tests/admin/contests`
+167 (9 files, from 143 at Task 12), `tests/admin` 176 (10 files).
+`npm run type-check` rc=0. The CI admin lane's other command,
+`NODE_ENV=production npm run check:mock-flags`, rc=0 (`✔ No unlisted modules ship mock.`).
+
+**The bug this task earned.** Making `setAspectLock` reachable immediately exposed that
+the page's local `mergeCanvas` rebuilt `state.slots` from `slotDrafts` on every render,
+and `commitEditor` strips `aspectLock` because it is not a column — so the ratio flag was
+set, then dropped before the next paint: a button that looked wired and did nothing, with
+a green reducer suite the whole time. The fix moved `mergeCanvas` into
+`src/lib/template-layout/editor.ts` and gave it the ratio carry
+(`types.ts` calls it view state; `locked` needs no such carry because `toEditorSlot`
+re-derives it from the template row). Now it has unit tests, and Mutant M11 kills it.
+
+**A pin narrowed, then reverted.** My first draft replaced Task 9's
+`not.toMatch(/reduceEditor\(latest\.current/)`) with three arm-specific negatives,
+reasoning that a keyboard gesture has to compose on the ref. That is wrong here: the
+mount passes `state={mergeCanvas(canvasEditor, slotDrafts.map(…), t)}`, so the prop is
+re-derived from the form every render and the ref is the one thing that can be *behind*
+it after a row switch — building on the ref could resurrect a closed template's slots. The
+strict pin is restored verbatim and the keyboard/toolbar handlers dispatch against
+`state`; `commit()` publishes always but calls `onGestureEnd` only when
+`next.revision !== state.revision`, so a refusal renders its sentence without queueing a
+sharp render of unchanged geometry (M4 is that claim's mutant).
+
+**Mutation battery — 13 mutants, survivors 0.** Each mutant applied by unique-anchor
+replace, the spec run, then `cp` restored and verified against the pre-mutation sha256
+(`SlotCanvas.tsx 1472dc8a09…`, `keys.ts ed834f6d39…`, `editor.ts d2d90fe6f6…`):
+
+| # | Mutation | Verdict |
+|---|---|---|
+| M1 | `movable`: `every` → `some` | RED 1/25 |
+| M2 | `sole`: `length === 1` → `>= 1` | RED 1/25 |
+| M3 | undo `disabled` → always enabled | RED 2/25 |
+| M4 | preview gated on nothing | RED 1/25 |
+| M5 | refusal renders generic prose | RED 1/25 |
+| M6 | add never greyed | RED 1/25 |
+| M7 | no `frame.current?.focus()` | RED 1/25 |
+| M8 | redo chord → always undo | RED 1/8 |
+| M9 | `bare` guard removed | RED 1/8 |
+| M10 | markup ignores `disabled` | RED 1/25 |
+| M11 | merge drops the ratio lock | RED 1/45 |
+| M12 | merge reads drafts, not the view | RED 1/45 |
+| M13 | `role="toolbar"` → `role="group"` | RED 1/25 |
+
+Two harness notes worth keeping: the driver refuses — correctly — a mutant whose anchor
+isn't unique, and my first table carried a trailing comma the source did not have, so M3
+and M6 printed `NOT APPLIED` and the file was restored untouched; and rewriting those two
+probe lines with `sed -i ''` matched nothing and silently re-ran the *old* script, which
+is why the rerun reported the same "anchor occurs 0 times". Regenerating the script from
+its header is the fix; trusting an in-place edit of a probe is not.
+
+**Package-wide.** `npx vitest run` reports **28 files / 332 tests passed** alongside **71**
+unhandled `Failed to start forks worker` errors (undici 8.12.3 binds
+`zlib.createZstdDecompress`; `editor.test.ts`'s header and
+`template-studio-request.test.ts` carry the original measurement). The errors are counted
+separately from the tally, so the package-level exit status carries no information about
+this diff — which is why every count above is a scoped run. Ten of the 71 land in
+`tests/admin`, all in jsdom files this task does not touch.
+
+**Citation sweep.** Making the toolbar reachable shifted files again, so the numeric
+references this arc writes were re-opened and corrected: `keys.ts` and `keys.test.ts`
+pointed at `editor.test.ts:29-37` for the worker measurement, which is the fixture's
+closing brace — they now name the two headers that actually record it; `types.ts` cited
+`slots/route.ts:82-91` for `validateSlots`'s finiteness rule, which Task 10 moved to
+`src/server/template-studio/slots.ts`, and `layout-core.ts:98` for the `> 0` test that
+lives on 99; `editor.ts` cited `types.ts:22` for `aspectLock` and now names the field.
+Verified correct as written: `TemplateStudio.tsx:155` (`const locked = template.status
+!== 'draft'`), `contestTemplatesService.ts:33-40` and `:57`, `imageCompositor.ts:237`
+(`boxWidth = Math.round(slot.width * slot.scale)`), `template-resolver.ts:124`
+(`export function toSlot`), the migration cites `20260405700000:121` and `:126-127`,
+`snapping.ts:66`, and `types.ts:40/42/44` for refusal, revision and the guides block.
+The web side had the same class of drift: `src/server/template-studio/slots.ts` cited
+`slots/route.ts:58-121` and `:13-121` for a block that Task 10 deleted from that route, and
+`template-studio-slots.test.ts` cited `slots/route.ts:58` for a local that no longer exists
+there — both now name the commit (`6f231cf80`) whose parent still has those lines, and the
+plan's Task 5 code block carries the `placement.ts:88` → `layout-core.ts:99` correction.
+Task 1's own `placement.ts:31-167` / `:26-167` cites stay as they are: they describe the
+tree the extraction was written against, which is the point of that step.
+
+**Left for Task 13.** Retire `app/scratch-slot-canvas/` and the port-3005 `next dev
+--webpack` server; run the admin gates and the web suite, including the blend lane; then
+push and open PR #1190 against `feat/contest-template-studio`.
 
 ---
 

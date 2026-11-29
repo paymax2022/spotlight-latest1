@@ -2,8 +2,8 @@
  * `template_slots` rules: what a slot row must contain, and how a validated slot
  * becomes a storage row.
  *
- * These rules lived inside the PUT route (`slots/route.ts:58-121`), which was fine
- * while saving was the only thing that needed them. The studio's preview now answers
+ * These rules lived inside the PUT route (its lines 58-121 before 6f231cf80), which was
+ * fine while saving was the only thing that needed them. The studio's preview now answers
  * questions about **unsaved** geometry, and it must apply the same rules: a preview
  * that accepts a shape the writer would refuse shows the operator a composite they
  * cannot create. So the validator moved here rather than being copied, and the PUT
@@ -15,7 +15,8 @@
  */
 import { parseStudioSlotFields } from './authoring';
 
-// ---- moved from app/api/admin/voting/contest-templates/[templateId]/slots/route.ts:13-121
+// ---- moved verbatim from app/api/admin/voting/contest-templates/[templateId]/slots/route.ts
+// ---- (lines 13-121 at 6f231cf80^); the route now imports this module
 const VALID_SLOT_TYPES = new Set(['contestant', 'runner_up', 'badge', 'logo', 'custom']);
 const VALID_CROP_MODES = new Set(['cover', 'contain', 'fill', 'none']);
 
