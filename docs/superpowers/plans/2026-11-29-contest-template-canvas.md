@@ -41,9 +41,13 @@
 | `frontend-admin/src/lib/template-layout/editor.ts` | created | `reduceEditor` — the state machine. |
 | `frontend-admin/src/lib/template-layout/snapping.ts` | created | Grid snap + alignment guides. |
 | `frontend-admin/tests/admin/contests/{editor,snapping}.test.ts` | created | Interaction semantics. |
-| `frontend-admin/app/admin/voting/templates/SlotCanvas.tsx` | created | Pointer listeners → actions; boxes ← projection. |
+| `frontend-admin/src/lib/template-layout/keys.ts` | created (Task 9b) | `editorKeyAction(key, mods)` — the chord table, plus `NUDGE_PX`/`NUDGE_BIG_PX`. |
+| `frontend-admin/tests/admin/contests/keys.test.ts` | created (Task 9b) | The map called directly: which keys it maps, which chords it must not claim. |
+| `frontend-admin/app/admin/voting/templates/SlotCanvas.tsx` | created | Pointer listeners → actions; boxes ← projection; toolbar (`CANVAS_TOOLS`) and keydown routing (Task 9b). |
 | `frontend-admin/tests/admin/contests/slot-canvas.test.tsx` | created | Static-markup assertions (`renderToStaticMarkup`). |
-| `frontend-admin/app/admin/voting/templates/page.tsx` | modified | Mounts the canvas in place of the dead preview at `:642-664`. |
+| `frontend-admin/tests/admin/contests/slot-canvas-mount.test.ts` | created (Task 9) | The page wires the canvas: source pins on the mount, the state prop and the gesture callback. |
+| `frontend-admin/tests/admin/contests/template-studio-request.test.ts` | modified (Task 9) | `slotsJsonForPreview` must equal what `saveSlots` actually sends. |
+| `frontend-admin/app/admin/voting/templates/page.tsx` | modified | Mounts the canvas in the slot editor (the `<SlotCanvas>` block) where the preview-only grid was; `queueCanvasPreview` coalesces a committed gesture into one preview. |
 | `frontend-web/src/server/template-studio/slots.ts` | created | `validateSlots` + the row mapper, moved out of the PUT route unchanged. |
 | `frontend-web/app/api/admin/voting/contest-templates/[templateId]/slots/route.ts` | modified | Imports them; PUT behaviour and every refusal sentence identical. |
 | `frontend-web/tests/unit/voting/{template-studio-slots,preview-draft-slots}.test.ts` | created | The rules themselves, and which rows reach `buildPreview`. |
@@ -3519,6 +3523,75 @@ Read the `integration-verify` job log with the timestamp strip from Global Const
 - [ ] **Step 5: Report**
 
 State: head sha, the check-run census (names and verdicts from `gh api …/check-runs`, paginated), the PR URL, and what is **not** proven by any of it — the browser pass at Task 9 Step 7 is a human observation, not a gate.
+
+#### Execution record (2026-11-29, Task 13)
+
+**Step 0, and the trap it set.** `frontend-admin/app/scratch-slot-canvas/` was deleted
+(backed up to `/tmp/scratch-slot-canvas-page.tsx.bak`, sha256
+`81f9bc71757b9f296817db6bb4193e73d5a5a1354c79f7ce19b14e4caf2b3d16`), the port-3005 dev
+server was stopped (`lsof -ti tcp:3005` prints nothing), and
+`git status --porcelain | grep -v node_modules` is empty. What the plan did not predict is
+that removing the route invalidates the **generated** route types: `tsconfig.json` includes
+`.next/dev/types/**/*.ts`, and Next had already written
+`.next/dev/types/app/scratch-slot-canvas/page.ts` plus two references to it inside
+`.next/dev/types/validator.ts`. So the first `make tsc` on the finished branch returned
+**rc=2 with 4 `error TS`** — every one of them in `.next/dev/types/**` naming
+`app/scratch-slot-canvas/page.js`, none in a source file. Root cause is a stale build
+directory, not the diff, and `.gitignore:30` (`**/.next/`) is why the CI lane never sees
+it: the fix is to delete the stale output and let `next dev` regenerate it for the routes
+that exist (`rm -rf .next/dev/types`, dev boots, `grep -rln scratch-slot-canvas .next`
+→ 0 files, types present again: `routes.d.ts`, `validator.ts`). Re-run:
+**`make tsc` rc=0, `grep -c 'error TS'` → 0**, with `frontend-web`'s `tsc --noEmit` clean on
+the way. Recorded because a future task that deletes a route will hit the identical wall.
+
+**Admin gates, next to the baseline they are judged against.** `npx vitest run tests/admin`
+printed `Test Files 10 passed (10)`, `Tests 176 passed (176)`, `Errors 10 errors`
+against the baseline captured on `30b0bc1cc` of `4 passed (4)` / `70 passed (70)` / `Errors 10`
+— six new files, and the same ten worker-start deaths, no eleventh. `npm run type-check`
+rc=0 and `NODE_ENV=production npm run check:mock-flags` rc=0, printing
+`45 flags · 45 live · 0 allowlisted-mock · 0 unlisted-mock` and
+`✔ No unlisted modules ship mock.` The package-wide `npx vitest run` printed
+`28 passed (28)` files / `332 passed (332)` tests / `71 errors`; its exit status carries no
+information, because the worker deaths surface as unhandled errors rather than test failures.
+
+**Web gates.** The baseline command re-run verbatim,
+`npx vitest run tests/unit/photo-jobs tests/unit/voting` →
+`Test Files 94 passed | 1 skipped (95)`, `Tests 912 passed | 1 skipped | 1 todo (914)`, rc=0
+— the baseline row was `90 passed, 1 skipped (91)` / `872 passed, 1 skipped, 1 todo (874)`,
+so +40 tests and 0 failures. Each CI command was also run separately, so the numbers map
+1:1 onto the lane steps in `_reusable-frontend-web.yml`: `tests/unit/contests` +
+`tests/unit/voting` → `78 passed (78)` files, `749 passed | 1 todo (750)`;
+`tests/unit/golden-path` → `10 passed (10)` / `142 passed (142)`;
+`tests/unit/config` → `4 passed (4)` / `38 passed (38)`; `npm run test:money` →
+`25 passed (25)` / `338 passed (338)`; `tests/unit/photo-jobs` alone →
+`22 passed | 1 skipped (23)` / `201 passed | 1 skipped (202)`; `npm run contract:check` rc=0;
+`npx tsc --noEmit` rc=0; `npm run lint` rc=0 printing `✖ 484 problems (0 errors, …)` — the
+excerpt in `/tmp/t13-web.log` truncates the warning count, so only the zero-error half is
+quoted anywhere.
+
+**The gap this PR cannot close, stated for the reviewer.** `_reusable-frontend-web.yml` runs
+`tests/unit/golden-path`, `test:money`, `tests/unit/config`,
+`tests/unit/contests tests/unit/voting`, `contract:check`, `tsc`, `lint`, `build` —
+**nothing in CI runs `frontend-web/tests/unit/photo-jobs/**`**, which is where this branch's
+`layout-core.test.ts` and `canvas-lands.test.ts` live. A green `frontend-web` lane therefore
+proves nothing about the placement maths or the sharp composite; those two files are gated by
+this record's local runs only. Making that directory a lane is B3 (#1192).
+
+**What CI will actually vote on.** `ci.yml` and `ci-optimized.yml` both trigger
+`pull_request: branches: [main]`, so a PR based on `feat/contest-template-studio` gets **no
+run of either**; the workflows that fire on any base are `integration-verify.yml` (whose
+`Full tsc --noEmit (both frontends)` step is `make tsc`, the gate that just caught the stale
+`.next`) and `adr-guard.yml`. `python3 scripts/ci/required-checks.py --branch
+feat/contest-template-studio` exits with `no required checks resolve … (sections present:
+@main)`, i.e. the required-context list exists only for `main`, so lane verdicts — not a
+required list — are the acceptance signal here. The plan's `gh workflow run ci.yml --ref …`
+dispatch is what puts the ten module lanes on the head.
+
+**Boundaries, checked rather than asserted.** `git diff --name-only
+origin/feat/contest-template-studio...HEAD` covers 28 files (+7625 / −304) and greps to **0**
+matches for `^supabase/`, **0** for `ContestantImage`, and `git ls-files | grep -c
+'^frontend-admin/.next'` is **0**. Nothing was merged, nothing was deployed, no environment
+variable was read or written, no migration was added or applied.
 
 ---
 
