@@ -23,25 +23,12 @@
  */
 import { expect, Page, test } from '@playwright/test';
 import { mockAuth, mockPinStatus, seedSession } from '../helpers/auth';
-import { mockAmbientRequests } from '../helpers/common';
+import { mockAmbientRequests, mockBankList } from '../helpers/common';
 import { mockWallet } from '../helpers/wallet';
 
 // Metro compiles each route on first request; the transfers feature and then
 // /wallet/add are both heavy, so the widened budget belongs on the waits.
 const BUNDLE_TIMEOUT = 150_000;
-
-// Bank list for the funding screen's payout-account section. See the note on
-// openTransferWithBalance for why leaving it live loses the navigation.
-async function mockBankList(page: Page) {
-  await page.route('**/api/v1/transfers/banks**', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: { banks: [] } }),
-    });
-  });
-}
 
 /**
  * Sign in, land on Send Money, and type an amount over the given naira balance.
@@ -49,11 +36,10 @@ async function mockBankList(page: Page) {
  * Two live calls stand between the pill and the funding screen, and either one can
  * cancel the navigation this test asserts: the root-layout push bridges (visitor
  * notifications, active elections), covered by mockAmbientRequests, and
- * GET /api/v1/transfers/banks, fetched as /wallet/add mounts its bank picker.
- * This Metro serves a mockless build — src/config/mockPolicy.ts short-circuits the
- * transfers mock default on EXPO_PUBLIC_APP_ENV — so an unmocked call really goes out
- * with the seeded fake token and answers 401. The traces of the first two runs showed
- * what that costs:
+ * GET /api/v1/transfers/banks — fetched by Send Money itself and again as /wallet/add
+ * mounts its bank picker. This Metro serves a mockless build, so an unmocked call
+ * really goes out with the seeded fake token and answers 401, and the traces of the
+ * first runs showed what that costs:
  *   401 → POST /auth/v1/logout?scope=local → /login
  * The axios interceptor in src/api/client.ts signs the member out, so the pill's
  * router.push lands on the sign-in screen instead of the funding form. The click was
