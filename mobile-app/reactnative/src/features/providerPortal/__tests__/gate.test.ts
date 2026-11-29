@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { decideGate, mapCapability, FOOD_PROVIDER_RULES, type GateRule, type ProviderCapability } from '../gate.ts';
+import { decideGate, mapCapability, FOOD_PROVIDER_RULES, MOBILITY_PROVIDER_RULES, type GateRule, type ProviderCapability } from '../gate.ts';
 
 const vetRule: GateRule = { type: 'vet', prefix: '/health/vet/provider', open: ['onboarding', 'verification'] };
 const doctorRule: GateRule = { type: 'doctor', prefix: '', open: ['onboarding', 'profile/setup'] };
@@ -80,8 +80,6 @@ test('the rider and restaurant consoles are gated by their own capabilities', ()
 
 test('every business type gates its own area', () => {
   const rules: GateRule[] = [
-    { type: 'driver', prefix: '/mobility/driver', open: ['onboarding'] },
-    { type: 'bus_owner', prefix: '/mobility/bus/provider', open: ['register'] },
     { type: 'event_organiser', prefix: '/events/organiser', open: ['create'] },
     { type: 'estate_manager', prefix: '/estate-admin' },
     { type: 'property_manager', prefix: '/property/roles' },
@@ -89,8 +87,6 @@ test('every business type gates its own area', () => {
     { type: 'crowdfunding_creator', prefix: '/crowdfunding/creator' },
   ];
   const cases: Array<[string, ProviderCapability['type']]> = [
-    ['/mobility/driver', 'driver'],
-    ['/mobility/bus/provider', 'bus_owner'],
     ['/events/organiser/dashboard', 'event_organiser'],
     ['/estate-admin/residents', 'estate_manager'],
     ['/property/roles', 'property_manager'],
@@ -102,9 +98,31 @@ test('every business type gates its own area', () => {
     assert.deepEqual(decideGate(path, rules, [cap(type, true)]), { kind: 'allow' }, `${path} must allow ${type}`);
   }
   // applications stay reachable before approval
-  assert.deepEqual(decideGate('/mobility/driver/onboarding', rules, []), { kind: 'allow' });
-  assert.deepEqual(decideGate('/mobility/bus/provider/register', rules, []), { kind: 'allow' });
   assert.deepEqual(decideGate('/events/organiser/create', rules, []), { kind: 'allow' });
+});
+
+test('the mobility funnel: switchboards stay open, consoles stay gated', () => {
+  // /mobility/driver is DriverHomeScreen — for someone with no driver record it
+  // renders the "Drive with Paymax → Start onboarding" gate (the backend's 404
+  // driver-not-found is the normal first-visit state, mapped client-side).
+  // Denying the index hides the only route to earning the capability — the trap
+  // FOOD_PROVIDER_RULES documents for /food/restaurant/manage.
+  assert.deepEqual(decideGate('/mobility/driver', MOBILITY_PROVIDER_RULES, []), { kind: 'allow' });
+  assert.deepEqual(decideGate('/mobility/driver/onboarding', MOBILITY_PROVIDER_RULES, []), { kind: 'allow' });
+  // everything behind the switchboard still belongs to approved drivers
+  assert.deepEqual(decideGate('/mobility/driver/requests', MOBILITY_PROVIDER_RULES, []), { kind: 'deny', type: 'driver' });
+  assert.deepEqual(decideGate('/mobility/driver/earnings', MOBILITY_PROVIDER_RULES, [cap('driver', false)]), { kind: 'pending', type: 'driver' });
+  assert.deepEqual(decideGate('/mobility/driver/trip/7', MOBILITY_PROVIDER_RULES, [cap('driver', true)]), { kind: 'allow' });
+  // The bus marketplace shares /mobility/bus/provider/<id> with the customer's
+  // operator page, so only the named console screens are gated; the dashboard
+  // index branches on the viewer's own record and funnels strangers to register.
+  assert.deepEqual(decideGate('/mobility/bus/provider', MOBILITY_PROVIDER_RULES, []), { kind: 'allow' });
+  assert.deepEqual(decideGate('/mobility/bus/provider/0f0f5c', MOBILITY_PROVIDER_RULES, []), { kind: 'allow' });
+  assert.deepEqual(decideGate('/mobility/bus/provider/register', MOBILITY_PROVIDER_RULES, []), { kind: 'allow' });
+  assert.deepEqual(decideGate('/mobility/bus/provider/route/new', MOBILITY_PROVIDER_RULES, []), { kind: 'deny', type: 'bus_owner' });
+  assert.deepEqual(decideGate('/mobility/bus/provider/manifest/3', MOBILITY_PROVIDER_RULES, []), { kind: 'deny', type: 'bus_owner' });
+  assert.deepEqual(decideGate('/mobility/bus/provider/scan', MOBILITY_PROVIDER_RULES, []), { kind: 'deny', type: 'bus_owner' });
+  assert.deepEqual(decideGate('/mobility/bus/provider/route/new', MOBILITY_PROVIDER_RULES, [cap('bus_owner', true)]), { kind: 'allow' });
 });
 
 test('the restaurant funnel: create-store is reachable with no capability, owner tabs are not', () => {
