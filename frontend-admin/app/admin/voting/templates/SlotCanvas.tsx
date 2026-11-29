@@ -74,20 +74,44 @@ export default function SlotCanvas(props: SlotCanvasProps) {
   /** The slot the gesture is acting on, so the rotate arm knows which centre to pivot around. */
   const anchor = useRef<string | null>(null);
   /**
-   * The state this component last emitted, in a ref, so a multi-event gesture
-   * accumulates on the reducer's own output rather than on a prop that may not
-   * have committed yet — there is no ordering guarantee between two pointer
-   * events and a React render.
+   * Where the pointer was when this gesture began, and the slots as they were, both
+   * in template px. A gesture is measured from its origin, never from the previous
+   * event: the reducer snaps, and snapping an already-snapped increment quantises
+   * the error at every sample. Measured in the browser on a `gridSize: 20` slot —
+   * eight synthetic moves of 5 screen px (127.8 template px of pointer travel) put
+   * the box at `x: 300`, and a move smaller than half a grid never reached the
+   * rounding boundary at all, so a slow drag sticks. Origin-relative deltas snap
+   * once, at the end of the gesture, which is the position the pointer is at.
+   */
+  const origin = useRef<EditorState>(state);
+  const start = useRef<{ left: number; top: number }>({ left: 0, top: 0 });
+  /**
+   * The state this component last emitted, in a ref, so `end` can hand the parent the
+   * result of the gesture even though no React render is guaranteed to have landed
+   * between two pointer events.
    */
   const latest = useRef<EditorState>(state);
 
-  /** Maps a pointer sample onto the template's own pixel space. */
+  /**
+   * Maps a pointer sample onto the template's own pixel space.
+   *
+   * Measured against the frame's padding box, not its client rect: the frame has a
+   * 1 px border, absolutely positioned children are laid out from the padding edge,
+   * and the difference is 3 template px on a 1080-wide canvas shown 338 px wide —
+   * most of the 4 px tolerance an alignment guide snaps on.
+   */
   function toTemplatePx(ev: ReactPointerEvent) {
-    const rect = frame.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return { left: 0, top: 0 };
+    const el = frame.current;
+    if (!el) return { left: 0, top: 0 };
+    const rect = el.getBoundingClientRect();
+    const bx = el.clientLeft || 0;
+    const by = el.clientTop || 0;
+    const width = rect.width - bx * 2;
+    const height = rect.height - by * 2;
+    if (width <= 0 || height <= 0) return { left: 0, top: 0 };
     return {
-      left: ((ev.clientX - rect.left) / rect.width) * state.canvas.width,
-      top: ((ev.clientY - rect.top) / rect.height) * state.canvas.height,
+      left: ((ev.clientX - rect.left - bx) / width) * state.canvas.width,
+      top: ((ev.clientY - rect.top - by) / height) * state.canvas.height,
     };
   }
 
@@ -107,36 +131,40 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     latest.current = state;
     gesture.current = action;
     anchor.current = key;
-    last.current = toTemplatePx(ev);
+    const at = toTemplatePx(ev);
+    last.current = at;
+    start.current = at;
     if (action === 'move' && !state.selection.includes(key)) {
       apply(reduceEditor(state, { type: 'select', key, additive: ev.shiftKey }));
     }
+    // After the select: `drag` and `resize` act on the selection, and a gesture that
+    // has to include the click that made it must measure from the state that has it.
+    origin.current = latest.current;
   }
 
   function move(ev: ReactPointerEvent) {
     if (!last.current) return;
     const at = toTemplatePx(ev);
-    const delta = { left: at.left - last.current.left, top: at.top - last.current.top };
-    // The sample travels with the pointer. The reducer adds a delta to the *current*
-    // box, so re-sending the distance from gesture-start on every event would
-    // compound it: two 10 px events would move the slot 30 px. Incremental deltas
-    // sum to the gesture, and clamping stays exact because each step is clamped.
+    // The sample is stored only as the "gesture in flight" flag `end` reads; the
+    // distance handed to the reducer is measured from `start`, once per event,
+    // against `origin` — see `origin`'s comment for why incremental breaks snapping.
     last.current = at;
+    const delta = { left: at.left - start.current.left, top: at.top - start.current.top };
     if (gesture.current === 'rotate') {
       const rect = frame.current?.getBoundingClientRect();
-      const s = latest.current.slots.find((x) => x._key === anchor.current);
+      const s = origin.current.slots.find((x) => x._key === anchor.current);
       if (!rect || !s) return;
       const cx = rect.left + ((s.x + s.width / 2) / state.canvas.width) * rect.width;
       const cy = rect.top + ((s.y + s.height / 2) / state.canvas.height) * rect.height;
       // Absolute angle, not a delta, so a rotating gesture cannot drift. The +90
       // makes "straight up from the centre" 0°, which is what the field means.
       const degrees = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90;
-      apply(reduceEditor(latest.current, { type: 'setRotation', degrees, snap: ev.shiftKey ? 15 : undefined }));
+      apply(reduceEditor(origin.current, { type: 'setRotation', degrees, snap: ev.shiftKey ? 15 : undefined }));
       return;
     }
     if (delta.left === 0 && delta.top === 0) return;
-    if (gesture.current === 'move') apply(reduceEditor(latest.current, { type: 'drag', delta }));
-    else apply(reduceEditor(latest.current, { type: 'resize', handle: gesture.current, delta }));
+    if (gesture.current === 'move') apply(reduceEditor(origin.current, { type: 'drag', delta }));
+    else apply(reduceEditor(origin.current, { type: 'resize', handle: gesture.current, delta }));
   }
 
   function end() {
