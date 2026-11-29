@@ -53,9 +53,18 @@ deliverable a reviewer can gate independently and B3 has no code dependency on t
   nine columns (`20272300000000:100-106`), and `compositeImage` accepts `textOverlays`
   (`:451`; sorted at `:471`, turned into composites at `:474-481` — note `:475`
   `.filter((o) => o.content?.trim())`, so **an overlay whose resolved content is empty is silently
-  dropped**). **No route reads or writes the table for the admin, and no code path passes
-  `textOverlays` to the renderer** — P3's own spec says so (studio design §286, §294). The table is
-  storage nothing honours.
+  dropped**). **The table is read by the admin GETs and rendered by nothing.** Measured on the start
+  commit (`git grep -n template_text_overlays e164c6c71 -- frontend-web/app/api`): the detail
+  `[templateId]/route.ts:44,64` and the collection `contest-templates/route.ts:79,101` both select it and
+  map it through `_shared.ts:71 mapOverlayRow`. No route wrote it, and no render path passed
+  `textOverlays` to the compositor. The sentence this bullet originally carried — "no route reads or
+  writes the table for the admin", credited to P3's spec (studio design §286, §294) — was wrong in both
+  halves: P3 §11.1 says only "read by nothing **in the photo pipeline**", which is accurate, and the
+  admin reads had shipped with the studio. The error cost more than accuracy: it made B2 look like it had
+  to build a read side that already worked, and it hid that `page.tsx` was handed the rows and drew
+  nothing, because `contestTemplatesService.ts` typed them `unknown[]` "not yet modeled client-side".
+  What B2 adds is the writer, the render, and a third reader — the `photo-config-status` overlay census.
+  Storage nothing honoured, until now.
 - `template_slots.snap_to_grid` / `grid_size` (`20260405700000:126-127`) are stored, copied by
   duplicate, read by `mapSlotRow`, and round-tripped by the console's payload — `contestTemplatesService.ts:33-40`
   models both and `page.tsx:66-67` states them on a new slot, with the comment "the panel has no UI for
@@ -80,14 +89,32 @@ deliverable a reviewer can gate independently and B3 has no code dependency on t
    runtime image is `node:26-alpine` (`frontend-web/Dockerfile:4,9,36`) and its runtime stage installs
    nothing: it copies `public`, the standalone server and `.next/static` (`:45-47`), then `USER node`
    (`:52`), so the container has **no TrueType fonts and no fontconfig**. On a font-less
-   system Pango substitutes or draws nothing. Nobody has noticed because nothing passes `textOverlays` (§2).
+   system Pango substitutes or draws nothing. Nobody noticed because the **render** path never received
+   `textOverlays` (§2): the admin GETs returned the rows in their JSON, `page.tsx` discarded them as
+   `unknown[]`, and the composite drew no text — so even an author who inserted a row with SQL saw no
+   trace of it, and no error about it, anywhere in the studio. Fixed in B2 (`14f72a14f` ships the font and
+   the census, `1175fbd70` the family and the fill, `d103fe85c` the threading); after the fix the function
+   sits at `imageCompositor.ts:382-436`.
 2. **A column set with no writer.** `snap_to_grid`/`grid_size`: stored, duplicated, never settable.
 3. **A test suite that reports green by skipping.** Nine live specs are in the tree, wired to an npm
    script no CI lane calls, and skip themselves when the env is absent — the exact "executed ≠ gated"
    failure this arc already named once.
+4. **An operator string interpolated into markup.** `buildTextOverlaySVG` escaped `content` and pasted
+   `color` straight into `fill="${overlay.color}"`. A row whose colour was `#000" onload="alert(1)`
+   closed the attribute and opened another, and the only symptom was that the caption came out black:
+   librsvg honoured the truncated `fill` and ignored the rest, so the corruption showed as a colour and
+   never as an error. This is the one place in the pipeline where author JSON becomes markup rather than
+   pixels, and it is now defended three times over — the validator (`template-studio/overlays.ts`,
+   `HEX_COLOR`) refuses the write with a sentence, migration `20272400000000` adds a CHECK so the row
+   cannot exist from any client, and the renderer substitutes `#FFFFFF` with a `console.warn` naming the
+   row rather than drawing a document the author did not ask for. Substituting white is deliberate: text
+   that silently disappears is indistinguishable from a broken pipeline, and the warning is what the
+   studio's diagnostics surface. The same reasoning put the weight behind a two-value whitelist and the
+   font family inside single quotes.
 
-Each is fixed inside the PR that needs it (1 and 3 in B2/B3 respectively, 2 in B1), and each gets a
-test that would have failed before the fix.
+Each of 1–3 is fixed inside the PR that needs it (1 and 3 in B2/B3 respectively, 2 in B1), and each gets
+a test that would have failed before the fix. Defect 4 was found while fixing 1 and closed in the same
+commit as its own render-time defence (`1175fbd70`).
 
 ## 4. Decisions
 
@@ -195,6 +222,29 @@ string through the shipped path and assert ink inside the text box and no ink ou
 with the same TTF buffer (no system fonts at all), and the decision is recorded in the plan with the
 measured output either way. The admin loads the same file via `@font-face` so DOM metrics match.
 
+*Measured, after implementation (this section was a prediction; these are the numbers that decided it).*
+Bare `node:26-alpine` — today's runtime image — is worse than "silently falls back": it has no
+`/etc/fonts` and no font file at all, so fontconfig prints `Cannot load default config file` and the
+probe painted an identical **324**-ink sliver for `Kumbh Sans`, for `Arial`, normal and bold. An
+ink-exists assertion therefore cannot prove a *family* — tofu has ink too — which is why the census reads
+`fc-match` instead of counting pixels. `@resvg/resvg-wasm` 2.6.2 was built and measured, then rejected:
+with the same variable TTF loaded through `font.fontBuffers` it produced byte-identical rasters for
+normal and bold, so adopting it would have made `font_weight` decorative while still passing every ink
+test. In the image built from this branch's Dockerfile (`apk add --no-cache fontconfig`, install to
+`/usr/local/share/fonts/kumbh`, `chmod -R a+rX`, `fc-cache -f`): before that RUN step the same probe
+reported `fc-match: NOT PRESENT` and one **504**-ink sliver at `bbox=[11,117,148,128]` repeated across
+kumbh-normal, kumbh-bold, arial-normal, a missing family and the overlay stack; after it, `fc-match
+"Kumbh Sans"` answers `KumbhSans.ttf: "Kumbh Sans" "Regular"`, `fc-match "Kumbh Sans:bold"` answers
+`"Bold"`, `fc-list | grep -ci kumbh` is **10**, and the drawn string measures **10,487** ink pixels normal
+against **16,057** bold — as the runtime `node` user, so the cache is readable in production. Weight is
+honoured by the shipped path. `fc-match "Arial"` resolves to Kumbh Sans as well, because there is no other
+family in the image, which is a further reason the census asks about the family it ships rather than
+trusting a substitute. Two consequences for the admin side: the TTF is *variable* (`fvar` and `gvar` are
+both in its table directory), so the console's single `@font-face` declares `font-weight: 100 900`; and
+`next/font/google` was removed from `frontend-admin/app/layout.tsx`, because it emits its own
+`@font-face` for the same family name and two declarations make which outlines get drawn a function of
+stylesheet order — a canvas that lies, in a way no test catches.
+
 **D7 — Overlays follow the slot rules exactly, not new ones.** Same privilege gate
 (`votes:manage`, before any query), same `uuidOr` gate before body parse, same **draft-only** write
 rule (D6 of P3: published rows are the rows past renders came from), same replace-not-merge semantics
@@ -241,6 +291,16 @@ to it: the canvas lives in `frontend-admin/app/admin/voting/templates/SlotCanvas
 `src/lib/template-layout/overlays.ts` in the admin, and
 `frontend-web/src/server/template-studio/overlays.ts` beside the existing `preview.ts`.
 
+*As built, two names differ.* B2 shipped `OverlayLayer.tsx` **and** `OverlayPanel.tsx` — the layer draws
+the captions inside the canvas, the panel edits them, and splitting them is what makes the colour-buffer
+rule testable as a component (`page.tsx` mounts both, and neither owns the other's state). There is no
+`frontend-admin/src/lib/template-layout/overlays.ts`: the admin's rules arrive as the byte-identical
+vendor copy `vendor/overlay-core.ts`, with the interaction state in `overlay-editor.ts`, because a
+hand-written second rule module would be a third place the limits could drift. The honesty metric holds —
+`page.tsx` went 808 → 923 in B1 and 923 → 1061 in B2, i.e. +138 lines of which the largest block is
+preview wiring and the JSX mounts; the reducer, the panel and the layer are 362, 273 and 196 lines of
+their own.
+
 ## 5. Data flow
 
 ```
@@ -276,6 +336,27 @@ registration/job ──> template resolver (slots + overlays) ──────
   fail, the way `test-staging-deploy-watch.sh` pins its own watcher.
 - Laptop sweeps remain the evidence for `frontend-admin` components (no CI vitest lane there), and
   every number quoted in the PR bodies is one a command printed.
+- **What the lanes actually run, read off the branch (not assumed).** The `frontend-web` job is
+  `_reusable-frontend-web.yml`, whose vitest commands are `test:regression` (= `tests/unit/golden-path`),
+  `test:money` (= `tests/unit/estate tests/unit/wallet tests/unit/tiers`), `tests/unit/config`, and
+  `tests/unit/contests tests/unit/voting`, plus `contract:check`, `npx tsc --noEmit`, `npm run lint`
+  (which is `eslint app components lib src` — the workflow header still calls it `next lint`) and
+  `npm run build`. Two directories B2's own specs live in are in none of those lists:
+  `tests/unit/photo-jobs` and `tests/unit/rendering` — `grep -rn "tests/unit/photo-jobs\|tests/unit/rendering"
+  .github/workflows/` prints nothing. So a green tick on B2 proves the contract, type, lint, build and the
+  contest/voting/config suites; it does **not** prove the resolver threading, the overlay-field table or the
+  real-sharp ink render. Those are the laptop numbers in the commit messages, and B3's lane covers
+  `tests/integration`, not these two directories.
+- **One pre-existing red, reproduced verbatim on the base.**
+  `frontend-web/tests/unit/registration/contest-admin-schedule-route.spec.ts` reports **2 failed | 6 passed**
+  at `9485a1f6286f8d08aa7b6d73ff9cc5db1c1e12a7` — control run in a detached throwaway worktree at that
+  commit against the same `node_modules` — and the same two names fail identically at this branch's head:
+  `writes the schedule through to Postgres` (`expected 500 to be 404`) and `rejects a nonsense window with
+  400, not a raw Postgres error` (`expected 500 to be 400`), both from `No "getRegistrationContestBySlug"
+  export is defined on the "@/src/server/registration/store" mock`. The spec's `vi.mock` factory omits an
+  export that `app/api/admin/contests/[slug]/route.ts` imports and calls, and neither file is in this
+  branch's diff. It is recorded, not fixed: the directory is in no CI list, so nothing was ever gated by
+  it, and a one-line mock export in an unrelated spec does not belong in B2's diff.
 
 ## 7. Boundaries carried from the arc
 
@@ -285,6 +366,18 @@ to the shared local dev database — chain proofs use a scratch database created
 dropped at the end; migration `20272400000000` is applied to **no** environment by this work; TDD
 red-first, with the red recorded before each fix; new dependencies only with the reason written down
 (B3 may add the Supabase CLI in CI only; B2's fallback would add `@resvg/resvg-wasm`).
+
+*How each held, checked against the branch rather than remembered.* Nothing was merged and nothing was
+deployed: `feat/contest-template-overlays` is stacked on `feat/contest-template-canvas` and reaches no
+environment on its own.
+No environment variable was written anywhere — the diff adds no `process.env` read outside test files, and
+the font is a Dockerfile RUN line (`apk add --no-cache fontconfig`, install to `/usr/local/share/fonts/kumbh`,
+`chmod -R a+rX`, `fc-cache -f`), exactly as this section required. `@resvg/resvg-wasm` is **not** in either
+`package.json` (`git diff --name-only` for the branch contains no package or lock file): measuring it is what
+rejected it, so the arc spent no dependency. No migration was applied to development, staging or production;
+the CHECK constraint was proven on a scratch database created on the same server and dropped
+(`drop database if exists b2_t7_overlay_rules -> rc=0, 0 remaining`), so the shared local dev database was
+read-only throughout. Every fix in this arc has its red recorded in the commit that carries it.
 
 ## 8. Out of scope (and where it goes)
 
@@ -304,3 +397,14 @@ saved overlay appears in the pipeline's final image with visible ink in the pinn
 unknown `field_type` at the database.
 B3 done when: a PR run executes all nine integration specs against a real Supabase, and a deliberately
 skipped file turns the lane red.
+
+**B2 status against those four clauses, as of this branch.** (a) *Authoring*: add, edit, reorder and delete
+work for all four field types, in the panel and on the canvas, with one validator and undo/redo — 292 admin
+tests, and the panel's 33 including the typed-value buffer. (b) *Ink in the pinned font*: proven in a
+container built from this branch's Dockerfile (the `fc-match` and 10,487-vs-16,057 ink measurements above)
+and by unit-level ink assertions, **not** by a live production render — no image was rebuilt or deployed
+here, so this clause closes when the owner redeploys `frontend-web`. (c) *Census and blocker*: implemented
+and tested (`photo-config-status` reports `fonts` and `overlays`, and the blocker fires only on their
+intersection); like (b), the reading is from the code, not from a running environment. (d) *The CHECK*:
+refuses an unknown `field_type` on a real Postgres, proven by replay against a scratch database, and is
+applied to no environment yet.
