@@ -105,9 +105,12 @@ Two facts about `…/preview` decide how that refresh has to be built (measured,
 the template's **stored** slot rows (`preview/route.ts:100-112`, `SLOT_COLUMNS`), so a drag that has not
 been saved would not appear in it; and it needs a `sample` file part (`preview.ts` `MAX_SAMPLE_BYTES`),
 which the console holds in memory from the admin's own picker. So B1 (a) extends `PreviewOverrides` with
-draft slots — a `slotsJson` part validated **per row** by the existing `parseStudioSlotFields`
-(`authoring.ts:301`, which already returns snake_case storage-shaped rows, so `slotRows` needs no new
-mapping) — and (b) re-sends the same in-memory `File` on gesture-end. When no sample has been chosen the
+draft slots — a `slotsJson` part validated by `validateSlots`, which B1 Task 10 moved out of the PUT route
+into `template-studio/slots.ts` for exactly this purpose (this sentence first credited the existing
+`parseStudioSlotFields` (`authoring.ts:301`); reading it showed the truth — it validates the four art columns
+and never looks at `x`, `width` or `zIndex`, so alone it would accept `x: "wide"` and composite a NaN box, and
+its `row` holds only those columns, so the storage-shaped mapper is the route's own object literal, now
+`toSlotRow`) — and (b) re-sends the same in-memory `File` on gesture-end. When no sample has been chosen the
 canvas says so and draws on the template alone; it does not invent a placeholder face.
 
 *Rejected:* auto-saving on every gesture so the stored rows match the screen (it would write rows the
