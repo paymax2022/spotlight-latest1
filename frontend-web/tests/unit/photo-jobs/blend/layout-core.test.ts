@@ -88,3 +88,27 @@ describe('projection between template pixels and the drawn canvas', () => {
       .toThrow('canvas has no size');
   });
 });
+
+describe('clampBox', () => {
+  const canvas = { width: 1080, height: 1350 };
+
+  /**
+   * The two halves of the rule, each covering a branch the admin reducer only
+   * exercises from one side: the min/max clamp (its "clamps to the canvas" case)
+   * and the oversized-box pin, which no drag in that file produces.
+   */
+  it('keeps the size and pulls the origin back inside', () => {
+    expect(core.clampBox({ left: 5000, top: -60, width: 300, height: 400 }, canvas))
+      .toEqual({ x: 780, y: 0, width: 300, height: 400 });
+  });
+
+  it('pins a box larger than the canvas to the origin instead of shrinking it', () => {
+    expect(core.clampBox({ left: 100, top: 100, width: 2000, height: 2000 }, canvas))
+      .toEqual({ x: 0, y: 0, width: 2000, height: 2000 });
+  });
+
+  /** The one case where the shorter expression differs from an explicit branch. */
+  it('propagates a NaN coordinate rather than hiding it as x = 0', () => {
+    expect(Number.isNaN(core.clampBox({ left: NaN, top: 0, width: 2000, height: 10 }, canvas).x)).toBe(true);
+  });
+});

@@ -573,7 +573,6 @@ Create `frontend-admin/tests/admin/contests/editor.test.ts`:
  */
 import { describe, expect, it } from 'vitest';
 import { initialEditor, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
-import { MIN_SLOT_PX, SCALE_BOUNDS } from '@/lib/template-layout/types';
 import type { EditorSlot } from '@/lib/template-layout/types';
 
 const canvas = { width: 1080, height: 1350 };
@@ -642,7 +641,7 @@ describe('drag-move', () => {
     const base = initialEditor([slot({ locked: true })], canvas);
     const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 30, top: 30 } });
     expect([s.slots[0].x, s.slots[0].y]).toEqual([100, 200]);
-    expect(s.refusal).toEqual({ key: 'a', reason: 'locked' });
+    expect(s.refusal).toEqual({ key: 'a', reason: expect.stringContaining('read-only') });
   });
 
   it('ignores a drag with nothing selected', () => {
@@ -656,7 +655,12 @@ describe('drag-move', () => {
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `cd frontend-admin && npx vitest run tests/admin/contests/editor.test.ts`
-Expected: FAIL — cannot resolve `@/lib/template-layout/editor`.
+Expected: FAIL — cannot resolve `@/lib/template-layout/editor`. Measured wording is `Error: Cannot find package '@/lib/template-layout/editor' imported from …/editor.test.ts` with `Test Files 1 failed (1)` and `Tests no tests`; Vite says "package" even though `@` is an alias that does work here (`template-studio-request.test.ts:41` imports `@/services/…` and passes), so do not chase the alias.
+
+Two things this step had to fix in the plan text, both found by running rather than reading:
+
+- The block used to also import `MIN_SLOT_PX` and `SCALE_BOUNDS` from `types.ts`. Neither name exists until Task 5 Step 3, and nothing in these nine cases uses them. The import would not have failed the run (esbuild erases a named import to `undefined`) and would not have failed `npm run type-check` either, because `frontend-admin/tsconfig.json` excludes `**/*.test.ts` — it would simply have been dead code that reads like a dependency. Task 5 adds the import with the cases that need it.
+- `expect(s.refusal).toEqual({ key: 'a', reason: 'locked' })` contradicted Step 4, which sets `reason` to the sentence `a published template is read-only until a new version is drafted`. The field is the sentence (`EditorState.refusal` is documented as what the console shows verbatim), so the assertion now pins the shape with `toEqual` and the content with `expect.stringContaining('read-only')` — the same predicate Task 5's resize case uses.
 
 - [ ] **Step 3: Write the types**
 
@@ -786,22 +790,76 @@ Append to `frontend-web/src/lib/rendering/blend/layout-core.ts` (authored copy f
  * Keep a box inside the canvas, preserving its size, and report where it landed.
  *
  * The canvas clamps because `template_slots` has no range of its own: a slot at
- * x = 4000 stores fine and renders nothing, which is the disagreement D1 exists
- * to prevent. A box larger than the canvas is pinned to the top-left — the
- * alternative (shrinking it) would resize a slot the admin only meant to move.
+ * x = 4000 stores fine and renders nothing, which is the disagreement D1 exists to
+ * prevent. Size is never shrunk to fit — a box wider than the template lands at
+ * x = 0 with its width intact, because resizing something the admin only meant to
+ * move would be the editor inventing geometry. That pin is not a special case: it
+ * is `canvas.width - width` going negative under the same `Math.max(0, …)` that
+ * stops a small box leaving the edge, which is why there is no explicit branch
+ * here. Census: the branched and unbranched forms agree on all 162 000 finite
+ * combinations of five canvases × fifteen lefts × fifteen tops × twelve widths ×
+ * twelve heights sampled around the interesting values; they differ only when a
+ * coordinate is NaN, where the branch used to hide it as x = 0 and this returns
+ * NaN, which CSS ignores instead of silently teleporting the slot.
  */
 export function clampBox(box: TemplateBox, canvas: CanvasSize): { x: number; y: number; width: number; height: number } {
   assertCanvas(canvas);
   const width = Math.max(1, Math.round(box.width));
   const height = Math.max(1, Math.round(box.height));
-  const x = width >= canvas.width ? 0 : Math.max(0, Math.min(Math.round(box.left), canvas.width - width));
-  const y = height >= canvas.height ? 0 : Math.max(0, Math.min(Math.round(box.top), canvas.height - height));
-  return { x, y, width, height };
+  return {
+    x: Math.max(0, Math.min(Math.round(box.left), canvas.width - width)),
+    y: Math.max(0, Math.min(Math.round(box.top), canvas.height - height)),
+    width,
+    height,
+  };
 }
 ```
 
+This is one branch shorter than the draft in the first revision of this plan, which read
+`const x = width >= canvas.width ? 0 : Math.max(0, Math.min(…))`. Trying to mutation-test
+that branch is what showed it was redundant: with the branch deleted, `clampBox` returned
+the same `{x, y, width, height}` for every finite input in the census above. The branch was
+also the only place a NaN coordinate could have been silently rewritten to `0`, which is the
+kind of disagreement D1 exists to prevent — so a third `clampBox` case now asserts the NaN
+propagation instead.
+
+Also append three `clampBox` cases to **the web core spec**, not the admin reducer spec —
+`clampBox` is authored in the core, and the reducer only exercises its `Math.max(0, …)` side:
+
+```typescript
+describe('clampBox', () => {
+  const canvas = { width: 1080, height: 1350 };
+
+  /**
+   * The two halves of the rule, each covering a branch the admin reducer only
+   * exercises from one side: the min/max clamp (its "clamps to the canvas" case)
+   * and the oversized-box pin, which no drag in that file produces.
+   */
+  it('keeps the size and pulls the origin back inside', () => {
+    expect(core.clampBox({ left: 5000, top: -60, width: 300, height: 400 }, canvas))
+      .toEqual({ x: 780, y: 0, width: 300, height: 400 });
+  });
+
+  it('pins a box larger than the canvas to the origin instead of shrinking it', () => {
+    expect(core.clampBox({ left: 100, top: 100, width: 2000, height: 2000 }, canvas))
+      .toEqual({ x: 0, y: 0, width: 2000, height: 2000 });
+  });
+
+  /** The one case where the shorter expression differs from an explicit branch. */
+  it('propagates a NaN coordinate rather than hiding it as x = 0', () => {
+    expect(Number.isNaN(core.clampBox({ left: NaN, top: 0, width: 2000, height: 10 }, canvas).x)).toBe(true);
+  });
+});
+```
+
+Measured here: 10 tests pass in `layout-core.test.ts`, and deleting the `Math.max(0, …)`
+around the `y` term turns "keeps the size and pulls the origin back inside" red
+(`1 failed | 8 passed`) while the other eight stay green — so the clamp is asserted, not
+assumed. The `Math.max(1, …)` size floor is the one branch with no case: nothing produces a
+zero-width slot, because `MIN_SLOT_PX` (Task 5) keeps the editor above 12 px.
+
 Run: `bash scripts/sync-template-layout.sh`
-Expected: prints the new line count.
+Expected: prints the new line count. Measured: **242 lines**.
 
 - [ ] **Step 6: Run the test to verify it passes**
 
@@ -839,7 +897,9 @@ writer the same bound is a deferred item, not a claim of this commit."
 
 - [ ] **Step 1: Write the failing tests**
 
-Append to `editor.test.ts`:
+Append to `editor.test.ts`, and add `import { MIN_SLOT_PX, SCALE_BOUNDS } from '@/lib/template-layout/types';`
+to that file's import block — Task 4 deliberately left it out because nothing there used it,
+so the five cases below that read `MIN_SLOT_PX` and `SCALE_BOUNDS.max` arrive with it.
 
 ```typescript
 describe('resize', () => {
