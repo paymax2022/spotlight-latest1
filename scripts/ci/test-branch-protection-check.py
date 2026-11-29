@@ -25,10 +25,13 @@ cbp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cbp)
 
 failures = []
+ran = 0
 CHECKS_FILE = ROOT / ".github/required-checks.txt"
 
 
 def check(name, got, want):
+    global ran
+    ran += 1
     if got != want:
         failures.append(f"{name}: got {got!r}, want {want!r}")
 
@@ -213,5 +216,6 @@ if failures:
     for f in failures:
         print("  " + f)
     sys.exit(1)
-print("ok — branch-protection drift check pinned "
-      f"({len(declared_main())} declared contexts for main)")
+print(f"ok — branch-protection drift check pinned ({ran} checks: "
+      f"both drift directions, unprotected vs unreadable, the strict split, "
+      f"{len(declared_main())} declared contexts for main, and the ci.yml wiring)")
