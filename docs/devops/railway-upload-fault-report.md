@@ -2926,3 +2926,81 @@ suites pass, and `release.yml` still parses with `fail-fast: false`, the three
 `command shape` nor `row reads run under command shape` may appear anywhere in them. If
 they serialize again, the setting came back; if the phrase comes back, so did the second
 reader path.
+
+## Episode 28 — 2026-11-29 23:08Z: the train that carries Episode 27 satisfies its clause, 22 jobs green to production
+
+PR #1203 merged at 22:23:52Z as squash `5a4e75b69f28b6688163e60765060426616b80d1`, and its
+train `46317557844` closed at 23:08:07Z `completed / success` with **22 jobs and 22
+`success`**. Both halves of the clause above hold, and nothing else in the release chain
+behaved differently.
+
+**Clause 1 — concurrency.** The three staging legs started 1 second apart and the whole
+staging block took 98 s of wall clock:
+
+| leg | job | started | finished | baseline row | row that names the commit |
+| --- | --- | --- | --- | --- | --- |
+| frontend-web | `141528962548` | 23:02:04Z | 23:03:36Z | `81e31c73` | `6bde5b0c` |
+| backend | `141528962531` | 23:02:05Z | 23:02:52Z | `d2d41992` | `1a364532` |
+| frontend-admin | `141528962543` | 23:02:05Z | 23:03:42Z | `cae66468` | `bc2e274f` |
+
+The same three legs on train `46300481353` occupied a 397 s span without ever overlapping —
+391 s of leg work in line for a 98 s block. Episode 27 predicted about 3.5 min saved from the
+leg durations alone, and the measured saving is the same thing: the two legs that used to
+wait for their turn.
+
+**Clause 2 — no shape vocabulary.** Each leg's full log (15.8–16.6 KB, pulled only after its
+`status` flipped to `completed`) contains zero `command shape`, zero
+`row reads run under` and zero `shape=stripped` lines. One plain `railway api` call is what
+ran. The same is true of the three `deploy Production (…)` logs (`deployed
+5a4e75b69f28b668…` in each, zero shape lines), so the phrase is gone from the whole chain,
+not just from staging.
+
+**F2 did not come back with concurrency.** Across all three legs: 0 `Failed to fetch`, 0
+`error decoding response body`, 0 `Retrying in`. Each leg printed `mutation verdict:
+accepted` and then a watch row `SUCCESS 5a4e75b69f28b6688163e60765060426616b80d1 mine`, and
+each named the baseline row it deliberately excluded. The fear that the parallelism itself
+was a confound (Episode 24's reason for `max-parallel: 1`) is now closed by a positive
+result: three simultaneous mutation legs, every row read answered, zero refusals.
+
+**The cascade the blast-radius model predicts.** `migrate staging database` green
+23:01:31→23:02:01Z; three `smoke Staging` green 23:03:45→23:03:57Z; `migrate production
+database` green 23:04:02→23:04:32Z answering `Remote database is up to date.`; three `deploy
+Production (…)` created together at 23:04:37Z and finished 23:05:28 / 23:07:29 / 23:07:40Z;
+three `smoke Production` green 23:07:42→23:07:55Z, printing `serving
+5a4e75b69f28b668…` for the backend and `PASS: frontend-web/production` and
+`PASS: frontend-admin/production`. `release outcome (per environment)` (job `141530751039`)
+then printed the one line that is the record: `5a4e75b69 verdict=proceed
+development=shipped staging=shipped production=shipped`.
+
+**Independent read-back at 23:08:42Z**, `/api/v1/public/build`:
+
+| host | commit | source | container started |
+| --- | --- | --- | --- |
+| backend-development-502c | `5a4e75b69f28b668…` | ldflags | 23:04:21Z |
+| backend-staging-new | `5a4e75b69f28b668…` | env | 23:02:41Z |
+| backend-production-1b33d | `5a4e75b69f28b668…` | ldflags | 23:07:21Z |
+| www.spotlightng.com | `5a4e75b69f28b668…` | ldflags | 23:07:21Z |
+
+**Cost of a merge, measured.** 44 m 15 s from merge (22:23:52Z) to the outcome line
+(23:08:07Z), of which 37 m 36 s was the gate — the `release gate` job ran 22:24:41Z to
+23:01:28Z waiting on `integration-verify` run `46317557818`, itself 37 m 10 s
+(22:23:55Z → `success` 23:01:05Z). The whole deploy chain after the handover took 6 m 39 s.
+So when a release feels slow, the gate is the only variable worth optimizing — the deploys
+themselves are now under 7 minutes.
+
+**Supersession corollary.** `da4ce0006` (#1202, the wallet DVA fix) is `5a4e75b69`'s parent
+and its own train read `verdict=superseded`, so its code reached all three environments on
+*this* train. Answering "was X deployed?" from X's own train is therefore wrong twice over:
+a superseded train pauses the rollout without cancelling the content, and the successor tip
+carries it.
+
+**Method trap worth keeping.** Fetching a job log while that job is `in_progress` can return
+a 215-byte body with no error at all, and an absence grep over it prints `0` — which is
+exactly how a passing acceptance test is invented. Gate on `status == completed`, and print
+`wc -c` next to every absence count: a real staging leg log is ~16 KB.
+
+**Still not censused.** Whether any leg between 2026-11-24 and this train fell back to the
+`stripped` shape remains unread; the census would only date the death of a path that no
+train since Episode 25 has needed. With this section the F2 arc has no open item: root cause
+(Episode 25), fix (Episode 25), first green production train (Episode 26), scaffolding
+removed (Episode 27), scaffolding's removal confirmed live end to end (this episode).
