@@ -206,6 +206,14 @@ jobs:
   secret-hygiene:
     name: hygiene (client secrets + live-DB test gate + migration versions)
     runs-on: ubuntu-latest
+    # administration: read is for the branch-protection read-back below
+    # (check-branch-protection.py). It is scoped to THIS job, not the workflow: the
+    # token still cannot WRITE protection — apply-branch-protection.sh needs a repo
+    # admin's token, which is exactly why the declaration and the enforced set drifted
+    # (AUD-TEST-003) with nobody able to notice. Read is enough to notice.
+    permissions:
+      contents: read
+      administration: read
     steps:
       - uses: actions/checkout@v4
       - name: Check for secrets in client bundles
@@ -291,6 +299,26 @@ jobs:
       # recorded Actions payloads only, no network.
       - name: Test the release outcome report
         run: bash scripts/ci/test-release-summary.sh
+      # .github/required-checks.txt is a DECLARATION: it lists the contexts the release
+      # gate waits on and the set the apply script PUTs. `main`'s section has carried 14
+      # since #1063 (2026-11-18) while GitHub enforced five of them — the `ci-optimized.yml`
+      # set — until 2026-11-29, so this job, `workflows (actionlint)` and
+      # `openapi (validate all contracts) / validate` were decoration: a merge could land with
+      # them red, which is the class of accident that shipped a contract that fails lint.
+      # This pins the checker that reads the difference back — stub-driven, so both drift
+      # directions, an unprotected branch, and a refused read assert in both directions.
+      # Local only, no network.
+      - name: Test the branch-protection drift check
+        run: python3 scripts/ci/test-branch-protection-check.py
+      # Then the real read: GitHub's enforced contexts for every branch the file declares.
+      # DRIFT (either direction) is red. An unreadable read is an AMBER and exit 0,
+      # deliberately: a job-level `administration: read` should be enough, but if the
+      # token cannot see the endpoint, a permanent red here would train people to
+      # re-merge through the one lane that means something. Owner cron can pass --strict.
+      - name: Check branch protection matches required-checks.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/check-branch-protection.py
       # The manual single-service lane (ops-railway-upload.yml) has no release.yml
       # matrix to copy, so it DERIVES the upload shape from the instance's live
       # rootDirectory. Wrong here is the bug class that cost 40 minutes on 2026-11-16:
