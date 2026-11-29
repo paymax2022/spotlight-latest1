@@ -613,7 +613,10 @@ serial, 19:58:59Z to 20:05:36Z for the three, against ~3.2 minutes for the same 
 three concurrent development legs. This PR deletes the setting, and being code-bearing it
 *is* the vehicle the old note asked for: merging re-runs the release chain end to end with
 three staging legs in parallel, on a tree whose app source is unchanged, so the only thing
-the train can prove is the leg mechanics themselves (Episode 26). Development and production keep the name-resolved
+the train can prove is the leg mechanics themselves (Episode 26). It did, and the run came
+back green: train `46317557844`, head `5a4e75b69`, 22 jobs / 22 success, three staging legs
+started 1 s apart and finished as a 98 s block with zero `command shape` lines in any of them
+and zero `Failed to fetch`, then production shipped to all three services (Episode 28). Development and production keep the name-resolved
 reader: that path works, it is what `railway up` needs, and this rule is scoped to
 mutation mode.
 
