@@ -14,10 +14,19 @@
  * selection — which is the disagreement the reducer exists to prevent.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import SlotCanvas from '../../../app/admin/voting/templates/SlotCanvas';
 import { initialEditor, reduceEditor } from '@/lib/template-layout/editor';
 import type { EditorSlot } from '@/lib/template-layout/types';
+
+/**
+ * The gesture arithmetic is pinned on source, in the same way the mount is
+ * (slot-canvas-mount.test.ts) and for the same reason: dispatching a pointer
+ * sequence needs a DOM, and frontend-admin has none here.
+ */
+const SOURCE = readFileSync(resolve(__dirname, '../../../app/admin/voting/templates/SlotCanvas.tsx'), 'utf8');
 
 const canvas = { width: 1080, height: 1350 };
 const slot = (over: Partial<EditorSlot> = {}): EditorSlot => ({
@@ -93,5 +102,42 @@ describe('SlotCanvas', () => {
     expect(dragged.guides.length).toBeGreaterThan(0);          // not vacuous: a guide really fired
     expect(render(dragged)).toContain('data-guide="x"');
     expect(render(base)).not.toContain('data-guide');           // and it belongs to the gesture, not the layout
+  });
+});
+
+/**
+ * Measured live before these pins existed: on a `gridSize: 20` slot, a pointer walk
+ * of 127.8 template px split into eight events landed the box at `x: 300`, because
+ * every event snapped the *already snapped* box. A gesture is therefore measured
+ * from where it started, so the reducer snaps once — at the position the pointer is
+ * really at. These four assertions are what keep the incremental version from
+ * returning as an "optimisation".
+ */
+describe('a gesture is measured from its origin', () => {
+  it('records the pointer and the slots when the gesture begins', () => {
+    expect(SOURCE).toMatch(/start\.current = at/);
+    expect(SOURCE).toMatch(/origin\.current = latest\.current/);
+  });
+
+  it('hands the reducer the distance from gesture-start, not from the last sample', () => {
+    expect(SOURCE).toMatch(/at\.left - start\.current\.left/);
+    expect(SOURCE).toMatch(/at\.top - start\.current\.top/);
+  });
+
+  it('applies drag, resize and rotate to the origin state', () => {
+    expect(SOURCE).toMatch(/reduceEditor\(origin\.current, \{ type: 'drag'/);
+    expect(SOURCE).toMatch(/reduceEditor\(origin\.current, \{ type: 'resize'/);
+    expect(SOURCE).toMatch(/reduceEditor\(origin\.current, \{ type: 'setRotation'/);
+  });
+
+  /** The whole point: `latest` is what `end` reports, never what a mid-gesture delta is built on. */
+  it('never accumulates on the last emitted state', () => {
+    expect(SOURCE).not.toMatch(/reduceEditor\(latest\.current/);
+  });
+
+  /** 1 px of border is 3 template px here, against a 4 px guide tolerance. */
+  it('maps the pointer onto the padding box the boxes are laid out in', () => {
+    expect(SOURCE).toMatch(/clientLeft/);
+    expect(SOURCE).toMatch(/clientTop/);
   });
 });

@@ -2341,6 +2341,82 @@ snapToGrid/gridSize get their first UI twelve migrations after the columns were
 added. Gesture-end previewing reuses the sample the admin already chose."
 ```
 
+**Execution record (2026-11-29).** Red first: the mount test as written failed 7 of 7,
+then passed 7 of 7 after five edits to `page.tsx` (imports, `toEditorSlot` +
+`mergeCanvas`, the `canvasEditor` state, two `setCanvasEditor(null)` resets,
+`updateSlot` widened to `string | number | boolean`) plus the two this task existed
+for — the preview swap and the grid controls. `tests/admin` went 8 files / 133 tests
+→ 9 files / **145 tests** with the same 10 `Failed to start forks worker` files and
+the same pre-existing rc=1; `npm run type-check` rc=0 with 0 `error TS`.
+
+Two of the plan's own pins were **already true at HEAD** and had to be strengthened
+before they could be trusted:
+
+| pin as planned | HEAD count | what it now asserts |
+|---|---|---|
+| `toMatch(/setSlotDrafts\(/)` | 7 occurrences | `/setSlotDrafts\(commitEditor\(/` — the coupling, not the call |
+| `toContain('snapToGrid')` | 1 occurrence (`newDraft`) | `/updateSlot\(s\._key, 'snapToGrid'/` — that an admin can change it |
+
+Eight source mutants, each a single substring swap, killed 7 distinct tests and every
+one restored `page.tsx` to its pre-mutation hash (`7de954bcb14b106b…`): no import,
+`pointerEvents: 'none'` re-added, gesture not committed, `'gridSize'` dropped, the
+`snapToGrid` handler rewired to `cropMode`, the size guard removed, `locked: false`,
+and one `setCanvasEditor(null)` deleted.
+
+**Step 5 is deferred to Task 11, not skipped.** `previewContestTemplate` has no
+`slotsJson` field yet (`grep -c slotsJson` over the service is 0), so a gesture-end
+render would preview the *saved* geometry and disagree with the canvas. `onGestureEnd`
+is mounted as a commented seam at the call site and Task 11 fills it.
+
+**Step 7 — the browser pass, and what it caught.** `/admin/*` is gated by
+`middleware.ts` (matcher `/admin/:path*`), this session has no admin session, and
+creating one would write the shared dev database, which is out of bounds. The pass
+therefore ran the real component through an untracked scratch route
+(`app/scratch-slot-canvas/page.tsx`, two fixtures, an inline SVG backdrop, and a
+`<pre id="probe">` that prints `commitEditor(state)`) — everything outside `/admin`
+is public, so this is the same `SlotCanvas` the page mounts, not a copy.
+
+Booting it needed one deviation from the plan's command: `next dev` with Turbopack
+fails in this worktree with `Could not find the Next.js package (next/package.json)`
+because `node_modules` is a symlink outside the project root, and the route answers
+500 with `ENOENT … .next/dev/server/pages/_app/build-manifest.json`. `npx next dev
+--webpack -p 3005` boots in ~1.1 s and serves the route (307 on `/admin/*`, as the
+main checkout's 3001 does).
+
+The defect: `move()` fed each pointer sample's *incremental* delta to the reducer,
+which snaps the box it was given. Snapping a snapped box quantises at every event.
+Measured on a `snapToGrid: true, gridSize: 20` slot — 40 screen px of horizontal
+travel split into 8 events landed the box at `x: 300, y: 460`, i.e. +20 template px
+per event rather than the +127.8/+191.2 the pointer actually covered. The same gesture
+after the fix lands at `x: 260, y: 500` = `snap(140+127.8)`, `snap(300+191.2)`. A slow
+drag (40 events of 3 screen px ≈ 9.6 template px each) left the box at 260/500 — correct,
+since 9.6 px is under half a 20 grid — where the incremental version would have
+compounded it. The fix is origin-relative: `begin` records `start.current` (pointer)
+and `origin.current` (state, taken *after* the select the click makes so the gesture
+includes its own selection), `move` computes `at - start` and reduces over
+`origin.current` for `drag`, `resize` and `setRotation`; `latest.current` survives only
+as what `end` reports. Five source pins in `slot-canvas.test.tsx`'s new
+`describe('a gesture is measured from its origin')` hold the shape — including
+`not.toMatch(/reduceEditor\(latest\.current/)` — and five mutants killed exactly them
+(`SlotCanvas.tsx` restored to `42caa3908b64a1ca…` each time). The same edit made
+`toTemplatePx` map onto the frame's **padding** box via `clientLeft`/`clientTop`: the
+1 px border is 3.2 template px at 1080-wide-over-338-wide, most of the 4 px an
+alignment guide tolerates.
+
+What the browser confirmed without being asked to look for it: the projection is exact
+(frame 340×604.44 with a 1 px border, so the hero box's left edge measures 68.81 =
+25 + 140/1080 × 338); a click selects and produces 9 handle nodes where an unselected
+box has none; and after a drag that ends with the hero's right edge on the badge's
+left edge, the DOM carries one `[data-guide="x"]` at `left: 74.0741%` = 800/1080 —
+the neighbour's edge, drawn by the page, not by a test.
+
+Two things to carry: the duplicate `function end()` this task's edit produced is legal
+JavaScript and left all 145 tests green — only `npm run type-check` (TS2393 ×2) saw it,
+which is why Step 6 runs both; and `[data-slot="hero"]` is **not** a unique selector
+once a box is selected, because the handles repeat the attribute — Task 12's
+measurement must use `div[data-slot=…]`. The scratch route and the copied
+`.env.local` are untracked and get deleted before the push (Task 13).
+
 ---
 
 ### Task 10: Move the slot validator out of the PUT route so the preview can share it
@@ -3080,6 +3156,23 @@ assertion, which is exactly why D1 refuses one."
 
 **Files:**
 - PR body: written from measured output only.
+
+- [ ] **Step 0: Retire the browser harness**
+
+Task 9's Step 7 needed a route the admin middleware does not gate, so
+`frontend-admin/app/scratch-slot-canvas/page.tsx` exists only in this worktree,
+untracked, together with a copied `frontend-admin/.env.local` (ignored by
+`.gitignore:91`). The harness is proof, not product: delete the route, and stop the
+dev server, before anything is staged.
+
+```bash
+rm -rf frontend-admin/app/scratch-slot-canvas
+pkill -f "next dev --webpack -p 3005"
+git status --porcelain | grep -v node_modules   # must be empty
+```
+
+Expected: the scratch route is gone and `git status` is clean apart from the two
+`node_modules` symlinks, which are worktree scaffolding and never staged.
 
 - [ ] **Step 1: Full local sweep, against a recorded baseline**
 
