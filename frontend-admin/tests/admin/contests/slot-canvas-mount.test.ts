@@ -72,6 +72,17 @@ describe('the canvas is mounted in place of the dead preview', () => {
   it('drops the canvas view state when the admin moves to another row', () => {
     expect((PAGE.match(/setCanvasEditor\(null\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
+
+  /**
+   * Task 9b moved the assembly of the canvas's render state into the module, because the ratio
+   * lock is view-only and `commitEditor` strips it from the drafts: a local `{ ...base, slots }`
+   * silently forgot the flag, and only a function the suite can call could see that. This pin
+   * keeps the page from growing a second, ungated copy back.
+   */
+  it('takes that merge from the module whose tests gate it', () => {
+    expect(PAGE).toMatch(/import \{ commitEditor, mergeCanvas \} from '@\/lib\/template-layout\/editor'/);
+    expect(PAGE).not.toMatch(/function mergeCanvas/);
+  });
 });
 
 /**

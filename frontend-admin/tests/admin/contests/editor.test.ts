@@ -10,7 +10,7 @@
  * promises is a function call in this file.
  */
 import { describe, expect, it } from 'vitest';
-import { commitEditor, initialEditor, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
+import { commitEditor, initialEditor, mergeCanvas, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
 import { MIN_SLOT_PX, SCALE_BOUNDS } from '@/lib/template-layout/types';
 import type { EditorSlot } from '@/lib/template-layout/types';
 
@@ -265,7 +265,7 @@ describe('nudge, add, delete', () => {
   });
 
   /**
-   * The defaults follow `newDraft` (page.tsx:47-69) where the columns are concerned —
+   * The defaults follow `newDraft` in page.tsx where the columns are concerned —
    * every one stated, because the writer replaces rows — but not where it is merely a
    * placeholder: a new slot is named and sized against the canvas so the admin can see
    * and save the box they just dropped, and it gets no `id` because `id` is the server's
@@ -370,5 +370,48 @@ describe('commit', () => {
     expect(out[0]._key).toBe('a');
     expect(out[0].id).toBe('11111111-1111-4111-8111-111111111111');
     expect(out[1].id).toBe('22222222-2222-4222-8222-222222222222');
+  });
+});
+
+/**
+ * Task 9b found the reason this is a function and not a `{ ...base, slots }`.
+ *
+ * The canvas mount in `page.tsx` rebuilds the canvas's slots from `slotDrafts` on every
+ * render so the numeric
+ * fields and the drag cannot disagree, and a draft row has no `aspectLock` — `commitEditor`
+ * strips it, correctly, because it is not a column. So the merge is the only place that field
+ * can survive a render, and until the toolbar gave `setAspectLock` a button nothing reached it:
+ * the reducer's own tests passed while the screen had a control that forgot itself instantly.
+ */
+describe('mergeCanvas', () => {
+  const drafts = () => [slot(), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', x: 600, y: 600 })];
+
+  it('starts an editor when the expanded row has no view state yet', () => {
+    const fresh = mergeCanvas(null, drafts(), canvas);
+    expect(fresh.slots.map((s) => s._key)).toEqual(['a', 'b']);
+    expect([fresh.selection, fresh.past, fresh.future, fresh.guides, fresh.refusal]).toEqual([[], [], [], [], null]);
+  });
+
+  it('takes geometry from the drafts and everything else from the view state', () => {
+    const view = reduceEditor(reduceEditor(initialEditor(drafts(), canvas), { type: 'select', key: 'a' }), { type: 'nudge', dx: 50, dy: 0 });
+    expect(view.slots[0].x).toBe(150);
+    const typed = mergeCanvas(view, drafts().map((s, i) => (i === 0 ? { ...s, x: 400 } : s)), canvas);
+    expect(typed.slots[0].x).toBe(400);        // the numeric field is the answer
+    expect(typed.selection).toEqual(['a']);    // and the selection is not lost to it
+    expect(typed.past).toHaveLength(1);        // and undo still reaches the gesture that moved the box
+  });
+
+  it('carries the ratio lock across the round trip the page performs', () => {
+    const locked = reduceEditor(reduceEditor(initialEditor(drafts(), canvas), { type: 'select', key: 'a' }), { type: 'setAspectLock', key: 'a', locked: true });
+    expect(locked.slots[0].aspectLock).toBe(true);
+    const round = mergeCanvas(locked, commitEditor(locked), canvas);   // the mount's state + onState props
+    expect(round.slots[0].aspectLock).toBe(true);
+    expect(round.slots[1].aspectLock === undefined).toBe(true);        // and only for that slot
+
+    // The point of carrying it: the resize reads the flag off the merged state, so a 100 px
+    // pull on the east handle must grow the height by the slot's own 3:4 ratio, not keep it.
+    const resized = reduceEditor(round, { type: 'resize', handle: 'e', delta: { left: 100, top: 0 } });
+    expect(resized.slots[0].width).toBe(400);
+    expect(resized.slots[0].height).toBe(533);
   });
 });

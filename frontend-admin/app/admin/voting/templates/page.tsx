@@ -30,9 +30,8 @@ import {
 } from '@/services/contestTemplatesService';
 import TemplateStudio, { type SlotArtPatch, type StudioPatch } from './TemplateStudio';
 import SlotCanvas from './SlotCanvas';
-import { commitEditor, initialEditor } from '@/lib/template-layout/editor';
+import { commitEditor, mergeCanvas } from '@/lib/template-layout/editor';
 import type { EditorSlot, EditorState } from '@/lib/template-layout/types';
-import type { CanvasSize } from '@/lib/template-layout/vendor/layout-core';
 import type { VotingContest } from '@/types/competitions';
 
 const STATUS_COLOR: Record<TemplateStatus, string> = {
@@ -95,20 +94,12 @@ function toEditorSlot(d: SlotDraft, t: ContestTemplate): EditorSlot {
  */
 const CANVAS_PREVIEW_DEBOUNCE_MS = 600;
 
-/**
- * Geometry always comes from `slotDrafts` — the array `saveSlots` sends — while
- * selection, guides, refusal, revision and the undo history come from the canvas's
- * own state. Without this, editing `x` in the numeric field at `:700` would update
- * the drafts and leave the drawn box where the last drag put it: two answers to
- * "where is this slot", which is the disagreement this whole arc is built to kill.
- *
- * `onState` writes both sides, so the merge is idempotent for a gesture: the slots
- * it reads back are the ones the reducer just produced.
+/*
+ * The canvas's render state is assembled by `mergeCanvas` (editor.ts), next to the reducer it
+ * has to agree with: geometry from `slotDrafts`, view state from `canvasEditor`, and the one
+ * view-only slot field — `aspectLock` — carried across because `commitEditor` strips it and a
+ * resize reads it from the merged state.
  */
-function mergeCanvas(view: EditorState | null, slots: EditorSlot[], canvas: CanvasSize): EditorState {
-  const base = view ?? initialEditor(slots, canvas);
-  return { ...base, slots, canvas };
-}
 
 function ContestTemplatesInner() {
   const params = useSearchParams();
@@ -761,9 +752,10 @@ function ContestTemplatesInner() {
                                 onGestureEnd={(next) => queueCanvasPreview(t, next)}
                               />
                               <p style={{ margin: '6px 0 0', fontSize: 11, color: colors.muted }}>
-                                Drag a box to move it · Shift-click adds to the selection. The numbers below are the same values, saved the same way.
-                                Let go and the composite re-renders that layout — unsaved, from the photo you previewed — so what you see is what
-                                <strong> Save</strong> writes.
+                                Drag a box to move it · Shift-click adds to the selection · click the canvas then use arrows to nudge 1 px (Shift for
+                                10), Delete to remove, ⌘Z to undo. The bar above the frame sets paint order, the resize ratio and the slot list. The
+                                numbers below are the same values, saved the same way. Let go and the composite re-renders that layout — unsaved, from
+                                the photo you previewed — so what you see is what<strong> Save</strong> writes.
                               </p>
                             </div>
                           )}

@@ -238,7 +238,7 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
     case 'addSlot': {
       /*
        * Every column is stated because the slot writer replaces rows rather than
-       * merging them (page.tsx:288 says the same of newDraft), and an unstated one
+       * merging them (`saveSlots` in page.tsx says the same of newDraft), and an unstated one
        * silently reverts. Two deliberate differences from newDraft: the slot is named
        * and sized against the canvas, so the box the admin just dropped is visible and
        * survives `saveSlots`'s "Every slot needs a name" check; and there is no `id`,
@@ -318,9 +318,35 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
 }
 
 /**
+ * The state the canvas renders, assembled by the page on every pass.
+ *
+ * Geometry comes from `slotDrafts` — the array `saveSlots` sends — while selection, guides,
+ * refusal, revision and the undo history come from the canvas's own state. Without this,
+ * editing `x` in the numeric field updates the drafts and leaves the drawn box where the last
+ * drag put it: two answers to "where is this slot", which is the disagreement this arc exists
+ * to kill. `onState` writes both sides, so the merge is idempotent for a gesture.
+ *
+ * `aspectLock` is the reason this is a function and not a `{ ...base, slots }`. It is view
+ * state (the `aspectLock` field of `EditorSlot`, types.ts) and `commitEditor` strips it,
+ * correctly, because it is not a column —
+ * so a plain merge would drop the flag the moment the admin clicked the ratio button and the
+ * next resize would read nothing. `locked` needs no such carrying: `toEditorSlot` re-derives it
+ * from the template row on every render, which is exactly why dropping it is safe.
+ */
+export function mergeCanvas(view: EditorState | null, slots: EditorSlot[], canvas: CanvasSize): EditorState {
+  const base = view ?? initialEditor(slots, canvas);
+  const ratio = new Set(base.slots.filter((s) => s.aspectLock).map((s) => s._key));
+  return {
+    ...base,
+    slots: ratio.size === 0 ? slots : slots.map((s) => (ratio.has(s._key) ? { ...s, aspectLock: true } : s)),
+    canvas,
+  };
+}
+
+/**
  * The draft shape `replaceTemplateSlots` wants: every column stated, no view fields.
  * `_key` and `id` stay because the page keys its drafts by the first (`SlotDraft`,
- * page.tsx:41) and its save strips the second at :388 — dropping either here would be
+ * page.tsx) and `saveSlots` strips the second — dropping either here would be
  * a second translation to keep in sync. `locked` goes for the opposite reason: it is
  * derived from the template row on every render, so a copy in the drafts could
  * outlive the state it came from.

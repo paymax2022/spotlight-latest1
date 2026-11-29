@@ -4,7 +4,7 @@
  *
  * Before this file existed these rules could only be exercised through the PUT
  * route, which needs an authenticated Supabase client: `validateSlots` was an
- * unexported local at `slots/route.ts:58`, and the only exported slot reader,
+ * unexported local inside the PUT handler, and the only exported slot reader,
  * `parseStudioSlotFields`, looks at four art columns and never at `x`, `width` or
  * `zIndex`. So this spec is both the safety net for the extraction and the proof
  * that the extraction was worth doing — the geometry refusals below are unreachable

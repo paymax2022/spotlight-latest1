@@ -4,8 +4,8 @@
  * `EditorSlot` is `TemplateSlotInput` (services/contestTemplatesService.ts:57,
  * i.e. `Omit<TemplateSlot, 'id'>`) plus a stable React key, the server row id when
  * one exists, and the one fact the server knows and the client's draft does not:
- * whether the row is editable. `id` is optional because `newDraft` (page.tsx:47)
- * creates a slot with no row to point at; `SlotDraft` (page.tsx:41) already models
+ * whether the row is editable. `id` is optional because `newDraft` (page.tsx)
+ * creates a slot with no row to point at; `SlotDraft` (page.tsx) already models
  * exactly this, so committing a drag is a field copy, not a translation.
  */
 import type { TemplateSlotInput } from '@/services/contestTemplatesService';
@@ -15,7 +15,7 @@ import type { CanvasSize } from './vendor/layout-core';
 export type EditorSlot = TemplateSlotInput & {
   /** Present on a saved row, absent on one the admin just added. */
   id?: string;
-  /** `slotDrafts` already keys drafts this way (`page.tsx:41`); reused, not reinvented. */
+  /** `slotDrafts` already keys drafts this way (`SlotDraft`, page.tsx); reused, not reinvented. */
   _key: string;
   /** A published row is read-only by studio rule D6 — the canvas must say so, not move it. */
   locked: boolean;
@@ -26,7 +26,7 @@ export type EditorSlot = TemplateSlotInput & {
 /**
  * What the page stores after a gesture: an `EditorSlot` minus the two fields the
  * canvas invented. Structurally identical to `SlotDraft`
- * (`TemplateSlotInput & { id?: string; _key: string }`, page.tsx:41), so
+ * (`TemplateSlotInput & { id?: string; _key: string }`, page.tsx), so
  * `setSlotDrafts(commitEditor(next))` type-checks without `editor.ts` importing a
  * type that lives inside a route component.
  */
@@ -63,10 +63,11 @@ export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /**
  * `template_slots` has no range on either number: `scale NUMERIC NOT NULL DEFAULT 1`
- * carries no CHECK (20260405700000:121) and `validateSlots` only requires a finite
- * number (slots/route.ts:82-91). So these are the editor's own guard rails, chosen
+ * carries no CHECK (20260405700000:121) and the writer's `validateSlots`
+ * (`src/server/template-studio/slots.ts`, the module Task 10 extracted) only requires a
+ * finite number. So these are the editor's own guard rails, chosen
  * from what the renderer does with the value: a non-positive `scale` is silently
- * treated as 1 by `planPlacement` (layout-core.ts:98 requires `> 0`), and an unbounded
+ * treated as 1 by `planPlacement` (layout-core.ts:99 requires `> 0`), and an unbounded
  * one lets `imageCompositor.ts:237` compute a box far larger than the canvas, which
  * then composites to a mostly-empty image. 12 px is the smallest box a handle grab
  * survives at.

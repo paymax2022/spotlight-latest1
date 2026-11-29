@@ -17,9 +17,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import SlotCanvas from '../../../app/admin/voting/templates/SlotCanvas';
+import SlotCanvas, { CANVAS_TOOLS } from '../../../app/admin/voting/templates/SlotCanvas';
 import { initialEditor, reduceEditor } from '@/lib/template-layout/editor';
-import type { EditorSlot } from '@/lib/template-layout/types';
+import type { EditorSlot, EditorState } from '@/lib/template-layout/types';
 
 /**
  * The gesture arithmetic is pinned on source, in the same way the mount is
@@ -139,5 +139,198 @@ describe('a gesture is measured from its origin', () => {
   it('maps the pointer onto the padding box the boxes are laid out in', () => {
     expect(SOURCE).toMatch(/clientLeft/);
     expect(SOURCE).toMatch(/clientTop/);
+  });
+});
+
+/**
+ * Task 9b: the reducer arms no pointer gesture reaches.
+ *
+ * `undo`, `redo`, `setZ`, `setAspectLock`, `addSlot`, `deleteSelected` and `nudge` were
+ * correct in `editor.test.ts` and had no caller — the canvas dispatched `select`, `drag`,
+ * `resize` and `setRotation` only, so seven of the twelve arms in `EditorAction` were dead
+ * code with a passing suite. (`setScale`, the eighth, stays reachable through the numeric
+ * field at the foot of the panel: a 0.1–3 ratio is a box, not a button.) The table is
+ * imported and called rather than pinned as text because these are
+ * ordinary `EditorState -> boolean` decisions: a `toContain` on a source file passes for a
+ * `disabled` predicate that never reads `past`, and the whole point of greying a button is
+ * that the predicate and the reducer agree.
+ */
+describe('the toolbar exposes what a drag cannot', () => {
+  const tool = (id: string) => {
+    const found = CANVAS_TOOLS.find((t) => t.id === id);
+    if (!found) throw new Error(`no canvas tool named ${id}`);
+    return found;
+  };
+  /** A second, deletable box: the only layout where `delete` is allowed to work. */
+  const other = { _key: 'b', id: '22222222-2222-4222-8222-222222222222', slotType: 'custom' as const, slotName: 'Badge', x: 200, y: 200, zIndex: 1 };
+  const ids = ['front', 'back', 'raise', 'lower', 'delete'];
+
+  it('offers one button per arm a drag cannot reach, in the order the bar draws them', () => {
+    expect(CANVAS_TOOLS.map((t) => t.id)).toEqual(['undo', 'redo', 'front', 'back', 'raise', 'lower', 'aspect', 'add', 'delete']);
+    // The tooltip is the only place the chord is stated, so the buttons that have one must
+    // name it, and the one that does not must not imply one.
+    expect(tool('undo').title).toContain('⌘Z');
+    expect(tool('delete').title).toMatch(/Delete|⌫/);
+    expect(tool('add').title).not.toMatch(/⌘|Ctrl|Delete|⌫/);
+  });
+
+  it('greys undo and redo by the history they read', () => {
+    const base = initialEditor([slot()], canvas);
+    expect([tool('undo').disabled(base), tool('redo').disabled(base)]).toEqual([true, true]);
+    const moved = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'nudge', dx: 6, dy: 0 });
+    expect([tool('undo').disabled(moved), tool('redo').disabled(moved)]).toEqual([false, true]);
+    const undone = reduceEditor(moved, { type: 'undo' });
+    expect([tool('undo').disabled(undone), tool('redo').disabled(undone)]).toEqual([true, false]);
+  });
+
+  it('greys the paint-order and delete buttons until an editable box is selected', () => {
+    const base = initialEditor([slot(), slot(other)], canvas);
+    for (const id of ids) expect(tool(id).disabled(base), id).toBe(true);
+    const picked = reduceEditor(base, { type: 'select', key: 'b' });
+    for (const id of ids) expect(tool(id).disabled(picked), id).toBe(false);
+
+    // Studio rule D6 again. Selecting a published row is allowed — the panel has to show it —
+    // so greying by `selection.length` alone would offer a button the reducer refuses.
+    const published = reduceEditor(initialEditor([slot({ locked: true })], canvas), { type: 'select', key: 'a' });
+    for (const id of ids) expect(tool(id).disabled(published), id).toBe(true);
+
+    // Half a bad selection is a bad selection: `refusalFor` blocks the whole gesture.
+    const mixed = reduceEditor(
+      reduceEditor(initialEditor([slot(), slot({ ...other, locked: true })], canvas), { type: 'select', key: 'a' }),
+      { type: 'select', key: 'b', additive: true },
+    );
+    expect(mixed.selection).toEqual(['a', 'b']);
+    for (const id of ids) expect(tool(id).disabled(mixed), id).toBe(true);
+  });
+
+  it('needs exactly one editable box to set a ratio, and toggles rather than sets', () => {
+    const base = initialEditor([slot(), slot(other)], canvas);
+    expect(tool('aspect').disabled(base)).toBe(true);
+    const one = reduceEditor(base, { type: 'select', key: 'a' });
+    expect(tool('aspect').disabled(one)).toBe(false);
+    expect(tool('aspect').action(one)).toEqual({ type: 'setAspectLock', key: 'a', locked: true });
+    const ratioOn = reduceEditor(one, { type: 'setAspectLock', key: 'a', locked: true });
+    expect(tool('aspect').action(ratioOn)).toEqual({ type: 'setAspectLock', key: 'a', locked: false });
+
+    const both = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'select', key: 'b', additive: true });
+    expect(tool('aspect').disabled(both)).toBe(true);
+    expect(tool('aspect').action(both)).toBeNull();
+
+    // The invariant the preview queue leans on: `commitEditor` strips `aspectLock`, so a
+    // ratio toggle changes no stored geometry and must not re-render a composite.
+    expect(ratioOn.revision).toBe(one.revision);
+    expect(ratioOn.slots[0].aspectLock).toBe(true);
+  });
+
+  it('adds a slot to a draft row and refuses a published one', () => {
+    expect(tool('add').disabled(initialEditor([], canvas))).toBe(false);
+    expect(tool('add').disabled(initialEditor([slot()], canvas))).toBe(false);
+    expect(tool('add').disabled(initialEditor([slot({ locked: true }), slot({ ...other, locked: true })], canvas))).toBe(true);
+    expect(tool('add').action(initialEditor([slot()], canvas))).toEqual({ type: 'addSlot' });
+  });
+
+  it('each button changes the thing its label promises', () => {
+    const stack = initialEditor([slot(), slot(other)], canvas);
+    const picked = reduceEditor(stack, { type: 'select', key: 'a' });
+    const z = (s: EditorState) => s.slots.map((x) => `${x._key}${x.zIndex}`).join(' ');
+    expect(z(picked)).toBe('a0 b1');
+    const front = reduceEditor(picked, tool('front').action(picked)!);
+    expect(z(front)).toBe('a1 b0');
+    expect(z(reduceEditor(front, tool('back').action(front)!))).toBe('a0 b1');
+
+    const added = reduceEditor(picked, tool('add').action(picked)!);
+    expect(added.slots).toHaveLength(3);
+    expect(added.selection).toEqual([added.slots[2]._key]);   // the box you just made is the one you can move
+
+    const dropB = reduceEditor(stack, { type: 'select', key: 'b' });
+    const gone = reduceEditor(dropB, tool('delete').action(dropB)!);
+    expect(gone.slots.map((s) => s._key)).toEqual(['a']);
+    expect(gone.past).toHaveLength(1);
+    expect(gone.selection).toEqual([]);
+
+    // And the case it must not perform: the reducer's sentence, unchanged geometry.
+    const lastContestant = reduceEditor(initialEditor([slot()], canvas), { type: 'select', key: 'a' });
+    const refused = reduceEditor(lastContestant, tool('delete').action(lastContestant)!);
+    expect(z(refused)).toBe('a0');
+    expect(refused.refusal?.reason).toContain('at least one contestant slot');
+  });
+});
+
+/**
+ * The affordances around the frame: focus, the bar, and the refusal sentence.
+ *
+ * The bar is checked in markup and the predicates in logic, because the failure this task
+ * could ship is the two disagreeing — a table that greys correctly and a `.map` that forgets
+ * to pass `disabled`. The chord itself is pinned on source for the reason `editor.test.ts`
+ * gives for the whole file: no DOM here means no `fireEvent`, so the seam between a keydown
+ * and `editorKeyAction` is the one part of the keyboard path that cannot be executed.
+ */
+describe('the canvas takes focus, draws its tools, and says why it refused', () => {
+  /** The opening tag of one toolbar button, so `disabled` can be read off the right element. */
+  const tag = (html: string, id: string) => {
+    const at = html.indexOf(`data-canvas-action="${id}"`);
+    expect(at, id).toBeGreaterThan(-1);
+    return html.slice(html.lastIndexOf('<button', at), html.indexOf('>', at));
+  };
+
+  it('is focusable, which is the precondition for any chord reaching it', () => {
+    const html = render();
+    expect(html).toContain('data-testid="slot-canvas"');
+    expect(html).toContain('tabindex="0"');
+  });
+
+  it('draws one button per tool, outside the clipped frame', () => {
+    const html = render();
+    for (const t of CANVAS_TOOLS) expect(html, t.id).toContain(`data-canvas-action="${t.id}"`);
+    expect(html).toContain('role="toolbar"');
+    // The frame is `overflow: hidden` and sized by the template's own aspect ratio, so a bar
+    // inside it would be cropped on a tall canvas and would sit over the boxes it arranges.
+    expect(html.indexOf('data-canvas-action=')).toBeLessThan(html.indexOf('data-testid="slot-canvas"'));
+  });
+
+  it('greys in markup what the table greys in logic', () => {
+    const empty = render();                        // no selection, no history
+    for (const id of ['undo', 'redo', 'front', 'back', 'raise', 'lower', 'aspect', 'delete']) {
+      expect(tag(empty, id), id).toContain('disabled');
+    }
+    expect(tag(empty, 'add')).not.toContain('disabled');
+
+    const moved = reduceEditor(reduceEditor(initialEditor([slot()], canvas), { type: 'select', key: 'a' }), { type: 'nudge', dx: 6, dy: 0 });
+    const live = render(moved);
+    for (const id of ['undo', 'front', 'back', 'raise', 'lower', 'aspect', 'delete']) {
+      expect(tag(live, id), id).not.toContain('disabled');
+    }
+  });
+
+  it('renders the reducer’s refusal sentence, and drops it with the refusal', () => {
+    const refused = reduceEditor(reduceEditor(initialEditor([slot()], canvas), { type: 'select', key: 'a' }), { type: 'deleteSelected' });
+    expect(refused.refusal?.reason).toBe('a template needs at least one contestant slot to be activated');
+    const html = render(refused);
+    expect(html).toContain('a template needs at least one contestant slot to be activated');
+    expect(html).toContain('role="status"');        // the reason must be announced, not just painted
+    // Same rule as the guides (types.ts:44): a message that outlives the gesture that caused
+    // it reads as a permanent property of the layout.
+    expect(render(reduceEditor(refused, { type: 'select', key: null }))).not.toContain('at least one contestant slot');
+  });
+
+  it('routes keys through the exported map and claims only the chords it maps', () => {
+    expect(SOURCE).toMatch(/onKeyDown=\{key\}/);
+    expect(SOURCE).toMatch(/tabIndex=\{0\}/);
+    expect(SOURCE).toContain('editorKeyAction(ev.key, { shift: ev.shiftKey, meta: ev.metaKey, ctrl: ev.ctrlKey, alt: ev.altKey })');
+    // `preventDefault` lives after the guard: Tab must still leave the canvas, and an arrow
+    // with Command in it is the browser's gesture, not ours.
+    expect(SOURCE).toMatch(/if \(!action\) return;\n\s*ev\.preventDefault\(\);/);
+    // The base is the prop, not the ref: the canvas mount in `page.tsx` re-derives `state`
+    // from `slotDrafts` through `mergeCanvas` on every render, so the ref is the one thing
+    // that can be behind the form after a row switch.
+    expect(SOURCE).toMatch(/commit\(reduceEditor\(state, action\)\)/);
+    // A click leaves focus on the button and the handler is on the frame, so the bar has to
+    // hand focus back or it breaks its own keyboard on the first press.
+    expect(SOURCE).toMatch(/frame\.current\?\.focus\(\);/);
+  });
+
+  it('queues a re-preview for a committed gesture and not for a message', () => {
+    expect(SOURCE).toMatch(/if \(next\.revision !== state\.revision\) onGestureEnd\(next\)/);
+    expect(SOURCE).toMatch(/const action = tool\.action\(state\);\n\s*if \(!action\) return;/);
   });
 });
