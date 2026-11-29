@@ -115,6 +115,12 @@ function template(overrides: Record<string, unknown> = {}) {
     blendPreset: 'off',
     blendSettings: null,
     foregroundSlots: [],
+    // P3 Task 6 put `textOverlays` on the resolver's contract, so a stub that omitted it
+    // would TypeError before the ladder starts. Empty here is the honest fixture answer —
+    // this template has no authored captions — and it is also why this file needs no
+    // overlay-fields mock: the runner skips the title and name reads entirely when there
+    // is nothing to substitute into, so a P1-shaped job pays exactly what it paid before.
+    textOverlays: [],
     slot: slot(),
     ...overrides,
   };

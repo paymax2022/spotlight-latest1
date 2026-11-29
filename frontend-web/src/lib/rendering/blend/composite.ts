@@ -31,7 +31,7 @@
  * that a disabled blend renders identically to the shipped pipeline is a property
  * of this branch rather than of arithmetic that happens to cancel out.
  */
-import { compositeImage, type CompositorInput, type CompositorResult, type SlotConfig } from '@/src/lib/rendering/imageCompositor';
+import { compositeImage, type CompositorInput, type CompositorResult, type SlotConfig, type TextOverlayConfig } from '@/src/lib/rendering/imageCompositor';
 import { blendSubject, type BlendOutput } from '@/src/lib/rendering/blend';
 import type { CanvasSize } from '@/src/lib/rendering/blend/placement';
 import type { BlendParams } from '@/src/lib/rendering/blend/params';
@@ -52,6 +52,21 @@ export interface BlendCompositingArgs {
   slot: SlotConfig;
   /** §8.1's decorative slots, drawn after the subject in `z_index` order */
   foregroundSlots?: SlotConfig[];
+  /**
+   * §8.2's captions, already resolved to the strings this render draws.
+   *
+   * Required rather than optional for the reason `compositeImage` made it required in
+   * Task 5: the cheap way for an authored template to lose its text is a new caller that
+   * simply never mentions it, and `[]` is a claim about the template that only the
+   * caller can make. Both literals below pass these through untouched, because the text
+   * belongs over the contestant whether or not the light match ran — the blend changes
+   * how the subject's edges sit, not what the portrait says.
+   *
+   * The caller resolves; this function does not. Substituting a contest title or a
+   * contestant name needs ids that a blend orchestrator has no business knowing, and it
+   * must not re-read a row that the runner has already read.
+   */
+  textOverlays: TextOverlayConfig[];
   /** the vendor's cutout (or the original, where there is no cutout) */
   subjectPng: Buffer;
   params: BlendParams;
@@ -98,6 +113,10 @@ export async function compositeWithBlend(args: BlendCompositingArgs): Promise<Bl
     // has to carry the message, because "these pixels are unblended" and "we do
     // not know why" are different things to an author staring at the studio.
     if (!fallback) throw err;
+    // The fallback is a whole `CompositorInput` that the caller built, captions and all
+    // — which is the reason §10's degrade costs the light match and not the text. A
+    // caller that handed over only a slot list would silently publish a portrait with
+    // its caption missing, and the record would say nothing about it.
     const degraded = await compositeImage(fallback);
     return { ...degraded, decisions: { applied: false, preset: args.params.preset, error: messageOf(err) } };
   }
@@ -112,13 +131,11 @@ export async function compositeWithBlend(args: BlendCompositingArgs): Promise<Bl
         templateWidth: args.canvas.width,
         templateHeight: args.canvas.height,
         slots: [{ ...args.slot, photo_bytes: blend.subjectPng, placement: blend.placement }, ...foreground],
-        // Not wired yet, and saying so is the point: an authored template can hold
-        // overlay rows today, and this path draws none of them. Task 6 puts
-        // `textOverlays` on `BlendCompositingArgs` and passes the resolved rows to
-        // both literals below, so the baseline, the read-degrade and the blended
-        // render all draw the same text. Until then the blend orchestrator renders
-        // the picture without its captions, which is what ships on main.
-        textOverlays: [],
+        // §8.2's captions travel with the render, not around it: the light match
+        // changes the subject's edges, and an author's text is not part of that
+        // bargain. Same list on the declined branch below and on the caller's
+        // fallback, so a blended portrait and a degraded one say the same thing.
+        textOverlays: args.textOverlays,
         underlays: blend.underlays,
         faceSafe: blend.faceSafe,
         jpegQuality: blend.jpegQuality,
@@ -128,8 +145,9 @@ export async function compositeWithBlend(args: BlendCompositingArgs): Promise<Bl
         templateWidth: args.canvas.width,
         templateHeight: args.canvas.height,
         slots: [{ ...args.slot, photo_bytes: blend.subjectPng }, ...foreground],
-        // Same reason as above, and the same Task 6 hand-off.
-        textOverlays: [],
+        // The engine declined to place, so this is P1's pixel path — and the captions
+        // still belong to it. Same list, same reason as the branch above.
+        textOverlays: args.textOverlays,
       };
 
   return { ...(await compositeImage(input)), decisions: blend.decisions };
