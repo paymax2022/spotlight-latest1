@@ -3277,6 +3277,57 @@ and its absence 40px outside it. A CSS-only preview would fail the second
 assertion, which is exactly why D1 refuses one."
 ```
 
+#### Execution record (2026-11-29, Task 12)
+
+**Two defects in the drafted test, caught before it ran.** Step 1's code used `info`
+one line before destructuring it (`const { data, info } = raw;` came *after* the size
+assertion — a temporal-dead-zone `ReferenceError`, which would have looked like a
+compositor bug). It is now a `pixels()` helper that returns `isSubject(x, y)` and
+`at(x, y)`, so a red assertion prints the RGBA quad it saw. Second, the scale case
+asserted ink at the box centre; with `scale: 0.5` the render keeps the top-left and
+shrinks to 150×300, so that "centre" is the corner the ink stops at. The written case
+asserts five points instead — ink at (+40,+40) and (+140,+280), none at the old centre,
+none at the unscaled right edge, none at the unscaled bottom edge — which is the
+corner-handle drag the admin actually performs.
+
+**A third composite case, not in the plan.** `renders a row the draft mapper produced`
+builds its slot with `draftSlotRows([…])` and hands `compositeImage` that row plus
+`photo_bytes`. That is the chain Tasks 10–11 exist to make safe — console shape →
+storage row → pixels — and it is also where `id: 'draft-slot-1'` earns its keep:
+`SlotConfig.id` is required, so a draft row with no id is not a slot the renderer can be
+given. The plan's Interfaces note is what prompted the check; `processSlot`'s
+`slot.photo_bytes ?? slot.photo_url ?? slot.image_url` was read first (line 193), as
+instructed.
+
+**First honest run:** `Test Files 1 passed (1) / Tests 4 passed (4)`, rc=0.
+
+**Battery** (`/tmp/mutate-canvas-lands-t12.py`; driver refuses to emit a verdict when the
+baseline is not green — it printed `baseline (unmutated): rc=0 | 4 passed (4)`):
+
+| mutant | verdict | what it killed |
+| --- | --- | --- |
+| M1 `left = Math.max(0, Math.round(slot.x))` → `left = 0` | killed | 3 of 4 |
+| M2 `width * slot.scale` → `width` (both axes) | killed | 1 — *honours the geometry the canvas can change* |
+| M3 drop `photo_bytes` from the source chain | killed | 3, including the draft-row case |
+| M4 `top = Math.max(0, Math.round(slot.y))` → `top = 0` | killed | 3 of 4 |
+
+`survivors: 0`, and `imageCompositor.ts` came back byte-identical: sha256
+`c18836bd958f0a519821594b080e7f43f9bf8a96f9385b85050047a357a161d2`.
+
+**Known blind spot, stated rather than papered over:** this file does not cover
+`crop_mode`. The fixture is aspect-matched on purpose (400×800 into 300×600), so `cover`
+and `contain` render identically and a fit-map mutant would survive. Grepping the lane
+found no coverage either way — every fixture in `composite.test.ts`, `engine.test.ts`,
+`placement.test.ts` and `runner-blend.test.ts` passes `crop_mode: 'cover'` and none
+asserts the map, so a mutant turning all four entries into `'cover'` would keep the whole
+blend lane green. That matters more than it looks: the `crop_mode` branch is the *declined
+blend* path (`blend/index.ts:75` returns `placement: null` for every no-op), which is the
+same branch the canvas-lands composite above exercises. Left as an open gap for B2 rather
+than closed with a fixture that pretends to discriminate.
+
+**Gates.** `npx vitest run tests/unit/photo-jobs/` → **22 files passed \| 1 skipped (23),
+201 passed \| 1 skipped (202)**, rc=0. `npm run type-check` → rc=0, `grep -c "error TS"` → 0.
+
 ---
 
 ### Task 13: Gates, push, PR #1190
