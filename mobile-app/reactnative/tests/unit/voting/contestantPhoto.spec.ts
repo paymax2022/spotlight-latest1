@@ -23,7 +23,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { contestantPhotoUri } from '@/features/voting/utils/contestantPhoto';
+import { contestantPhotoUri, shouldDrawPhoto } from '@/features/voting/utils/contestantPhoto';
 
 const ORIGIN = 'http://192.168.1.9:3000';
 
@@ -74,5 +74,47 @@ describe('contestantPhotoUri', () => {
   it('is idempotent — resolving an already-resolved URL changes nothing', () => {
     const once = contestantPhotoUri('/api/v1/contestants/a/photo', ORIGIN);
     assert.equal(contestantPhotoUri(once, ORIGIN), once);
+  });
+});
+
+// The other half of the door: `contestantPhotoUri` decides whether the wire value is
+// loadable in principle, `shouldDrawPhoto` decides whether a slot that has already
+// failed on one address should try again. The second question is the one a regression
+// answers silently — a `serveContestantPhoto` 404 with no `onError` handler is an
+// empty circle in the middle of a full roster, with no error for anyone to report.
+describe('shouldDrawPhoto', () => {
+  it('draws the first time a loadable address arrives in a clean slot', () => {
+    assert.equal(shouldDrawPhoto(`${ORIGIN}/api/v1/contestants/a/photo`, null), true);
+  });
+
+  it('draws nothing when the wire value has no loadable address', () => {
+    assert.equal(shouldDrawPhoto(undefined, null), false);
+  });
+
+  it('stays on the placeholder when this slot already failed on this address', () => {
+    // Without this, every re-render of a leaderboard asks Paystack's R2 or the web
+    // disk for a URL that is known to 404 — the retry is the bug, not the recovery.
+    const dead = `${ORIGIN}/api/v1/contestants/deadbeef/photo`;
+    assert.equal(shouldDrawPhoto(dead, dead), false);
+  });
+
+  it('retries when a re-sorted list hands the same slot a different picture', () => {
+    // Why failure is keyed by uri and not by a boolean: a flag would keep showing
+    // initials for a photo that only failed on the PREVIOUS contestant.
+    assert.equal(
+      shouldDrawPhoto(
+        `${ORIGIN}/api/v1/contestants/second/photo`,
+        `${ORIGIN}/api/v1/contestants/first/photo`,
+      ),
+      true,
+    );
+  });
+
+  it('composes with the resolver — an unrenderable value is never drawable', () => {
+    // The blob shape is refused by the server since #1193; this keeps the client fence
+    // honest if a read is ever wired without the seam.
+    for (const raw of ['', 'registration/9c1f/a.jpg', '{"fileName":"a.jpg"}', 'javascript:alert(1)']) {
+      assert.equal(shouldDrawPhoto(contestantPhotoUri(raw, ORIGIN), null), false);
+    }
   });
 });

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, type ImageResizeMode, type ImageStyle, type StyleProp } from 'react-native';
 import { appOrigin } from '@/features/openmic/media';
-import { contestantPhotoUri } from '../utils/contestantPhoto';
+import { contestantPhotoUri, shouldDrawPhoto } from '../utils/contestantPhoto';
 
 interface Props {
   /**
@@ -31,7 +31,9 @@ interface Props {
  *
  * Failure is remembered as the uri, not a boolean, so an instance that a re-sorted
  * leaderboard or a new navigation hands a different picture retries: a flag would
- * keep showing initials for a photo that only failed on the previous contestant.
+ * keep showing initials for a photo that only failed on the previous contestant. That
+ * rule is `shouldDrawPhoto`, and the node suite pins it — this component imports
+ * react-native, so nothing else here could.
  *
  * The two landing rails are deliberately not here — they draw through `expo-image`
  * with the monogram painted underneath the picture rather than instead of it, and
@@ -47,7 +49,10 @@ export default function ContestantImage({
 }: Props) {
   const uri = contestantPhotoUri(value, appOrigin());
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  if (!uri || uri === failedUri) return fallback ?? null;
+  // `!uri` is here for the compiler, not for behavior: it narrows the value handed to
+  // `setFailedUri` below. The retry rule itself lives in `shouldDrawPhoto`, where the
+  // node suite can reach it — dropping this half re-introduces a TS2345, not a bug.
+  if (!uri || !shouldDrawPhoto(uri, failedUri)) return fallback ?? null;
   return (
     <Image
       source={{ uri }}
