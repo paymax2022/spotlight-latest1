@@ -727,10 +727,17 @@ action plus one `gh secret put`.
 `development`, `staging` and `production` labels through the CLI transport. The token-less
 `anonymous` control in that same run answers `auth=token-rejected`, which is what makes the
 three `ok` rows evidence instead of a sampler that accepts everything. Staging went further
-and read a live deployment row: `baseline=ok row=1cdd9726 status=SUCCESS`. So `…wtix`, `…FCjl`
-and `…zr4I` above are retired, and "six project tokens are live" is stale — `projectTokens`
-needs user scope, so this laptop cannot re-census it and the current count is **unmeasured,
-not known**.
+and read a live deployment row: `baseline=ok row=1cdd9726 status=SUCCESS`.
+
+**What that proves, and what it doesn't.** No value in `backend/.env` today ends with any of the
+previews this section lists — all five (`…wtix`, `…FCjl`, `…zr4I`, `…xU87`, `…keiY`) were compared
+by suffix against every `*_RAILWAY_TOKEN` line, values never printed, zero matches — so none of
+them is *in use*. Proven **revoked at the provider** is the narrower set: the two 2026-11-19
+archive copies, each of which now answers `Not Authorized`. The old development token and the old
+Actions secret have been *replaced*, which is not the same claim; confirm their dashboard state
+rather than reading it here. "Six project tokens are live" is stale for the same reason —
+`projectTokens` needs user scope, so this laptop cannot re-census it and the current count is
+**unmeasured, not known**.
 
 Two traps in that log. Thirteen `token-rejected` lines came from the **curl** transport, and
 they refused every label *including the anonymous control* — the same degeneracy measured on
