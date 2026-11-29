@@ -86,16 +86,89 @@ export const allowedRemoteImageHostnames = [
   'res.cloudinary.com',
 ] as const;
 
-export function isAllowedRemoteImageUrl(value: string): boolean {
+/**
+ * The deployment's own Supabase origin — protocol + host + port of
+ * NEXT_PUBLIC_SUPABASE_URL, the same value every Supabase client here is built
+ * from (src/lib/supabase/server.ts). Contest template rows are written with
+ * `storage.from('contest-templates').getPublicUrl(objectKey)`, so the host of a
+ * stored `template_url` is exactly this origin by construction:
+ * `http://127.0.0.1:54321` on the local stack, `https://<project>.supabase.co`
+ * in production. Null when unset, hostless or unparseable, so a deployment with
+ * no usable Supabase config trusts nothing extra. Read per call rather than
+ * cached — this is consulted from the fetch gate, and the module already caches
+ * env reads. The provenance is what makes an exact comparison safe downstream:
+ * the trusted origin is something the deployment decides, never something a
+ * stored template row can change.
+ */
+export function configuredSupabaseOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  if (!raw) return null;
   try {
-    const parsed = new URL(value);
-    return (
-      parsed.protocol === 'https:' &&
-      allowedRemoteImageHostnames.includes(
-        parsed.hostname as (typeof allowedRemoteImageHostnames)[number]
-      )
-    );
+    const url = new URL(raw);
+    return url.host ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Buckets whose *public* objects this app's own Storage may serve to the
+ * compositing readers. `contest-templates` is the bucket
+ * `supabase/migrations/20260405700000_contest_image_templates.sql` creates public
+ * and that `app/api/admin/voting/contest-templates/route.ts` writes a row's
+ * `template_url` from. A private bucket is deliberately absent: reaching it is a
+ * storage-API call with a service key, not a URL the renderer should fetch.
+ */
+export const TEMPLATE_STORAGE_BUCKETS = ['contest-templates'] as const;
+
+/** The one Storage path shape that serves a public object anonymously. */
+export const PUBLIC_OBJECT_PATH_PREFIX = '/storage/v1/object/public/';
+
+/** Exact-origin equality against `configuredSupabaseOrigin()` — never a suffix or host match. */
+export function isConfiguredSupabaseOrigin(value: string): boolean {
+  const trusted = configuredSupabaseOrigin();
+  if (!trusted) return false;
+  try {
+    return new URL(value).origin === trusted;
   } catch {
     return false;
   }
+}
+
+/** True for `/storage/v1/object/public/<allowlisted bucket>/<non-empty key>`. */
+function isPublicTemplateObject(pathname: string): boolean {
+  if (!pathname.startsWith(PUBLIC_OBJECT_PATH_PREFIX)) return false;
+  const rest = pathname.slice(PUBLIC_OBJECT_PATH_PREFIX.length);
+  const slash = rest.indexOf('/');
+  if (slash <= 0 || slash === rest.length - 1) return false;
+  const bucket = rest.slice(0, slash);
+  return (TEMPLATE_STORAGE_BUCKETS as readonly string[]).includes(bucket);
+}
+
+export function isAllowedRemoteImageUrl(value: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  // Credentials would make `origin` the trusted host while the request carries
+  // a basic-auth token for it, so they end the check before either branch runs.
+  if (parsed.username || parsed.password) return false;
+  if (
+    parsed.protocol === 'https:' &&
+    allowedRemoteImageHostnames.includes(
+      parsed.hostname as (typeof allowedRemoteImageHostnames)[number]
+    )
+  ) {
+    return true;
+  }
+  // Our own bucket: same origin byte-for-byte — so another port, another scheme,
+  // or a host that merely ends in the configured one fails — and a public object
+  // of an allowlisted bucket. The origin test alone would also accept
+  // `/rest/v1/...`, `/storage/v1/object/private/...` and every other bucket,
+  // which turns a writable `contest_templates.template_url` into an SSRF
+  // primitive. Both compositing readers call this one function, which is the only
+  // reason they cannot disagree about what a template URL may be.
+  return parsed.origin === configuredSupabaseOrigin() && isPublicTemplateObject(parsed.pathname);
 }
