@@ -8,6 +8,7 @@ import { getVoteTotals } from '@/src/server/voting/totals.service';
 import { getOrCreateShareLink } from '@/src/server/voting/share.service';
 import { getEffectiveVisibility } from '@/src/server/voting/visibility.service';
 import { IN_APP_PHOTO_TTL_SECONDS, resolveContestantPhotoUrl } from '@/src/lib/storage/contestant-photo';
+import { resolveContestantVideoUrl } from '@/src/lib/storage/contestant-video';
 
 function getIp(request: Request): string {
   return (
@@ -76,7 +77,7 @@ export async function GET(request: Request) {
     //    references (competition_enrollments is a separate, empty enrollment table).
     //    Two lookup strategies: (a) voting_link_slug column, (b) id for UUID links.
     const CONTESTANT_COLS =
-      'id, name, stage_name, bio, photo_url, category, state, media_url, status, voting_link_slug';
+      'id, name, stage_name, bio, photo_url, video_url, category, state, media_url, status, voting_link_slug';
     let enrollment: any = null;
 
     // Strategy (a): direct slug column match
@@ -169,7 +170,15 @@ export async function GET(request: Request) {
         bio: enrollment.bio ?? null,
         category: enrollment.category ?? null,
         state: enrollment.state ?? null,
-        videoUrl: null,
+        // The uploaded video profile, when the contestant handed one in: this
+        // app's own reader, which resolves the stored key against the bucket or
+        // its disk and answers the player's range requests. The page's <video>
+        // has been wired since day one and used to be handed `null` because no
+        // upload path existed.
+        videoUrl: resolveContestantVideoUrl(
+          enrollment.video_url,
+          `${baseUrl}/api/v1/contestants/${contestantId}/video`,
+        ),
         audioUrl: null,
         contestName: (contest as any).name,
         contestSlug: (contest as any).slug,

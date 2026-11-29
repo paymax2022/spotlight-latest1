@@ -1,10 +1,12 @@
 // Schema-driven form builder.
 // When a contest has an admin-defined `formSchema`, the contestant form is built
 // here from the field catalog + the admin's selections, rather than from a
-// hand-written forms/<slug>.ts template. The contestant sees EXACTLY:
+// hand-written forms/<slug>.ts template. The contestant sees:
 //   • the fixed platform steps (account login, contest selection, legal + submit)
 //   • the catalog fields the admin enabled (`includedFields`), with any required
 //     overrides, in the two configurable steps
+//   • the optional video profile, offered by every contest regardless of when
+//     its schema was saved
 //   • any custom questions the admin added
 // Guardian-consent catalog fields only render for applicants under legal age.
 import {
@@ -12,6 +14,7 @@ import {
   buildFixedReviewSubmitStep,
   catalogFieldToRegistrationField,
   getCatalogFieldsForStep,
+  PROFILE_VIDEO_KEY,
 } from '../field-catalog';
 import type {
   ConfigurableStepKey,
@@ -48,6 +51,11 @@ function buildConfigurableStep(
   schema: ContestFormSchema,
 ): RegistrationStep {
   const included = new Set(schema.includedFields || []);
+  // The video profile belongs to every contest's entry form, including schemas
+  // saved before the field existed. `defaultRequired` is unset, so this only ever
+  // adds an optional upload; an admin's explicit requiredOverride (true or false)
+  // is still honoured below.
+  if (stepKey === 'category_specific') included.add(PROFILE_VIDEO_KEY);
   const requiredOverrides = schema.requiredOverrides || {};
   const minor = isMinor(draft);
 
