@@ -1424,10 +1424,10 @@ describe('z-order', () => {
     const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'b' }), { type: 'setZ', mode: 'back' });
     expect(s.slots[1].zIndex).toBeLessThan(s.slots[0].zIndex);
   });
-  it('raise is one step', () => {
-    const base = initialEditor([slot({ zIndex: 1 }), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', zIndex: 2 })], canvas);
-    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'setZ', mode: 'raise' });
-    expect(s.slots[0].zIndex).toBe(3);
+  it('raise swaps with the neighbour above, even when the two were tied', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setZ', mode: 'raise' });
+    expect(s.slots[0].zIndex).toBe(1);   // not `zIndex + 1`: the fixture has both at 0
+    expect(s.slots[1].zIndex).toBe(0);
   });
 });
 
@@ -1643,7 +1643,12 @@ export function commitEditor(state: EditorState): CommittedSlot[] {
 - [ ] **Step 3: Run to verify pass**
 
 Run: `cd frontend-admin && npx vitest run tests/admin/contests/editor.test.ts`
-Expected: PASS, 33 tests — the running total for `editor.test.ts` is 9 (Task 4) + 10 (Task 5) + 2 (Task 6) + 12 (here). Paste the count the run prints; `-1 passed` is never the report.
+Expected: FAIL first (measured `17 failed | 24 passed (41)`), then PASS on 42 tests —
+24 carried in from Tasks 4-6 (the step's own 9 + 10 + 2 = 21 predates Task 6 growing
+this file to 24) plus 18 added here (the plan's 12 plus the six the audit below produced:
+`lower`, draft-order, locked-delete, revision bump, refused-not-undoable, and the
+extended `addSlot` asserts). Paste the count the run prints; `-1 passed` is never the
+report.
 
 - [ ] **Step 4: Commit**
 
@@ -1656,6 +1661,52 @@ because the console can save a template the backend will never activate. New
 slots state every column the way newDraft() does, since the slot writer replaces
 rows. Refused gestures never reach the history stack."
 ```
+
+**Execution record (2026-11-29).** Six things this task's own text got wrong:
+
+1. **`raise` as `s.zIndex + 1` creates a tie, and its test expected a number it did
+   not compute.** The fixture starts both slots at 0, so `+1` gives 1/0 — the plan
+   asserted 3, which is `max + 1`, i.e. `front`. What shipped instead is a real paint
+   order: sort by `(z_index, slot_order)`, swap the selected block one place
+   (`shift`, iterating from the far end so a two-slot selection moves as a unit), then
+   renumber the whole stack 0..n-1 (`restack`). `z_index` has no unique constraint
+   (20260405700000:121) and the renderer sorts by it, so a tie has a winner only the
+   database knows and the button looks dead.
+2. **Re-stacking by paint order reordered the `slots` array**, which is the draft list
+   the page renders — the first run failed as `AssertionError: expected 0 to be greater
+   than 1`. The numbers are now written back onto the array in its original order
+   (`new Map` keyed by `_key`), pinned by `it('changes the numbers, never the draft
+   order')`.
+3. **`id: crypto.randomUUID()` is dropped from `addSlot`.** `newDraft` (page.tsx:47)
+   has no `id`, `toDraft` derives `_key` from a server row, and the save strips `id` at
+   page.tsx:388 — so the field had no consumer, and `crypto.randomUUID` throws outside a
+   secure context. `it('…states every column…')` asserts `id` stays undefined.
+4. **`undo`/`redo` must bump `revision`.** The plan spread `state` unchanged, so the
+   debounced backdrop (spec D1) would have kept showing the composite of the geometry
+   that just stopped existing. Pinned by `it('bumps the revision…')`.
+5. **`deleteSelected` with an empty selection was a spurious undo step** — the plan's
+   filter returns the same array and `withHistory` pushes it. Now `if (victims.length ===
+   0) return state;`, and both refusal returns carry `guides: []` to keep Task 6's
+   invariant per-return.
+6. **Test arithmetic.** The step predicted 33; `editor.test.ts` measured **42** (24 in,
+   18 added), whole suite **7 files / 125 tests** with the same 10
+   `Failed to start forks worker` files and `rc=1`, `npm run type-check` **rc=0**.
+
+Mutations, files restored byte-identical (`editor 1673cd7f`, `types d15b08e9`):
+
+- `EditorAction` gains `{ type: 'setBlend' }` nobody handles → **`tsc` rc=1,
+  `editor.ts(114,73): error TS2366: Function lacks ending return statement`**. The
+  gate that made Task 5's reducer safe still guards every new action.
+- `restack(…)` removed from the z write-back → **4 failed / 38 passed**.
+- `.slice(-HISTORY_LIMIT)` removed from `withHistory` → **1 failed / 41 passed**
+  (the 50-step case).
+
+`editor.ts` is 149 → **330** lines. Spec D10 is about the page shrinking, not this
+module: `page.tsx` is 808 lines today and :645-663 hand-computes the same
+`(x / width) * 100` projection `projectToScreen` now owns, on a 260 px column with
+`pointerEvents: 'none'`. Task 9 replaces that block with `<SlotCanvas>`, so the
+duplication leaves the page while the interaction maths stays in one 330-line file
+that `template-studio.test.tsx` no longer has to be the only proof of.
 
 ---
 

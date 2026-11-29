@@ -48,6 +48,15 @@ export interface EditorState {
    * outlives the drag it describes reads as a permanent rule.
    */
   guides: Guide[];
+  /**
+   * Undo stack: one entry per committed gesture, oldest first, capped by
+   * `HISTORY_LIMIT` in the reducer. Only the slots travel — selection, guides and
+   * refusal are view state, and restoring them would fight what the admin is
+   * looking at. A refused gesture never appends, so "undo" always means "undo
+   * something that happened".
+   */
+  past: EditorSlot[][];
+  future: EditorSlot[][];
 }
 
 export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -65,10 +74,26 @@ export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 export const MIN_SLOT_PX = 12;
 export const SCALE_BOUNDS = { min: 0.5, max: 2 } as const;
 
+/**
+ * Paint order moves. `raise`/`lower` are one step in the order; `front`/`back` go to
+ * an end. The reducer re-numbers the whole stack after any of them, so a step can
+ * never land two slots on the same `z_index` — the column has no unique index and the
+ * renderer sorts by it, so a tie is decided by the database and looks like a dead
+ * button (20260405700000:121).
+ */
+export type ZMode = 'front' | 'back' | 'raise' | 'lower';
+
 export type EditorAction =
   | { type: 'select'; key: string | null; additive?: boolean }
   | { type: 'drag'; delta: { left: number; top: number } }
   | { type: 'resize'; handle: HandleId; delta: { left: number; top: number } }
   | { type: 'setRotation'; degrees: number; snap?: number }
   | { type: 'setScale'; scale: number }
-  | { type: 'setAspectLock'; key: string; locked: boolean };
+  | { type: 'setAspectLock'; key: string; locked: boolean }
+  | { type: 'setZ'; mode: ZMode }
+  /** Arrow keys. `nudge` is a 1-or-10 px `drag`, so it inherits its clamping and snap. */
+  | { type: 'nudge'; dx: number; dy: number }
+  | { type: 'addSlot' }
+  | { type: 'deleteSelected' }
+  | { type: 'undo' }
+  | { type: 'redo' };
