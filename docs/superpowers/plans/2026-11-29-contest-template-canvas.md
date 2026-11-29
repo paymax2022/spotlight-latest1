@@ -344,7 +344,8 @@ Expected: FAIL — 5 failed, 2 passed. Every new case calls `core.projectToScree
 
 - [ ] **Step 3: Implement the projection**
 
-Append to `layout-core.ts`. Percentages, not pixels, because the console draws the template at whatever width the layout gives it (`page.tsx:645` uses `width: '100%'` of a 260 px column) and a drag must survive a window resize:
+Append to `layout-core.ts`. Percentages, not pixels, because the console draws the template at whatever width the layout gives it (the templates page puts the editor in a fixed-px wrapper and lets the
+frame fill it) and a drag must survive a window resize:
 
 ```typescript
 /** A box in template pixels — the unit `template_slots` stores. */
@@ -677,8 +678,8 @@ Create `frontend-admin/src/lib/template-layout/types.ts`:
  * `EditorSlot` is `TemplateSlotInput` (services/contestTemplatesService.ts:57,
  * i.e. `Omit<TemplateSlot, 'id'>`) plus a stable React key, the server row id when
  * one exists, and the one fact the server knows and the client's draft does not:
- * whether the row is editable. `id` is optional because `newDraft` (page.tsx:47)
- * creates a slot with no row to point at; `SlotDraft` (page.tsx:41) already models
+ * whether the row is editable. `id` is optional because `newDraft` in page.tsx
+ * creates a slot with no row to point at; `SlotDraft` in page.tsx already models
  * exactly this, so committing a drag is a field copy, not a translation.
  */
 import type { TemplateSlotInput } from '@/services/contestTemplatesService';
@@ -687,7 +688,7 @@ import type { CanvasSize } from './vendor/layout-core';
 export type EditorSlot = TemplateSlotInput & {
   /** Present on a saved row, absent on one the admin just added. */
   id?: string;
-  /** `slotDrafts` already keys drafts this way (`page.tsx:41`); reused, not reinvented. */
+  /** `slotDrafts` already keys drafts this way (`SlotDraft._key`); reused, not reinvented. */
   _key: string;
   /** A published row is read-only by studio rule D6 — the canvas must say so, not move it. */
   locked: boolean;
@@ -698,7 +699,7 @@ export type EditorSlot = TemplateSlotInput & {
 /**
  * What the page stores after a gesture: an `EditorSlot` minus the two fields the
  * canvas invented. Structurally identical to `SlotDraft`
- * (`TemplateSlotInput & { id?: string; _key: string }`, page.tsx:41), so
+ * (`TemplateSlotInput & { id?: string; _key: string }`, the `SlotDraft` alias), so
  * `setSlotDrafts(commitEditor(next))` type-checks without `editor.ts` importing a
  * type that lives inside a route component.
  */
@@ -992,12 +993,18 @@ export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 /**
  * `template_slots` has no range on either number: `scale NUMERIC NOT NULL DEFAULT 1`
  * carries no CHECK (20260405700000:121) and `validateSlots` only requires a finite
- * number (slots/route.ts:82-89). So these are the editor's own guard rails, chosen
- * from what the renderer does with the value: a non-positive `scale` is silently
- * treated as 1 by `planPlacement` (layout-core.ts:99 requires `> 0`), and an unbounded
- * one lets `imageCompositor.ts:237` compute a box far larger than the canvas, which
- * then composites to a mostly-empty image. 12 px is the smallest box a handle grab
- * survives at.
+ * number (`validateSlots`'s `numericFields` loop in `src/server/template-studio/slots.ts`,
+ * which Task 10 cut out of the PUT route). So these are the editor's own guard rails,
+ * chosen from what the renderer does with the value: `imageCompositor.ts:237` sizes the
+ * box as `slot.width * slot.scale` on its no-placement path, so an unbounded value
+ * composites a mostly-empty image and a zero or negative one a zero-area image. The only
+ * positivity test in the pipeline guards a different value — `planPlacement` falls back to
+ * 1 when the blend request's `overrides.scale` is not finite or not `> 0`
+ * (layout-core.ts:99). 12 px is the smallest box a handle grab survives at.
+ *
+ * `SCALE_BOUNDS` bites only on a dispatched `setScale`, and nothing dispatches one: the
+ * `scale` input in the slot's numeric field grid calls `updateSlot`, which writes the
+ * draft with no range check. Wiring that field through the reducer is in Deferred.
  */
 export const MIN_SLOT_PX = 12;
 export const SCALE_BOUNDS = { min: 0.5, max: 2 } as const;
@@ -1575,7 +1582,7 @@ Convert the existing `drag` / `resize` / `setRotation` / `setScale` returns to `
     case 'nudge': return reduceEditor(state, { type: 'drag', delta: { left: action.dx, top: action.dy } });
 
     case 'addSlot': {
-      // Defaults mirror newDraft() in page.tsx:64-67 — a slot that states every
+      // Defaults mirror newDraft() in page.tsx — a slot that states every
       // column, because PUT …/slots replaces rows and an unstated one reverts.
       const key = `new-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const created: EditorSlot = {
@@ -1681,9 +1688,9 @@ rows. Refused gestures never reach the history stack."
    than 1`. The numbers are now written back onto the array in its original order
    (`new Map` keyed by `_key`), pinned by `it('changes the numbers, never the draft
    order')`.
-3. **`id: crypto.randomUUID()` is dropped from `addSlot`.** `newDraft` (page.tsx:47)
+3. **`id: crypto.randomUUID()` is dropped from `addSlot`.** `newDraft` in page.tsx
    has no `id`, `toDraft` derives `_key` from a server row, and the save strips `id` at
-   page.tsx:388 — so the field had no consumer, and `crypto.randomUUID` throws outside a
+   `saveSlots` — so the field had no consumer, and `crypto.randomUUID` throws outside a
    secure context. `it('…states every column…')` asserts `id` stays undefined.
 4. **`undo`/`redo` must bump `revision`.** The plan spread `state` unchanged, so the
    debounced backdrop (spec D1) would have kept showing the composite of the geometry
@@ -2064,7 +2071,7 @@ export default function SlotCanvas(props: SlotCanvasProps) {
 }
 ```
 
-Theme tokens come from `frontend-admin/src/components/ui/vuexy.tsx` — the same `colors` object `page.tsx:16` already imports. The names this component uses are all declared there (`border`, `bg`, `info`, `muted`, `primary`, `warning`), and the selection wash is `tint(colors.primary, 0.18)` rather than a typed rgba: that is literally what the preview being replaced does at `page.tsx:657`, and `tint` is exported beside `colors` for exactly this. There is no `surfaceAlt` and no `@/styles/theme` module, so do not reach for either. `templateUrl` is a **prop**, not a field of `EditorState`: `initialEditor` keeps its two arguments from Task 4, because which image backs the canvas is a fact about the row, not part of the selection/drag state the reducer owns.
+Theme tokens come from `frontend-admin/src/components/ui/vuexy.tsx` — the same `colors`/`tint` pair `page.tsx` already imports from it. The names this component uses are all declared there (`border`, `bg`, `info`, `muted`, `primary`, `warning`), and the selection wash is `tint(colors.primary, 0.18)` rather than a typed rgba: that is literally what the preview grid this canvas replaced painted, and `SlotCanvas` keeps the same expression for the selected box (`tint(colors.primary, 0.18)`), which `tint` is exported beside `colors` for exactly this. There is no `surfaceAlt` and no `@/styles/theme` module, so do not reach for either. `templateUrl` is a **prop**, not a field of `EditorState`: `initialEditor` keeps its two arguments from Task 4, because which image backs the canvas is a fact about the row, not part of the selection/drag state the reducer owns.
 
 - [ ] **Step 4: Run the test and the type-check**
 
@@ -2092,7 +2099,7 @@ Six defects in this task's own code blocks, all found by running or reading agai
 1. Step 1 imported the component with four `../`. From `tests/admin/contests/` the app root is **three** up — the sibling P3 test at `template-studio.test.tsx:30` already does this — so four levels point at a repo-root `app/` that does not exist and the file could never have resolved, even after Step 3 shipped.
 2. Step 3 decided the gesture inside `move` from `ev.currentTarget.dataset.handle`. `onPointerMove` is bound to the **frame** div, so `currentTarget` is the frame and `dataset.handle` is always undefined: every handle drag fell into the `move` arm, and resize and rotate would have silently dragged the box instead. The shipped version records the gesture, and the slot it acts on, in refs set by `begin`.
 3. Step 3 reconciled `latest.current` with the `state` prop during render. A ref write in the render body is impure and gets doubly exercised under StrictMode; `begin` adopts `state` at gesture start, which is the same promise (nothing but a gesture mutates this canvas) with no render-phase side effect.
-4. Step 3 painted the selected wash `rgba(59,130,246,0.18)` — a Tailwind blue that is not this app's primary. The preview being replaced tints the token (`page.tsx:657`: `tint(colors.primary, 0.18)`), so the component does too.
+4. Step 3 painted the selected wash `rgba(59,130,246,0.18)` — a Tailwind blue that is not this app's primary. The preview grid being replaced tinted the token instead, so the component does too: its selected box is `tint(colors.primary, 0.18)`.
 5. Step 3 keyed guide lines by axis + matchedKey (+ index). `snapping.ts:66` dedupes a same-axis/same-key pair only within 0.5 % of each other, and running `alignmentGuides` on two coincident 100×100 boxes returned **three** x-axis guides all naming `b` (37.04 %, 41.67 %, 46.30 %). The key therefore carries the position, which the dedupe makes unique. That was verified by executing the function (via `esbuild` + node), not by reading the predicate.
 6. Two tests beyond Step 1's six: handles belong to the selection only, and the alignment line is drawn. The second one exists because Task 6 produced `state.guides` and nothing in the tree rendered it — a value with no consumer is the failure mode this plan has been calling out since Task 1.
 
@@ -2107,7 +2114,7 @@ Mutation proof: each mutation was reverted by `cp` from a `/tmp` backup, and aft
 
 Four mutations, four distinct tests, one failure each: no assertion in this file is decorative.
 
-Carried into Task 9: the preview this replaces guards its division (`page.tsx:646`: `t.width > 0 && t.height > 0`, so a zero-size row simply draws no boxes), whereas `projectToScreen` **raises** `canvas has no size` (`layout-core.ts:186-188`). The mount therefore needs that same guard *before* it builds or renders an editor, or a row with `width = 0` turns an empty preview into a thrown error in the middle of the card.
+Carried into Task 9: the preview this replaces guards its division (`t.width > 0 && t.height > 0`, so a zero-size row simply draws no boxes), whereas `projectToScreen` **raises** `canvas has no size` (`layout-core.ts:186-188`). The mount therefore needs that same guard *before* it builds or renders an editor, or a row with `width = 0` turns an empty preview into a thrown error in the middle of the card.
 
 ---
 
@@ -2208,7 +2215,7 @@ function mergeCanvas(view: EditorState | null, slots: EditorSlot[], canvas: Canv
 }
 ```
 
-`toEditorSlot(d: SlotDraft, t: ContestTemplate): EditorSlot` is `{ ...d, locked: t.status !== 'draft' }` — the studio's D6 rule, already expressed server-side by `isEditableStatus` (`authoring.ts:228`). `commitEditor(next)` (Task 7) strips `_key`, `locked` and `aspectLock` back to `SlotDraft` shape. `page.tsx`'s import block (it currently imports from `@/components/ui/vuexy` at `:16`) gains: `SlotCanvas` from `./SlotCanvas`, `commitEditor` and `initialEditor` from `@/lib/template-layout/editor`, `type { EditorSlot, EditorState }` from `@/lib/template-layout/types`, and `type { CanvasSize }` from `@/lib/template-layout/vendor/layout-core` — that module owns `CanvasSize`, and `types.ts` only imports it. Declare the view state next to `preview` (`:110`):
+`toEditorSlot(d: SlotDraft, t: ContestTemplate): EditorSlot` is `{ ...d, locked: t.status !== 'draft' }` — the studio's D6 rule, already expressed server-side by `isEditableStatus` (`authoring.ts:228`). `commitEditor(next)` (Task 7) strips `_key`, `locked` and `aspectLock` back to `SlotDraft` shape. `page.tsx`'s import block (it already imports from `@/components/ui/vuexy`) gains: `SlotCanvas` from `./SlotCanvas`, `commitEditor` and `initialEditor` from `@/lib/template-layout/editor`, `type { EditorSlot, EditorState }` from `@/lib/template-layout/types`, and `type { CanvasSize }` from `@/lib/template-layout/vendor/layout-core` — that module owns `CanvasSize`, and `types.ts` only imports it. Declare the view state next to `preview` (`:110`):
 
 ```tsx
   /**
@@ -2282,7 +2289,7 @@ Add the debounce/coalesce helper next to `runPreview`. `sampleRef` is set inside
   }
 ```
 
-`runPreview` (`page.tsx:405`) gains `sampleRef.current = file` as its first statement, so the canvas refresh reuses the bytes the admin already chose, and this sibling goes next to it — the same body, with the draft geometry stated:
+`runPreview` (the `async function runPreview` in page.tsx) gains `sampleRef.current = file` as its first statement, so the canvas refresh reuses the bytes the admin already chose, and this sibling goes next to it — the same body, with the draft geometry stated:
 
 ```tsx
   /**
@@ -3032,7 +3039,7 @@ spec's "so `slotRows` needs no new mapping" claim, which was wrong for the same 
 
 **Files:**
 - Modify: `frontend-web/app/api/admin/voting/contest-templates/[templateId]/preview/route.ts` (read the part before the DB read, `:100-113`)
-- Modify: `frontend-admin/src/services/contestTemplatesService.ts` (`PreviewRequest` `:409-418`, `previewContestTemplate` `:438-452`)
+- Modify: `frontend-admin/src/services/contestTemplatesService.ts` (`PreviewRequest`, `previewContestTemplate`, `slotsJsonForPreview`)
 - Test: `frontend-web/tests/unit/voting/preview-draft-slots.test.ts`
 
 **Interfaces:**
@@ -3050,7 +3057,7 @@ Create `frontend-web/tests/unit/voting/preview-draft-slots.test.ts`. It exercise
 /**
  * The preview route must answer about geometry nobody has saved.
  *
- * The handler reads `template_slots` for the template (`preview/route.ts:100-113`),
+ * The handler reads `template_slots` for the template (that route's `.from('template_slots')` block),
  * which was right while Save was the only way to change a slot. With a canvas it is
  * wrong: the operator drags a box and the backdrop keeps the old layout, and a
  * backdrop that disagrees with the editor is worse than no backdrop at all. So the
@@ -3185,7 +3192,7 @@ Expected: new file 5 tests PASS; the existing preview spec unchanged — includi
 
 - [ ] **Step 5: Send it from the admin**
 
-In `contestTemplatesService.ts`, add to `PreviewRequest` (`:409-418`):
+In `contestTemplatesService.ts`, add to `PreviewRequest`:
 
 ```typescript
   /**
@@ -3202,7 +3209,7 @@ and in `previewContestTemplate`'s form builder, after the `scale` line (`:444-44
   if (input.slotsJson !== undefined) form.set('slotsJson', input.slotsJson);
 ```
 
-Task 9's `runPreviewWithSlots` is the only caller that sets it, from `slotDrafts` with `_key` removed — the same trim `saveStudio` already does at `page.tsx:388` (`({ _key, id, ...rest })`), so reuse that expression rather than writing a second one.
+Task 9's `runPreviewWithSlots` is the only caller that sets it, from `slotDrafts` with `_key` removed — the same trim `saveSlots` already makes (`slotDrafts.map(({ _key, id, ...rest })`), so reuse that expression rather than writing a second one.
 
 - [ ] **Step 6: Type-check, run both unit suites, commit**
 
@@ -3593,11 +3600,62 @@ matches for `^supabase/`, **0** for `ContestantImage`, and `git ls-files | grep 
 '^frontend-admin/.next'` is **0**. Nothing was merged, nothing was deployed, no environment
 variable was read or written, no migration was added or applied.
 
+**Review pass, and what it changed.** An independent reviewer read the branch diff against
+the plan and returned *ship with fixes*, no critical findings. One of them was a real
+behavioural defect, and it is the one worth carrying: **Shift-click could not deselect a
+lone selected slot.** `SlotCanvas` guarded its reselect with
+`!state.selection.includes(key)`, so clicking the anchor box with Shift held — the only
+chord the editor offers for shrinking a selection — dispatched nothing, even though the
+reducer's `select` case implements the toggle correctly when it is reached. Fixed at the
+layer the bug belongs to: `selectOnGrab(selection, key, additive)` is now exported from
+`editor.ts` (red first: `TypeError: selectOnGrab is not a function`, `Tests 3 failed | 45
+passed (48)`), and the canvas asks it rather than owning the rule (pin red: `Tests 1 failed
+| 25 passed (26)`). Both green: `Test Files 4 passed (4)`, `Tests 94 passed (94)`. A plain
+click inside the group still keeps the group — that is the other half of the same function,
+and collapsing it would turn every multi-slot drag into a single-slot drag.
+
+The rest were claims the code does not support, corrected rather than defended:
+
+- the comment above `SCALE_BOUNDS` said `planPlacement` treats a non-positive slot `scale`
+  as 1. It does not: the `> 0` test on `layout-core.ts:99` guards the blend request's
+  `overrides.scale`, a different value, and nothing in the pipeline rescues the slot's own
+  column. `types.ts` now says which path each bound guards, and names the `updateSlot`
+  bypass that the bullet above defers.
+- the `setScale` sentence in `slot-canvas.test.tsx` claimed that arm "stays reachable
+  through the numeric field at the foot of the panel". It does not — that field writes the
+  draft, it does not dispatch — so the sentence now says so and points at Deferred. It also
+  counts the dead arms wrong: eight of the twelve were uncalled, not seven.
+- `z_index` was cited as `20260405700000:121` in two files; the column is on **119**, and
+  **121** is `scale`. Both now name the migration file instead of a bare number.
+- `editor.ts` cited `page.tsx:388` for the payload trim; line 388 is blank on this branch.
+  It names `saveSlots` now.
+- the canvas-lands case titled "scale, then a moved box" only composites the scaled shape —
+  the moved box is the case above it. Renamed, and its comment no longer promises two
+  composites.
+- a repo-wide citation sweep (`/tmp/t13-cite-sweep.py`, 20 replacements, each asserted to
+  match exactly once) turned the drifted line numbers in this plan into name refs:
+  `page.tsx:41/:47/:64-67/:388/:405/:645/:646/:657/:16`, `slots/route.ts:82-89`,
+  `preview/route.ts:100-113` and `PreviewRequest :409-418` / `:438-452`. Every remaining
+  `file:line` in the plan was re-checked against the file: `layout-core.ts:99` and
+  `:186-188`, `imageCompositor.ts:237`, `:450`, `snapping.ts:66`, `authoring.ts:228` and
+  `:301`, `preview.ts:131` and `:159`, `contestTemplatesService.ts:33-40` and `:57`,
+  `TemplateStudio.tsx:155`, and `20260405700000:126-127` all still land on the line they
+  describe.
+
 ---
 
 ## Deferred inside this plan
 
-- **No canvas bound on the writer.** `template_slots` has no range CHECK (`20260405700000:114-124`), `validateSlots` requires only finite numbers (`slots/route.ts:82-89`), and the compositor multiplies `scale` uncapped (`imageCompositor.ts:237`), so a slot stored at `x = 4000` or `scale = 40` is legal and renders as empty ink. The editor clamps drags (`clampBox`) and refuses out-of-range `scale` (`SCALE_BOUNDS`), which protects the studio but not the API. Teaching the writer the same bounds is a 400-or-clamp decision with a migration behind it, and it changes what the *shipped* console may save — that is its own PR, not a line inside a canvas feature.
+- **No canvas bound on the writer.** `template_slots` has no range CHECK on x/y/width/height/rotation/z_index/scale (`20260405700000_contest_image_templates.sql`), `validateSlots` requires only finite numbers (`slots.ts`'s `numericFields` loop), and the compositor multiplies `scale` uncapped (`imageCompositor.ts:237`), so a slot stored at `x = 4000` or `scale = 40` is legal and renders as empty ink. The editor clamps drags (`clampBox`) and refuses out-of-range `scale` (`SCALE_BOUNDS`), which protects the studio but not the API. Teaching the writer the same bounds is a 400-or-clamp decision with a migration behind it, and it changes what the *shipped* console may save — that is its own PR, not a line inside a canvas feature.
+- **Wiring the `scale` input through the reducer.** The slot grid's numeric fields call
+  `updateSlot`, which writes `slotDrafts` directly, so the `setScale` arm in `reduceEditor`
+  has no caller and `SCALE_BOUNDS` clamps only gestures the reducer sees: an admin typing
+  `9` into the field still saves `9`. The fix is small — route that one field's
+  `onChange` through `apply(reduceEditor(state, { type: 'setScale', scale }))` for the
+  selected slot — and it buys two things at once: the bound, and undo for a typed scale.
+  Left out of B1 because it changes how the whole field grid behaves, not just scale, and
+  that is a design decision (do the other ten fields go through the reducer too?) rather
+  than a line inside a canvas feature.
 - Overlays, the runner wiring, and the font census → B2 (`#1191`), which builds on `SlotCanvas`'s handle layer.
 - Making the B3 integration lane a *required* context → owner action, documented in D9.
 - `page.tsx` is 808 lines and grows by roughly the mount block only; splitting the template editor out is a real improvement and a real distraction here. Note it for P4 rather than doing it mid-canvas.

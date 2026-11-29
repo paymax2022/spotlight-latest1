@@ -63,14 +63,26 @@ export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /**
  * `template_slots` has no range on either number: `scale NUMERIC NOT NULL DEFAULT 1`
- * carries no CHECK (20260405700000:121) and the writer's `validateSlots`
+ * carries no CHECK (`20260405700000_contest_image_templates.sql`, the `-- Transform`
+ * block) and the writer's `validateSlots`
  * (`src/server/template-studio/slots.ts`, the module Task 10 extracted) only requires a
  * finite number. So these are the editor's own guard rails, chosen
- * from what the renderer does with the value: a non-positive `scale` is silently
- * treated as 1 by `planPlacement` (layout-core.ts:99 requires `> 0`), and an unbounded
- * one lets `imageCompositor.ts:237` compute a box far larger than the canvas, which
- * then composites to a mostly-empty image. 12 px is the smallest box a handle grab
- * survives at.
+ * from what the renderer does with the value. Nothing downstream rescues the slot's own
+ * number: `imageCompositor.ts` sizes the box as `slot.width * slot.scale` on its
+ * no-placement path, so an unbounded value produces a box far larger than the canvas and
+ * a mostly-empty composite, and zero or a negative produces a zero-area one. The only
+ * positivity test in the pipeline belongs to a different value — `planPlacement` falls
+ * back to 1 when the blend request's `overrides.scale` is not finite or not `> 0`. 12 px
+ * is the smallest box a handle grab survives at.
+ *
+ * Where each bound actually bites today: `MIN_SLOT_PX` guards every resize, because the
+ * canvas dispatches `resize` and the reducer owns that arithmetic. `SCALE_BOUNDS` guards
+ * only a dispatched `setScale`, and nothing dispatches one yet — the `scale` input in the
+ * slot's numeric field grid calls `updateSlot` in `app/admin/voting/templates/page.tsx`,
+ * which writes the draft with no range check (see the `setScale` note in
+ * `tests/admin/contests/slot-canvas.test.tsx`), so a value outside this range can still
+ * reach the database through that field. Wiring the field through the reducer is the
+ * follow-up that would make these bounds the whole story.
  */
 export const MIN_SLOT_PX = 12;
 export const SCALE_BOUNDS = { min: 0.5, max: 2 } as const;
@@ -80,7 +92,8 @@ export const SCALE_BOUNDS = { min: 0.5, max: 2 } as const;
  * an end. The reducer re-numbers the whole stack after any of them, so a step can
  * never land two slots on the same `z_index` — the column has no unique index and the
  * renderer sorts by it, so a tie is decided by the database and looks like a dead
- * button (20260405700000:121).
+ * button (the column reads `z_index INTEGER NOT NULL DEFAULT 1` in
+ * `20260405700000_contest_image_templates.sql`).
  */
 export type ZMode = 'front' | 'back' | 'raise' | 'lower';
 

@@ -104,9 +104,9 @@ describe('a dragged box lands where it was drawn', () => {
     expect(frame.at(outside.x, outside.y)).toEqual([0, 0, 0, 0]);
   });
 
-  it('honours the geometry the canvas can change: scale, then a moved box', async () => {
-    // One composite per shape, so the assertion is about the box and not about the
-    // fixture: scale multiplies the render size, and `x`/`y` are where it lands.
+  it('honours the geometry the canvas can change: scale shrinks the box from its top-left', async () => {
+    // This case composites once, at half scale; the moved box is the case above it. The
+    // point is that the value the reducer clamps is the value the renderer multiplies.
     const scaled = await compositeImage({
       templateBytes: await transparentTemplate(),
       templateWidth: CANVAS.width,

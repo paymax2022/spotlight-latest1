@@ -29,7 +29,7 @@
 import { useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
 import { editorKeyAction } from '@/lib/template-layout/keys';
-import { reduceEditor } from '@/lib/template-layout/editor';
+import { reduceEditor, selectOnGrab } from '@/lib/template-layout/editor';
 import { projectToScreen } from '@/lib/template-layout/vendor/layout-core';
 import type { EditorAction, EditorSlot, EditorState, HandleId } from '@/lib/template-layout/types';
 
@@ -218,9 +218,11 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     const at = toTemplatePx(ev);
     last.current = at;
     start.current = at;
-    if (action === 'move' && !state.selection.includes(key)) {
-      apply(reduceEditor(state, { type: 'select', key, additive: ev.shiftKey }));
-    }
+    // Which grabs reselect is the module's rule, not the component's: Shift toggles, and
+    // a plain click inside the group must leave the group intact so the drag moves all of
+    // it. See `selectOnGrab` and its cases in editor.test.ts.
+    const grab = action === 'move' ? selectOnGrab(state.selection, key, ev.shiftKey) : null;
+    if (grab) apply(reduceEditor(state, grab));
     // After the select: `drag` and `resize` act on the selection, and a gesture that
     // has to include the click that made it must measure from the state that has it.
     origin.current = latest.current;
