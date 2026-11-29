@@ -591,25 +591,29 @@ mode; it sends the probe's `DOC_ROW` verbatim — the same string
 `^DOC_ROW=` lines — through `railway api`, the transport `RAILWAY_TOKEN_STAGING` is
 measured against. It maps the one `latestDeployment` object to a bare JSON array
 (`[]` on failure), so `scripts/ci/staging-deploy-watch.py` decides verdicts from one
-shape and one set of fixtures. It still alternates shapes, because Episode 24 could not
-yet rule the vars out: baseline attempt 1 uses the release job's own environment
-(`inherited`), attempts 2 and 3 drop the two vars (`env -u RAILWAY_PROJECT
--u RAILWAY_HTTP_TIMEOUT railway`, `stripped`), and every later `lookup` poll runs in
-whichever shape answered — the leg prints `row reads run under command shape: X`. After
-Episode 25 that printing is a fallback and a cost check, not an experiment: neither
-shape says anything about the fault any more. A refused baseline read is no
+shape and one set of fixtures. The shape alternation Episode 24 left behind is now
+removed: baseline attempt 1 used to use the release job's own environment (`inherited`),
+attempts 2 and 3 dropped the two vars (`env -u RAILWAY_PROJECT -u RAILWAY_HTTP_TIMEOUT
+railway`, `stripped`), and every later `lookup` poll ran in whichever shape answered, with
+the leg printing `row reads run under command shape: X`. Episode 25 showed that
+difference was a redirect, not a variable, so from this PR the reader asks one command in
+one shape and the leg says so when it fails: `row read failed (rc=N) service=… env=… ::`.
+A refused baseline read is no
 longer fatal: the mutation still fires, because the frozen decision rule cannot guess
 without a baseline id (`mine()` skips a row only `if baseline_id and r.get("id") ==
 baseline_id`) and the post-mutation cutoff still refuses a row that predates the
 mutation (`_predates()` returns False only when `since_sec` is empty, and the leg
 always supplies one). What *is* fatal now is blindness after the mutation: if the
 post-mutation read is refused the leg ends `read-refused` red.
-`deploy-staging.strategy.max-parallel` is `1`, a hold-over from that same experiment.
-**The condition it was waiting for is met**: train `45339054031` landed staging rows
-naming `e078dc00b9` on all three services at 06:49-06:54Z on 2026-11-24, so the three
-legs can run together again — on the next code-bearing PR, because a
-`release.yml` change alone now costs a real production deploy for identical app code
-(Episode 26). Development and production keep the name-resolved
+`deploy-staging.strategy.max-parallel` was the other half of that same experiment: `1`
+from 2026-11-24. Its exit condition was one train proving the landing, and two have.
+Train `45339054031` landed staging rows naming `e078dc00b9` on all three services at
+06:49-06:54Z on 2026-11-24; train `46300481353` did it on `6dc3727a5` with the legs still
+serial, 19:58:59Z to 20:05:36Z for the three, against ~3.2 minutes for the same train's
+three concurrent development legs. This PR deletes the setting, and being code-bearing it
+*is* the vehicle the old note asked for: merging re-runs the release chain end to end with
+three staging legs in parallel, on a tree whose app source is unchanged, so the only thing
+the train can prove is the leg mechanics themselves (Episode 26). Development and production keep the name-resolved
 reader: that path works, it is what `railway up` needs, and this rule is scoped to
 mutation mode.
 

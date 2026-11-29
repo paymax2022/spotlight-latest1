@@ -376,16 +376,22 @@ jobs:
     # Development and production legs keep uploading, unchanged: they succeed,
     # and they are what an owner re-measures F2 with.
     strategy:
-      # One service at a time, 2026-11-24. Three legs in one train each asked
-      # the same staging endpoint three times inside ~30 s from three runners,
-      # and all three were refused; the identical read made serially in a probe
+      # Three at a time again, 2026-11-29. `max-parallel: 1` was added on
+      # 2026-11-24 as a diagnostic control, not a protection: three legs had asked
+      # the same staging endpoint three times inside ~30 s from three runners and
+      # all three were refused, while the identical read made serially in a probe
       # job answered six minutes later (train 45315222075 at 03:24:32Z vs run
-      # 45319901941 at 03:31:15Z — same token, CLI, document, ids). Concurrency
-      # is one of the two remaining differences between those two observations,
-      # so the legs stop mixing it into the measurement of the other (the job's
-      # env) and asking Railway in series is the smaller footprint. `ci.yml`'s
-      # dev legs already run this way for the same reason.
-      max-parallel: 1
+      # 45319901941 at 03:31:15Z), and concurrency was one of the two variables a
+      # leg still controlled. Episode 25 closed the fault on the other one — the
+      # variable NAME `RAILWAY_ENV` redirecting the CLI to
+      # backboard.railway-staging.com — and the fault report had already measured
+      # that serialising uploads changed nothing (run 44329801870, 4-for-4 refused
+      # with the whole matrix at max-parallel: 1). Train 46300481353 on
+      # `6dc3727a5` is the landing this note asked for: all three staging legs read
+      # a baseline, were accepted, and watched a SUCCESS row naming the commit,
+      # running strictly in series and taking 19:58:59Z -> 20:05:36Z for it while
+      # the three concurrent development legs of the same train took ~3.2 minutes.
+      # The control has nothing left to protect and it costs the release ~3 minutes.
       # Unlike development, fail-fast is acceptable here — but it is still set false
       # so one red service produces a complete picture instead of two cancelled
       # legs and a guess about which one actually broke.
