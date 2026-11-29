@@ -9,6 +9,7 @@
  * client for /api/admin/voting/contest-templates, gated on `votes:manage`.
  */
 import { webProxyBase } from '@/config/env';
+import type { OverlayFieldType, OverlayFontWeight } from '@/lib/template-layout/vendor/overlay-core';
 
 export type TemplateSlotType = 'contestant' | 'runner_up' | 'badge' | 'logo' | 'custom';
 export type TemplateCropMode = 'cover' | 'contain' | 'fill' | 'none';
@@ -56,6 +57,34 @@ export type TemplateSlotAnchor = 'auto' | 'top' | 'centre' | 'bottom';
 /** Input shape for PUT .../slots — same fields as TemplateSlot minus the server-assigned id. */
 export type TemplateSlotInput = Omit<TemplateSlot, 'id'>;
 
+/**
+ * One row of `template_text_overlays`, as the web GET returns it (`_shared.ts`'s
+ * `mapOverlayRow`) and as `PUT …/overlays` accepts it — camelCase both ways, so nothing is
+ * translated at the boundary except the four columns this client does not own.
+ *
+ * The two union types come from the vendored copy of `rendering/overlay-core.ts` — the same
+ * file that carries the DDL's own limits, pinned byte-identical by
+ * `tests/admin/contests/template-layout-sync.test.ts`. That is the whole reason to vendor it:
+ * a console that offered a `fieldType` the server's validator does not know would produce a
+ * text layer visible in this list and invisible in the portrait, because the renderer's
+ * `resolveOverlayText` treats anything unrecognised as `custom`. One enum, one place.
+ */
+export interface TemplateTextOverlay {
+  id: string;
+  label: string;
+  fieldType: OverlayFieldType;
+  content: string;
+  x: number;
+  y: number;
+  fontSize: number;
+  fontWeight: OverlayFontWeight;
+  color: string;
+  zIndex: number;
+}
+
+/** Input shape for PUT .../overlays — same fields as `TemplateTextOverlay` minus the server-assigned id. */
+export type TemplateTextOverlayInput = Omit<TemplateTextOverlay, 'id'>;
+
 export type ContestTemplate = {
   id: string;
   name: string;
@@ -75,9 +104,17 @@ export type ContestTemplate = {
   blendSettings: Record<string, unknown>;
   /** Also the console's "why is this read-only?" clue: a published row has one. */
   publishedAt: string | null;
-  // Not yet modeled client-side (numeric slot editor only, per scope) but kept
-  // so the raw payload round-trips instead of being silently dropped.
-  textOverlays: unknown[];
+  /**
+   * The caption layers, modelled rather than parked as `unknown[]`.
+   *
+   * The field used to carry a comment saying it was "kept so the raw payload round-trips
+   * instead of being silently dropped". Nothing round-tripped: no console code read it, and
+   * the call that would have to — `replaceTemplateOverlays` — cannot take rows whose
+   * `fontSize` might be a string, because `validateOverlays` refuses a non-number with
+   * `overlay_not_a_number` and the route then *replaces* every layer with a refusal. So the
+   * type arrived with its consumer, and `toOverlay` drops the four columns the server owns.
+   */
+  textOverlays: TemplateTextOverlay[];
 };
 
 /** One entry of `GET …/versions` — the RPC's chain, newest version first. */
@@ -133,6 +170,32 @@ function toSlot(row: Record<string, unknown>): TemplateSlot {
   };
 }
 
+/**
+ * One stored overlay, in the shape this console edits.
+ *
+ * Two of the fallbacks are the renderer's rules restated, not inventions: `custom` is what
+ * `resolveOverlayText`'s default branch draws for any `field_type` it does not recognise, and
+ * `bold` is the `font_weight` column default in `20260405700000_contest_image_templates.sql`.
+ * A row that arrives without one of them therefore looks here exactly as it will look in the
+ * portrait. `color` has no default on purpose — an empty string fails the editor's own hex
+ * guard and the server's `overlay_color_invalid` rather than letting the console quietly
+ * substitute a colour nobody chose.
+ */
+function toOverlay(row: Record<string, unknown>): TemplateTextOverlay {
+  return {
+    id: String(row.id ?? ''),
+    label: String(row.label ?? ''),
+    fieldType: (row.fieldType as OverlayFieldType) ?? 'custom',
+    content: String(row.content ?? ''),
+    x: Number(row.x ?? 0),
+    y: Number(row.y ?? 0),
+    fontSize: Number(row.fontSize ?? 0),
+    fontWeight: (row.fontWeight as OverlayFontWeight) ?? 'bold',
+    color: String(row.color ?? ''),
+    zIndex: Number(row.zIndex ?? 0),
+  };
+}
+
 function toTemplate(row: Record<string, unknown>): ContestTemplate {
   return {
     id: String(row.id ?? ''),
@@ -153,7 +216,7 @@ function toTemplate(row: Record<string, unknown>): ContestTemplate {
       : {}) as Record<string, unknown>,
     publishedAt: (row.publishedAt as string | null) ?? null,
     slots: ((row.slots ?? []) as Array<Record<string, unknown>>).map(toSlot),
-    textOverlays: (row.textOverlays as unknown[]) ?? [],
+    textOverlays: ((row.textOverlays ?? []) as Array<Record<string, unknown>>).map(toOverlay),
   };
 }
 
@@ -321,6 +384,39 @@ function toWireSlot(slot: TemplateSlotInput, index: number): Record<string, unkn
 }
 
 /**
+ * One overlay as the PUT body sends it: the nine fields `validateOverlays` requires, listed
+ * literally rather than spread, so a draft that still carries a canvas-only field cannot leak
+ * into a replace-all request.
+ *
+ * `id` is not sent. The route deletes every row and re-inserts the payload, so the id read a
+ * minute ago names a row that will not exist when the request lands; `templateId` and the two
+ * timestamps are the server's columns and `mapOverlayRow` owns them, not this client.
+ *
+ * There is no client-side `ownsArt`-style guard here, and that asymmetry with `toWireSlot` is
+ * deliberate: the slot route had years of geometry-only clients to protect, so the console
+ * raises first. `validateOverlays` makes all nine fields required in the payload — "a field
+ * the payload omits is not kept from the row that was there — it is lost" — so a console that
+ * forgot one is refused with `overlay_field_missing`, in a sentence that names the field.
+ */
+function toWireOverlay(overlay: TemplateTextOverlayInput): Record<string, unknown> {
+  return {
+    label: String(overlay.label ?? '').trim(),
+    fieldType: (overlay.fieldType as OverlayFieldType) ?? 'custom',
+    content: String(overlay.content ?? ''),
+    x: Number(overlay.x ?? 0),
+    y: Number(overlay.y ?? 0),
+    fontSize: Number(overlay.fontSize ?? 0),
+    fontWeight: (overlay.fontWeight as OverlayFontWeight) ?? 'bold',
+    // Lower-cased because that is what the server stores: `validateOverlays` normalises
+    // `color.toLowerCase()` before the insert. A console that sent `#FFD166` would read back
+    // `#ffd166` and look dirty to its own editor forever after, which is Task 12's
+    // "carry the draft while it differs from stored" check failing on a no-op.
+    color: String(overlay.color ?? '').toLowerCase(),
+    zIndex: Number(overlay.zIndex ?? 0),
+  };
+}
+
+/**
  * The unsaved canvas layout, encoded for the preview route's `slotsJson` part
  * (Task 11 / D1).
  *
@@ -343,6 +439,28 @@ export function slotsJsonForPreview(slots: TemplateSlotInput[]): string | null {
   }
 }
 
+/**
+ * The unsaved captions, encoded for the preview route's `overlaysJson` part (Task 8).
+ *
+ * Three states, and the caller's nullability is the third one:
+ *   · `undefined` / `null` — say nothing. The route reads `template_text_overlays` and renders
+ *     the stored rows, which is what the panel wants before the operator has touched a layer.
+ *   · `[]` — render none. The operator deleted every layer, and a backdrop that still shows
+ *     the old caption is the lie this whole surface exists to prevent.
+ *   · an array — those rows instead of the stored ones.
+ *
+ * Which is why the parameter is `| null | undefined` instead of an optional array that an
+ * `if (!overlays.length) return undefined` would collapse into one case. Like
+ * `slotsJsonForPreview` it maps through the save payload's own `toWireOverlay`, so a preview
+ * can never show text that Save would refuse.
+ */
+export function overlaysJsonForPreview(
+  overlays: readonly TemplateTextOverlayInput[] | null | undefined,
+): string | undefined {
+  if (overlays === null || overlays === undefined) return undefined;
+  return JSON.stringify(overlays.map(toWireOverlay));
+}
+
 /** Replaces the full slot list for a template in one call. */
 export async function replaceTemplateSlots(id: string, slots: TemplateSlotInput[]): Promise<TemplateSlot[]> {
   const res = await fetch(`${webProxyBase()}${BASE}/${encodeURIComponent(id)}/slots`, {
@@ -353,6 +471,30 @@ export async function replaceTemplateSlots(id: string, slots: TemplateSlotInput[
   const json = await readJsonOrThrow(res, 'Saving slots');
   const rows = (json.slots ?? []) as Array<Record<string, unknown>>;
   return rows.map(toSlot);
+}
+
+/**
+ * Replaces the full caption list for a template in one call.
+ *
+ * Structurally `replaceTemplateSlots`'s twin, and the same two things make it worth a test
+ * file rather than a type: the body is a *replace* (an omitted row is a deleted caption), and
+ * the refusal sentences are the operator's only explanation — `template_is_published` carries
+ * the duplicate-instead instruction, and `overlay_color_invalid` carries the reason the value
+ * cannot be interpolated into the SVG the compositor rasterises. Both come back verbatim
+ * through `readJsonOrThrow`, so nothing here may paraphrase them.
+ */
+export async function replaceTemplateOverlays(
+  id: string,
+  overlays: TemplateTextOverlayInput[],
+): Promise<TemplateTextOverlay[]> {
+  const res = await fetch(`${webProxyBase()}${BASE}/${encodeURIComponent(id)}/overlays`, {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ overlays: overlays.map(toWireOverlay) }),
+  });
+  const json = await readJsonOrThrow(res, 'Saving text layers');
+  const rows = (json.overlays ?? []) as Array<Record<string, unknown>>;
+  return rows.map(toOverlay);
 }
 
 /**
@@ -445,6 +587,14 @@ export type PreviewRequest = {
    * refuse. Absent means: render what is stored.
    */
   slotsJson?: string;
+  /**
+   * Unsaved captions, JSON-encoded — produced by `overlaysJsonForPreview`, never by hand.
+   *
+   * The route distinguishes three states and this field is how the console states two of
+   * them: omitted means preview the stored rows, `'[]'` means preview none, an array means
+   * those rows. An `undefined` here is therefore meaningful, not missing data.
+   */
+  overlaysJson?: string;
 };
 
 export type PreviewResult = {
@@ -477,6 +627,9 @@ export async function previewContestTemplate(id: string, input: PreviewRequest):
   // Sent as text, not as an object: `FormData` would hand the route a `[object Object]`,
   // and the route's refusal for unparseable JSON is the answer the canvas needs.
   if (input.slotsJson !== undefined) form.set('slotsJson', input.slotsJson);
+  // Its own part, and independently optional: an operator who dragged a slot and typed a
+  // caption has two drafts, and the route needs both to render what the canvas shows.
+  if (input.overlaysJson !== undefined) form.set('overlaysJson', input.overlaysJson);
 
   const res = await fetch(`${webProxyBase()}${BASE}/${encodeURIComponent(id)}/preview`, {
     method: 'POST',
