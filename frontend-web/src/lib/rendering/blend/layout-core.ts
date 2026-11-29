@@ -16,7 +16,8 @@
  *
  * Docs for the two modes are in placement.ts's header: Mode A places the whole
  * silhouette at head-normalised scale, Mode B treats the slot as a window and
- * crops to cover. Nothing here throws.
+ * crops to cover. The placement maths never throws; the projection helpers do
+ * refuse a canvas with no size, because dividing by it yields NaN boxes.
  */
 
 export interface Rect { x: number; y: number; width: number; height: number }
@@ -173,5 +174,41 @@ export function planPlacement(i: {
     anchor,
     mode,
     scale,
+  };
+}
+
+/** A box in template pixels — the unit `template_slots` stores. */
+export interface TemplateBox { left: number; top: number; width: number; height: number }
+
+/** A box as a percentage of the drawn canvas, which is what CSS wants. */
+export interface ScreenBox { left: number; top: number; width: number; height: number }
+
+function assertCanvas(canvas: CanvasSize): void {
+  if (!(canvas.width > 0) || !(canvas.height > 0)) throw new Error('canvas has no size');
+}
+
+/**
+ * Template pixels → percent offsets. `page.tsx` already draws its slot boxes this
+ * way by hand (`:652-655`); routing it through the module is what stops the
+ * console and the compositor disagreeing about where a slot is.
+ */
+export function projectToScreen(box: TemplateBox, canvas: CanvasSize): ScreenBox {
+  assertCanvas(canvas);
+  return {
+    left: (box.left / canvas.width) * 100,
+    top: (box.top / canvas.height) * 100,
+    width: (box.width / canvas.width) * 100,
+    height: (box.height / canvas.height) * 100,
+  };
+}
+
+/** Percent offsets → template pixels, the direction a pointer event arrives in. */
+export function projectToTemplate(box: ScreenBox, canvas: CanvasSize): TemplateBox {
+  assertCanvas(canvas);
+  return {
+    left: Math.round((box.left / 100) * canvas.width),
+    top: Math.round((box.top / 100) * canvas.height),
+    width: Math.round((box.width / 100) * canvas.width),
+    height: Math.round((box.height / 100) * canvas.height),
   };
 }
