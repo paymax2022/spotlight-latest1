@@ -75,15 +75,26 @@ if [ "$started" -ne 1 ]; then
 fi
 
 # Health gate: do not hand the specs a stack that answers `status` but not Kong.
-json="$(supabase status -o json)"
-api_url="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("api_url") or "")')"
-db_url="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("db_url") or "")')"
-if [ -z "$api_url" ]; then
-  echo "::error::supabase status returned no api_url — refusing to run a suite that" \
-       "would then skip itself green. Keys present: $(printf '%s' "$json" | python3 -c \
-       'import json,sys; print(sorted(json.load(sys.stdin)))' 2>/dev/null || echo unparseable)" >&2
-  exit 1
-fi
+#
+# Field names are read through scripts/ci/supabase-status-env.py rather than
+# inline, and that is not decoration: runner run 46295588784 (PR #1200) booted the
+# ENTIRE stack — every migration applied, "Started supabase local development
+# setup" — and this line still failed, because Supabase CLI 2.114.0 prints
+# `API_URL` and the inline `.get("api_url")` used here returned "". Empty string,
+# exit 0, stack healthy. The reader refuses on a missing or empty field instead, so
+# a spelling change stops this script instead of silently skipping nine specs.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+status_json="${TMPDIR:-/tmp}/supabase-status.json"
+supabase status -o json > "$status_json"
+field() { # name — prints one value, or refuses with the keys it did find
+  python3 "$HERE/supabase-status-env.py" --field "$1" --json-file "$status_json"
+}
+api_url="$(field api_url)" || { echo "::error::no usable api_url from supabase status" >&2; exit 1; }
+db_url="$(field db_url)" || { echo "::error::no usable db_url from supabase status" >&2; exit 1; }
+anon_key="$(field anon_key)" || { echo "::error::no usable anon_key from supabase status" >&2; exit 1; }
+service_role_key="$(field service_role_key)" || {
+  echo "::error::no usable service_role_key from supabase status" >&2; exit 1; }
+echo "status keys seen: $(python3 -c 'import json,sys; print(sorted(json.load(open(sys.argv[1]))))' "$status_json" 2>/dev/null || echo unparseable)"
 
 for n in $(seq 1 "$HEALTH_TRIES"); do
   if curl -fsS --max-time 5 "$api_url/auth/v1/health" > /dev/null 2>&1; then
@@ -112,21 +123,11 @@ emit() { # name value — into GITHUB_ENV when running under Actions, else expor
 # SPOTLIGHT_ADMIN_API_KEY is deliberately absent — the admin-key spec sets its own
 # fixture in-process (voting/contest-template-storage.test.ts:51-53).
 emit NEXT_PUBLIC_SUPABASE_URL "${NEXT_PUBLIC_SUPABASE_URL:-$api_url}"
-printf '%s' "$json" | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-for k in ("anon_key", "service_role_key"):
-    v = d.get(k) or ""
-    if not v:
-        sys.exit(f"supabase status has no {k}; the specs would skip themselves green")
-    print(f"{k}={v}")
-' > /tmp/supabase-keys.txt || { echo "::error::could not read the stack keys" >&2; exit 1; }
-while IFS='=' read -r k v; do
-  case "$k" in
-    anon_key) emit NEXT_PUBLIC_SUPABASE_ANON_KEY "$v" ;;
-    service_role_key) emit SUPABASE_SERVICE_ROLE_KEY "$v" ;;
-  esac
-done < /tmp/supabase-keys.txt
-rm -f /tmp/supabase-keys.txt
+# The keys stay in shell variables. The previous version wrote them to
+# /tmp/supabase-keys.txt and read them back, which put a service-role JWT in a
+# world-readable temp file for no reason; the reader already refused on an empty
+# value, so the round trip bought nothing.
+emit NEXT_PUBLIC_SUPABASE_ANON_KEY "$anon_key"
+emit SUPABASE_SERVICE_ROLE_KEY "$service_role_key"
 emit SUPABASE_DB_URL "$db_url"
-echo "stack up; api_url=$api_url; keys written to the job environment (not printed)"
+echo "stack up; api_url=$api_url; 2 keys + db url written to the job environment (not printed)"
