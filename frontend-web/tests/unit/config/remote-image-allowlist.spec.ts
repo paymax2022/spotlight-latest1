@@ -10,7 +10,8 @@
  * only over https, so every stored template URL was refused and the compositing
  * pass died on `Remote image host is not allowed`. These tests pin the resolved
  * rule: trust exactly the configured origin — nothing else, on any scheme, port
- * or host — while every literal CDN entry keeps behaving as before.
+ * or host — AND only a public object of the allowlisted template bucket, while
+ * every literal CDN entry keeps behaving as before.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
@@ -22,7 +23,13 @@ import sharp from 'sharp';
 // changing. One thread keeps the composite assertions real and the pool quiet.
 sharp.concurrency(1);
 
-import { configuredSupabaseOrigin, isAllowedRemoteImageUrl } from '@/lib/config';
+import {
+  PUBLIC_OBJECT_PATH_PREFIX,
+  TEMPLATE_STORAGE_BUCKETS,
+  configuredSupabaseOrigin,
+  isAllowedRemoteImageUrl,
+  isConfiguredSupabaseOrigin,
+} from '@/lib/config';
 import { compositeImage } from '@/lib/rendering/imageCompositor';
 
 const DEV_ORIGIN = 'http://127.0.0.1:54321';
@@ -135,6 +142,111 @@ describe('isAllowedRemoteImageUrl — stored template URLs', () => {
     expect(isAllowedRemoteImageUrl('/storage/a.png')).toBe(false);
     expect(isAllowedRemoteImageUrl('file:///tmp/a.png')).toBe(false);
     expect(isAllowedRemoteImageUrl('')).toBe(false);
+  });
+});
+
+/**
+ * Origin equality alone is not enough: the same host also serves REST reads,
+ * signed and private objects, and every other bucket the project owns. Trusting
+ * any path would turn a writable `contest_templates.template_url` into "fetch
+ * anything this deployment can reach with its own origin", so the second half of
+ * the rule is the path shape: exactly one public-object prefix and exactly one
+ * allowlisted bucket. Verified against the codebase rather than assumed —
+ * `createSignedUrl` and `/storage/v1/object/sign/` appear nowhere in
+ * frontend-web or backend, so no legitimate caller was relying on a non-public
+ * path reaching this gate.
+ */
+describe('isAllowedRemoteImageUrl — only public objects of an allowlisted bucket', () => {
+  const saved = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  afterEach(() => configureSupabaseOrigin(saved));
+
+  it('refuses a private object path on the configured origin', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(
+      isAllowedRemoteImageUrl('http://127.0.0.1:54321/storage/v1/object/private/contest-templates/a.png'),
+    ).toBe(false);
+  });
+
+  it('refuses a public object of a bucket that is not allowlisted', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(isAllowedRemoteImageUrl('http://127.0.0.1:54321/storage/v1/object/public/avatars/a.png')).toBe(
+      false,
+    );
+    expect(
+      isAllowedRemoteImageUrl('http://127.0.0.1:54321/storage/v1/object/public/contestant-media/a.png'),
+    ).toBe(false);
+  });
+
+  it('refuses every other API path on the configured origin', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(isAllowedRemoteImageUrl('http://127.0.0.1:54321/rest/v1/contest_templates')).toBe(false);
+    expect(isAllowedRemoteImageUrl('http://127.0.0.1:54321/auth/v1/admin/users')).toBe(false);
+    expect(isAllowedRemoteImageUrl('http://127.0.0.1:54321/functions/v1/stripe-webhook')).toBe(false);
+    expect(isAllowedRemoteImageUrl(`${DEV_ORIGIN}/`)).toBe(false);
+    expect(isAllowedRemoteImageUrl(DEV_ORIGIN)).toBe(false);
+  });
+
+  it('refuses a signed-object path', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(
+      isAllowedRemoteImageUrl('http://127.0.0.1:54321/storage/v1/object/sign/contest-templates/a.png?token=x'),
+    ).toBe(false);
+  });
+
+  it('refuses an allowlisted bucket with no object key', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(isAllowedRemoteImageUrl('http://127.0.0.1:54321/storage/v1/object/public/contest-templates')).toBe(
+      false,
+    );
+    expect(
+      isAllowedRemoteImageUrl('http://127.0.0.1:54321/storage/v1/object/public/contest-templates/'),
+    ).toBe(false);
+  });
+
+  it('accepts a nested, percent-encoded and dotted key of an allowlisted bucket', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(
+      isAllowedRemoteImageUrl(
+        'http://127.0.0.1:54321/storage/v1/object/public/contest-templates/templates/c-1/2024%20a%20b.png',
+      ),
+    ).toBe(true);
+  });
+
+  it('pins the contract that the studio branch codes against', () => {
+    expect(TEMPLATE_STORAGE_BUCKETS).toEqual(['contest-templates']);
+    expect(PUBLIC_OBJECT_PATH_PREFIX).toBe('/storage/v1/object/public/');
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(
+      isAllowedRemoteImageUrl(`${DEV_ORIGIN}${PUBLIC_OBJECT_PATH_PREFIX}contest-templates/a.png`),
+    ).toBe(true);
+  });
+});
+
+describe('isConfiguredSupabaseOrigin', () => {
+  const saved = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  afterEach(() => configureSupabaseOrigin(saved));
+
+  it('is true only for the exact configured origin', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(isConfiguredSupabaseOrigin(DEV_ORIGIN)).toBe(true);
+    expect(isConfiguredSupabaseOrigin(`${DEV_ORIGIN}/storage/v1/object/public/contest-templates/a.png`)).toBe(
+      true,
+    );
+    expect(isConfiguredSupabaseOrigin('http://127.0.0.1:54322/a.png')).toBe(false);
+    expect(isConfiguredSupabaseOrigin('https://127.0.0.1:54321/a.png')).toBe(false);
+    configureSupabaseOrigin(PROD_ORIGIN);
+    expect(isConfiguredSupabaseOrigin('https://evil.test/a.png')).toBe(false);
+  });
+
+  it('answers the origin question without the path question', () => {
+    configureSupabaseOrigin(DEV_ORIGIN);
+    expect(isConfiguredSupabaseOrigin('http://127.0.0.1:54321/rest/v1/contest_templates')).toBe(true);
+    expect(isAllowedRemoteImageUrl('http://127.0.0.1:54321/rest/v1/contest_templates')).toBe(false);
+  });
+
+  it('is false for everything when nothing is configured', () => {
+    configureSupabaseOrigin(undefined);
+    expect(isConfiguredSupabaseOrigin(DEV_ORIGIN)).toBe(false);
   });
 });
 
