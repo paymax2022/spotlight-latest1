@@ -366,7 +366,11 @@ type RosterEntry struct {
 	Village    string `json:"village"`
 	Bio        string `json:"bio"`
 	PhotoURL   string `json:"photo_url"`
-	MediaURL   string `json:"media_url"`
+	// VideoURL is the contestant's optional uploaded video profile, resolved at
+	// the service read boundary (Service.withVideo) into frontend-web's reader URL.
+	// Empty means the applicant skipped the upload, so the client shows no player.
+	VideoURL string `json:"video_url"`
+	MediaURL string `json:"media_url"`
 	Status     string `json:"status"`
 	IsActive   bool   `json:"is_active"`
 	ContestID  string `json:"contest_id,omitempty"`
@@ -464,7 +468,7 @@ func rosterSongJoin(statusParam string) string {
 func (r *Repository) ListRoster(ctx context.Context, contestID string, includeInactive bool, viewerID string) ([]RosterEntry, error) {
 	q := `
 		SELECT c.id::text, c.name, c.stage_name, c.category, c.state, c.lga, c.village, c.bio,
-		       c.photo_url, c.media_url, c.status::text, c.is_active,
+		       c.photo_url, c.video_url, c.media_url, c.status::text, c.is_active,
 		       COALESCE(v.free_votes, 0), COALESCE(v.paid_votes, 0),
 		       COALESCE(cl.like_count, 0), COALESCE(cs.share_count, 0),
 		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $3),
@@ -502,7 +506,7 @@ func (r *Repository) ListRoster(ctx context.Context, contestID string, includeIn
 		var e RosterEntry
 		if err := rows.Scan(&e.ContestantID, &e.Name, &e.StageName, &e.Category, &e.State,
 			&e.LGA, &e.Village,
-			&e.Bio, &e.PhotoURL, &e.MediaURL,
+			&e.Bio, &e.PhotoURL, &e.VideoURL, &e.MediaURL,
 			&e.Status, &e.IsActive, &e.FreeVotes, &e.PaidVotes,
 			&e.LikeCount, &e.ShareCount, &e.LikedByMe,
 			&e.SongSubmissionID, &e.SongStatus); err != nil {
@@ -542,7 +546,7 @@ func (r *Repository) IsOnRoster(ctx context.Context, contestID, optionRef string
 func (r *Repository) GetRosterEntry(ctx context.Context, contestantID, viewerID string) (*RosterEntry, error) {
 	q := `
 		SELECT c.id::text, c.name, c.stage_name, c.category, c.state, c.lga, c.village, c.bio,
-		       c.photo_url, c.media_url, c.status::text, c.is_active,
+		       c.photo_url, c.video_url, c.media_url, c.status::text, c.is_active,
 		       COALESCE(v.free_votes, 0), COALESCE(v.paid_votes, 0),
 		       COALESCE(c.connect_contest_id::text, ''),
 		       COALESCE(cl.like_count, 0), COALESCE(cs.share_count, 0),
@@ -571,7 +575,7 @@ func (r *Repository) GetRosterEntry(ctx context.Context, contestantID, viewerID 
 	var contestID string
 	err := r.db.QueryRow(ctx, q, contestantID, viewerID, publiclyPlayableSongStatuses).Scan(
 		&e.ContestantID, &e.Name, &e.StageName, &e.Category, &e.State, &e.LGA, &e.Village, &e.Bio,
-		&e.PhotoURL, &e.MediaURL, &e.Status, &e.IsActive,
+		&e.PhotoURL, &e.VideoURL, &e.MediaURL, &e.Status, &e.IsActive,
 		&e.FreeVotes, &e.PaidVotes, &contestID,
 		&e.LikeCount, &e.ShareCount, &e.LikedByMe,
 		&e.SongSubmissionID, &e.SongStatus)
