@@ -103,21 +103,45 @@ jobs:
       - name: Start the local Supabase stack
         run: bash scripts/ci/start-supabase-stack.sh
 
-      # Loud, no `|| true`: `supabase start` applies migrations into the local
-      # database, so this is the step that proves the branch's own migrations replay
-      # in order from empty — including 20272400000000, the overlay CHECK constraints,
-      # which is the first environment outside a laptop that migration ever runs in.
-      - name: Migrations current (db push)
-        run: supabase db push
+      # `--local` is load-bearing, and run 46296674163 is the proof: bare
+      # `supabase db push` self-describes as "Push new migrations to the remote
+      # database" — verified against the pinned 2.114.0 with
+      # `npx -y supabase@2.114.0 db push --help` — so in a runner that has never
+      # linked a project it died on `Cannot find project ref. Have you run
+      # supabase link?` in 0.9 s. That is a lane bug, not a migration bug.
+      #
+      # What this step proves is therefore narrower than the first draft claimed,
+      # and the plan record says so plainly: the from-empty replay of all 763
+      # migrations happens inside `supabase start` (its log carries the "Applying
+      # migration …" run from 20260101000000 to 20272400000000 — B2's overlay CHECK
+      # constraints, executed against a real Postgres for the first time anywhere).
+      # `db push --local` asserts the CLI agrees that history is current: a no-op
+      # against what the container start already applied. `--yes` (present in
+      # 2.114.0's global flags) keeps a confirmation prompt from hanging a headless
+      # job if the two ever disagree.
+      - name: Migrations current (db push --local)
+        run: supabase db push --local --yes
 
       - name: Record the applied schema_migrations head
         run: |
           set -euo pipefail
           # Proof, not narration: read the version rows back out of the database the
           # specs are about to use.
+          #
+          # The schema qualifier is not style. `select version from schema_migrations`
+          # under the stack's search_path ("$user", public) resolves to nothing — there
+          # is no public.schema_migrations — and even if one existed it could be the
+          # wrong table: information_schema in this repo's own dev database holds
+          # auth.schema_migrations, realtime.schema_migrations and
+          # _realtime.schema_migrations, each of which also has a `version` column. Only
+          # supabase_migrations.schema_migrations is the CLI's history, and it is the
+          # table `db push --local` reads when it decides there is nothing to apply.
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -t -A -c \
-            "select version from schema_migrations order by version desc limit 5" \
-            | sed 's/^/applied: /'
+            "select count(*) || ' recorded, head ' || coalesce(max(version), 'none')
+             from supabase_migrations.schema_migrations" | sed 's/^/history: /'
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -t -A -c \
+            "select version from supabase_migrations.schema_migrations
+             order by version desc limit 5" | sed 's/^/applied: /'
 
       - name: Live integration suite (vitest JSON + human log)
         working-directory: frontend-web
