@@ -128,6 +128,14 @@ export const MOCK_CONTESTANTS: Contestant[] = [
     category: 'Afrobeats',
     state: 'Lagos',
     photo: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=400&q=80',
+    /**
+     * A public sample clip, standing in for the reader URL a live roster serves
+     * (`/api/v1/contestants/<id>/video`). Same arrangement as the unsplash photo above:
+     * the mock layer exists so a demo build shows every surface, and the video profile
+     * section is a surface. Anything a real applicant uploads arrives through the API,
+     * not here.
+     */
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
     rank: 1,
     votes: 24_850,
     bio: 'Afrobeats sensation from Lagos with a voice that moves mountains. Ada has been performing since age 12 and is ready to take the world stage.',
