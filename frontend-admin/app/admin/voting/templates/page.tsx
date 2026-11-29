@@ -22,6 +22,7 @@ import {
   deleteContestTemplate, replaceTemplateSlots,
   duplicateContestTemplate, publishContestTemplate, archiveContestTemplate,
   listContestTemplateVersions, uploadSlotArt, previewContestTemplate, getStudioConfig,
+  slotsJsonForPreview,
   checkTemplateImage, TEMPLATE_IMAGE_ACCEPT, TEMPLATE_MAX_MB, TEMPLATE_FORMATS_LABEL,
   type ContestTemplate, type ContestTemplatePatch, type StudioConfig, type TemplateSlot,
   type TemplateSlotInput, type TemplateSlotType, type TemplateCropMode, type TemplateStatus,
@@ -82,6 +83,17 @@ function newDraft(order: number): SlotDraft {
 function toEditorSlot(d: SlotDraft, t: ContestTemplate): EditorSlot {
   return { ...d, locked: t.status !== 'draft' };
 }
+
+/**
+ * How long a settled gesture waits before it asks the renderer for that layout.
+ *
+ * Not a tick count: the route runs the whole sharp pipeline (fetch, composite,
+ * encode), so one preview per pointer-up is the expensive reading of a burst —
+ * nudge a handle and the request already in flight is obsolete. 600 ms is the
+ * number the spec gives (§D1), and only one request is ever in flight because
+ * `studioSeq` supersedes the older answer, as it does for every studio write.
+ */
+const CANVAS_PREVIEW_DEBOUNCE_MS = 600;
 
 /**
  * Geometry always comes from `slotDrafts` — the array `saveSlots` sends — while
@@ -155,6 +167,15 @@ function ContestTemplatesInner() {
    * state — see studio-sequence.ts for the race this closes.
    */
   const studioSeq = useRef(0);
+  /**
+   * The sample the last preview used. The preview route composites a file and
+   * stores nothing (D4), so the only copy of the photo in the composite is this
+   * File — and a gesture-end preview has to reuse it. `openTemplate` clears it:
+   * another row's applicant photo would describe neither template.
+   */
+  const previewSample = useRef<File | null>(null);
+  /** The pending gesture-end preview. `null` means nothing is waiting. */
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const contest = useMemo(() => contests.find((c) => c.id === contestId), [contests, contestId]);
 
@@ -182,6 +203,12 @@ function ContestTemplatesInner() {
 
   useEffect(() => { void loadContests(); }, [loadContests]);
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
+  // A gesture that settled 600 ms before the admin left the page has no row to
+  // preview any more, and its response would write studio state onto whatever the
+  // unmounted tree used to be.
+  useEffect(() => () => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+  }, []);
 
   // One configuration read for the whole screen. The slider bounds, the preset and
   // mode lists and the slot anchors are the renderer's own tables, published by
@@ -259,6 +286,15 @@ function ContestTemplatesInner() {
     });
     setSlotDrafts(t.slots.map(toDraft));
     setCanvasEditor(null);
+    // The retained sample belongs to the row that was open, not to this one:
+    // compositing the previous template's photo onto this layout would describe
+    // neither. A timer still waiting to fire is the same mistake one gesture late,
+    // so it is cancelled here rather than left to preview a closed row.
+    previewSample.current = null;
+    if (previewTimer.current) {
+      clearTimeout(previewTimer.current);
+      previewTimer.current = null;
+    }
     setError(null); setNotice(null);
     // A new expansion is a new set of answers: the draft starts from this row's
     // stored values, and the previous row's error sentence, preview and history
@@ -442,15 +478,48 @@ function ContestTemplatesInner() {
     }
   }
 
-  async function runPreview(t: ContestTemplate, file: File | null) {
+  /**
+   * Task 11: when a gesture settles, re-render the composite from the layout that
+   * has not been saved yet, so the admin sees what Save will produce.
+   *
+   * `onState` already pushed the new geometry into `slotDrafts` and `canvasEditor`,
+   * so this only asks the renderer. Two refusals are deliberate:
+   *  · no sample, no preview. The route composites a file and stores nothing (D4),
+   *    so with no file there is no honest answer about a draft — the last saved
+   *    backdrop stays up and the canvas keeps saying "placement only";
+   *  · no mapper answer, no preview. `slotsJsonForPreview` returns null for a slot
+   *    that says nothing about its art, which on the save path is a raise. A
+   *    pointer-up handler must not throw over it.
+   *
+   * The timer coalesces: a burst of settles becomes one request, and `runPreview`
+   * takes the usual `studioSeq` token, so the newest answer is the one that lands.
+   */
+  function queueCanvasPreview(t: ContestTemplate, next: EditorState) {
+    const file = previewSample.current;
+    if (!file) return;
+    const slotsJson = slotsJsonForPreview(commitEditor(next));
+    if (slotsJson === null) return;
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => {
+      previewTimer.current = null;
+      void runPreview(t, file, slotsJson);
+    }, CANVAS_PREVIEW_DEBOUNCE_MS);
+  }
+
+  async function runPreview(t: ContestTemplate, file: File | null, slotsJson?: string) {
     if (!file) {
       return setStudioError('Choose an image to preview with. The preview composites your own file and stores nothing.');
     }
+    // Retained for the canvas: a gesture-end preview has no file of its own, and
+    // the route needs one to composite against. `openTemplate` clears it, so this
+    // can never carry a photo from one row's template onto another's.
+    previewSample.current = file;
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
     const op = ++studioSeq.current;
     try {
       const result = await previewContestTemplate(t.id, {
         sample: file,
+        slotsJson,
         photoMode: studioDraft.photoMode,
         blendPreset: studioDraft.blendPreset,
         blendSettings: studioDraft.blendSettings,
@@ -689,10 +758,12 @@ function ContestTemplatesInner() {
                                 templateUrl={t.templateUrl}
                                 backdropUrl={preview?.url ?? null}
                                 refreshing={studioBusy}
-                                onGestureEnd={() => { /* Task 11 renders this draft here; until then the backdrop is the last saved preview. */ }}
+                                onGestureEnd={(next) => queueCanvasPreview(t, next)}
                               />
                               <p style={{ margin: '6px 0 0', fontSize: 11, color: colors.muted }}>
                                 Drag a box to move it · Shift-click adds to the selection. The numbers below are the same values, saved the same way.
+                                Let go and the composite re-renders that layout — unsaved, from the photo you previewed — so what you see is what
+                                <strong> Save</strong> writes.
                               </p>
                             </div>
                           )}

@@ -3106,6 +3106,58 @@ Still writes nothing: the response is the product, and the D3 canary in
 template-studio-preview.test.ts is unchanged and green."
 ```
 
+#### Execution record (2026-11-29, Task 11)
+
+**Step 5 changed shape, and the reason is worth keeping.** The plan said the page
+should reuse `saveSlots`'s `({ _key, id, ...rest })` trim to build `slotsJson`.
+Reading the file first showed that expression already appears **twice** — line 361
+and line 458, two save paths — so a third copy would have made three mappers for one
+payload. Instead `slotsJsonForPreview(slots)` lives in the service and maps through
+`toWireSlot`, the function `replaceTemplateSlots` uses, and the new test proves the
+equivalence by *asking the save path what it sent*: `JSON.parse(slotsJsonForPreview(s))`
+must equal `bodyOf(calls[0]).slots`. It returns `null` rather than throwing on a slot
+that omits `imageUrl` — that omission is a raise on the save path (it would clear
+somebody's ribbon) and a pointer-up handler must not crash over it.
+
+**Red, honestly recorded.** `TypeError: slotsJsonForPreview is not a function` ×3,
+`Tests 3 failed | 23 passed (26)`.
+
+**Then the mount pin caught a task that had not actually been done.** Two planned
+insertions were never applied — one because I wrote the code into my own notes instead
+of into the file, one because a `python3 - <<'PY'` edit aborted on a failed `assert`
+and printed nothing — and the page still had `async function runPreview(t, file)` with
+no `queueCanvasPreview` at all (`PAGE.indexOf('function queueCanvasPreview(')` → `-1`).
+The new `slot-canvas-mount.test.ts` describe failed on exactly that (`expected -1 to be
+greater than -1`) while the seven pre-existing pins stayed green. Two of its own
+assertions were also wrong and were fixed, not the product: the trim count is 2, not 1
+(measured against `git show HEAD:frontend-admin/app/admin/voting/templates/page.tsx`,
+which also printed 2), and one block I meant to anchor on — a multi-line `toEditorSlot`
+— does not exist in that form (the real body is `return { ...d, locked: t.status !==
+'draft' };`); the Edit tool's exact-match refusal is what surfaced that.
+
+**Gates.**
+
+| gate | command | result |
+| --- | --- | --- |
+| web types | `cd frontend-web && npm run type-check` | rc=0, `grep -c "error TS"` → 0 |
+| web units | `npx vitest run tests/unit/voting tests/unit/photo-jobs/blend` | **84 files / 782 passed \| 1 todo (783)**, rc=0 |
+| D3 canary | same run | `template-studio-preview.test.ts (28 tests)` unchanged; `preview-draft-slots.test.ts (7 tests)` green |
+| admin types | `cd frontend-admin && npm run type-check` | rc=0, 0 `error TS` |
+| admin units | `npx vitest run tests/admin/contests` | **8 files / 143 passed**, rc=0 (136 at HEAD → +3 request, +4 mount) |
+
+The web filter is wider than Task 10's five-file run because vitest positional args are
+*substring* filters: `tests/unit/voting` also collects `tests/unit/voting-bridge/`. That
+is reported as measured rather than narrowed, because the extra 79 files are part of the
+same green answer.
+
+**Mutant.** `onGestureEnd={(next) => queueCanvasPreview(t, next)}` → `onGestureEnd={() =>
+{}}` (the exact state before this task) killed **1** test — *wires onGestureEnd to the
+preview queue instead of a comment* — and the suite went rc=1. The file was then restored
+byte-identically: sha256 `1d7f61534907363e3ce616536bd1718f426a50cba687755ccdf89ab968d8f3db`
+for both the backup and the working file. The first attempt at that check printed a
+vacuous `HASH MATCH` because macOS `shasum` has no `-a 128` and both variables were empty;
+re-run with `-a 256` is the number above.
+
 ---
 
 ### Task 12: Prove the drawn box is the rendered box
