@@ -62,6 +62,17 @@ export interface EditorState {
 export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /**
+ * The selection move, named so both canvases can dispatch it.
+ *
+ * `selectOnGrab` is its only producer and it is the one rule a caption grab shares with a slot
+ * grab: Shift toggles, a plain click inside the group keeps the group. Declaring it apart from
+ * `EditorAction` is what lets the overlay canvas ask that question without widening its own
+ * action union to include resize, rotate and scale — actions that have no meaning for a box
+ * derived from `font_size`.
+ */
+export type SelectAction = { type: 'select'; key: string | null; additive?: boolean };
+
+/**
  * `template_slots` has no range on either number: `scale NUMERIC NOT NULL DEFAULT 1`
  * carries no CHECK (`20260405700000_contest_image_templates.sql`, the `-- Transform`
  * block) and the writer's `validateSlots`
@@ -98,7 +109,7 @@ export const SCALE_BOUNDS = { min: 0.5, max: 2 } as const;
 export type ZMode = 'front' | 'back' | 'raise' | 'lower';
 
 export type EditorAction =
-  | { type: 'select'; key: string | null; additive?: boolean }
+  | SelectAction
   | { type: 'drag'; delta: { left: number; top: number } }
   | { type: 'resize'; handle: HandleId; delta: { left: number; top: number } }
   | { type: 'setRotation'; degrees: number; snap?: number }

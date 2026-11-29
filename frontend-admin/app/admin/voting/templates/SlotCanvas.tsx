@@ -25,6 +25,11 @@
  * available* (`CANVAS_TOOLS`, whose predicates mirror the reducer's own guards)
  * and nothing else — the effect of a click is exactly the effect of the chord,
  * because both are one `reduceEditor` call.
+ *
+ * The caption layer is mounted *inside* this frame rather than beside it, so the projection
+ * measured here is the projection a caption drag uses, and the paint order matches the renderer:
+ * slots, then text. Its state belongs to a different reducer, which is why the frame carries a
+ * second refusal banner and why nothing in this file dispatches an overlay action.
  */
 import { useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
@@ -32,6 +37,8 @@ import { editorKeyAction } from '@/lib/template-layout/keys';
 import { reduceEditor, selectOnGrab } from '@/lib/template-layout/editor';
 import { projectToScreen } from '@/lib/template-layout/vendor/layout-core';
 import type { EditorAction, EditorSlot, EditorState, HandleId } from '@/lib/template-layout/types';
+import type { OverlayEditorState } from '@/lib/template-layout/overlay-editor';
+import OverlayLayer from './OverlayLayer';
 
 /** What the in-flight gesture is: a body drag, a corner/edge handle, or the rotate knob. */
 type Gesture = 'move' | 'rotate' | HandleId;
@@ -128,10 +135,25 @@ export interface SlotCanvasProps {
   /** True between gesture-end and the response: the image below is then stale. */
   refreshing: boolean;
   onGestureEnd: (state: EditorState) => void;
+
+  /**
+   * The caption layer, in its own editor state. Optional because B1's mount predates it and a
+   * canvas with no overlay state is a correct canvas: the slots are the artwork, the text is an
+   * authoring layer on top. When present it is drawn *inside* the frame, so `toTemplatePx`
+   * measures one rect for both — two measurements would put a caption a border-width away from
+   * the slot it was dropped on.
+   */
+  overlays?: OverlayEditorState | null;
+  onOverlays?: (next: OverlayEditorState) => void;
+  /** Overlay gestures re-preview the composite on their own release, exactly as slot gestures do. */
+  onOverlayGestureEnd?: (state: OverlayEditorState) => void;
 }
 
+/** A mount that passes overlay state but no handlers is legal; one that hands the layer `undefined` is not. */
+const ignoreState = () => {};
+
 export default function SlotCanvas(props: SlotCanvasProps) {
-  const { state, onState, templateName, templateUrl, backdropUrl, refreshing, onGestureEnd } = props;
+  const { state, onState, templateName, templateUrl, backdropUrl, refreshing, onGestureEnd, overlays, onOverlays, onOverlayGestureEnd } = props;
   const frame = useRef<HTMLDivElement | null>(null);
   /** Last pointer sample, in template px. Null doubles as "no gesture in flight". */
   const last = useRef<{ left: number; top: number } | null>(null);
@@ -345,6 +367,17 @@ export default function SlotCanvas(props: SlotCanvasProps) {
             {state.refusal.reason}
           </p>
         )}
+        {/*
+          The caption editor's refusal is a different state's sentence, so it needs its own banner:
+          a panel field rejected for shape (`a colour must be a #rrggbb value…`) would otherwise be
+          unreportable, and the two are allowed to be on screen at once because they are about
+          different rows. Cornered away from the slot banner so neither covers the other.
+        */}
+        {overlays?.refusal && (
+          <p data-testid="overlay-refusal" role="status" style={{ ...NOTE, left: 8, top: 8, background: tint(colors.danger, 0.9) }}>
+            {overlays.refusal.reason}
+          </p>
+        )}
 
         {state.guides.map((g) => (
           <div
@@ -394,6 +427,18 @@ export default function SlotCanvas(props: SlotCanvasProps) {
             </div>
           );
         })}
+
+        {/* Painted last, because the renderer paints it last: `compositeWithSharp` lays text over
+            every slot, so a caption DOM-ordered before the boxes would look wrong in exactly the
+            way the portrait does not. */}
+        {overlays && (
+          <OverlayLayer
+            state={overlays}
+            project={toTemplatePx}
+            onState={onOverlays ?? ignoreState}
+            onGestureEnd={onOverlayGestureEnd ?? ignoreState}
+          />
+        )}
       </div>
     </>
   );

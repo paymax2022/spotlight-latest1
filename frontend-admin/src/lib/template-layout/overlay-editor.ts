@@ -23,6 +23,7 @@ import { clampBox } from './vendor/layout-core';
 import type { CanvasSize, TemplateBox } from './vendor/layout-core';
 import { HEX_COLOR, OVERLAY_FIELD_TYPES, OVERLAY_FONT_WEIGHTS, OVERLAY_LIMITS } from './vendor/overlay-core';
 import type { OverlayFieldType, OverlayFontWeight } from './vendor/overlay-core';
+import type { SelectAction } from './types';
 import type { TemplateTextOverlayInput } from '@/services/contestTemplatesService';
 
 /** Same depth as `HISTORY_LIMIT` in `editor.ts` for the same reason: one gesture per entry,
@@ -74,7 +75,8 @@ export interface OverlayEditorState {
 export type OverlayField = 'label' | 'fieldType' | 'content' | 'fontSize' | 'fontWeight' | 'color' | 'zIndex';
 
 export type OverlayAction =
-  | { type: 'select'; key: string | null; additive?: boolean }
+  /** The one action shared with the slot canvas, and the reason `selectOnGrab` is typed apart. */
+  | SelectAction
   | { type: 'drag'; delta: { left: number; top: number } }
   | { type: 'setField'; key: string; field: OverlayField; value: string | number }
   | { type: 'add' }
@@ -86,13 +88,18 @@ export function initialOverlayEditor(overlays: EditorOverlay[], canvas: CanvasSi
   return { overlays, canvas, selection: [], refusal: null, revision: 0, past: [], future: [] };
 }
 
-/** `editor.ts`'s D6 sentence, verbatim, so a published template refuses in one voice. */
-const READ_ONLY = 'a published template is read-only until a new version is drafted';
+/**
+ * `editor.ts`'s D6 sentence, verbatim, so a published template refuses in one voice. Exported
+ * because the canvas has to say it too: a published caption is drawn with a `cursor:move` it
+ * cannot obey is a control that lies, and the reason belongs next to the row, not only in the
+ * banner a previous gesture may not have filled.
+ */
+export const READ_ONLY_REASON = 'a published template is read-only until a new version is drafted';
 
 /** One sentence for one rule, reused by every gesture that touches a row. */
 function refusalFor(state: OverlayEditorState, keys: readonly string[]): OverlayEditorState | null {
   const blocked = state.overlays.find((o) => keys.includes(o._key) && o.locked);
-  return blocked ? { ...state, refusal: { key: blocked._key, reason: READ_ONLY } } : null;
+  return blocked ? { ...state, refusal: { key: blocked._key, reason: READ_ONLY_REASON } } : null;
 }
 
 /**
@@ -105,6 +112,20 @@ function refusalFor(state: OverlayEditorState, keys: readonly string[]): Overlay
 export function overlayEmBox(o: { x: number; y: number; fontSize: number }): TemplateBox {
   const size = Math.max(1, Math.round(o.fontSize));
   return { left: o.x, top: o.y - size, width: size, height: size };
+}
+
+/**
+ * The order the layer must be painted in, which is the order the renderer paints it:
+ * `compositeWithSharp` copies the overlay list and sorts it by `z_index` ascending before it
+ * builds the text layer (`imageCompositor.ts:528`), so the canvas has to do the same or a
+ * template whose rows arrive in save order shows the admin the opposite stacking to the portrait.
+ *
+ * A copy, not an in-place sort: `state.overlays` is the array a `past` entry points at, so
+ * sorting it would silently rewrite undo history. Within a tie the sort is stable, which is the
+ * same tie-break the route gets from Postgres for equal `z_index` rows.
+ */
+export function overlayPaintOrder<T extends { zIndex: number }>(overlays: readonly T[]): T[] {
+  return [...overlays].sort((a, b) => a.zIndex - b.zIndex);
 }
 
 /** A gesture the admin can undo. Rows only: selection and refusal are view state. */
@@ -275,7 +296,7 @@ export function reduceOverlayEditor(state: OverlayEditorState, action: OverlayAc
       const victims = state.overlays.filter((o) => state.selection.includes(o._key));
       if (victims.length === 0) return state;
       const blocked = victims.find((o) => o.locked);
-      if (blocked) return { ...state, refusal: { key: blocked._key, reason: READ_ONLY } };
+      if (blocked) return { ...state, refusal: { key: blocked._key, reason: READ_ONLY_REASON } };
       return {
         ...withHistory(state, state.overlays.filter((o) => !state.selection.includes(o._key))),
         selection: [],
