@@ -23,7 +23,10 @@ name: Release (main → development, staging, production)
 # any given commit, so requiring green development would halt every release on them.
 # Development failures are reported loudly and DO fail this workflow's overall
 # conclusion — but the staging→production leg runs concurrently and completes on its
-# own merits. READ THE RUN PAGE, NOT JUST ITS COLOUR.
+# own merits. READ THE RUN PAGE, NOT JUST ITS COLOUR — and the last job of the run,
+# `release outcome`, prints the answer to "what did each environment actually get?"
+# whatever the colour, because the colour has been wrong on record in BOTH directions:
+# run 45096552628 skipped every leg and still reported success.
 #
 # notification-worker appears in no matrix below, on purpose (Decision H).
 # Production's asynq consumer is Render's spotlight-notification-worker
@@ -241,11 +244,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gates.outputs.sha }}
+          # REQUIRED by the guard below; checkout's own default is 1. A one-commit
+          # shallow clone has no parent, so `rev-parse <sha>~1` failed on EVERY run
+          # and the step fell through to touched=true. That made every
+          # "still serves the SAME chunks" warning in every release log since this
+          # step was written a false alarm, including on commits that changed
+          # nothing of the service being probed.
+          # scripts/ci/test-release-summary.sh runs THIS step's extracted text
+          # inside a real depth-1 and a real depth-2 clone, so the comment and the
+          # number cannot drift apart again.
+          fetch-depth: 2
       - name: Did this commit touch ${{ matrix.service }}?
         id: touched
+        env:
+          SHA: ${{ needs.gates.outputs.sha }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          case "${{ matrix.service }}" in
+          case "$SERVICE" in
             backend) dir=backend ;;
             frontend-web) dir=frontend-web ;;
             frontend-admin) dir=frontend-admin ;;
@@ -258,8 +274,8 @@ jobs:
           # does not exist and `git diff` would abort under set -e. An unresolvable
           # parent reads as touched, which is the safe direction — it only decides
           # whether to warn.
-          if git rev-parse -q --verify "${{ needs.gates.outputs.sha }}~1" >/dev/null \
-             && git diff --quiet "${{ needs.gates.outputs.sha }}~1" "${{ needs.gates.outputs.sha }}" -- "$dir"; then
+          if git rev-parse -q --verify "${SHA}~1" >/dev/null \
+             && git diff --quiet "${SHA}~1" "$SHA" -- "$dir"; then
             echo "touched=false" >> "$GITHUB_OUTPUT"
           else
             echo "touched=true" >> "$GITHUB_OUTPUT"
@@ -433,17 +449,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gates.outputs.sha }}
+          # Same reason as smoke-development: without the parent commit this guard
+          # cannot say "unchanged", and this is the probe whose verdict decides
+          # whether production is attempted at all.
+          fetch-depth: 2
       - name: Did this commit touch ${{ matrix.service }}?
         id: touched
+        env:
+          SHA: ${{ needs.gates.outputs.sha }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          case "${{ matrix.service }}" in
+          case "$SERVICE" in
             backend) dir=backend ;;
             frontend-web) dir=frontend-web ;;
             frontend-admin) dir=frontend-admin ;;
           esac
-          if git rev-parse -q --verify "${{ needs.gates.outputs.sha }}~1" >/dev/null \
-             && git diff --quiet "${{ needs.gates.outputs.sha }}~1" "${{ needs.gates.outputs.sha }}" -- "$dir"; then
+          if git rev-parse -q --verify "${SHA}~1" >/dev/null \
+             && git diff --quiet "${SHA}~1" "$SHA" -- "$dir"; then
             echo "touched=false" >> "$GITHUB_OUTPUT"
           else
             echo "touched=true" >> "$GITHUB_OUTPUT"
@@ -561,17 +584,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gates.outputs.sha }}
+          # Same guard, same requirement as the two probes above.
+          fetch-depth: 2
       - name: Did this commit touch ${{ matrix.service }}?
         id: touched
+        env:
+          SHA: ${{ needs.gates.outputs.sha }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          case "${{ matrix.service }}" in
+          case "$SERVICE" in
             backend) dir=backend ;;
             frontend-web) dir=frontend-web ;;
             frontend-admin) dir=frontend-admin ;;
           esac
-          if git rev-parse -q --verify "${{ needs.gates.outputs.sha }}~1" >/dev/null \
-             && git diff --quiet "${{ needs.gates.outputs.sha }}~1" "${{ needs.gates.outputs.sha }}" -- "$dir"; then
+          if git rev-parse -q --verify "${SHA}~1" >/dev/null \
+             && git diff --quiet "${SHA}~1" "$SHA" -- "$dir"; then
             echo "touched=false" >> "$GITHUB_OUTPUT"
           else
             echo "touched=true" >> "$GITHUB_OUTPUT"
@@ -585,3 +613,62 @@ jobs:
           EXPECT_FINGERPRINT: ${{ matrix.fingerprint }}
           TOUCHED: ${{ steps.touched.outputs.touched }}
         run: bash scripts/ci/railway-smoke.sh
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # WHAT EACH ENVIRONMENT ACTUALLY GOT.
+  #
+  # This job exists because the run's colour answers the wrong question, in BOTH
+  # directions, and both misreadings are on record:
+  #   * run 45096552628 skipped every leg (verdict=superseded) and reported SUCCESS.
+  #     Green, and no environment received the commit — which is why the fix that
+  #     train carried was still missing from production a week later.
+  #   * development runs with `!cancelled()` (Decision F), so a train that fully
+  #     shipped production can still be red.
+  #
+  # `if: always()` is the whole design: a report that prints only when the chain
+  # succeeded is a press release, not a report. This job holds no secrets, reaches no
+  # network — the leg results come from `needs`, which GitHub already computed — and
+  # deliberately sets no `environment:`, because an approval gate standing between a
+  # human and "did we just ship it" is self-defeating.
+  #
+  # It goes red only when its OWN input is unusable: an empty `needs.<id>.result`
+  # means this file drifted (a job was renamed or dropped from `needs:`), and a
+  # summary that guessed in that case would be the third kind of lie.
+  release-summary:
+    name: release outcome (per environment)
+    needs:
+      - gates
+      - deploy-development
+      - smoke-development
+      - migrate-staging
+      - deploy-staging
+      - smoke-staging
+      - migrate-production
+      - deploy-production
+      - smoke-production
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      # No `ref:` here on purpose. The summary describes the run it is in, and the
+      # triggering commit IS that run's tree; `needs.gates.outputs.sha` is empty
+      # exactly when the gate job never ran, which is one of the cases reported.
+      - uses: actions/checkout@v4
+
+      - name: Report what each environment got
+        env:
+          # Line-per-record rather than JSON: every value is a string GitHub computed,
+          # and a misspelled `needs.<id>` has to read as "missing" (which fails this
+          # step) rather than as a parse error nobody would notice.
+          REPORT: |
+            verdict ${{ needs.gates.outputs.verdict }}
+            sha ${{ needs.gates.outputs.sha }}
+            deploy-development ${{ needs.deploy-development.result }}
+            smoke-development ${{ needs.smoke-development.result }}
+            migrate-staging ${{ needs.migrate-staging.result }}
+            deploy-staging ${{ needs.deploy-staging.result }}
+            smoke-staging ${{ needs.smoke-staging.result }}
+            migrate-production ${{ needs.migrate-production.result }}
+            deploy-production ${{ needs.deploy-production.result }}
+            smoke-production ${{ needs.smoke-production.result }}
+        run: |
+          printf '%s\n' "$REPORT" | bash scripts/ci/release-summary.sh
