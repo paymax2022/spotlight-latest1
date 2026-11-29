@@ -73,3 +73,57 @@ describe('the canvas is mounted in place of the dead preview', () => {
     expect((PAGE.match(/setCanvasEditor\(null\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 });
+
+/**
+ * Task 11: a gesture must re-render the composite.
+ *
+ * The reason this is pinned on source rather than by clicking a box is the same
+ * reason the mount above is: the behaviour lives in which function the page calls,
+ * and jsdom cannot start in this package. What is checked is not "the page mentions
+ * a preview" — it mentioned one from the first commit — but that the canvas's own
+ * settle handler reaches the request, that the request carries the draft, and that
+ * the draft is built by the save payload's mapper instead of a second literal list
+ * that could drift from it.
+ */
+describe('the canvas re-previews the unsaved layout when a gesture settles', () => {
+  const body = (fn: string) => {
+    const at = PAGE.indexOf(`function ${fn}(`);
+    expect(at).toBeGreaterThan(-1);
+    return PAGE.slice(at, PAGE.indexOf('\n  }', at));
+  };
+
+  it('wires onGestureEnd to the preview queue instead of a comment', () => {
+    expect(PAGE).toMatch(/onGestureEnd=\{\(next\)\s*=>\s*queueCanvasPreview\(t, next\)\}/);
+    expect(PAGE).not.toContain('Task 11 renders this draft here');
+  });
+
+  it('sends the draft through the save payload mapper, not a second one', () => {
+    const queued = body('queueCanvasPreview');
+    expect(queued).toContain('slotsJsonForPreview(commitEditor(next))');
+    // The preview path builds no object literal of its own: no `_key` appears in the
+    // function, because stripping it is `toWireSlot`'s job. Two `({ _key, id, ...rest
+    // })` trims exist in the page (361, 458) and both were there before this task —
+    // measured against `git show HEAD:…`, which also printed 2 — so the count pinning
+    // here is that a third mapper did not arrive with the preview.
+    expect(queued).not.toContain('_key');
+    expect((PAGE.match(/_key, id, \.\.\.rest/g) ?? []).length).toBe(2);
+  });
+
+  it('coalesces a burst into the newest request and refuses to send one without a sample', () => {
+    const queued = body('queueCanvasPreview');
+    expect(queued).toMatch(/if \(!file\) return/);
+    expect(queued).toMatch(/clearTimeout\(previewTimer\.current\)[\s\S]*setTimeout\(/);
+    expect(PAGE).toMatch(/const CANVAS_PREVIEW_DEBOUNCE_MS = 600/);
+  });
+
+  it('holds the request with the studio token and drops the row state with the row', () => {
+    expect(body('runPreview')).toContain('slotsJson?: string');
+    expect(body('runPreview')).toContain('previewSample.current = file;');
+    expect(body('runPreview')).toMatch(/previewContestTemplate\(t\.id, \{[\s\S]*?slotsJson,/);
+    // Opening another row must not leave a pointer-up aimed at the row it closed,
+    // and an unmount must not leave a timer behind that previews nothing.
+    expect(body('openTemplate')).toContain('previewSample.current = null');
+    expect(body('openTemplate')).toContain('clearTimeout(previewTimer.current)');
+    expect(PAGE).toMatch(/useEffect\(\(\) => \(\) => \{\n\s*if \(previewTimer\.current\) clearTimeout\(previewTimer\.current\);/);
+  });
+});

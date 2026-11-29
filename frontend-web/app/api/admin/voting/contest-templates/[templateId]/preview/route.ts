@@ -15,6 +15,10 @@
  * - **the refusal → response mapping** — a refusal is JSON with `code` and a human
  *   sentence; a success is the image itself, with the blend outcome in two headers
  *   so the console can say "the light match did not run" without parsing pixels.
+ * - **an optional draft** — a `slotsJson` part answers about geometry nobody has saved
+ *   and skips the `template_slots` read. It goes through `draftSlotRows`, which is the
+ *   PUT route's own validator moved to `template-studio/slots.ts`, so a preview can
+ *   never show a layout that Save would refuse.
  *
  * It never writes: no asset row, no stored object, no job (D3). The response *is*
  * the product, which is also why `Cache-Control: no-store` — a studio that shows a
@@ -26,6 +30,7 @@ import { classifyFormDataParseFailure } from '@/src/lib/api/multipart-request';
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { SLOT_COLUMNS, TEMPLATE_COLUMNS } from '@/src/server/registration/template-resolver';
+import { draftSlotRows } from '@/src/server/template-studio/slots';
 import {
   MAX_SAMPLE_BYTES,
   buildPreview,
@@ -82,6 +87,29 @@ export async function POST(request: Request, ctx: RouteContext) {
       scale: number(form, 'scale'),
     };
 
+    // Draft geometry wins over the stored rows and skips their read: the caller is
+    // asking what *these* boxes render, and mixing a saved row into the answer is
+    // how a backdrop starts disagreeing with the editor. Nothing here writes — D3
+    // still holds, and `draftSlotRows` returns rows with no `template_id` so they
+    // could not be inserted even if this file grew a write path by mistake.
+    let draftRows: Record<string, unknown>[] | null = null;
+    const slotsJson = text(form, 'slotsJson');
+    if (slotsJson !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(slotsJson);
+      } catch {
+        return errorResponse('slotsJson is not valid JSON', 400, 'draft_slots_invalid');
+      }
+      const verdict = draftSlotRows(parsed);
+      // Refused before `createAdminClient()`, so a canvas that refreshes on every
+      // gesture-end cannot be turned into a query-load tool by sending it junk, and
+      // no fallback to the stored layout happens: answering a draft question with the
+      // saved rows is the disagreement this part exists to remove.
+      if (!verdict.ok) return errorResponse(verdict.error, 400, verdict.code);
+      draftRows = verdict.rows;
+    }
+
     const supabase = createAdminClient();
     const { data: template, error: templateError } = await supabase
       .from('contest_templates')
@@ -96,9 +124,10 @@ export async function POST(request: Request, ctx: RouteContext) {
 
     // A missing row still goes through `buildPreview`, which owns the sentence and
     // the code; only the slot read is skipped, because there is no template id to
-    // read slots for.
+    // read slots for — and it is skipped a second way, when the caller supplied its
+    // own draft, because then the table has nothing to contribute to the answer.
     let slotRows: Record<string, unknown>[] = [];
-    if (template) {
+    if (template && draftRows === null) {
       const { data: rows, error: slotsError } = await supabase
         .from('template_slots')
         .select(SLOT_COLUMNS)
@@ -111,6 +140,7 @@ export async function POST(request: Request, ctx: RouteContext) {
       }
       slotRows = rows ?? [];
     }
+    slotRows = draftRows ?? slotRows;
 
     const result = await buildPreview({
       template: (template ?? null) as PreviewTemplateRow | null,
