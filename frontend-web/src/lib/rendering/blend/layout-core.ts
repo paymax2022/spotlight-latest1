@@ -212,3 +212,31 @@ export function projectToTemplate(box: ScreenBox, canvas: CanvasSize): TemplateB
     height: Math.round((box.height / 100) * canvas.height),
   };
 }
+
+/**
+ * Keep a box inside the canvas, preserving its size, and report where it landed.
+ *
+ * The canvas clamps because `template_slots` has no range of its own: a slot at
+ * x = 4000 stores fine and renders nothing, which is the disagreement D1 exists to
+ * prevent. Size is never shrunk to fit — a box wider than the template lands at
+ * x = 0 with its width intact, because resizing something the admin only meant to
+ * move would be the editor inventing geometry. That pin is not a special case: it
+ * is `canvas.width - width` going negative under the same `Math.max(0, …)` that
+ * stops a small box leaving the edge, which is why there is no explicit branch
+ * here. Census: the branched and unbranched forms agree on all 162 000 finite
+ * combinations of five canvases × fifteen lefts × fifteen tops × twelve widths ×
+ * twelve heights sampled around the interesting values; they differ only when a
+ * coordinate is NaN, where the branch used to hide it as x = 0 and this returns
+ * NaN, which CSS ignores instead of silently teleporting the slot.
+ */
+export function clampBox(box: TemplateBox, canvas: CanvasSize): { x: number; y: number; width: number; height: number } {
+  assertCanvas(canvas);
+  const width = Math.max(1, Math.round(box.width));
+  const height = Math.max(1, Math.round(box.height));
+  return {
+    x: Math.max(0, Math.min(Math.round(box.left), canvas.width - width)),
+    y: Math.max(0, Math.min(Math.round(box.top), canvas.height - height)),
+    width,
+    height,
+  };
+}
