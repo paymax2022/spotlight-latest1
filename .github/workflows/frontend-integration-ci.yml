@@ -40,8 +40,17 @@ on:
   pull_request:
     # Safe as a non-required check: a path-SKIPPED required check would sit
     # "Expected — waiting for status" forever (the trap ci.yml documents for
-    # itself), which is why ci.yml has no paths-ignore on pull_request. This lane
-    # is not required, so it may thrift minutes on docs-only PRs.
+    # itself), which is why ci.yml has no paths-ignore on pull_request.
+    #
+    # What this filter does NOT do is thrift a docs commit on a PR that also carries
+    # code. `paths-ignore` is evaluated against the whole PR diff, not the pushed
+    # commit, so on this branch it never matches: pushing
+    # docs/superpowers/plans/2026-11-29-frontend-integration-ci.md (`4654cd380`, a
+    # markdown-only commit) started run 46297471658 and, through the
+    # cancel-in-progress group below, killed the in-flight 46297351538 at step 5.
+    # The practical rule for the next person: while this PR's diff contains code,
+    # every push — including a sentence in a plan file — restarts a ~10 minute lane.
+    # Batch prose into the code commit that needs it.
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -81,14 +90,32 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          # Node 22, and run 46297471658 is the reason. With 20 the suite's own
+          # dependencies outgrow the runtime: every one of the nine files failed at
+          # collection and vitest 5.1.0 then died formatting that failure —
+          # `TypeError: Map.groupBy is not a function or its return value is not
+          # iterable` at `formatErrorAttempts` (cli-api.COfZo8lK.js:9184), inside
+          # DefaultReporter.onTestRunEnd. Map.groupBy is Node 21+, so the reporter
+          # bug masked the real error AND prevented the json reporter from ever
+          # writing /tmp/integration.json — which is why the canary exited 2 for the
+          # third time instead of naming the files. Beside each import the log also
+          # printed supabase-js's own "Node.js 20 and below are deprecated" warning,
+          # so the dependency line these specs sit on wants 22 as well.
+          #
+          # Raised HERE only. ci.yml's own mobile lanes already run 22
+          # (ci.yml:143,162) for the same "this suite needs a newer runtime" reason,
+          # and _reusable-frontend-web.yml:36 stays on 20 — the required
+          # regression/tsc/lint lane is not this lane's problem to move.
+          node-version: '22'
           cache: npm
           cache-dependency-path: frontend-web/package-lock.json
 
-      # Pinned to the SAME version as _reusable-db-apply.yml:153, db-migrate.yml,
-      # ops-db-push.yml and maps-ci.yml. Four workflows already agree on how a
-      # migration applies; a fifth that quietly differs would make this lane's
-      # green mean something else from the release lane's green.
+      # Pinned to the SAME version as the four other workflows that carry it —
+      # `grep -rn -A2 supabase/setup-cli@v3 .github/workflows`:
+      # _reusable-db-apply.yml:153, maps-ci.yml:66, ops-db-push.yml:83,
+      # ops-db-push-scoped.yml:73. Four jobs already agree on how a migration
+      # applies; a fifth that quietly differs would make this lane's green mean
+      # something else from the release lane's green.
       - uses: supabase/setup-cli@v3
         with:
           version: 2.114.0
@@ -157,9 +184,24 @@ jobs:
         # after the canary has had its turn.
         run: |
           set -uo pipefail
+          # Boundary evidence, lengths only. These are the two names the specs gate on
+          # (`live = Boolean(URL && KEY)`, tests/integration/photo-jobs.test.ts:44-47),
+          # so a lane that loses one to a rename has to say so rather than print nine
+          # skips. No key material is echoed: the values are bearer tokens.
+          node -e 'for (const n of ["NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_DB_URL"]) { const v = process.env[n]; console.log(n + ": " + (v ? v.length + " chars" : "ABSENT")); }'
+          # `set +e` is required, not stylistic: this step's shell is
+          # `bash --noprofile --norc -e -o pipefail` (GitHub's default for `shell: bash`,
+          # printed at the top of the step log), so under -e a non-zero vitest aborted
+          # the step BEFORE the stash line ever ran. Run 46297471658 shows exactly that:
+          # vitest exited 1, `/tmp/vitest-rc` did not exist, and step 10 fell through its
+          # own `|| echo 1`. The purpose of stashing is that the canary judges first.
+          set +e
           npx vitest run --config vitest.integration.config.ts \
             --reporter=default --reporter=json --outputFile.json=/tmp/integration.json
-          echo "$?" > /tmp/vitest-rc
+          rc=$?
+          set -e
+          echo "$rc" > /tmp/vitest-rc
+          echo "vitest exited $rc; report is $(wc -c < /tmp/integration.json 2>/dev/null || echo 0) bytes"
         shell: bash
 
       - name: Canary — the nine live specs must have really run

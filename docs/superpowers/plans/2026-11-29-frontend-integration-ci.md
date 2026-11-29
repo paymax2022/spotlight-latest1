@@ -123,6 +123,8 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `88b1091bc` | the canary self-test wired into `ci.yml`'s `hygiene` job |
 | `3fb7a9a1e` | `supabase-status-env.py` + its 18-check self-test, after the first runner trip |
 | `1fc636e39` | `db push --local --yes` and the qualified history read-back, after the second runner trip |
+| `4654cd380` | this execution record — and the push that cancelled trip three, which is what the "Trip three" section is about |
+| (lane head) | Node 22 for this job, the real rc stash, the length-only env probe, and the two corrected comments — the fixes trip four produced |
 
 ### Task 1 — the canary, red first
 
@@ -237,11 +239,90 @@ use in production" — and the runner is ephemeral, so nothing real leaks; but t
 `start-supabase-stack.sh` keeps its two keys in shell variables instead of echoing them is
 that the script's own output stays clean.
 
-**Trip three, in flight:** run `46297351538` on head `1fc636e39`. Steps 7→10 are the
-unproven stretch: `db push --local` → `psql` read-back → vitest against the live stack →
-canary **passing**. If `--local` fails for a reason the runner reveals, the fallback recorded
-in D9 stays a scheduled lane against the development environment with the same canary, and
-that outcome must be reported rather than hidden.
+### Trip three, cancelled by this file
+
+The commit before this one (`1fc636e39`) started lane run **`46297351538`**. This plan
+document was then pushed as `4654cd380` on the premise, written into the workflow's own
+comment, that `paths-ignore: '**.md', 'docs/**'` makes a docs push cheap on this lane.
+**That premise is false, and the run proved it in the act:** `paths-ignore` is evaluated
+against the whole PR diff rather than the pushed commit, so the markdown-only commit started
+run **`46297471658`**, which entered `concurrency: fe-integration-${{ github.ref }}` with
+`cancel-in-progress: true` and killed trip three mid-step-5 (`Install deps`,
+`completed cancelled`; steps 6–9 `skipped`; step 10 `failure`, step 12 tore down).
+
+Two corrections, both now in the workflow's comment so the next reader does not repeat it:
+the filter only thrifts a PR whose diff is *entirely* documents, and while this PR carries
+code, every push — including a sentence in a plan file — restarts a ~10 minute lane. Batch
+prose into the commit that needs it. The claim in `4654cd380`'s message ("does not refire or
+cancel the in-flight lane run") was wrong as it was written; it is being retracted here
+rather than amended away, because the evidence that refutes it is a run id anyone can open.
+
+### Trip four — the migration half is now proven; the suite half met a Node 20 wall
+
+Run `46297471658` on head `4654cd380`, job `141454653250`: **failure**, but steps 6–8 went
+green and they settle spec D9's first question outright.
+
+- Step 6 `Start the local Supabase stack` — success.
+- Step 7 `Migrations current (db push --local)` — success, i.e. `--local` was the whole
+  problem and the CLI considers the local history current.
+- Step 8 printed the proof rather than asserting it:
+
+  ```
+  history: 763 recorded, head 20272400000000
+  applied: 20272400000000
+  applied: 20272300000000
+  applied: 20272200000000
+  applied: 20272100000000
+  applied: 20271800000000
+  ```
+
+  So B2's `20272400000000_template_text_overlay_rules.sql` — and B1's `20272300000000` and
+  P1/P2's `20272100000000`/`20272200000000` — replay in order from empty on a throwaway
+  Postgres in a GitHub runner, with `supabase_migrations.schema_migrations` agreeing at 763
+  rows. That is the first such proof anywhere outside one laptop, and it is now recorded in
+  a log line rather than in prose.
+- **Step 9 died on the runtime, not on the database.** vitest 5.1.0 collected all nine files,
+  every one of them failed at import, and then the reporter itself threw:
+
+  ```
+  ⎯⎯⎯⎯⎯⎯ Failed Suites 9 ⎯⎯⎯⎯⎯⎯⎯
+  ⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+  TypeError: Map.groupBy is not a function or its return value is not iterable
+   ❯ formatErrorAttempts node_modules/vitest/dist/chunks/cli-api.COfZo8lK.js:9184:17
+   ❯ DefaultReporter.printTaskErrors … :9158:26
+   ❯ DefaultReporter.onTestRunEnd … :8397:9
+  ```
+
+  `Map.groupBy` is Node 21+; the job pinned `node-version: '20'`. The crash happened while
+  formatting the nine collection errors, so **their text was never printed**, and it happened
+  inside `onTestRunEnd` before the json reporter wrote its file — which is why step 10 exited
+  **2** for the third consecutive trip (`/tmp/integration.json: No such file or directory`).
+  Beside each import the log also carried supabase-js's own `⚠️ Node.js 20 and below are
+  deprecated` warning, so the dependency these specs sit on wants 22 too.
+- **A reading trap worth naming for the next person:** the tally printed
+  `(13 tests | 13 skipped)` for `photo-jobs.test.ts` and the same shape for the others. That is
+  *not* evidence that `live = Boolean(URL && KEY)` was false — a suite that errors at import
+  reports its tests as skipped. Chasing env names from that line would have been a wasted trip;
+  the env dump two screens earlier already showed both variables present.
+
+Two more lane bugs found in the same step while reading that log:
+
+1. The step's shell is `bash --noprofile --norc -e -o pipefail` (GitHub's default for
+   `shell: bash`), so under `-e` a non-zero vitest aborted before `echo "$?" > /tmp/vitest-rc`
+   ran. Step 10's `cat /tmp/vitest-rc 2>/dev/null || echo 1` then silently used its fallback —
+   right answer, wrong reason, and the cross-check between vitest and the canary was inert.
+2. The `paths-ignore` claim corrected above.
+
+Fixes in the next commit: `node-version: '22'` for this job only (ci.yml:143,162 already raise
+22 for the mobile suites on the same logic, and `_reusable-frontend-web.yml:36` stays at 20 —
+the required lane is not this lane's problem to move); `set +e` around vitest so the rc is
+stashed for real; a `node -e` presence probe that prints each variable's **length or ABSENT**
+and never a token; and the pin comment rewritten to the census this branch actually matches.
+
+**Trip five, in flight:** whether the nine specs *pass* against the live stack is still
+unobserved — trip four never produced a legible suite error. If they fail on Node 22 the log
+will now say why instead of crashing on the way to saying it, and the D9 fallback (a scheduled
+lane against the development environment with the same canary) stays the documented alternative.
 
 ### Incident, disclosed
 
@@ -260,9 +341,6 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
 - `frontend-web (regression + money + contract + tsc + lint)` and every existing lane are
   untouched by this diff: `git diff --stat origin/feat/contest-template-overlays..HEAD`
   is **7 files, +943**, all of them CI-side — two workflows and five `scripts/ci` files.
-  This plan document is the eighth and is docs-only, which is why it can be pushed without
-  disturbing a lane run (`paths-ignore: '**.md', 'docs/**'`, and a path-ignored event never
-  enters the concurrency group).
 - Nothing ships. No merge, no deploy, no environment variable written, no migration
   applied to any environment; `20272400000000` remains unapplied everywhere (that is
   B2's owner action, and the runner trips applied it only to a throwaway runner-local
