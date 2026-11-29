@@ -45,6 +45,14 @@ export interface StudioFakeOptions {
   publishedReadError?: any;
   /** PostgREST failure on the `template_slots` read, for duplicate's slot copy. */
   slotReadError?: any;
+  /**
+   * B2: rows `template_text_overlays` already holds. The overlay PUT reads nothing today,
+   * but the GETs do, and a fake that cannot answer would force those tests to stub the
+   * route instead of the client.
+   */
+  existingOverlays?: any[];
+  /** PostgREST failure on the overlay read, so a route's log-and-continue is testable. */
+  overlayReadError?: any;
 }
 
 export interface StudioFakeCalls {
@@ -182,6 +190,12 @@ export function makeSupabase(opts: StudioFakeOptions) {
     return chain;
   }
 
+  /**
+   * B2's overlay chain, mirroring `slotsChain`: awaitable reads, and a `delete`/`insert`
+   * pair that records what the route did. The recording is the point — the PUT's safety
+   * argument is that every refusal happens *before* the clear, and only a fake that logs
+   * `deletedFrom` can tell a guarded route from one that deletes and then apologises.
+   */
   function overlaysChain() {
     const chain: any = {
       select: () => chain,
@@ -189,7 +203,37 @@ export function makeSupabase(opts: StudioFakeOptions) {
         calls.eqs.push({ table: 'template_text_overlays', column, value });
         return chain;
       },
-      order: () => Promise.resolve({ data: [], error: null }),
+      order: () => chain,
+      then: (onFulfilled: any, onRejected: any) =>
+        Promise.resolve(
+          opts.overlayReadError
+            ? { data: null, error: opts.overlayReadError }
+            : { data: opts.existingOverlays ?? [], error: null },
+        ).then(onFulfilled, onRejected),
+      delete: () => {
+        calls.deletedFrom.push('template_text_overlays');
+        return {
+          eq: (column: string, value: unknown) => {
+            calls.eqs.push({ table: 'template_text_overlays', column, value });
+            return { then: (f: any) => Promise.resolve({ data: null, error: null }).then(f) };
+          },
+        };
+      },
+      insert: (rows: any[]) => {
+        calls.insertRows = rows;
+        const stored = rows.map((r, i) => ({
+          id: `overlay-${i + 1}`,
+          created_at: '2026-11-29T00:00:00Z',
+          updated_at: '2026-11-29T00:00:00Z',
+          ...r,
+        }));
+        const after: any = {
+          select: () => after,
+          then: (onFulfilled: any, onRejected: any) =>
+            Promise.resolve({ data: stored, error: null }).then(onFulfilled, onRejected),
+        };
+        return after;
+      },
     };
     return chain;
   }
