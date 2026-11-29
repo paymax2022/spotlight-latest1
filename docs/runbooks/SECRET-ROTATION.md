@@ -263,6 +263,25 @@ two names. Two snapshot names can resolve to one deployed key, and a deployed ke
 | `VTPASS_API_KEY` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web, dev/backend | vPass console |
 | `VTPASS_SECRET_KEY` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web, dev/backend | vPass console |
 
+### How this compares with Step 3's guessed list
+
+Step 3's *"rotate at minimum"* list was written from the config surface, not from the deployments.
+Measured against the 187 distinct variable names live across the nine targets, it is right about most
+families (Supabase, R2, Paystack, Monnify, Termii, Eversend, Dojah, the Arena seeds, `KYC_PII_ENC_KEY`) and
+wrong in both directions:
+
+- **Step 3 names seven things no deployment carries**: `SUPABASE_JWT_SECRET`, `ANTHROPIC_API_KEY`, VertoFX,
+  Smile ID, Youverify, VideoSDK and Resend — none of those strings appears in any of the 187 names. Those are
+  dead instructions: the integration is gone, so the rotation can neither be performed nor verified as
+  written. One caveat before deleting a row: **a name can be aliased, not absent.** Termii is deployed, but
+  only as `TERMIL_LIVE_API_KEY`, and Google Maps only as `MAPS_GOOGLE_KEY`.
+- **Nine live families appear nowhere in Step 3**: MyCover (`INSURANCE_MYCOVER_API_KEY` and the webhook
+  secret, which share one value), LiveKit, Maplerad, Quidax, vPass, Brevo, `MAPS_GOOGLE_KEY`,
+  `ADMIN_API_KEY` and `ASSOC_CARD_SIGNING_SECRET`. Every one of them is in the P1 table above.
+
+So: work from the P1 table, then re-run this census. A row disappearing is the only proof that a rotation
+reached the deployment rather than just the dashboard.
+
 ### Deliberately left off the action list
 
 - **Public by design** (6 values across 8 names): `DOJAH_PUBLIC_KEY`, `DOJAH_PUBLIC_KEYS`, `INSURANCE_MYCOVER_PUBLIC_KEY`, `MAPLERAD_PUBLIC_KEY`, `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`, `PAYSTACK_PUBLIC_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `VTPASS_PUBLIC_KEY` — display values, publishable or anon keys and verification keys. Some are compiled into the shipped
