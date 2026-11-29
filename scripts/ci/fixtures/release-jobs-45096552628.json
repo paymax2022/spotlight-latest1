@@ -1,0 +1,56 @@
+{
+ "recorded_from": "GET /repos/{owner}/{repo}/actions/runs/45096552628/jobs on 2026-11-29",
+ "run_id": 45096552628,
+ "head_sha": "41949593551bc7a0bcd81152f0d300a86844c5e1",
+ "run_conclusion": "success",
+ "verdict": "superseded",
+ "verdict_from": "gate step log `### Release gate: **superseded**` at 2026-11-23T02:26:28Z",
+ "note": "a newer commit took the train, so the gate no-op'd every leg. The run is GREEN and nothing deployed — the exact reading this summary exists to kill.",
+ "jobs": [
+  {
+   "name": "release gate (CI green for this commit)",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "migrate staging database",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "deploy Development (${{ matrix.service }})",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "deploy Staging (${{ matrix.service }})",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "smoke Development",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "smoke Staging",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "migrate production database",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "deploy Production (${{ matrix.service }})",
+   "status": "completed",
+   "conclusion": "skipped"
+  },
+  {
+   "name": "smoke Production",
+   "status": "completed",
+   "conclusion": "skipped"
+  }
+ ]
+}
