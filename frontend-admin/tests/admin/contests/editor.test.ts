@@ -127,6 +127,63 @@ describe('resize', () => {
   });
 });
 
+describe('snapping wiring', () => {
+  /** Slot `a` snaps to a 10 px grid; `start()`'s slot is the unsnapped control. */
+  const grid = () => initialEditor(
+    [slot({ snapToGrid: true }), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', x: 600, y: 600 })],
+    canvas,
+  );
+  const sel = (s: ReturnType<typeof initialEditor>, key = 'a') => reduceEditor(s, { type: 'select', key });
+
+  /**
+   * The `snap_to_grid` / `grid_size` columns have been written and read back since
+   * P1 with nothing setting either of them. A helper nobody calls is not a feature,
+   * so these assertions go through the reducer, not the module.
+   */
+  it('snaps a drag to the slot grid, and only for the slot that asked for it', () => {
+    const s = reduceEditor(sel(grid()), { type: 'drag', delta: { left: 7, top: 3 } });
+    expect([s.slots[0].x, s.slots[0].y]).toEqual([110, 200]);
+    const off = reduceEditor(sel(start()), { type: 'drag', delta: { left: 7, top: 3 } });
+    expect([off.slots[0].x, off.slots[0].y]).toEqual([107, 203]);
+  });
+
+  it('snaps the size too on a handle drag', () => {
+    const s = reduceEditor(sel(grid()), { type: 'resize', handle: 'se', delta: { left: 33, top: 44 } });
+    expect([s.slots[0].width, s.slots[0].height]).toEqual([330, 440]);
+  });
+
+  /**
+   * A coarse grid rounds a minimum-sized slot down to nothing. The editor's own
+   * floor wins over the grid: a 0-width slot is broken geometry, an off-grid one is
+   * merely imprecise.
+   */
+  it('keeps the minimum size when a coarse grid would snap it away', () => {
+    const base = initialEditor([slot({ snapToGrid: true, gridSize: 25 })], canvas);
+    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'resize', handle: 'se', delta: { left: -290, top: -380 } });
+    expect(s.slots[0].width).toBe(MIN_SLOT_PX);
+    expect(s.slots[0].height).toBe(25);
+  });
+
+  it('reports the alignment line a drag landed on, naming the slot it matched', () => {
+    const base = initialEditor(
+      [slot({ x: 200, y: 100 }), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', x: 400, y: 100, width: 100, height: 100 })],
+      canvas,
+    );
+    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 202, top: 0 } });
+    expect(s.guides.find((g) => g.axis === 'x')?.matchedKey).toBe('b');
+  });
+
+  it('clears the guides as soon as the gesture that made them ends', () => {
+    const base = initialEditor(
+      [slot({ x: 200, y: 100 }), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', x: 400, y: 100, width: 100, height: 100 })],
+      canvas,
+    );
+    const dragged = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 202, top: 0 } });
+    expect(dragged.guides.length).toBeGreaterThan(0);       // not vacuous: a guide really fired
+    expect(reduceEditor(dragged, { type: 'select', key: 'a' }).guides).toEqual([]);
+  });
+});
+
 describe('rotate and scale', () => {
   it('stores degrees as given', () => {
     const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setRotation', degrees: 12 });
