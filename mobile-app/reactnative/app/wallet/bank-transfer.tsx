@@ -43,6 +43,16 @@ export default function BankTransferScreen() {
   // error so an unverified user gets a next step, not a dead end.
   const isTierBlocked = isError && (error as any)?.response?.status === 403;
 
+  // 503 means the rail itself is not switched on for this deployment: either the
+  // BFF's FEATURE_VIRTUAL_ACCOUNTS_ENABLED is off, or Paystack has refused the
+  // Dedicated NUBAN product for the business ("not available for your
+  // business"), which is an account setting and not a network state. Both are
+  // unchanged by a reload, so this must not render as "Couldn't load your
+  // account" + Retry — the retry can only reproduce the same answer. Card top-up
+  // stays available underneath, which is why the next step is a route, not a
+  // spinner.
+  const isUnavailable = isError && (error as any)?.response?.status === 503;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title="Bank transfer" subtitle="Fund your wallet from any bank app" />
@@ -57,6 +67,15 @@ export default function BankTransferScreen() {
           message="Bank transfer needs Tier 1 verification — the same level card top-up requires."
           actionLabel="Start verification"
           onAction={() => router.push('/kyc-verify')}
+        />
+      ) : isUnavailable ? (
+        <StateView
+          kind="empty"
+          icon="Landmark"
+          title="Bank deposits aren't live yet"
+          message="Your dedicated Paymax account number isn't available on this deployment yet, so there's nothing to show here. You can still fund your wallet by card."
+          actionLabel="Top up by card"
+          onAction={() => router.push('/wallet/add')}
         />
       ) : isError || !data?.accountNumber ? (
         <StateView kind="error" title="Couldn't load your account" actionLabel="Retry" onAction={() => refetch()} />
