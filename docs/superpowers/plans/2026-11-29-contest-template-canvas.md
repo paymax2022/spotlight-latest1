@@ -3554,7 +3554,12 @@ the way. Recorded because a future task that deletes a route will hit the identi
 **Admin gates, next to the baseline they are judged against.** `npx vitest run tests/admin`
 printed `Test Files 10 passed (10)`, `Tests 176 passed (176)`, `Errors 10 errors`
 against the baseline captured on `30b0bc1cc` of `4 passed (4)` / `70 passed (70)` / `Errors 10`
-— six new files, and the same ten worker-start deaths, no eleventh. `npm run type-check`
+— six new files, and the same ten worker-start deaths, no eleventh. Re-run after the review
+pass below, the same command prints `10 passed (10)` / **`180 passed (180)`** / `Errors 10`
+(the four new `selectOnGrab` cases) and `npm run type-check` stays rc=0 with
+`grep -c 'error TS'` → **0**. `make tsc` — the step `integration-verify.yml` runs over both
+frontends, and the one that caught the stale `.next` above — was re-run on the review tree:
+**rc=0, `grep -c 'error TS'` → 0**. `npm run type-check`
 rc=0 and `NODE_ENV=production npm run check:mock-flags` rc=0, printing
 `45 flags · 45 live · 0 allowlisted-mock · 0 unlisted-mock` and
 `✔ No unlisted modules ship mock.` The package-wide `npx vitest run` printed
@@ -3594,11 +3599,13 @@ feat/contest-template-studio` exits with `no required checks resolve … (sectio
 required list — are the acceptance signal here. The plan's `gh workflow run ci.yml --ref …`
 dispatch is what puts the ten module lanes on the head.
 
-**Boundaries, checked rather than asserted.** `git diff --name-only
-origin/feat/contest-template-studio...HEAD` covers 28 files (+7625 / −304) and greps to **0**
-matches for `^supabase/`, **0** for `ContestantImage`, and `git ls-files | grep -c
-'^frontend-admin/.next'` is **0**. Nothing was merged, nothing was deployed, no environment
-variable was read or written, no migration was added or applied.
+**Boundaries, checked rather than asserted.** Measured on the pushed head
+(`a0583553c`, i.e. after the review commit below) against the merge-base with the base
+branch (`e164c6c71`): the range is **28 files, +7843 / −304, 18 commits**, and greps to **0**
+matches for `^supabase/`, **0** for `ContestantImage`, **0** for `.env`, and
+`git ls-files | grep -c '^frontend-admin/.next'` is **0**. **0** paths in the range are a
+`package.json` or a lockfile, so the branch adds no dependency. Nothing was merged, nothing
+was deployed, no environment variable was read or written, no migration was added or applied.
 
 **Review pass, and what it changed.** An independent reviewer read the branch diff against
 the plan and returned *ship with fixes*, no critical findings. One of them was a real
