@@ -34,6 +34,21 @@ export function selectedKeys(state: EditorState): string[] {
   return state.selection;
 }
 
+/**
+ * Which pointer-downs change the selection, and which must not.
+ *
+ * Shift is the toggle the `select` case already implements, so it always dispatches.
+ * A plain click on a box that is already in the group dispatches nothing: the group is
+ * what the drag has to move, and collapsing it to the grabbed box would turn every
+ * multi-slot drag into a single-slot drag. `null` means "no state to publish" — the
+ * canvas must not report a gesture that changed nothing, because a reported state is
+ * what queues a preview.
+ */
+export function selectOnGrab(selection: string[], key: string, additive: boolean): EditorAction | null {
+  if (!additive && selection.includes(key)) return null;
+  return { type: 'select', key, additive };
+}
+
 /** One sentence for one rule, reused by every geometry action. */
 function refusalFor(state: EditorState): EditorState | null {
   const blocked = state.slots.find((s) => state.selection.includes(s._key) && s.locked);
@@ -82,7 +97,8 @@ function paintOrder(slots: EditorSlot[]): EditorSlot[] {
 /**
  * Rewrite the stack as 0..n-1 in the order the editor now believes in.
  *
- * `z_index` is a plain integer with no unique constraint (20260405700000:121) and the
+ * `z_index` is a plain integer with no unique constraint (the column reads
+ * `z_index INTEGER NOT NULL DEFAULT 1` in `20260405700000_contest_image_templates.sql`) and the
  * renderer sorts by it, so two slots at the same value have a winner only the database
  * knows. A "raise" that landed on a tie would read as a dead button. Re-numbering
  * preserves the relative order of everything the admin did not touch and retires any
@@ -201,6 +217,9 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
     }
 
     case 'setScale': {
+      // No caller yet: the canvas has no scale gesture, and the form's numeric `scale`
+      // field writes the draft through `updateSlot` instead of dispatching here. That is
+      // why the bounds below are not the whole story — see `SCALE_BOUNDS` in types.ts.
       if (state.selection.length === 0) return state;
       const guarded = refusalFor(state);
       if (guarded) return { ...guarded, guides: [] };
@@ -243,7 +262,8 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
        * and sized against the canvas, so the box the admin just dropped is visible and
        * survives `saveSlots`'s "Every slot needs a name" check; and there is no `id`,
        * because that field belongs to the server — `toDraft` derives `_key` from a real
-       * row and the save strips `id` at :388, and `crypto.randomUUID` is not available
+       * row and the save strips it — `slotDrafts.map(({ _key, id, ...rest })` inside
+       * `saveSlots` in page.tsx — and `crypto.randomUUID` is not available
        * outside a secure context anyway.
        */
       const key = `new-${Date.now()}-${Math.random().toString(36).slice(2)}`;

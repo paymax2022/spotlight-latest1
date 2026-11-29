@@ -10,7 +10,7 @@
  * promises is a function call in this file.
  */
 import { describe, expect, it } from 'vitest';
-import { commitEditor, initialEditor, mergeCanvas, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
+import { commitEditor, initialEditor, mergeCanvas, reduceEditor, selectOnGrab, selectedKeys } from '@/lib/template-layout/editor';
 import { MIN_SLOT_PX, SCALE_BOUNDS } from '@/lib/template-layout/types';
 import type { EditorSlot } from '@/lib/template-layout/types';
 
@@ -413,5 +413,39 @@ describe('mergeCanvas', () => {
     const resized = reduceEditor(round, { type: 'resize', handle: 'e', delta: { left: 100, top: 0 } });
     expect(resized.slots[0].width).toBe(400);
     expect(resized.slots[0].height).toBe(533);
+  });
+});
+
+/**
+ * The rule a pointer-down applies to the selection before a `move` gesture.
+ *
+ * It lived inline in `SlotCanvas.begin` as `!state.selection.includes(key)`, which is
+ * correct for a plain click and wrong for Shift: grabbing a box that is already part of
+ * the selection dispatched nothing, so the only way to shrink a multi-selection was the
+ * keyboard, while `select`'s toggle branch sat asserted in this file with no caller that
+ * could reach it. Pulled here because the component cannot be mounted in this runner —
+ * the same reason the reducer, the chord map and the tool table are tested as functions.
+ */
+describe('selectOnGrab — what a pointer-down does to the selection', () => {
+  const two = () => initialEditor([slot(), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222' })], canvas);
+  const grouped = reduceEditor(reduceEditor(two(), { type: 'select', key: 'a' }), { type: 'select', key: 'b', additive: true });
+
+  it('leaves a plain click on a group member alone, so the drag moves the group', () => {
+    expect(grouped.selection).toEqual(['a', 'b']);
+    expect(selectOnGrab(grouped.selection, 'a', false)).toBeNull();
+  });
+
+  it('replaces the group when the plain click lands outside it', () => {
+    expect(selectOnGrab(grouped.selection, 'c', false)).toEqual({ type: 'select', key: 'c', additive: false });
+  });
+
+  it('adds on shift-down, and takes the box back out on shift-down again', () => {
+    expect(selectOnGrab(['a'], 'b', true)).toEqual({ type: 'select', key: 'b', additive: true });
+
+    const drop = selectOnGrab(['a'], 'a', true);
+    expect(drop).toEqual({ type: 'select', key: 'a', additive: true });
+    const after = reduceEditor(reduceEditor(two(), { type: 'select', key: 'a' }), drop!);
+    expect(after.selection).toEqual([]);          // the toggle the reducer offers now has a caller
+    expect(after.refusal).toBeNull();             // and deselecting is not a refused gesture
   });
 });

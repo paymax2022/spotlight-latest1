@@ -140,6 +140,20 @@ describe('a gesture is measured from its origin', () => {
     expect(SOURCE).toMatch(/clientLeft/);
     expect(SOURCE).toMatch(/clientTop/);
   });
+
+  /**
+   * Which grabs change the selection is `selectOnGrab`'s rule, in the module, with its
+   * cases in editor.test.ts — the component may not own it, because this file cannot
+   * mount a component to click on. Pinned here as the call site, and the old inline
+   * condition is pinned away: it skipped the dispatch for any box already in the group,
+   * which made Shift-click on a selected box a no-op and left the reducer's toggle branch
+   * with no caller.
+   */
+  it('asks the module which grab changes the selection', () => {
+    expect(SOURCE).toMatch(/selectOnGrab\(state\.selection, key, ev\.shiftKey\)/);
+    expect(SOURCE).toMatch(/if \(grab\) apply\(reduceEditor\(state, grab\)\);/);
+    expect(SOURCE).not.toMatch(/&& !state\.selection\.includes\(key\)\)/);
+  });
 });
 
 /**
@@ -147,9 +161,13 @@ describe('a gesture is measured from its origin', () => {
  *
  * `undo`, `redo`, `setZ`, `setAspectLock`, `addSlot`, `deleteSelected` and `nudge` were
  * correct in `editor.test.ts` and had no caller — the canvas dispatched `select`, `drag`,
- * `resize` and `setRotation` only, so seven of the twelve arms in `EditorAction` were dead
- * code with a passing suite. (`setScale`, the eighth, stays reachable through the numeric
- * field at the foot of the panel: a 0.1–3 ratio is a box, not a button.) The table is
+ * `resize` and `setRotation` only, so eight of the twelve arms in `EditorAction` were dead
+ * code with a passing suite. This table gives seven of them a caller.
+ * (`setScale`, the eighth, still has none: the `scale` input in the slot's numeric field
+ * grid writes the draft through `updateSlot`, which bypasses the reducer, so nothing
+ * dispatches that arm and `SCALE_BOUNDS` protects only the paths the reducer sees. Wiring
+ * the field through it is what would make a scale edit both bounded and undoable; it is
+ * named in the plan's Deferred list rather than claimed here.) The table is
  * imported and called rather than pinned as text because these are
  * ordinary `EditorState -> boolean` decisions: a `toContain` on a source file passes for a
  * `disabled` predicate that never reads `past`, and the whole point of greying a button is
