@@ -1104,3 +1104,66 @@ Because the base is not `main`, `ci.yml` will not fire on the pull_request event
 `integration-verify.yml` fires on any base and will run on its own. Report the head sha, the run id, the paginated check-run census, and **what CI does not prove** (the `tests/unit/photo-jobs` and `tests/unit/rendering` suites are outside the lane's command list).
 
 - [ ] **Step 6: Do not merge. Do not deploy. Do not apply the migration.** Report the owner's next actions instead, including the one thing B2 cannot do from here: rebuild the `frontend-web` image so the `apk add fontconfig` line takes effect.
+
+#### Execution record (2026-11-29, Task 13)
+
+**Step 1, and the one command the plan got wrong.** Every gate below was run from this branch's head
+(`f33ef13cf`), and the numbers are what the commands printed. The plan's OpenAPI line —
+`npx @redocly/cli@1 lint contracts/openapi.yaml --config redocly.yaml --max-problems=3000` — is not what
+CI runs. `ci.yml:169-171` delegates to `_reusable-openapi-validate.yml`, which first `yaml.safe_load`s
+**every** `contracts/*.yaml contracts/*.yml` and then lints **six** named files with `--format=stylish`,
+accumulating `fail=1` rather than stopping at the first. Replicating the plan's one-file command would
+have proved less than the lane proves, so the lane's own script was copied: 46 contract files parse OK,
+six authoritative lints pass with **0** lines matching `  error  ` and `accumulated fail=0`, rc=0. The
+branch touches no contract file, so this stays a regression guard.
+
+| Gate (as the lane runs it) | Result |
+| --- | --- |
+| `frontend-web`: `npm run test:regression` | rc=0 — 10 files, **142 passed** |
+| `frontend-web`: `npm run test:money` | rc=0 — 25 files, **338 passed** |
+| `frontend-web`: `npx vitest run tests/unit/config tests/unit/contests tests/unit/voting` | rc=0 — **90 files, 900 passed \| 1 todo** |
+| `frontend-web`: `npm run contract:check` | rc=0 — "46 contract files valid (2334 documented operations)", estate 59/59 in sync |
+| `frontend-web`: `npx tsc --noEmit` (= `npm run type-check`) | rc=0 |
+| `frontend-web`: `npm run lint` (= `eslint app components lib src`) | rc=0 — **0 errors**, 484 warnings |
+| `frontend-web`: `npm run build` (`next build`, Turbopack) | rc=0 — after the worktree fix below |
+| `frontend-admin`: `npm run type-check` | rc=0 |
+| `frontend-admin`: `NODE_ENV=production npm run check:mock-flags` | rc=0 — 45 flags · 45 live · 0 allowlisted · 0 unlisted |
+| `frontend-admin`: `npx vitest run tests/admin/contests` | rc=0 — **292 passed** |
+| `backend`: `go build ./...` / `go vet ./...` | rc=0 / rc=0 |
+| openapi lane: YAML parse + six Redocly lints | rc=0 — 46 OK, 0 error lines |
+| `scripts/check-client-secrets.sh` | rc=0 — 10 env files scanned |
+| `scripts/ci/check-live-db-gate.sh` | rc=0 — no test reads `DATABASE_URL` |
+| `scripts/ci/check-migration-versions.sh` | rc=0 — **763** migrations, all versions unique |
+| `scripts/ci/check-sql-param-order.py supabase/migrations` | rc=0 |
+| migration guard, replicated: duplicate versions | none |
+| migration guard, replicated: changed migrations | exactly `20272400000000_template_text_overlay_rules.sql` |
+| migration guard, replicated: destructive-DDL scan (with its `sed -E 's/--.*$//'` comment strip) | FAIL=0 |
+
+**The build gate does not survive a symlinked `node_modules`.** First `npm run build` in this worktree:
+**rc=1**, `Filesystem root used for resolution: …/.worktrees/contest-template-overlays/frontend-web`,
+"node_modules/next was removed, renamed, or has a broken symlink". Root cause is the worktree convention,
+not the diff: `frontend-web/node_modules` here is a symlink into `../../frontend-web/node_modules`, so
+`next`'s real path sits **outside** the workspace root and Turbopack refuses to compile outside it ("To
+ensure a hermetic build … files outside of the workspace root are not compiled"). `tsc --noEmit`,
+`eslint` and `vitest` all resolve happily through that symlink, which is why every other gate was green
+while the build was red, and why the failure reads like a code error. Fix: `cp -al` the main checkout's
+tree into the worktree (hardlinks, 2:43, 436 entries on both sides, `next/package.json` link count 2
+proving the inodes are shared and the data is not duplicated; the two lock files are byte-identical,
+sha256 `91b4f92a…`, so the tree is the one `npm ci` would install). Build then returned **rc=0**. The copy
+stays: it makes this worktree able to run the slowest lane in CI. Recorded because B3 touches the same
+lane and any future `next build` here will otherwise fail the same way.
+
+**Steps 2–4** are the spec edits in this commit: §2 now says the table *is* read by the two admin GETs
+(measured at `e164c6c71`, with the file:line pins) and rendered by nothing, §3 gains defect 4 for the
+`fill="${overlay.color}"` interpolation with its three defences, D6 carries the ink and `fc-match`
+measurements that replaced its prediction and the reason `@resvg/resvg-wasm` was rejected, D10 names the
+files that actually shipped, §6 states which directories no CI lane runs and records the base-reproduced
+red in `contest-admin-schedule-route.spec.ts` (control run in a detached worktree at `9485a1f62`, same two
+assertions, verbatim), §7 answers each boundary with the command that proves it, and §9 marks clause (b)
+and (c) as code-proven but not environment-proven — the image rebuild is the owner's, not ours.
+
+**Step 5** is the push and PR #1191 against `feat/contest-template-canvas`; its head sha, the dispatched
+run id and the check census are reported in the PR body from the same output, because a plan checkbox that
+records a number before the command printed it is worse than no checkbox.
+
+**Step 6** holds: nothing merged, nothing deployed, `20272400000000` applied to no environment.
