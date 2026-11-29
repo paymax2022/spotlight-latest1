@@ -124,7 +124,8 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `3fb7a9a1e` | `supabase-status-env.py` + its 18-check self-test, after the first runner trip |
 | `1fc636e39` | `db push --local --yes` and the qualified history read-back, after the second runner trip |
 | `4654cd380` | this execution record — and the push that cancelled trip three, which is what the "Trip three" section is about |
-| (lane head) | Node 22 for this job, the real rc stash, the length-only env probe, and the two corrected comments — the fixes trip four produced |
+| `793401a00` | Node 22 for this job, the real rc stash, the length-only env probe, and the two corrected comments — the fixes trip four produced |
+| (lane head) | `supabase-privilege-parity.sh` + its 14-check self-test, the new workflow step, the `ci.yml` wiring, and the trip-five record below — the fixes trip five produced |
 
 ### Task 1 — the canary, red first
 
@@ -319,10 +320,139 @@ the required lane is not this lane's problem to move); `set +e` around vitest so
 stashed for real; a `node -e` presence probe that prints each variable's **length or ABSENT**
 and never a token; and the pin comment rewritten to the census this branch actually matches.
 
-**Trip five, in flight:** whether the nine specs *pass* against the live stack is still
-unobserved — trip four never produced a legible suite error. If they fail on Node 22 the log
-will now say why instead of crashing on the way to saying it, and the D9 fallback (a scheduled
-lane against the development environment with the same canary) stays the documented alternative.
+**Trip five — run `46298324125`, head `793401a00`, `failure`, and the first legible verdict.**
+Every lane bug trips one–four carried is now gone, and the log proves it rather than the diff
+promising it:
+
+```
+NEXT_PUBLIC_SUPABASE_URL: 22 chars
+NEXT_PUBLIC_SUPABASE_ANON_KEY: 153 chars
+SUPABASE_SERVICE_ROLE_KEY: 164 chars
+SUPABASE_DB_URL: 55 chars
+ Test Files  9 failed (9)
+      Tests  2 failed | 41 skipped (43)
+vitest exited 1; report is 17069 bytes
+canary: numTotal : 43 (passed 0, failed 2, pending 41) success=False
+canary: required : 9 spec file(s), min collected 9, report holds 9
+```
+
+Node 22 fixed the reporter — the json file exists, so the canary exited **1** ("the specs did
+not pass") instead of the **2** ("the probe is broken") that trips one, two and four printed.
+The rc stash worked (`vitest exited 1` is the script's own line, not the canary's fallback).
+The env probe shows all four variables present, so `live = Boolean(URL && KEY)` was true and
+the specs reached the database. The nine files each got a verdict: eight appear as
+`Failed Suites 8`, and `profile/partial-update.test.ts` ran its two tests and both failed.
+
+What they failed on was not the application. Twenty-two lines of one class:
+
+```
+AssertionError: permission denied for table registrations: expected { code: '42501', … } to be null
+  hint: 'Grant the required privileges to the current role with:
+         GRANT SELECT, INSERT ON public.registrations TO service_role;'
+```
+
+across six tables — `registrations` (6), `user_profiles` (8), `contests` (3),
+`connect_contests` (2), `finance_referral_codes` (2), `academy_applications` (1). Zero
+assertions about contest templates, photo jobs or referral outbox ran. This is a distinct false
+green from the one the canary guards: not "nothing ran", but "the lane tested its own grants
+and reported them as the app".
+
+Four hypotheses were killed before the mechanism was accepted:
+
+1. **The env vars** — the length probe above, and `NEXT_PUBLIC_SUPABASE_URL: 22 chars` is
+   `http://127.0.0.1:54321` exactly.
+2. **App code** — this PR's diff against its base is CI files only (see "What this PR does not
+   prove"), and the same nine specs pass on a laptop.
+3. **A migration that revokes** — none of the 763 files executes `ALTER DEFAULT PRIVILEGES`;
+   two only *discuss* it in comments (`20272100000000_contest_photo_assets_and_jobs.sql:360`,
+   `20272300000000_contest_template_studio.sql:306`), and both of those comments are the repo
+   telling itself the defaults exist.
+4. **A skipped migration** — the read-back printed `history: 763 recorded, head
+   20272400000000`, and the suite ran after it.
+
+### Task 6 (found by the runner, not the plan) — privilege parity
+
+The mechanism is per-database, and it was measured rather than inferred. Two databases, one
+container, read-only:
+
+```
+postgres db pg_default_acl rows     = 27
+parity_scratch4 pg_default_acl rows = 0
+```
+
+`pg_default_acl` is **not** a cluster-wide catalog. The Supabase image's bootstrap
+(`/docker-entrypoint-initdb.d/init-scripts/0000000000-initial-schema.sql`) runs
+
+```
+alter default privileges in schema public grant all on tables
+    to postgres, anon, authenticated, service_role;
+```
+
+inside the database it boots, and those 27 rows are exactly that — nine role/namespace
+combinations × three object types (`postgres`/public, `postgres`/storage, and
+`supabase_admin` over extensions, graphql, graphql_public, public, realtime,
+supabase_functions, plus `supabase_auth_admin`/auth). A database created afterwards inherits
+nothing, so every table a migration makes lands with a NULL `relacl`: owner-only, which is
+Postgres's spelling of "deny `service_role`". The laptop's own `postgres` database has **0**
+owner-only public objects and its six named tables read
+
+```
+registrations  postgres=arwdDxtm/postgres;anon=arwdDxtm/postgres;authenticated=…;service_role=…
+```
+
+which is why the identical nine specs are green there. The runner's stack (image
+`supabase/postgres:17.6.1.158`, pulled by CLI 2.114.0) reached the opposite state; the laptop's
+is `public.ecr.aws/supabase/postgres:17.6.1.084` per `supabase/config.toml`. Whatever the image
+difference is, a lane whose suites die on 42501 needs the contract restored, so
+`scripts/ci/supabase-privilege-parity.sh` restores it and prints what it found.
+
+Why the repair is scoped to **NULL-ACL objects only**: a non-null `relacl` means a migration
+wrote it, and in this repository a REVOKE is exactly what writes one — 78 `revoke … from
+public` statements across 26 migration files (58 files hold at least one REVOKE, 166 in all;
+counted with comments stripped and statements bounded by `;`, because a single-line grep returns
+1 and the statements wrap). Re-granting over those would undo a deliberate security decision, so
+the script lists them under `left alone (explicit ACL without service_role):` instead of fixing
+them. `--check-only` applies nothing, which the first draft of the file got backwards.
+
+Executed against scratch databases on the local stack, then dropped (`remaining parity_scratch
+dbs = 0`, `ci_other role present = 0`, the dev stack's 1411 public relations untouched):
+
+```
+check-only: public objects with no ACL recorded at all (owner-only) = 3     → rc 1, names 42501
+connected as postgres database parity_scratch4
+default-privilege rows in THIS database: 0 (relations in public: 0)
+owner census: postgres kind=S count=1 owner_only=1
+owner census: postgres kind=r count=2 owner_only=1
+before: function total=1 explicit_acl=0 no_service_role=1
+before: relation total=2 explicit_acl=1 no_service_role=2
+before: sequence total=1 explicit_acl=0 no_service_role=1
+NOTICE:  parity: repaired tables=1 sequences=1 functions=1 skipped_not_owned=0
+after: function total=1 explicit_acl=1 no_service_role=0
+after: relation total=2 explicit_acl=2 no_service_role=1
+after: sequence total=1 explicit_acl=1 no_service_role=0
+left alone (explicit ACL without service_role): relation t_revoked
+after repair: public objects with no ACL recorded at all (owner-only) = 0   → rc 0
+-- second run: repaired tables=0 sequences=0 functions=0  (idempotent), check-only = 0, rc 0
+```
+
+`t_revoked` is the point of the whole design: it survived the repair with its revocation
+intact, and the step said so out loud.
+
+`scripts/ci/test-supabase-privilege-parity.sh` (14 checks, stub psql, no database) is wired
+into `ci.yml`'s `hygiene` job beside the canary's and the status reader's. Three mutations ran
+against the committed script and it restored byte-identically at sha256 `8fe4d2d75d67…`:
+`--check-only` falling through to the repair → 12 passed / **2 FAILED**; `, public` appended to
+a table grantee list → 13 / **1 FAILED**; a function granted `to public` → 13 / **1 FAILED**.
+One of those was itself a lesson: the first draft of the grantee assertion grepped for the
+phrase `to public`, and the `, public` mutation passed it with 14 green. The check now parses
+the grantee list and asserts it saw three grants, so neither a text-match miss nor an
+over-stripped scan can go vacuously true.
+
+**Trip six, in flight:** the new step's `defaults:` and `owner census:` lines are the point.
+If the runner's stack really has `default-privilege rows in THIS database: 0`, trip six prints
+that and the nine suites reach the application for the first time; if it prints rows, the 42501s
+had a different cause and this step is a no-op with a printed proof of that. Either way the log
+now says which.
 
 ### Incident, disclosed
 
@@ -340,18 +470,31 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
 
 - `frontend-web (regression + money + contract + tsc + lint)` and every existing lane are
   untouched by this diff: `git diff --stat origin/feat/contest-template-overlays..HEAD`
-  is **7 files, +943**, all of them CI-side — two workflows and five `scripts/ci` files.
+  is **10 files**, all of them CI-side — two workflows, this plan file, and seven
+  `scripts/ci` files. No `frontend-web/` path, no `backend/` path, no migration.
 - Nothing ships. No merge, no deploy, no environment variable written, no migration
   applied to any environment; `20272400000000` remains unapplied everywhere (that is
   B2's owner action, and the runner trips applied it only to a throwaway runner-local
   database that was destroyed with the job). The laptop's own stack still heads at
-  `20272100000000` — measured, not remembered.
-- Whether the nine specs pass against a live stack is unobserved until trip three reaches
-  steps 9–10. The suite has never been green anywhere except one laptop.
+  `20272100000000` with 759 rows recorded — re-read from
+  `supabase_migrations.schema_migrations`, not remembered.
+- Whether the nine specs **pass** is still unobserved. Trip five reached them and every one
+  died on grants, so the application layer beneath the ACLs has never been exercised in a
+  runner; trip six is the first trip whose result will mean something about the code.
+- The parity step's SQL was exercised on scratch databases on the local stack, not on a
+  runner image. The runner's own `defaults:` / `owner census:` lines are the missing half,
+  and they are what trip six prints.
 - The lane is not required, so a PR can merge with it red. Promotion is an owner action;
   the command is in the PR body.
 
 ### Follow-ups deliberately not taken here
+
+The canary explains an all-skipped file as "the live database is absent, or the gate variables
+changed names". Trip five showed that sentence is a heuristic, not a diagnosis: the variables
+were present and the cause was a suite-level hook dying on 42501. The wording stays until a
+code-bearing trip can also show the phrasing holding up, because editing
+`frontend-integration-canary.py` means re-running its 17-scenario self-test, and that file is
+already covered by the hygiene lane.
 
 `_reusable-db-apply.yml:150-152` says "Bump all four together" about the 2.114.0 pin; this
 PR makes five carry it — the four found by `grep -rn -A2 supabase/setup-cli@v3 .github/workflows`

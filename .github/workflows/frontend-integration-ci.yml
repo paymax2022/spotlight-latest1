@@ -47,7 +47,10 @@ on:
     # commit, so on this branch it never matches: pushing
     # docs/superpowers/plans/2026-11-29-frontend-integration-ci.md (`4654cd380`, a
     # markdown-only commit) started run 46297471658 and, through the
-    # cancel-in-progress group below, killed the in-flight 46297351538 at step 5.
+    # cancel-in-progress group below, killed the in-flight 46297351538 while it was still
+    # in `Install deps` (read back from that run's job steps: step 5 = Install deps =
+    # cancelled, steps 6-9 = skipped, the canary = failure because it runs with
+    # `if: always()`).
     # The practical rule for the next person: while this PR's diff contains code,
     # every push — including a sentence in a plan file — restarts a ~10 minute lane.
     # Batch prose into the code commit that needs it.
@@ -170,6 +173,33 @@ jobs:
             "select version from supabase_migrations.schema_migrations
              order by version desc limit 5" | sed 's/^/applied: /'
 
+      # Restore the platform's table/sequence/function grants before the specs run.
+      #
+      # Run 46298324125 is why this step exists. The stack booted, all 763 migrations
+      # applied, the four env values were present (the length probe printed them), vitest
+      # really ran the nine files — and every one of them died on the same first object:
+      # `permission denied for table registrations`, code 42501, hint `Grant the SELECT,
+      # INSERT, UPDATE ON public.registrations TO service_role;` (same for contests,
+      # user_profiles, academy_applications, finance_referral_codes). The app was never
+      # reached; the lane was testing its own ACLs.
+      #
+      # The mechanism is per-database, and it was measured rather than guessed:
+      # `pg_default_acl` is not a cluster-wide catalog, so the Supabase image's bootstrap
+      # `alter default privileges in schema public grant all on tables to postgres, anon,
+      # authenticated, service_role` governs only the database it ran in. On the local
+      # stack, `postgres` holds 27 default-privilege rows and a second database created on
+      # the SAME container holds 0 — and a table made there gets a NULL `relacl`, i.e.
+      # owner-only, which is precisely the runner's condition. The step's own `defaults:`
+      # and `owner census:` lines print the runner's numbers so this claim stays checkable.
+      #
+      # Failure here is intentional: a residual owner-only object means the specs would
+      # report 42501 instead of exercising RLS, which is the same false-green family the
+      # canary at the end of this job exists to refuse. Objects that DO carry an explicit
+      # ACL are listed and left alone — 26 migrations under supabase/migrations revoke from
+      # PUBLIC, and re-granting over one of those would undo a deliberate security decision.
+      - name: Privilege parity (restore the platform grants the image bootstraps)
+        run: bash scripts/ci/supabase-privilege-parity.sh
+
       - name: Live integration suite (vitest JSON + human log)
         working-directory: frontend-web
         # Two reporters: `default` keeps the log readable when a test fails, `json`
@@ -193,8 +223,11 @@ jobs:
           # `bash --noprofile --norc -e -o pipefail` (GitHub's default for `shell: bash`,
           # printed at the top of the step log), so under -e a non-zero vitest aborted
           # the step BEFORE the stash line ever ran. Run 46297471658 shows exactly that:
-          # vitest exited 1, `/tmp/vitest-rc` did not exist, and step 10 fell through its
-          # own `|| echo 1`. The purpose of stashing is that the canary judges first.
+          # vitest exited 1, `/tmp/vitest-rc` did not exist, and the canary step fell
+          # through its own `|| echo 1`. (The canary was the runner's step 10 in that
+          # run; step numbers move when a step is added, so the names are the stable
+          # reference — the runner itself counts `Set up job` as 1.) The purpose of
+          # stashing is that the canary judges first.
           set +e
           npx vitest run --config vitest.integration.config.ts \
             --reporter=default --reporter=json --outputFile.json=/tmp/integration.json

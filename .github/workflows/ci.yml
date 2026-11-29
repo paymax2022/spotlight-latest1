@@ -392,6 +392,27 @@ jobs:
       # demonstrably the real shape. No network, no Docker, no stack.
       - name: Test the Supabase status reader
         run: bash scripts/ci/test-supabase-status-env.sh
+      # Third quarter of the same lane. scripts/ci/supabase-privilege-parity.sh grants
+      # table access on the runner's stack, so the risk it carries is the opposite of a
+      # missing green: widening a privilege one of the repo's revokes took away (78
+      # `revoke … from public` statements across 26 migration files). Fourteen stub-psql
+      # checks pin the refusal paths (unset URL, absent client, unknown flag), that
+      # `--check-only` sends no GRANT at all, that the repair is one ON_ERROR_STOP
+      # transaction, and that every grantee list contains only anon/authenticated/service_role.
+      # Three mutations were run against the shipped script and it was restored
+      # byte-identically (sha256 8fe4d2d75d67… printed before and after): letting
+      # `--check-only` fall through to the repair → 12 passed / 2 FAILED; appending
+      # `, public` to a table grantee list → 13 / 1 FAILED; replacing a function's grantee
+      # list with `to public` → 13 / 1 FAILED. The first draft of the grantee check grepped
+      # for the phrase `to public` and passed the second of those with 14 green, which is why
+      # the assertion parses the list instead of matching text — and why it asserts `seen=3`
+      # so an over-stripped scan cannot go vacuously true. The SQL itself needs a Postgres;
+      # it was executed against scratch databases on the local stack, which were then dropped
+      # (`remaining parity_scratch dbs = 0`, `ci_other role present = 0`, and the dev stack's
+      # own 1411 public relations untouched). Those transcripts are in
+      # docs/superpowers/plans/2026-11-29-frontend-integration-ci.md.
+      - name: Test the Supabase privilege-parity guard
+        run: bash scripts/ci/test-supabase-privilege-parity.sh
 
   # Which module lanes does this change need? One shared filter file
   # (.github/module-filters.json) drives the gating below, so a module's paths
