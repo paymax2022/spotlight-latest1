@@ -226,6 +226,39 @@ func TestWithWinnerPhotosResolvesWinners(t *testing.T) {
 	}
 }
 
+// The stage roster is the fourth read of contestants.photo_url, and the one that
+// answers on two groups (member and guarded admin), so the same four shapes have to
+// behave the same way there: ours becomes the reader URL, foreign passes through,
+// empty stays empty.
+func TestWithStagePhotosResolvesStageRoster(t *testing.T) {
+	seg := base64.RawURLEncoding.EncodeToString([]byte(photoObjectKey))
+	s := &Service{}
+
+	list := []StageContestant{
+		{ID: "one", Name: "blob", PhotoURL: fmt.Sprintf(`{"storageKey":"%s"}`, photoObjectKey)},
+		{ID: "two", Name: "pasted", PhotoURL: "https://cdn.example/x.png"},
+		{ID: "three", Name: "private route", PhotoURL: "/api/registration/uploads/" + seg},
+		{ID: "four", Name: "none", PhotoURL: ""},
+	}
+	s.withStagePhotos(list)
+
+	if list[0].PhotoURL != "/api/v1/contestants/one/photo" {
+		t.Errorf("blob stage row = %q, want the reader URL", list[0].PhotoURL)
+	}
+	if list[1].PhotoURL != "https://cdn.example/x.png" {
+		t.Errorf("pasted stage row changed: %q", list[1].PhotoURL)
+	}
+	if list[2].PhotoURL != "/api/v1/contestants/three/photo" {
+		t.Errorf("route stage row = %q, want the reader URL", list[2].PhotoURL)
+	}
+	if list[3].PhotoURL != "" {
+		t.Errorf("empty stage row changed: %q", list[3].PhotoURL)
+	}
+	if s.withStagePhoto(nil) != nil {
+		t.Error("nil stage row must stay nil")
+	}
+}
+
 // The reader URL is built by the same rule that built the R2 URL it replaced, so
 // the strings the app already renders for banners and songs stay the shape it
 // expects: this deployment's origin, then our path.

@@ -189,3 +189,26 @@ func (s *Service) withWinnerPhotos(list []EditionWinner) []EditionWinner {
 	}
 	return list
 }
+
+// withStagePhoto resolves the photo on one stage-roster row, and withStagePhotos
+// the whole list. Fourth read of the same column — Repository.GetContestantsByStage
+// COALESCEs contestants.photo_url straight into StageContestant.PhotoURL — so this
+// was the last way a raw upload blob could still leave the package. It matters on
+// the wire, not just in the app: the route is mounted twice (the member group's
+// GET /contests/:id/stages/:stageNum/contestants and the admin group's guarded
+// equivalent), so a caller that renders the value gets nothing, and a caller that
+// fetches it gets a private preview path it cannot open.
+func (s *Service) withStagePhoto(c *StageContestant) *StageContestant {
+	if c == nil {
+		return nil
+	}
+	c.PhotoURL = s.resolveContestantPhoto(c.PhotoURL, c.ID)
+	return c
+}
+
+func (s *Service) withStagePhotos(list []StageContestant) []StageContestant {
+	for i := range list {
+		s.withStagePhoto(&list[i])
+	}
+	return list
+}
