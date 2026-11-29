@@ -1732,12 +1732,17 @@ Create `frontend-admin/tests/admin/contests/slot-canvas.test.tsx`. Same approach
  * `renderToStaticMarkup` because frontend-admin has no DOM in tests here (see
  * editor.test.ts's header). The drag behaviour lives in the reducer and is
  * gated there; what is at risk in this file is that a slot is drawn where
- * `projectToScreen` says, that a locked slot is drawn as locked, and that the
- * backdrop's staleness is visible rather than implied.
+ * `projectToScreen` says, that handles belong only to a selection the reducer
+ * accepted, and that the backdrop's staleness is visible rather than implied.
+ *
+ * Two of these assertions are deliberately about what is *absent*. Every draw
+ * decision here is a state the reducer already validated, so a handle on a
+ * locked or unselected box would mean the component has its own idea of the
+ * selection — which is the disagreement the reducer exists to prevent.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import SlotCanvas from '../../../../app/admin/voting/templates/SlotCanvas';
+import SlotCanvas from '../../../app/admin/voting/templates/SlotCanvas';
 import { initialEditor, reduceEditor } from '@/lib/template-layout/editor';
 import type { EditorSlot } from '@/lib/template-layout/types';
 
@@ -1773,8 +1778,17 @@ describe('SlotCanvas', () => {
     expect(html).not.toContain('data-handle');
   });
 
-  it('labels itself when there is no composite behind it yet', () => {
-    expect(render()).toContain('Choose a sample image');
+  /** The reducer refuses to move an unselected box, so drawing grab affordances on one would promise a gesture that cannot happen. */
+  it('gives handles to the selection only', () => {
+    const base = initialEditor([slot(), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', x: 600, y: 600 })], canvas);
+    expect(render(base)).not.toContain('data-handle');
+    expect(render(reduceEditor(base, { type: 'select', key: 'b' }))).toContain('data-slot="b"');
+  });
+
+  it('labels itself when there is no composite behind it yet, over the template frame', () => {
+    const html = render();
+    expect(html).toContain('Choose a sample image');
+    expect(html).toContain('src="https://cdn/t.png"');
   });
 
   it('says the backdrop is from an earlier render while a refresh is in flight', () => {
@@ -1783,6 +1797,7 @@ describe('SlotCanvas', () => {
       <SlotCanvas state={state} onState={() => {}} templateName="Winter" templateUrl="https://cdn/t.png" backdropUrl="https://x/y.png" refreshing onGestureEnd={() => {}} />,
     );
     expect(html).toContain('previous render');
+    expect(html).toContain('src="https://x/y.png"');
   });
 
   it('draws every handle for a selected, editable slot', () => {
@@ -1790,13 +1805,29 @@ describe('SlotCanvas', () => {
     for (const h of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) expect(html).toContain(`data-handle="${h}"`);
     expect(html).toContain('data-handle="rotate"');
   });
+
+  /**
+   * A guide is the only feedback an admin gets that the drag landed on a line, so
+   * it has to be drawn from the state the reducer produced it in — the same object
+   * the boxes come from, which is what keeps a stale line from outliving its drag.
+   */
+  it('draws the alignment line the last gesture reported', () => {
+    const base = initialEditor(
+      [slot({ x: 200, y: 100, width: 300, height: 400 }), slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', x: 400, y: 100, width: 100, height: 100 })],
+      canvas,
+    );
+    const dragged = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 202, top: 0 } });
+    expect(dragged.guides.length).toBeGreaterThan(0);          // not vacuous: a guide really fired
+    expect(render(dragged)).toContain('data-guide="x"');
+    expect(render(base)).not.toContain('data-guide');           // and it belongs to the gesture, not the layout
+  });
 });
 ```
 
 - [ ] **Step 2: Run to verify failure**
 
 Run: `cd frontend-admin && npx vitest run tests/admin/contests/slot-canvas.test.tsx`
-Expected: FAIL — cannot resolve `app/admin/voting/templates/SlotCanvas`.
+Expected: FAIL — `Error: Cannot find module '../../../app/admin/voting/templates/SlotCanvas' imported from …/slot-canvas.test.tsx`, `Test Files 1 failed (1)`, `Tests no tests`, rc=1. Note the wording differs from Task 4's: a *relative* import that misses says `Cannot find module`, while an alias that misses says `Cannot find package` (line 658). The path is three `../`, not four — `tests/admin/contests/` is three levels under `frontend-admin`, which is where `app/` lives, exactly as `template-studio.test.tsx:30` already imports its sibling.
 
 - [ ] **Step 3: Implement the component**
 
@@ -1818,12 +1849,19 @@ Create `frontend-admin/app/admin/voting/templates/SlotCanvas.tsx`:
  * Pointer events, not a library: neither frontend has a drag/canvas dependency,
  * `touch-action: none` covers the tablet an operator may use, and the geometry
  * is simple enough that a library would be a second coordinate system to audit.
+ *
+ * The component is also stateless by design, like TemplateStudio.tsx: the
+ * selection lives in `EditorState`, so a local copy would be a second answer to
+ * "what is selected" and only one of them is gated by the reducer's tests.
  */
 import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { colors } from '@/components/ui/vuexy';
+import { colors, tint } from '@/components/ui/vuexy';
 import { reduceEditor } from '@/lib/template-layout/editor';
 import { projectToScreen } from '@/lib/template-layout/vendor/layout-core';
 import type { EditorState, HandleId } from '@/lib/template-layout/types';
+
+/** What the in-flight gesture is: a body drag, a corner/edge handle, or the rotate knob. */
+type Gesture = 'move' | 'rotate' | HandleId;
 
 const HANDLES: HandleId[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const HANDLE_STYLE: Record<HandleId, CSSProperties> = {
@@ -1833,6 +1871,15 @@ const HANDLE_STYLE: Record<HandleId, CSSProperties> = {
   w: { top: '50%', left: -5, transform: 'translateY(-50%)' },
   ne: { top: -5, right: -5 }, nw: { top: -5, left: -5 },
   se: { bottom: -5, right: -5 }, sw: { bottom: -5, left: -5 },
+};
+
+const TAG: CSSProperties = {
+  position: 'absolute', left: 2, top: 2, fontSize: 10, lineHeight: '14px', padding: '0 4px',
+  borderRadius: 3, background: 'rgba(0,0,0,0.55)', color: '#fff',
+};
+const NOTE: CSSProperties = {
+  position: 'absolute', margin: 0, padding: '4px 8px', fontSize: 11, borderRadius: 4,
+  background: 'rgba(0,0,0,0.55)', color: '#fff',
 };
 
 export interface SlotCanvasProps {
@@ -1851,13 +1898,22 @@ export interface SlotCanvasProps {
 export default function SlotCanvas(props: SlotCanvasProps) {
   const { state, onState, templateName, templateUrl, backdropUrl, refreshing, onGestureEnd } = props;
   const frame = useRef<HTMLDivElement | null>(null);
-  /** Last pointer sample, in template px. Deltas are incremental — see `move`. */
+  /** Last pointer sample, in template px. Null doubles as "no gesture in flight". */
   const last = useRef<{ left: number; top: number } | null>(null);
   /**
-   * The state this component last emitted, in a ref, so `end` can hand the page the
-   * post-gesture geometry without waiting for a render. Reading the `state` prop at
-   * pointerup works only if React already committed the last pointermove, and there
-   * is no ordering guarantee between two pointer events.
+   * Which arm of `move` is running. It cannot be read off `ev.currentTarget` at
+   * pointer-move time: that handler lives on the frame, so `currentTarget` is the
+   * frame and the handle that started the gesture is invisible — every resize
+   * would then be a drag. `begin` records it, `move` obeys it.
+   */
+  const gesture = useRef<Gesture>('move');
+  /** The slot the gesture is acting on, so the rotate arm knows which centre to pivot around. */
+  const anchor = useRef<string | null>(null);
+  /**
+   * The state this component last emitted, in a ref, so a multi-event gesture
+   * accumulates on the reducer's own output rather than on a prop that may not
+   * have committed yet — there is no ordering guarantee between two pointer
+   * events and a React render.
    */
   const latest = useRef<EditorState>(state);
 
@@ -1877,12 +1933,18 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     onState(next);
   }
 
-  function begin(ev: ReactPointerEvent, action: 'move' | HandleId | 'rotate') {
+  function begin(ev: ReactPointerEvent, action: Gesture, key: string) {
     ev.stopPropagation();
-    (ev.target as Element).setPointerCapture?.(ev.pointerId);
+    // Capture on the element the handler is attached to, so the frame's move/end
+    // still receive the events as they bubble while the pointer is over a handle.
+    (ev.currentTarget as HTMLElement).setPointerCapture?.(ev.pointerId);
+    // Adopt the parent's state at gesture start — add/remove slot, undo or a draft
+    // reload all happen between gestures, never during one.
+    latest.current = state;
+    gesture.current = action;
+    anchor.current = key;
     last.current = toTemplatePx(ev);
-    const key = (ev.currentTarget as HTMLElement).dataset.slot;
-    if (action === 'move' && key && !state.selection.includes(key)) {
+    if (action === 'move' && !state.selection.includes(key)) {
       apply(reduceEditor(state, { type: 'select', key, additive: ev.shiftKey }));
     }
   }
@@ -1896,21 +1958,21 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     // compound it: two 10 px events would move the slot 30 px. Incremental deltas
     // sum to the gesture, and clamping stays exact because each step is clamped.
     last.current = at;
-    if (delta.left === 0 && delta.top === 0) return;
-    const gesture = (ev.currentTarget as HTMLElement).dataset.handle ?? 'move';
-    if (gesture === 'move') apply(reduceEditor(latest.current, { type: 'drag', delta }));
-    else if (gesture === 'rotate') {
+    if (gesture.current === 'rotate') {
       const rect = frame.current?.getBoundingClientRect();
-      if (!rect) return;
-      const key = (ev.currentTarget as HTMLElement).dataset.slot;
-      const s = latest.current.slots.find((x) => x._key === key);
-      if (!s) return;
+      const s = latest.current.slots.find((x) => x._key === anchor.current);
+      if (!rect || !s) return;
       const cx = rect.left + ((s.x + s.width / 2) / state.canvas.width) * rect.width;
       const cy = rect.top + ((s.y + s.height / 2) / state.canvas.height) * rect.height;
-      // Absolute angle, not a delta, so a rotating gesture cannot drift.
+      // Absolute angle, not a delta, so a rotating gesture cannot drift. The +90
+      // makes "straight up from the centre" 0°, which is what the field means.
       const degrees = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90;
       apply(reduceEditor(latest.current, { type: 'setRotation', degrees, snap: ev.shiftKey ? 15 : undefined }));
-    } else apply(reduceEditor(latest.current, { type: 'resize', handle: gesture as HandleId, delta }));
+      return;
+    }
+    if (delta.left === 0 && delta.top === 0) return;
+    if (gesture.current === 'move') apply(reduceEditor(latest.current, { type: 'drag', delta }));
+    else apply(reduceEditor(latest.current, { type: 'resize', handle: gesture.current, delta }));
   }
 
   function end() {
@@ -1918,11 +1980,6 @@ export default function SlotCanvas(props: SlotCanvasProps) {
     last.current = null;
     onGestureEnd(latest.current);
   }
-
-  // Adopt a state the page changed from outside the canvas — add/remove slot, undo,
-  // or a draft reload — but never mid-gesture, or the in-flight delta would apply to
-  // a box the reducer had already moved.
-  if (!last.current && state !== latest.current) latest.current = state;
 
   return (
     <div
@@ -1933,32 +1990,30 @@ export default function SlotCanvas(props: SlotCanvasProps) {
       onPointerCancel={end}
       style={{ position: 'relative', width: '100%', aspectRatio: `${state.canvas.width} / ${state.canvas.height}`, touchAction: 'none', border: `1px solid ${colors.border}`, borderRadius: 6, overflow: 'hidden', background: colors.bg }}
     >
-      {backdropUrl ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img
-          src={backdropUrl}
-          alt={`The rendered composite for ${templateName}`}
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', opacity: refreshing ? 0.45 : 1 }}
-        />
-      ) : (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img src={templateUrl} alt={templateName} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
-      )}
-
+      {/* The composite when there is one, the raw template when there is not: a box
+          dragged over the template is placement, and the note below says so. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={backdropUrl ?? templateUrl}
+        alt={backdropUrl ? `The rendered composite for ${templateName}` : templateName}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill', opacity: refreshing ? 0.45 : 1 }}
+      />
       {backdropUrl === null && (
-        <p style={{ position: 'absolute', left: 8, bottom: 8, margin: 0, padding: '4px 8px', fontSize: 11, borderRadius: 4, background: 'rgba(0,0,0,0.55)', color: '#fff' }}>
+        <p style={{ ...NOTE, left: 8, bottom: 8 }}>
           Choose a sample image to see the real composite — boxes below are placement only.
         </p>
       )}
       {refreshing && (
-        <p data-testid="stale-flag" style={{ position: 'absolute', right: 8, top: 8, margin: 0, padding: '4px 8px', fontSize: 11, borderRadius: 4, background: 'rgba(0,0,0,0.55)', color: '#fff' }}>
-          previous render
-        </p>
+        <p data-testid="stale-flag" style={{ ...NOTE, right: 8, top: 8 }}>previous render</p>
       )}
 
-      {state.guides.map((g, i) => (
+      {state.guides.map((g) => (
         <div
-          key={`${g.axis}-${g.matchedKey}-${i}`}
+          /* `axis`+`matchedKey` alone can repeat: snapping.ts:66 dedupes a pair only
+             when the positions are within 0.5 % of each other, so a slot that meets
+             one reference on both its left and its right edge legitimately reports
+             two lines. The triple cannot repeat — an exact repeat is what :66 drops. */
+          key={`${g.axis}-${g.matchedKey}-${g.position}`}
           data-guide={g.axis}
           style={{ position: 'absolute', background: colors.warning, ...(g.axis === 'x' ? { left: `${g.position}%`, top: 0, width: 1, height: '100%' } : { top: `${g.position}%`, left: 0, height: 1, width: '100%' }) }}
         />
@@ -1967,35 +2022,34 @@ export default function SlotCanvas(props: SlotCanvasProps) {
       {state.slots.map((s) => {
         const box = projectToScreen({ left: s.x, top: s.y, width: s.width, height: s.height }, state.canvas);
         const selected = state.selection.includes(s._key);
+        const editable = !s.locked;
         return (
           <div
             key={s._key}
             data-slot={s._key}
             data-locked={s.locked ? 'true' : 'false'}
-            onPointerDown={(ev) => !s.locked && begin(ev, 'move')}
+            onPointerDown={(ev) => { if (editable) begin(ev, 'move', s._key); }}
             style={{
               position: 'absolute', left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`,
-              boxSizing: 'border-box', cursor: s.locked ? 'not-allowed' : 'move',
+              boxSizing: 'border-box', cursor: editable ? 'move' : 'not-allowed',
               border: `2px solid ${s.locked ? colors.muted : selected ? colors.primary : colors.info}`,
-              background: selected && !s.locked ? 'rgba(59,130,246,0.18)' : 'transparent',
+              background: selected && editable ? tint(colors.primary, 0.18) : 'transparent',
               transform: s.rotation ? `rotate(${s.rotation}deg)` : undefined,
             }}
           >
-            <span style={{ position: 'absolute', left: 2, top: 2, fontSize: 10, lineHeight: '14px', padding: '0 4px', borderRadius: 3, background: 'rgba(0,0,0,0.55)', color: '#fff' }}>
-              {s.slotName || s.slotType}
-            </span>
-            {selected && !s.locked && (
+            <span style={TAG}>{s.slotName || s.slotType}</span>
+            {selected && editable && (
               <>
                 {HANDLES.map((h) => (
                   <span
                     key={h}
                     data-handle={h}
                     data-slot={s._key}
-                    onPointerDown={(ev) => begin(ev, h)}
-                    style={{ position: 'absolute', width: 10, height: 10, background: '#fff', border: `1px solid ${colors.primary}`, borderRadius: 2, ...HANDLE_STYLE[h] }}
+                    onPointerDown={(ev) => begin(ev, h, s._key)}
+                    style={{ position: 'absolute', width: 10, height: 10, background: '#fff', border: `1px solid ${colors.primary}`, borderRadius: 2, cursor: `${h}-resize`, ...HANDLE_STYLE[h] }}
                   />
                 ))}
-                <span data-handle="rotate" data-slot={s._key} onPointerDown={(ev) => begin(ev, 'rotate')} style={{ position: 'absolute', left: '50%', top: -22, transform: 'translateX(-50%)', width: 12, height: 12, borderRadius: '50%', background: colors.warning, cursor: 'grab' }} />
+                <span data-handle="rotate" data-slot={s._key} onPointerDown={(ev) => begin(ev, 'rotate', s._key)} style={{ position: 'absolute', left: '50%', top: -22, transform: 'translateX(-50%)', width: 12, height: 12, borderRadius: '50%', background: colors.warning, cursor: 'grab' }} />
               </>
             )}
           </div>
@@ -2006,12 +2060,12 @@ export default function SlotCanvas(props: SlotCanvasProps) {
 }
 ```
 
-Theme tokens come from `frontend-admin/src/components/ui/vuexy` — the same `colors` object `page.tsx:16` already imports. The names this component uses are all declared there (`border`, `bg`, `info`, `muted`, `primary`, `warning`); there is no `surfaceAlt` and no `@/styles/theme` module, so do not reach for either. `templateUrl` is a **prop**, not a field of `EditorState`: `initialEditor` keeps its two arguments from Task 4, because which image backs the canvas is a fact about the row, not part of the selection/drag state the reducer owns.
+Theme tokens come from `frontend-admin/src/components/ui/vuexy.tsx` — the same `colors` object `page.tsx:16` already imports. The names this component uses are all declared there (`border`, `bg`, `info`, `muted`, `primary`, `warning`), and the selection wash is `tint(colors.primary, 0.18)` rather than a typed rgba: that is literally what the preview being replaced does at `page.tsx:657`, and `tint` is exported beside `colors` for exactly this. There is no `surfaceAlt` and no `@/styles/theme` module, so do not reach for either. `templateUrl` is a **prop**, not a field of `EditorState`: `initialEditor` keeps its two arguments from Task 4, because which image backs the canvas is a fact about the row, not part of the selection/drag state the reducer owns.
 
 - [ ] **Step 4: Run the test and the type-check**
 
 Run: `cd frontend-admin && npx vitest run tests/admin/contests/slot-canvas.test.tsx && npm run type-check`
-Expected: 6 tests PASS; no `error TS`.
+Expected: 8 tests PASS; `npm run type-check` rc=0 with zero `error TS`.
 
 - [ ] **Step 5: Commit**
 
@@ -2024,6 +2078,32 @@ projectToScreen, the backdrop is the server composite and its staleness is
 labelled instead of implied. Pointer events rather than a library, because
 neither frontend has one and the geometry is already owned by the core."
 ```
+
+**Execution record (2026-11-29)**
+
+Measured red first: `Test Files 1 failed (1)`, `Tests no tests`, rc=1. Measured green after: `slot-canvas.test.tsx` **8 passed**; whole `tests/admin` suite **8 files / 133 tests passed** (Task 7 left it at 7 files / 125) with the same 10 `Failed to start forks worker` files and the same pre-existing rc=1; `npm run type-check` rc=0, zero `error TS`.
+
+Six defects in this task's own code blocks, all found by running or reading against the tree, all corrected above:
+
+1. Step 1 imported the component with four `../`. From `tests/admin/contests/` the app root is **three** up — the sibling P3 test at `template-studio.test.tsx:30` already does this — so four levels point at a repo-root `app/` that does not exist and the file could never have resolved, even after Step 3 shipped.
+2. Step 3 decided the gesture inside `move` from `ev.currentTarget.dataset.handle`. `onPointerMove` is bound to the **frame** div, so `currentTarget` is the frame and `dataset.handle` is always undefined: every handle drag fell into the `move` arm, and resize and rotate would have silently dragged the box instead. The shipped version records the gesture, and the slot it acts on, in refs set by `begin`.
+3. Step 3 reconciled `latest.current` with the `state` prop during render. A ref write in the render body is impure and gets doubly exercised under StrictMode; `begin` adopts `state` at gesture start, which is the same promise (nothing but a gesture mutates this canvas) with no render-phase side effect.
+4. Step 3 painted the selected wash `rgba(59,130,246,0.18)` — a Tailwind blue that is not this app's primary. The preview being replaced tints the token (`page.tsx:657`: `tint(colors.primary, 0.18)`), so the component does too.
+5. Step 3 keyed guide lines by axis + matchedKey (+ index). `snapping.ts:66` dedupes a same-axis/same-key pair only within 0.5 % of each other, and running `alignmentGuides` on two coincident 100×100 boxes returned **three** x-axis guides all naming `b` (37.04 %, 41.67 %, 46.30 %). The key therefore carries the position, which the dedupe makes unique. That was verified by executing the function (via `esbuild` + node), not by reading the predicate.
+6. Two tests beyond Step 1's six: handles belong to the selection only, and the alignment line is drawn. The second one exists because Task 6 produced `state.guides` and nothing in the tree rendered it — a value with no consumer is the failure mode this plan has been calling out since Task 1.
+
+Mutation proof: each mutation was reverted by `cp` from a `/tmp` backup, and after all four the file's `shasum -a 256` equalled its pre-mutation hash (`9e4573d9…`) — no restore relied on `git checkout`, which would have dropped the uncommitted component:
+
+| Mutation | Killed |
+| --- | --- |
+| guides array never mapped | `draws the alignment line the last gesture reported` |
+| handles rendered for `editable` alone | `gives handles to the selection only` |
+| raw template px instead of `projectToScreen` | `draws the box at the projected percentage` |
+| `src={templateUrl}` ignoring the backdrop | `says the backdrop is from an earlier render…` |
+
+Four mutations, four distinct tests, one failure each: no assertion in this file is decorative.
+
+Carried into Task 9: the preview this replaces guards its division (`page.tsx:646`: `t.width > 0 && t.height > 0`, so a zero-size row simply draws no boxes), whereas `projectToScreen` **raises** `canvas has no size` (`layout-core.ts:186-188`). The mount therefore needs that same guard *before* it builds or renders an editor, or a row with `width = 0` turns an empty preview into a thrown error in the middle of the card.
 
 ---
 
