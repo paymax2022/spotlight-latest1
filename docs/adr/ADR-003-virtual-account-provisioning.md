@@ -115,6 +115,30 @@ behind staging and production is activated for Dedicated NUBAN — that needs th
 printing it is not how to find out. A Tier-1 production user hitting this endpoint either gets a
 number or gets the 503 above; checking which is a one-call read for whoever holds that key.
 
+### Which surface serves this (measured 2026-11-30)
+
+"Is the 503 fix live?" has two different answers, because two deployments can serve this endpoint and
+different lanes write them:
+
+| Surface | Reached by | Written by |
+| --- | --- | --- |
+| `frontend-web-production-9259.up.railway.app` | the released mobile app — `eas.json`'s `production` profile bakes that host into `EXPO_PUBLIC_API_BASE_URL` | `release.yml` → `deploy Production (frontend-web)` |
+| `www.spotlightng.com` | browser users | `sync-frontend-web.yml` here (this repo is `paymax2022/spotlight-latest1`, so its own repository guard passes) → `paymax2022/spotlight-latest` → that repo's `deploy-cpanel.yml` |
+
+Both carried the fix on 2026-11-29: the mirror landed `c264d60d5` at 21:52Z and the Railway service
+read back `5a4e75b69` at 23:07Z. Two traps cost time if they are not written down. First, this repo's
+own `Deploy to Namecheap cPanel (SSH)` leg is inert — see the header comment in
+`.github/workflows/deploy-cpanel.yml` — so reading its `skipped` as "the fix did not ship to the
+public host" is wrong; the sync lane is the one to check, and for a SHA that touches no
+`frontend-web/` file, skipping is the *correct* answer. Prove a surface by comparing
+`git rev-parse <sha>:frontend-web` across the two repos rather than trusting a leg status. Second, a
+mobile-only report never reaches cPanel, so verifying the web host alone can confirm the wrong thing.
+
+Shipping the JS side to installed phones is not wired yet: `mobile-eas.yml` is gated on
+`vars.EAS_ENABLED`, which is unset, no `EXPO_TOKEN` secret exists at repo or environment level, and
+the iOS bundle id in `app.json` is still a `com.anonymous.*` placeholder. Until those are configured,
+the released binary keeps calling whatever base URL its build profile baked.
+
 
 ---
 
