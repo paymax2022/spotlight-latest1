@@ -277,6 +277,14 @@ export async function buildPreview(input: PreviewInput): Promise<PreviewResult> 
       canvas: { width, height },
       slot: contestant,
       foregroundSlots: foreground,
+      // No captions yet, and the reason is worth the line: this call reads the
+      // template's `contest_templates` row and the draft's slot JSON, and nothing else,
+      // so it has no overlay rows to draw — not even the stored ones. Task 8 adds
+      // `overlaysJson` to the draft and passes the resolved list here (resolved against
+      // no contest, which is exactly why the resolver keeps authored content and lets
+      // the caller substitute). Until then a previewed template draws its picture without
+      // its text, which is a visible absence in the one surface built for looking.
+      textOverlays: [],
       subjectPng: sample,
       params,
       photoMode: declaredMode,

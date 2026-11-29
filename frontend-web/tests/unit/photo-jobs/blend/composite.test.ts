@@ -23,12 +23,14 @@
  * render that also produced the bytes checked below.
  */
 
-// `textOverlays: []` sits on every `compositeImage` call in this file, and it is not
-// decoration. B2 made the field required so a call site cannot forget the template's
-// authored text by accident; these fixtures describe templates holding no overlay rows,
-// so the honest answer is the empty list. Writing it out also keeps §14.11's byte-parity
-// claim testable rather than assumed: if a golden render changes after these lines exist,
-// an empty overlay list stopped being a no-op, and that is a bug in the compositor.
+// `textOverlays` appears twice in this file, on purpose. Task 5 made it a required field
+// of every `compositeImage` call, and Task 6 made it a required argument of
+// `compositeWithBlend`, so the fixtures state the empty list rather than inheriting a
+// default: these cases are about edges, placement and the degrade, and a caption riding
+// along would make a pixel count ambiguous. Writing it out keeps §14.11's byte-parity
+// claim testable rather than assumed — if a golden render changes with an empty overlay
+// list, an empty list stopped being a no-op, and that is a bug in the compositor. The
+// one case that does pass captions is the last, and it asserts they arrive unchanged.
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { blendSubject as blendSubjectReal } from '@/src/lib/rendering/blend';
@@ -36,7 +38,7 @@ import { compositeImage as compositeImageReal, type CompositorInput } from '@/sr
 import { compositeWithBlend } from '@/src/lib/rendering/blend/composite';
 import { resolveBlendParams } from '@/src/lib/rendering/blend/params';
 import { figurePng, opaqueTemplate } from './fixtures';
-import type { SlotConfig } from '@/src/lib/rendering/imageCompositor';
+import type { SlotConfig, TextOverlayConfig } from '@/src/lib/rendering/imageCompositor';
 
 vi.mock('@/src/lib/rendering/imageCompositor', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/src/lib/rendering/imageCompositor')>();
@@ -59,12 +61,17 @@ const slot = {
 
 const CANVAS = { width: 400, height: 400 };
 
-const args = async (over: { slot?: SlotConfig; preset?: string; settings?: unknown } = {}) => ({
+const args = async (over: { slot?: SlotConfig; preset?: string; settings?: unknown; textOverlays?: TextOverlayConfig[] } = {}) => ({
   templatePng: await opaqueTemplate(CANVAS.width),
   canvas: CANVAS,
   slot: over.slot ?? slot,
   subjectPng: await figurePng({ w: 200, h: 300, headTop: 24, headWidth: 52, headHeight: 64, bodyWidth: 110, bodyBottom: 275 }),
   params: resolveBlendParams(over.preset ?? 'natural', over.settings),
+  // Task 6 made this a required argument of the blend, and the fixture's answer stays
+  // empty: these cases are about edges, placement and the degrade, and a caption here
+  // would make a pixel count ambiguous. `overlay-render-wiring.spec.ts` is where the
+  // list is proven to travel through this function into both compositor inputs.
+  textOverlays: over.textOverlays ?? [],
   photoMode: 'auto',
   overrides: {},
 });
@@ -190,5 +197,32 @@ describe('compositeWithBlend', () => {
     const a = await args();
     blendSubject.mockRejectedValueOnce(new Error('median exploded'));
     await expect(compositeWithBlend(a)).rejects.toThrow('median exploded');
+  });
+
+  it('forwards the captions into both compositor inputs', async () => {
+    // Task 6's invariant, asserted at its own seam rather than only through the runner:
+    // the blend owns the subject's edges and nothing else, so the text list must arrive
+    // at `compositeImage` unchanged on the placed branch and on the branch where the
+    // engine declined to place at all. A filter or a re-sort anywhere between the two
+    // would be a caption that appears or disappears with the light match.
+    const captions: TextOverlayConfig[] = [
+      { id: 'o1', label: 'Title', field_type: 'custom', content: 'OPEN MIC', x: 40, y: 80, font_size: 32, font_weight: 'bold', color: '#ffd166', z_index: 3 },
+      { id: 'o2', label: 'Name', field_type: 'custom', content: 'Amara', x: 40, y: 360, font_size: 20, font_weight: 'normal', color: '#1a1a1a', z_index: 4 },
+    ];
+    compositeImage.mockClear();
+    await compositeWithBlend(await args({ textOverlays: captions }));
+    expect(compositeImage.mock.calls.at(-1)![0].textOverlays).toEqual(captions);
+
+    // The declined branch: no placement, so the input is the P1-shaped one — and it
+    // carries the same two captions rather than reverting to none.
+    blendSubject.mockResolvedValueOnce({
+      subjectPng: await figurePng(), placement: null, underlays: [], faceSafe: null, jpegQuality: 90,
+      decisions: { applied: false, preset: 'natural' },
+    } as never);
+    compositeImage.mockClear();
+    await compositeWithBlend(await args({ textOverlays: captions }));
+    const declined = compositeImage.mock.calls.at(-1)![0];
+    expect(declined).not.toHaveProperty('underlays');
+    expect(declined.textOverlays).toEqual(captions);
   });
 });

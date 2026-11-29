@@ -12,6 +12,13 @@
  * `state.slotResult` answers one and `state.foregroundResult` the other, and a
  * test that forgot the second gets an empty list rather than a confusing
  * re-answered first one.
+ *
+ * P3 Task 6 adds a *third* read — `template_text_overlays` — which is also a list
+ * awaited directly, so `then` alone can no longer say which query it is answering.
+ * It now dispatches on the table name, which leaves P2's cases untouched (they never
+ * name the overlay table, so they get an empty list — the same answer a template
+ * authored before P3 really has) and makes an overlay failure show up as a portrait
+ * without captions rather than as a vanished laurel.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -22,6 +29,8 @@ const state: {
   slotError: any;
   foregroundResult: any;
   foregroundError: any;
+  overlayResult: any;
+  overlayError: any;
   selected: string[];
 } = {
   templateResult: null,
@@ -30,6 +39,8 @@ const state: {
   slotError: null,
   foregroundResult: null,
   foregroundError: null,
+  overlayResult: null,
+  overlayError: null,
   selected: [],
 };
 
@@ -54,9 +65,12 @@ function makeChain(table: string) {
       return Promise.resolve({ data: state.slotResult, error: state.slotError });
     },
     // Awaiting the builder itself is the list shape, and `then` is what makes
-    // one awaitable. The foreground query is the only one that ends here.
+    // one awaitable. Two queries end here now — the foreground art and the text
+    // overlays — so the table names which answer is which.
     then: (resolve: (v: unknown) => void) =>
-      resolve({ data: state.foregroundResult, error: state.foregroundError }),
+      resolve(table === 'template_text_overlays'
+        ? { data: state.overlayResult, error: state.overlayError }
+        : { data: state.foregroundResult, error: state.foregroundError }),
   };
   return chain;
 }
@@ -76,6 +90,8 @@ beforeEach(() => {
   state.slotError = null;
   state.foregroundResult = null;
   state.foregroundError = null;
+  state.overlayResult = null;
+  state.overlayError = null;
   state.selected = [];
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key';
@@ -227,5 +243,66 @@ describe('AD-003/CS-004: resolveActiveTemplateForContest', () => {
     expect(result!.templateId).toBe('tpl-1');
     expect(result!.blendPreset).toBe('natural');
     expect(result!.foregroundSlots).toEqual([]);
+  });
+
+  // ── P3 Task 6: the text overlays (§8.2) ───────────────────────────────────
+
+  it('reads the template\'s text overlays in z order, as authored', async () => {
+    state.templateResult = {
+      id: 'tpl-1', version: 5, template_url: 'https://cdn/t.png', width: 1080, height: 1350,
+      photo_mode: 'auto', blend_preset: 'natural', blend_settings: {},
+    };
+    state.slotResult = {
+      id: 'slot-1', slot_name: 'Main', slot_type: 'contestant', slot_order: 0,
+      x: 0, y: 0, width: 50, height: 50, rotation: 0, z_index: 1, scale: 1,
+      crop_mode: 'cover', border_radius: 0, opacity: 1,
+      image_url: null, anchor: 'auto', bleed: false, face_protect: true,
+    };
+    state.overlayResult = [
+      { id: 'ov-1', label: 'Name', field_type: 'contestant_name', content: 'Contestant',
+        x: 80, y: 900, font_size: 40, font_weight: 'normal', color: '#1a1a1a', z_index: 2 },
+      { id: 'ov-2', label: 'Title', field_type: 'contest_title', content: 'Untitled',
+        x: 80, y: 200, font_size: 64, font_weight: 'bold', color: '#ffd166', z_index: 9 },
+    ];
+
+    const result = await resolveActiveTemplateForContest('contest-1');
+    expect(result!.textOverlays).toHaveLength(2);
+    expect(result!.textOverlays[0]).toEqual({
+      id: 'ov-1', label: 'Name', field_type: 'contestant_name', content: 'Contestant',
+      x: 80, y: 900, font_size: 40, font_weight: 'normal', color: '#1a1a1a', z_index: 2,
+    });
+    // The content travels *authored*, not resolved: which contest or contestant a
+    // render belongs to is the runner's knowledge, and a resolver that substituted
+    // here would be a second place the fallback rules live. `vote_count` in
+    // particular cannot be resolved at all — the composite is cached per template
+    // version, so no live tally exists at this moment in time.
+    expect(result!.textOverlays[1].content).toBe('Untitled');
+    expect(state.selected.find((s) => s.startsWith('template_text_overlays:'))).toBe(
+      'template_text_overlays:id, label, field_type, content, x, y, font_size, font_weight, color, z_index');
+  });
+
+  it('still resolves the template when the overlay query fails', async () => {
+    // The same rule as the foreground art, for the same reason: a caption that
+    // will not load is not a contest with no template, and answering null here
+    // would fail a paid job with a sentence about the frame.
+    state.templateResult = {
+      id: 'tpl-1', version: 1, template_url: 'https://cdn/t.png', width: 100, height: 100,
+      photo_mode: 'auto', blend_preset: 'off', blend_settings: null,
+    };
+    state.slotResult = {
+      id: 'slot-1', slot_name: 'Main', slot_type: 'contestant', slot_order: 0,
+      x: 0, y: 0, width: 50, height: 50, rotation: 0, z_index: 1, scale: 1,
+      crop_mode: 'cover', border_radius: 0, opacity: 1,
+      image_url: null, anchor: 'auto', bleed: false, face_protect: true,
+    };
+    state.overlayError = { message: 'connection reset' };
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const result = await resolveActiveTemplateForContest('contest-1');
+    expect(result).not.toBeNull();
+    expect(result!.templateId).toBe('tpl-1');
+    expect(result!.textOverlays).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/template_text_overlays/i);
   });
 });
