@@ -24,19 +24,20 @@
  * The pixels come from `compositeWithBlend` — the same call the runner makes, which
  * is the reason this file exists rather than a lighter re-implementation: preview
  * and publish drift exactly when two places decide "blend, then draw". The slot
- * mapping is the resolver's `toSlot` for the same reason.
+ * mapping is the resolver's `toSlot` for the same reason, and so is the caption
+ * mapping (`toOverlayConfig`, reached through `selectPreviewOverlays` below).
  *
- * What it does *not* do is choose the row. The route reads `contest_templates` and
- * its `template_slots` and hands them over, so this module stays free of a database
- * client and every branch below is testable with stubbed bytes.
+ * What it does *not* do is choose the rows. The route reads `contest_templates`, its
+ * `template_slots` and its `template_text_overlays` and hands them over, so this module
+ * stays free of a database client and every branch below is testable with stubbed bytes.
  */
 import sharp from 'sharp';
 import { compositeWithBlend, type BlendOverrides } from '@/src/lib/rendering/blend/composite';
 import { resolveBlendParams, type BlendParams, type BlendPresetName } from '@/src/lib/rendering/blend/params';
 import { readTemplateImage } from '@/src/lib/media/template-image';
 import { MAX_CONTEST_TEMPLATE_UPLOAD_BYTES, MAX_CONTEST_TEMPLATE_UPLOAD_MB } from '@/src/lib/storage/upload-limits';
-import { toSlot } from '@/src/server/registration/template-resolver';
-import type { SlotConfig } from '@/src/lib/rendering/imageCompositor';
+import { toOverlayConfig, toSlot } from '@/src/server/registration/template-resolver';
+import type { SlotConfig, TextOverlayConfig } from '@/src/lib/rendering/imageCompositor';
 import { validateBlendPreset, validateBlendSettings, validatePhotoMode } from './authoring';
 
 /**
@@ -90,6 +91,16 @@ export interface PreviewInput {
   /** `null` is a real state — the route looked and the id is not a row. */
   template: PreviewTemplateRow | null;
   slotRows: readonly Record<string, unknown>[];
+  /**
+   * The `template_text_overlays` rows this preview draws: the table's, or the draft's.
+   *
+   * Required, not optional, for the reason `compositeWithBlend` requires
+   * `textOverlays`: an empty list is a claim about the template — "this frame has no
+   * captions" — and only the caller can make it. A default of `[]` here would let a
+   * future caller forget the field and preview a textless version of a template that
+   * has four layers on it, which is the drift this whole file exists to prevent.
+   */
+  overlayRows: readonly Record<string, unknown>[];
   sampleBytes: Buffer | null;
   overrides?: PreviewOverrides;
 }
@@ -144,6 +155,27 @@ export function selectPreviewSlots(
     contestant: contestantRows.length > 0 ? toSlot(contestantRows[0]) : null,
     foreground: artRows.map(toSlot),
   };
+}
+
+/**
+ * Pick the captions out of raw `template_text_overlays` rows, in the order the
+ * compositor paints them.
+ *
+ * The sibling of `selectPreviewSlots`, and *not* a filter: a row whose `content` is
+ * blank stays in the list, because dropping it is `imageCompositor`'s job and it does
+ * that job on every other render path too. Filtering here would make the preview and
+ * the published portrait disagree about which rows exist — a difference the studio's
+ * layer list would show as a layer that paints and a layer that does not, with nothing
+ * in the row to explain which one an operator is looking at.
+ *
+ * Ordering is done here rather than trusted from the query for the same reason the
+ * slots are: the preview must agree with a runner whose SQL this file never sees, and
+ * `toOverlayConfig` is the resolver's own mapper, so a column added to
+ * `template_text_overlays` lands in the preview the day it lands in the render.
+ */
+export function selectPreviewOverlays(rows: readonly Record<string, unknown>[]): TextOverlayConfig[] {
+  const byZ = (a: Record<string, unknown>, b: Record<string, unknown>) => Number(a.z_index) - Number(b.z_index);
+  return [...rows].sort(byZ).map(toOverlayConfig);
 }
 
 /**
@@ -244,6 +276,7 @@ export async function buildPreview(input: PreviewInput): Promise<PreviewResult> 
   }
 
   const { contestant, foreground } = selectPreviewSlots(input.slotRows);
+  const textOverlays = selectPreviewOverlays(input.overlayRows);
   if (!contestant) {
     return refuse(
       400,
@@ -277,14 +310,14 @@ export async function buildPreview(input: PreviewInput): Promise<PreviewResult> 
       canvas: { width, height },
       slot: contestant,
       foregroundSlots: foreground,
-      // No captions yet, and the reason is worth the line: this call reads the
-      // template's `contest_templates` row and the draft's slot JSON, and nothing else,
-      // so it has no overlay rows to draw — not even the stored ones. Task 8 adds
-      // `overlaysJson` to the draft and passes the resolved list here (resolved against
-      // no contest, which is exactly why the resolver keeps authored content and lets
-      // the caller substitute). Until then a previewed template draws its picture without
-      // its text, which is a visible absence in the one surface built for looking.
-      textOverlays: [],
+      // The caller's rows, mapped and z-ordered — and deliberately *not* resolved against
+      // a contest. A preview has no contestant and no contest id, so every field type
+      // answers with its authored `content`, which is what the editor's own hint promises:
+      // the placeholder is what shows before a contest is attached. Borrowing some
+      // contest's title here would be worse than drawing nothing, because an author could
+      // not tell the string they typed from the string this call invented. The runner
+      // resolves against the real fields (`overlay-fields.ts`), and only it.
+      textOverlays,
       subjectPng: sample,
       params,
       photoMode: declaredMode,

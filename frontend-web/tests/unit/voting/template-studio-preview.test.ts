@@ -129,6 +129,12 @@ beforeEach(() => {
 const baseInput = (over: Record<string, unknown> = {}) => ({
   template: frameRow(),
   slotRows: [slotRow()],
+  // Required from Task 8 on, and stated as `[]` rather than left out: an empty caption
+  // list is a claim about the template, and the pixel assertions below (the ribbon
+  // byte-diff, the 1080×1350 read-back) depend on the *only* layers being the slot art and
+  // the subject. What an overlay does to a preview is
+  // `tests/unit/contests/preview-overlays.spec.ts`'s job.
+  overlayRows: [] as Record<string, unknown>[],
   sampleBytes: cutoutPng,
   ...over,
 });
