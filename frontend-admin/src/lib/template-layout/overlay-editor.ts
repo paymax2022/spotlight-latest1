@@ -337,3 +337,26 @@ export function reduceOverlayEditor(state: OverlayEditorState, action: OverlayAc
 export function commitOverlayEditor(state: OverlayEditorState): CommittedOverlay[] {
   return state.overlays.map(({ locked, ...rest }) => rest);
 }
+
+/**
+ * Rows in, view preserved — the overlay sibling of `mergeCanvas` (`editor.ts:360`).
+ *
+ * The page keeps the caption drafts in its own state (`overlayDrafts`) because a save and the
+ * preview payload both need them with no editor mounted, and it needs a reducer state to give
+ * the canvas and the panel something to draw. This is the one place those two representations
+ * meet: the argument decides *what the rows are*, the previous view decides *what the admin was
+ * doing*, so a `refreshStudioRow` landing between two keystrokes cannot drop the selection, the
+ * refusal banner or the undo stack.
+ *
+ * Thinner than `mergeCanvas` on purpose: that one carries an `aspectLock` across the merge
+ * because a slot's lock is a property of the row the page's draft shape does not keep. A caption
+ * has no such field — it is never resized, only moved and typed — so there is nothing to rescue.
+ */
+export function mergeOverlayCanvas(
+  view: OverlayEditorState | null,
+  overlays: EditorOverlay[],
+  canvas: CanvasSize,
+): OverlayEditorState {
+  const base = view ?? initialOverlayEditor(overlays, canvas);
+  return { ...base, overlays, canvas };
+}

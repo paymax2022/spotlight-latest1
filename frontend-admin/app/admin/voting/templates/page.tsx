@@ -22,15 +22,18 @@ import {
   deleteContestTemplate, replaceTemplateSlots,
   duplicateContestTemplate, publishContestTemplate, archiveContestTemplate,
   listContestTemplateVersions, uploadSlotArt, previewContestTemplate, getStudioConfig,
-  slotsJsonForPreview,
+  slotsJsonForPreview, overlaysJsonForPreview, replaceTemplateOverlays,
   checkTemplateImage, TEMPLATE_IMAGE_ACCEPT, TEMPLATE_MAX_MB, TEMPLATE_FORMATS_LABEL,
   type ContestTemplate, type ContestTemplatePatch, type StudioConfig, type TemplateSlot,
   type TemplateSlotInput, type TemplateSlotType, type TemplateCropMode, type TemplateStatus,
-  type TemplateSlotAnchor, type TemplateVersion,
+  type TemplateSlotAnchor, type TemplateVersion, type TemplateTextOverlay, type TemplateTextOverlayInput,
 } from '@/services/contestTemplatesService';
 import TemplateStudio, { type SlotArtPatch, type StudioPatch } from './TemplateStudio';
 import SlotCanvas from './SlotCanvas';
+import OverlayPanel from './OverlayPanel';
 import { commitEditor, mergeCanvas } from '@/lib/template-layout/editor';
+import { commitOverlayEditor, mergeOverlayCanvas } from '@/lib/template-layout/overlay-editor';
+import type { EditorOverlay, OverlayEditorState } from '@/lib/template-layout/overlay-editor';
 import type { EditorSlot, EditorState } from '@/lib/template-layout/types';
 import type { VotingContest } from '@/types/competitions';
 
@@ -84,6 +87,28 @@ function toEditorSlot(d: SlotDraft, t: ContestTemplate): EditorSlot {
 }
 
 /**
+ * The caption draft, shaped exactly as `SlotDraft` is: the columns the writer takes, plus the two
+ * the page invents. `_key` is the row's id when it has one, so a stored row keeps its identity
+ * across a re-read and a new row is still addressable by the canvas and the layer list alike.
+ * `toWireOverlay` (service) is the only mapper that turns this into a body — the page never
+ * strips fields by hand a second time.
+ */
+type OverlayDraft = TemplateTextOverlayInput & { id?: string; _key: string };
+
+function toOverlayDraft(o: TemplateTextOverlay): OverlayDraft {
+  return { ...o, _key: o.id };
+}
+
+/**
+ * Same D6 reading as `toEditorSlot`, from the same sentence: a published template's rows are
+ * shown but not editable, and the canvas, the panel and the reducer must agree on which rows those
+ * are without either surface re-reading `status`.
+ */
+function toEditorOverlay(d: OverlayDraft, t: ContestTemplate): EditorOverlay {
+  return { ...d, locked: t.status !== 'draft' };
+}
+
+/**
  * How long a settled gesture waits before it asks the renderer for that layout.
  *
  * Not a tick count: the route runs the whole sharp pipeline (fetch, composite,
@@ -120,6 +145,15 @@ function ContestTemplatesInner() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState({ name: '', status: 'draft' as TemplateStatus, width: '', height: '', aspectRatio: '' });
   const [slotDrafts, setSlotDrafts] = useState<SlotDraft[]>([]);
+  /**
+   * The caption rows being authored, and the canvas's view of them.
+   *
+   * The same split as `slotDrafts`/`canvasEditor`, for the same reason: the payload and the
+   * preview come from the drafts, which outlive any one gesture, while selection, refusal and the
+   * undo stack belong to the surface being used. Two separate stacks is the point — `overlayEditor`
+   * is not `canvasEditor`, so undoing a caption cannot undo a slot move the admin made before it.
+   */
+  const [overlayDrafts, setOverlayDrafts] = useState<OverlayDraft[]>([]);
 
   /**
    * The studio panel's state, all of it here rather than inside the panel.
@@ -149,6 +183,8 @@ function ContestTemplatesInner() {
    * selection naming keys from another row cannot drag nothing.
    */
   const [canvasEditor, setCanvasEditor] = useState<EditorState | null>(null);
+  /** The caption layer's view state, reset with the row for exactly the reasons above. */
+  const [overlayEditor, setOverlayEditor] = useState<OverlayEditorState | null>(null);
   const [versions, setVersions] = useState<TemplateVersion[] | null>(null);
   const previewRef = useRef<{ url: string } | null>(null);
   /**
@@ -277,6 +313,8 @@ function ContestTemplatesInner() {
     });
     setSlotDrafts(t.slots.map(toDraft));
     setCanvasEditor(null);
+    setOverlayDrafts(t.textOverlays.map(toOverlayDraft));
+    setOverlayEditor(null);
     // The retained sample belongs to the row that was open, not to this one:
     // compositing the previous template's photo onto this layout would describe
     // neither. A timer still waiting to fire is the same mistake one gesture late,
@@ -349,6 +387,41 @@ function ContestTemplatesInner() {
     setSlotDrafts((prev) => prev.filter((s) => s._key !== key));
   }
 
+  /**
+   * The one path a caption draft takes, from either surface.
+   *
+   * `mergeOverlayCanvas` is called once per expanded row per render (`overlayViewState` below),
+   * and the two consumers get the same object: rows from `overlayDrafts`, view state from
+   * `overlayEditor`, and the template's own pixel box. Writing from the canvas and writing from
+   * the field panel therefore land in the same list, which is the property the whole overlay arc
+   * exists to keep — `replaceTemplateOverlays` replaces *every* row, so a second list would delete
+   * whatever the first one did not know about.
+   */
+  const writeOverlays = (next: OverlayEditorState) => {
+    setOverlayEditor(next);
+    setOverlayDrafts(commitOverlayEditor(next));
+  };
+
+  const overlayViewState = (t: ContestTemplate) =>
+    mergeOverlayCanvas(overlayEditor, overlayDrafts.map((d) => toEditorOverlay(d, t)), { width: t.width, height: t.height });
+
+  async function saveOverlays(t: ContestTemplate) {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      // Straight through, no field-stripping here: `toWireOverlay` owns the nine columns, trims
+      // the label and lower-cases the colour, and `replaceTemplateOverlays` is the only writer.
+      // A blank name is impossible from the panel (the reducer refuses it), and if a row was
+      // written by hand the route's own sentence is the answer.
+      await replaceTemplateOverlays(t.id, overlayDrafts);
+      setNotice('Text layers saved.');
+      await loadTemplates();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save text layers');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveSlots(t: ContestTemplate) {
     if (slotDrafts.some((s) => !s.slotName.trim())) {
       return setError('Every slot needs a name');
@@ -411,6 +484,7 @@ function ContestTemplatesInner() {
       blendSettings: fresh.blendSettings ?? {},
     });
     setSlotDrafts(fresh.slots.map(toDraft));
+    setOverlayDrafts(fresh.textOverlays.map(toOverlayDraft));
     await loadTemplates();
     return fresh;
   }
@@ -493,11 +567,35 @@ function ContestTemplatesInner() {
     if (previewTimer.current) clearTimeout(previewTimer.current);
     previewTimer.current = setTimeout(() => {
       previewTimer.current = null;
-      void runPreview(t, file, slotsJson);
+      // The captions travel with the slot gesture. Sent alone, `slotsJson` would make the route
+      // read the *stored* overlay rows, so dragging a face box would appear to erase the caption
+      // an admin is still typing — the same unsaved-draft contract, on the other input surface.
+      void runPreview(t, file, slotsJson, overlaysJsonForPreview(overlayDrafts));
     }, CANVAS_PREVIEW_DEBOUNCE_MS);
   }
 
-  async function runPreview(t: ContestTemplate, file: File | null, slotsJson?: string) {
+  /**
+   * The caption twin of the above, and the reason `runPreview` takes both JSON strings: one
+   * composite per settled gesture, whichever surface settled it.
+   *
+   * No `slotsJson === null` refusal here beyond the shared one inside the call below — a caption
+   * edit says nothing about slot art, so the slot payload is sent as the drafts stand and the
+   * route's own guard answers if a draft is mid-flight from the slot form.
+   */
+  function queueOverlayPreview(t: ContestTemplate, next: OverlayEditorState) {
+    const file = previewSample.current;
+    if (!file) return;
+    const overlaysJson = overlaysJsonForPreview(commitOverlayEditor(next));
+    const slotsJson = slotsJsonForPreview(slotDrafts);
+    if (slotsJson === null) return;
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => {
+      previewTimer.current = null;
+      void runPreview(t, file, slotsJson, overlaysJson);
+    }, CANVAS_PREVIEW_DEBOUNCE_MS);
+  }
+
+  async function runPreview(t: ContestTemplate, file: File | null, slotsJson?: string, overlaysJson?: string) {
     if (!file) {
       return setStudioError('Choose an image to preview with. The preview composites your own file and stores nothing.');
     }
@@ -511,6 +609,7 @@ function ContestTemplatesInner() {
       const result = await previewContestTemplate(t.id, {
         sample: file,
         slotsJson,
+        overlaysJson,
         photoMode: studioDraft.photoMode,
         blendPreset: studioDraft.blendPreset,
         blendSettings: studioDraft.blendSettings,
@@ -559,13 +658,23 @@ function ContestTemplatesInner() {
       // The duplicate answers with the new row *and* the slots it copied, so the
       // studio can start editing the copy without a second round trip.
       const { template: copy, slots } = await duplicateContestTemplate(t.id);
+      // But it answers with neither the captions nor their count: the RPC copies the
+      // `template_text_overlays` rows, the response body nests only the slots, so
+      // `copy.textOverlays` is empty for a copy that is not. Reading the new row before the page
+      // moves to it is what keeps Save from replacing the copied captions with nothing, and keeps
+      // a failed read from leaving the source template's drafts pointed at the copy.
+      const fresh = await getContestTemplate(copy.id);
       // Opening the copy IS a write: without the guard, a duplicate of a slow
       // row would re-seed the draft panel with the copy after the admin has
       // already moved to another row.
       if (!isCurrent(studioSeq.current, op)) return;
-      setStudioNotice(`Duplicated as "${copy.name}" v${copy.version}, a draft with the same ${slots.length} slots. Edit the copy.`);
+      setStudioNotice(
+        `Duplicated as "${copy.name}" v${copy.version}, a draft with the same ${slots.length} slots` +
+        ` and ${fresh.textOverlays.length} text layers. Edit the copy.`,
+      );
       setExpandedId(copy.id);
       setCanvasEditor(null);
+      setOverlayEditor(null);
       setEditDraft({
         name: copy.name,
         status: copy.status,
@@ -579,6 +688,7 @@ function ContestTemplatesInner() {
         blendSettings: copy.blendSettings ?? {},
       });
       setSlotDrafts(slots.map(toDraft));
+      setOverlayDrafts(fresh.textOverlays.map(toOverlayDraft));
       setVersions(null);
       replacePreview(null);
       await loadTemplates();
@@ -750,6 +860,9 @@ function ContestTemplatesInner() {
                                 backdropUrl={preview?.url ?? null}
                                 refreshing={studioBusy}
                                 onGestureEnd={(next) => queueCanvasPreview(t, next)}
+                                overlays={overlayViewState(t)}
+                                onOverlays={writeOverlays}
+                                onOverlayGestureEnd={(next) => queueOverlayPreview(t, next)}
                               />
                               <p style={{ margin: '6px 0 0', fontSize: 11, color: colors.muted }}>
                                 Drag a box to move it · Shift-click adds to the selection · click the canvas then use arrows to nudge 1 px (Shift for
@@ -835,6 +948,31 @@ function ContestTemplatesInner() {
                                 </div>
                               </div>
                             ))}
+
+                            {/*
+                              The caption half of the same artwork. It sits under the slot rows,
+                              not in the 320 px canvas column, because it is a form: an admin reads
+                              a field name and types in it. What makes it the same list rather than
+                              a second one is `writeOverlays` — the canvas drag and this panel's
+                              keystroke both land in `overlayDrafts`, and `saveOverlays` sends that
+                              list through the only writer.
+                            */}
+                            <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${colors.border}` }}>
+                              {t.width > 0 && t.height > 0 ? (
+                                <OverlayPanel
+                                  state={overlayViewState(t)}
+                                  onState={writeOverlays}
+                                  onGestureEnd={(next) => queueOverlayPreview(t, next)}
+                                  busy={busy}
+                                  onSave={() => void saveOverlays(t)}
+                                />
+                              ) : (
+                                <p style={{ margin: 0, fontSize: 12, color: colors.muted }}>
+                                  Set the template width and height above before adding text layers. A caption is placed in the template's own pixels, and
+                                  this row has none yet.
+                                </p>
+                              )}
+                            </div>
                           </div>
                         </div>
 

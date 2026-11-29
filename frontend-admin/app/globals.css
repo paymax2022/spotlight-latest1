@@ -4,6 +4,27 @@
    pick up the theme automatically, and the .vx-* classes (used by the
    @/components/ui/vuexy kit) add hover/focus states inline styles can't. */
 
+/* The family the renderer resolves for published overlays. Shipping it here too is what
+   lets the console show the shape a portrait will have: a canvas that previews in the
+   browser's UI font and renders in Kumbh Sans is a canvas that lies about the result.
+   The file is the one frontend-web serves from public/assets/fonts/, copied so both apps
+   draw the same bytes; fontsource/npm packaging was rejected because the web app must not
+   need a new dependency to render its own template text.
+
+   This is deliberately the only declaration of the family. `app/layout.tsx` used to load
+   Kumbh Sans through next/font/google, which emits its own @font-face for the same name;
+   with two, which outlines a caption gets drawn depends on stylesheet order, so the DOM
+   metrics stop being the renderer's metrics and the canvas is lying again — in a way that
+   passes every test. The variable range (100 900) is the file's own axis: `fvar` and `gvar`
+   are both in its table directory, and `fc-match "Kumbh Sans:bold"` answers "Bold" inside the
+   shipped image, so `bold` here means the same weight as `font-weight: bold` in the SVG. */
+@font-face {
+  font-family: 'Kumbh Sans';
+  src: url('/assets/fonts/KumbhSans.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   --vx-primary: #7367f0;
   --vx-primary-dark: #655bd8;

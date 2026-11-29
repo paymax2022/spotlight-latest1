@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import {
   commitOverlayEditor,
   initialOverlayEditor,
+  mergeOverlayCanvas,
   overlayEmBox,
   overlayPaintOrder,
   reduceOverlayEditor,
@@ -434,5 +435,41 @@ describe('commitOverlayEditor', () => {
     ]);
     expect(body[0]).not.toHaveProperty('_key');
     expect(body[0]).not.toHaveProperty('locked');
+  });
+});
+
+describe('mergeOverlayCanvas', () => {
+  /**
+   * The canvas and the panel (Task 12) are two surfaces over one list, and the page keeps the
+   * rows outside the reducer so a save can read them without a view. `mergeCanvas` does this job
+   * for slots; the rule it states — **rows are data, the rest is view** — is the reason a
+   * re-read from the server cannot wipe a selection the admin is mid-gesture on.
+   */
+  it('takes its rows from the argument and keeps the selection, refusal, stack and history it had', () => {
+    const viewed = reduceOverlayEditor(grab(start(), 'a'), { type: 'setField', key: 'a', field: 'color', value: '#ff' });
+    expect(viewed.refusal?.key).toBe('a');
+    const fresh = start().overlays.map((o) => ({ ...o, content: 'Reloaded' }));
+    const merged = mergeOverlayCanvas(viewed, fresh, canvas);
+    expect(merged.overlays.map((o) => o.content)).toEqual(['Reloaded', 'Reloaded']);
+    expect(merged.selection).toEqual(['a']);
+    expect(merged.refusal).toEqual(viewed.refusal);
+    expect(merged.revision).toBe(viewed.revision);
+    // The same arrays, not copies: a merge happens on every render, and rebuilding the undo
+    // stack there would make HISTORY_LIMIT meaningless.
+    expect(merged.past).toBe(viewed.past);
+    expect(merged.future).toBe(viewed.future);
+  });
+
+  /**
+   * `null` is the state before a template is opened and after it is closed, and a thinner body
+   * than `mergeCanvas` is deliberate: a caption has no aspect lock to carry across, because its
+   * box comes from `font_size` and is never resized.
+   */
+  it('builds a fresh view when there is none, and follows the canvas it is given', () => {
+    const wide = { width: 1200, height: 675 };
+    expect(mergeOverlayCanvas(null, [overlay()], wide)).toEqual(initialOverlayEditor([overlay()], wide));
+    // The clamp and the em-box guide are both stated against this size, so a 16:9 template must
+    // not have its captions clamped to the shape of the square one edited before it.
+    expect(mergeOverlayCanvas(start(), [], wide).canvas).toEqual(wide);
   });
 });
