@@ -9,6 +9,7 @@
  * exactly this, so committing a drag is a field copy, not a translation.
  */
 import type { TemplateSlotInput } from '@/services/contestTemplatesService';
+import type { Guide } from './snapping';
 import type { CanvasSize } from './vendor/layout-core';
 
 export type EditorSlot = TemplateSlotInput & {
@@ -40,6 +41,13 @@ export interface EditorState {
   refusal: { key: string; reason: string } | null;
   /** Counts committed gestures; drives the backdrop refresh. */
   revision: number;
+  /**
+   * Alignment lines the last gesture landed on, as percentages of the canvas, so
+   * the component can draw them without a second conversion. Only a geometry
+   * gesture sets these: `select` and a refusal clear them, because a guide that
+   * outlives the drag it describes reads as a permanent rule.
+   */
+  guides: Guide[];
 }
 
 export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';

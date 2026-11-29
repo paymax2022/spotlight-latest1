@@ -1113,7 +1113,7 @@ not pretend to save one."
 
 **Interfaces:**
 - Consumes: `EditorSlot.snapToGrid` / `.gridSize` (service `:33-40`), `EditorState.canvas`.
-- Produces: `snapValue(value, gridSize)`, `snapBoxToGrid(box, slot, canvas)`, `alignmentGuides(moving: (TemplateBox & { key?: string })[], others: (TemplateBox & { key?: string })[], canvas, tolerancePx): Guide[]` where `Guide = { axis: 'x' | 'y'; position: number; matchedKey: string }` (percentages, because the component draws them). Task 4's reducer returns them as `state.guides`.
+- Produces: `snapValue(value, gridSize)`, `snapBoxToGrid(box, slot, canvas, mode?: 'position' | 'both')`, `alignmentGuides(moving: (TemplateBox & { key?: string })[], others: (TemplateBox & { key?: string })[], canvas, tolerancePx): Guide[]` where `Guide = { axis: 'x' | 'y'; position: number; matchedKey: string }` (percentages, because the component draws them). Task 4's reducer returns them as `state.guides`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1148,11 +1148,20 @@ describe('grid snapping', () => {
     expect(snapValue(107, 0)).toBe(107);
     expect(snapValue(107, undefined)).toBe(107);
   });
+
+  /** A move that resized the slot would be the editor inventing geometry. */
+  it('snaps only the origin in position mode, leaving the size to the slot', () => {
+    expect(snapBoxToGrid({ left: 107, top: 213, width: 33, height: 44 }, { snapToGrid: true, gridSize: 10 }, canvas, 'position'))
+      .toEqual({ left: 110, top: 210, width: 33, height: 44 });
+  });
+
+  it('snaps the size as well in both mode, which is what a handle drag wants', () => {
+    expect(snapBoxToGrid({ left: 107, top: 213, width: 33, height: 44 }, { snapToGrid: true, gridSize: 10 }, canvas, 'both'))
+      .toEqual({ left: 110, top: 210, width: 30, height: 40 });
+  });
 });
 
 describe('alignment guides', () => {
-  const other = { left: 0, top: 0, width: 1080, height: 1350 };
-
   it('reports a centre match against the canvas', () => {
     const guides = alignmentGuides([{ left: 536, top: 100, width: 10, height: 10 }], [], canvas, 3);
     expect(guides.some((g) => g.axis === 'x')).toBe(true);
@@ -1161,10 +1170,10 @@ describe('alignment guides', () => {
   it('reports an edge match against another slot', () => {
     const guides = alignmentGuides(
       [{ left: 202, top: 0, width: 100, height: 100 }],
-      [{ left: 300, top: 0, width: 100, height: 100 }],
+      [{ left: 300, top: 0, width: 100, height: 100, key: 'b' }],
       canvas, 3,
     );
-    expect(guides.find((g) => g.axis === 'x')?.matchedKey).toBeDefined();
+    expect(guides.find((g) => g.axis === 'x')?.matchedKey).toBe('b');
   });
 
   it('says nothing when the gap is wider than the tolerance', () => {
@@ -1181,7 +1190,7 @@ describe('alignment guides', () => {
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `cd frontend-admin && npx vitest run tests/admin/contests/snapping.test.ts`
-Expected: FAIL — cannot resolve `@/lib/template-layout/snapping`.
+Expected: FAIL — `Error: Cannot find package '@/lib/template-layout/snapping' imported from …` (Vite says *package*, not *module*; the `@` alias itself resolves elsewhere, measured 2026-11-29).
 
 - [ ] **Step 3: Implement**
 
@@ -1201,18 +1210,29 @@ import type { CanvasSize, TemplateBox } from './vendor/layout-core';
 
 export interface Guide { axis: 'x' | 'y'; position: number; matchedKey: string }
 export interface SnapSource { snapToGrid: boolean; gridSize?: number }
+/** `position` is a move, `both` is a handle drag: only a resize may change size. */
+export type SnapMode = 'position' | 'both';
 
 export function snapValue(value: number, gridSize: number | undefined): number {
   if (!gridSize || gridSize <= 0) return value;
-  return Math.round(value / gridSize) * gridSize;
+  const snapped = Math.round(value / gridSize) * gridSize;
+  // Math.round(-0.3) is -0, and -0 * gridSize is still -0. `expect(-0).toBe(0)`
+  // fails under Object.is, so zero comes back unsigned.
+  return snapped === 0 ? 0 : snapped;
 }
 
-export function snapBoxToGrid(box: TemplateBox, slot: SnapSource, canvas: CanvasSize): TemplateBox {
+export function snapBoxToGrid(
+  box: TemplateBox,
+  slot: SnapSource,
+  canvas: CanvasSize,
+  mode: SnapMode = 'both',
+): TemplateBox {
   if (!slot.snapToGrid) return box;
+  const width = mode === 'position' ? box.width : Math.max(1, snapValue(box.width, slot.gridSize));
+  const height = mode === 'position' ? box.height : Math.max(1, snapValue(box.height, slot.gridSize));
+  // Origin snaps in both modes — the mode only decides whether the size may move.
   const left = snapValue(box.left, slot.gridSize);
   const top = snapValue(box.top, slot.gridSize);
-  const width = Math.max(1, snapValue(box.width, slot.gridSize));
-  const height = Math.max(1, snapValue(box.height, slot.gridSize));
   return {
     left: Math.max(0, Math.min(left, canvas.width - width)),
     top: Math.max(0, Math.min(top, canvas.height - height)),
@@ -1239,8 +1259,9 @@ export function alignmentGuides(
 ): Guide[] {
   const out: Guide[] = [];
   const push = (axis: 'x' | 'y', position: number, matchedKey: string) => {
-    if (!out.some((g) => g.axis === axis && g.matchedKey === matchedKey && Math.abs(g.position - positionPx(axis, position, canvas)) < 0.5)) {
-      out.push({ axis, position: positionPx(axis, position, canvas), matchedKey });
+    const percent = positionPx(axis, position, canvas);
+    if (!out.some((g) => g.axis === axis && g.matchedKey === matchedKey && Math.abs(g.position - percent) < 0.5)) {
+      out.push({ axis, position: percent, matchedKey });
     }
   };
   const xs = moving.flatMap((b) => [b.left, b.left + b.width / 2, b.left + b.width]);
@@ -1273,53 +1294,68 @@ function positionPx(axis: 'x' | 'y', position: number, canvas: CanvasSize): numb
 - [ ] **Step 4: Run the test to verify it passes**
 
 Run: `cd frontend-admin && npx vitest run tests/admin/contests/snapping.test.ts`
-Expected: PASS, 8 tests.
+Measured: PASS, 10 tests (the plan's 8 plus the two `mode` cases).
 
 - [ ] **Step 5: Wire snapping and guides into the reducer**
 
-In `editor.ts`, add `guides: Guide[]` to `EditorState` (initialised `[]` by `initialEditor`, cleared with `refusal`), and in the `drag` case map through the snap before clamping, then compute guides for the moved set:
+In `editor.ts`, add `guides: Guide[]` to `EditorState` (initialised `[]` by `initialEditor`, cleared by `select`, `setAspectLock`, `setRotation`, `setScale` and every refusal), and in the `drag` case map through the snap before clamping. `types.ts` gains `import type { Guide } from './snapping'` — safe because `snapping.ts` imports nothing from `types.ts`, so the two do not cycle.
 
 ```typescript
-        const moved = snapBoxToGrid(
+        const snapped = snapBoxToGrid(
           { left: s.x + action.delta.left, top: s.y + action.delta.top, width: s.width, height: s.height },
-          s,
+          s, state.canvas, 'position',
+        );
+        const c = clampBox(snapped, state.canvas);
+        moved.set(s._key, { left: c.x, top: c.y, width: c.width, height: c.height });
+        return { ...s, x: c.x, y: c.y, width: c.width, height: c.height };
+```
+
+The `resize` case is the same with mode `'both'`, except that the editor's floor is
+re-applied *after* the snap:
+
+```typescript
+        // Snap second, then restore the floor: a coarse grid rounds a slot of
+        // 12 px down to 0, and `snapBoxToGrid` can only protect a minimum of 1
+        // because the grid is the slot's own. Broken geometry outranks an
+        // off-grid edge.
+        const snapped = snapBoxToGrid({ left, top, width, height }, s, state.canvas, 'both');
+        const c = clampBox(
+          { ...snapped, width: Math.max(MIN_SLOT_PX, snapped.width), height: Math.max(MIN_SLOT_PX, snapped.height) },
           state.canvas,
         );
-        const c = clampBox(moved, state.canvas);
-        return { ...s, x: c.x, y: c.y };
 ```
 
-and after the map:
+and after each map the guides come from the boxes as stored, with the moved set
+carrying no key so a guide never names the thing being dragged:
 
 ```typescript
-      const guides = alignmentGuides(
-        slots.filter((s) => state.selection.includes(s._key)).map((s) => ({ key: s._key, left: s.x, top: s.y, width: s.width, height: s.height })),
-        slots.filter((s) => !state.selection.includes(s._key)).map((s) => ({ key: s._key, left: s.x, top: s.y, width: s.width, height: s.height })),
-        state.canvas,
-      );
-      return { ...state, slots, guides, refusal: null, revision: state.revision + 1 };
+      return { ...state, slots, guides: guidesFor(state, moved), refusal: null, revision: state.revision + 1 };
 ```
-
-Add two assertions to `editor.test.ts` proving the wiring, since a helper nobody calls is not a feature:
 
 ```typescript
-  it('snaps to the slot grid while dragging, honouring snapToGrid', () => {
-    const base = initialEditor([slot({ snapToGrid: true, gridSize: 50 })], canvas);
-    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 23, top: 12 } });
-    expect([s.slots[0].x % 50, s.slots[0].y % 50]).toEqual([0, 0]);
-  });
-
-  it('reports a guide when the selection lines up with the canvas centre', () => {
-    const base = initialEditor([slot({ x: 536, width: 10 })], canvas);
-    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 4, top: 0 } });
-    expect(s.guides.some((g) => g.axis === 'x' && g.matchedKey === 'canvas')).toBe(true);
-  });
+function guidesFor(state: EditorState, moved: Map<string, TemplateBox>): Guide[] {
+  if (moved.size === 0) return [];
+  const others = state.slots
+    .filter((s) => !moved.has(s._key))
+    .map((s) => ({ key: s._key, left: s.x, top: s.y, width: s.width, height: s.height }));
+  return alignmentGuides([...moved.values()], others, state.canvas);
+}
 ```
 
-- [ ] **Step 6: Run the whole admin suite and commit**
+Five assertions go into `editor.test.ts` (the plan asked for two), under
+`describe('snapping wiring')`: grid snap on drag with an unsnapped control, size
+snap on resize, the minimum-size case the ordering bug produced, a neighbour guide
+naming `'b'`, and guides cleared by the next `select`.
+
+- [ ] **Step 6: Run the whole admin suite, type-check, and commit**
 
 Run: `cd frontend-admin && npx vitest run tests/admin`
-Expected: the runnable files pass; report the count (previously 4 files / 70 tests).
+Measured: 7 files / 107 tests passed, the same 10 `Failed to start forks worker`
+files as the baseline, suite `rc=1` for that pre-existing reason. The last total this
+plan recorded is Task 3's 5 files / 73 tests; 73 + `editor.test.ts` 24 +
+`snapping.test.ts` 10 = 107 accounts for every file, so nothing was silently dropped.
+
+Run: `cd frontend-admin && npm run type-check` → `rc=0`.
 
 ```bash
 git add frontend-admin/src/lib/template-layout/ frontend-admin/tests/admin/contests/
@@ -1330,6 +1366,38 @@ with nothing setting them; the reducer now honours both per slot and surfaces
 edge/centre guides. Guides come back as percentages so the component draws them
 without a second conversion."
 ```
+
+**Execution record (2026-11-29).** Four things the plan got wrong, each caught by
+running it:
+
+1. `snapValue` as written returned `-0` for `snapValue(-3, 10)`, and
+   `expect(-0).toBe(0)` fails under `Object.is`. Zero now comes back unsigned.
+2. `snapBoxToGrid(box, slot, canvas)` snapped width and height unconditionally, so
+   wiring it into `drag` — which the plan does literally — would have *resized* a
+   slot during a move. A fourth parameter `mode: 'position' | 'both'` separates the
+   two callers; `drag` passes `'position'`.
+3. The plan's `resize` order (floor, then snap) lets a coarse grid destroy the
+   floor: 300×400 dragged to `MIN_SLOT_PX` on a 25 px grid snapped 12 → 0 → the
+   helper's own `Math.max(1, …)` → 1 px. Red measured as
+   `AssertionError: expected 1 to be 12`; the reducer now re-applies the floor after
+   the snap.
+4. Guides came from `slots` in the plan, which includes unselected slots that did
+   not move, and gave the moving boxes a `key` so a guide could name the very slot
+   being dragged. Both fixed via `guidesFor(state, moved)`, keyed on the map of
+   boxes the gesture actually wrote.
+
+Mutation proof, both against `editor.test.ts` (24 tests), file restored to
+`sha256 a711c0f8…` afterwards:
+
+- `snapBoxToGrid(…)` bypassed in both geometry cases → **3 failed / 21 passed**.
+- `guides: guidesFor(state, moved)` → `guides: []` → **2 failed / 22 passed**.
+
+The `{ ...guarded, guides: [] }` on the refusal paths has no reachable witness today:
+guides exist only after an accepted gesture, an accepted gesture cannot have a locked
+slot in its selection (that is what the guard checks), so any later refusal must come
+after a `select`, which already clears them. The explicit clear stays because the
+invariant is worth stating per return rather than depending on the call order — and
+Task 7 adds actions that mutate slots without a guard of their own.
 
 ---
 
