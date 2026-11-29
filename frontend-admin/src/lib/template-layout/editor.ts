@@ -16,10 +16,18 @@ import type { CanvasSize, TemplateBox } from './vendor/layout-core';
 import { alignmentGuides, snapBoxToGrid } from './snapping';
 import type { Guide } from './snapping';
 import { MIN_SLOT_PX, SCALE_BOUNDS } from './types';
-import type { EditorAction, EditorSlot, EditorState } from './types';
+import type { CommittedSlot, EditorAction, EditorSlot, EditorState, ZMode } from './types';
+
+/**
+ * Undo depth, in gestures. Fifty is the "an hour of dragging must not grow the tab's
+ * memory without bound" number: one entry is a slot array, and a template holds a
+ * handful of slots, so fifty is kilobytes — while anything under a dozen would have
+ * the admin lose work to a stray click.
+ */
+const HISTORY_LIMIT = 50;
 
 export function initialEditor(slots: EditorSlot[], canvas: CanvasSize): EditorState {
-  return { slots, canvas, selection: [], refusal: null, revision: 0, guides: [] };
+  return { slots, canvas, selection: [], refusal: null, revision: 0, guides: [], past: [], future: [] };
 }
 
 export function selectedKeys(state: EditorState): string[] {
@@ -46,6 +54,61 @@ function guidesFor(state: EditorState, moved: Map<string, TemplateBox>): Guide[]
     .filter((s) => !moved.has(s._key))
     .map((s) => ({ key: s._key, left: s.x, top: s.y, width: s.width, height: s.height }));
   return alignmentGuides([...moved.values()], others, state.canvas);
+}
+
+/**
+ * A gesture the admin can undo. Slots only: selection, refusal and guides are view
+ * state, so restoring geometry must not change what is selected. Every accepting
+ * geometry case goes through here, which is what makes "a refused gesture is not on
+ * the stack" structural — the refusal paths return before reaching it.
+ */
+function withHistory(state: EditorState, slots: EditorSlot[], guides: Guide[] = []): EditorState {
+  return {
+    ...state,
+    slots,
+    guides,
+    refusal: null,
+    revision: state.revision + 1,
+    past: [...state.past, state.slots].slice(-HISTORY_LIMIT),
+    future: [],
+  };
+}
+
+/** Current paint order, ties broken by `slot_order` so the list is deterministic. */
+function paintOrder(slots: EditorSlot[]): EditorSlot[] {
+  return [...slots].sort((a, b) => a.zIndex - b.zIndex || a.slotOrder - b.slotOrder);
+}
+
+/**
+ * Rewrite the stack as 0..n-1 in the order the editor now believes in.
+ *
+ * `z_index` is a plain integer with no unique constraint (20260405700000:121) and the
+ * renderer sorts by it, so two slots at the same value have a winner only the database
+ * knows. A "raise" that landed on a tie would read as a dead button. Re-numbering
+ * preserves the relative order of everything the admin did not touch and retires any
+ * legacy gaps or ties on the way through.
+ */
+function restack(order: EditorSlot[]): EditorSlot[] {
+  return order.map((s, i) => (s.zIndex === i ? s : { ...s, zIndex: i }));
+}
+
+/**
+ * Shift the selected block one place up (dir 1) or down (dir -1). Iterating from the
+ * far end is what lets a two-slot selection move as a unit instead of the first slot
+ * walking past the second.
+ */
+function shift(rank: EditorSlot[], isSelected: (s: EditorSlot) => boolean, dir: 1 | -1): EditorSlot[] {
+  const out = [...rank];
+  if (dir === 1) {
+    for (let i = out.length - 2; i >= 0; i--) {
+      if (isSelected(out[i]) && !isSelected(out[i + 1])) [out[i], out[i + 1]] = [out[i + 1], out[i]];
+    }
+  } else {
+    for (let i = 1; i < out.length; i++) {
+      if (isSelected(out[i]) && !isSelected(out[i - 1])) [out[i], out[i - 1]] = [out[i - 1], out[i]];
+    }
+  }
+  return out;
 }
 
 export function reduceEditor(state: EditorState, action: EditorAction): EditorState {
@@ -78,7 +141,7 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
         moved.set(s._key, { left: c.x, top: c.y, width: c.width, height: c.height });
         return { ...s, x: c.x, y: c.y, width: c.width, height: c.height };
       });
-      return { ...state, slots, guides: guidesFor(state, moved), refusal: null, revision: state.revision + 1 };
+      return withHistory(state, slots, guidesFor(state, moved));
     }
 
     case 'setAspectLock':
@@ -123,7 +186,7 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
         moved.set(s._key, { left: c.x, top: c.y, width: c.width, height: c.height });
         return { ...s, x: c.x, y: c.y, width: c.width, height: c.height };
       });
-      return { ...state, slots, guides: guidesFor(state, moved), refusal: null, revision: state.revision + 1 };
+      return withHistory(state, slots, guidesFor(state, moved));
     }
 
     case 'setRotation': {
@@ -134,7 +197,7 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
       if (action.snap && action.snap > 0) degrees = Math.round(degrees / action.snap) * action.snap;
       degrees = ((Math.round(degrees) % 360) + 360) % 360;
       const slots = state.slots.map((s) => (state.selection.includes(s._key) ? { ...s, rotation: degrees } : s));
-      return { ...state, slots, guides: [], refusal: null, revision: state.revision + 1 };
+      return withHistory(state, slots);
     }
 
     case 'setScale': {
@@ -143,7 +206,125 @@ export function reduceEditor(state: EditorState, action: EditorAction): EditorSt
       if (guarded) return { ...guarded, guides: [] };
       const scale = Math.min(SCALE_BOUNDS.max, Math.max(SCALE_BOUNDS.min, action.scale));
       const slots = state.slots.map((s) => (state.selection.includes(s._key) ? { ...s, scale } : s));
-      return { ...state, slots, guides: [], refusal: null, revision: state.revision + 1 };
+      return withHistory(state, slots);
+    }
+
+    case 'setZ': {
+      if (state.selection.length === 0) return state;
+      const guarded = refusalFor(state);
+      if (guarded) return { ...guarded, guides: [] };
+      const hit = (s: EditorSlot) => state.selection.includes(s._key);
+      const rank = paintOrder(state.slots);
+      const moving = rank.filter(hit);
+      const still = rank.filter((s) => !hit(s));
+      const order: Record<ZMode, EditorSlot[]> = {
+        front: [...still, ...moving],
+        back: [...moving, ...still],
+        raise: shift(rank, hit, 1),
+        lower: shift(rank, hit, -1),
+      };
+      // Write the new numbers back onto the slots in their original array order: the
+      // page renders `slotDrafts` in array order, so returning the paint order here
+      // would make the list below the canvas reshuffle every time a button was clicked.
+      const z = new Map(restack(order[action.mode]).map((s) => [s._key, s.zIndex]));
+      const slots = state.slots.map((s) => (s.zIndex === z.get(s._key) ? s : { ...s, zIndex: z.get(s._key) as number }));
+      return withHistory(state, slots);
+    }
+
+    /** Arrow keys. A nudge is a drag, so it inherits the clamping and the grid. */
+    case 'nudge':
+      return reduceEditor(state, { type: 'drag', delta: { left: action.dx, top: action.dy } });
+
+    case 'addSlot': {
+      /*
+       * Every column is stated because the slot writer replaces rows rather than
+       * merging them (page.tsx:288 says the same of newDraft), and an unstated one
+       * silently reverts. Two deliberate differences from newDraft: the slot is named
+       * and sized against the canvas, so the box the admin just dropped is visible and
+       * survives `saveSlots`'s "Every slot needs a name" check; and there is no `id`,
+       * because that field belongs to the server — `toDraft` derives `_key` from a real
+       * row and the save strips `id` at :388, and `crypto.randomUUID` is not available
+       * outside a secure context anyway.
+       */
+      const key = `new-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const created: EditorSlot = {
+        _key: key,
+        slotName: `Slot ${state.slots.length + 1}`,
+        slotType: 'custom',
+        slotOrder: state.slots.length,
+        x: 0, y: 0,
+        width: Math.round(state.canvas.width * 0.2), height: Math.round(state.canvas.height * 0.2),
+        rotation: 0,
+        zIndex: Math.max(-1, ...state.slots.map((s) => s.zIndex)) + 1,
+        scale: 1, cropMode: 'cover', borderRadius: 0, opacity: 1,
+        imageUrl: null, anchor: 'auto', bleed: false, faceProtect: true,
+        snapToGrid: false, gridSize: 10, locked: false,
+      };
+      return { ...withHistory(state, [...state.slots, created]), selection: [key] };
+    }
+
+    case 'deleteSelected': {
+      const victims = state.slots.filter((s) => state.selection.includes(s._key));
+      if (victims.length === 0) return state;
+      // Activation is the reason this is the editor's rule and not the route's: the
+      // console can save a template the backend will never turn on (contests require a
+      // contestant slot to render a ballot), and nothing else warns about it.
+      const keepsContestant = state.slots.some((s) => s.slotType === 'contestant' && !state.selection.includes(s._key));
+      if (!keepsContestant && victims.some((s) => s.slotType === 'contestant')) {
+        return { ...state, guides: [], refusal: { key: victims[0]._key, reason: 'a template needs at least one contestant slot to be activated' } };
+      }
+      const blocked = victims.find((s) => s.locked);
+      if (blocked) return { ...state, guides: [], refusal: { key: blocked._key, reason: 'a published template is read-only until a new version is drafted' } };
+      return {
+        ...withHistory(state, state.slots.filter((s) => !state.selection.includes(s._key))),
+        selection: [],
+      };
+    }
+
+    case 'undo': {
+      if (state.past.length === 0) return state;
+      const previous = state.past[state.past.length - 1];
+      return {
+        ...state,
+        slots: previous,
+        past: state.past.slice(0, -1),
+        future: [state.slots, ...state.future],
+        // A slot the redo later brings back is unselected by the filter above and
+        // reselected by nothing: geometry returns, the selection does not chase it.
+        selection: state.selection.filter((k) => previous.some((s) => s._key === k)),
+        guides: [],
+        refusal: null,
+        // `revision` drives the debounced backdrop (spec D1). Undoing without it would
+        // leave the composite preview showing the geometry that no longer exists.
+        revision: state.revision + 1,
+      };
+    }
+
+    case 'redo': {
+      if (state.future.length === 0) return state;
+      const [next, ...rest] = state.future;
+      return {
+        ...state,
+        slots: next,
+        past: [...state.past, state.slots].slice(-HISTORY_LIMIT),
+        future: rest,
+        selection: state.selection.filter((k) => next.some((s) => s._key === k)),
+        guides: [],
+        refusal: null,
+        revision: state.revision + 1,
+      };
     }
   }
+}
+
+/**
+ * The draft shape `replaceTemplateSlots` wants: every column stated, no view fields.
+ * `_key` and `id` stay because the page keys its drafts by the first (`SlotDraft`,
+ * page.tsx:41) and its save strips the second at :388 — dropping either here would be
+ * a second translation to keep in sync. `locked` goes for the opposite reason: it is
+ * derived from the template row on every render, so a copy in the drafts could
+ * outlive the state it came from.
+ */
+export function commitEditor(state: EditorState): CommittedSlot[] {
+  return state.slots.map(({ aspectLock, locked, ...rest }) => rest);
 }

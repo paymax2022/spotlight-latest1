@@ -10,7 +10,7 @@
  * promises is a function call in this file.
  */
 import { describe, expect, it } from 'vitest';
-import { initialEditor, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
+import { commitEditor, initialEditor, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
 import { MIN_SLOT_PX, SCALE_BOUNDS } from '@/lib/template-layout/types';
 import type { EditorSlot } from '@/lib/template-layout/types';
 
@@ -214,5 +214,161 @@ describe('rotate and scale', () => {
     const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'setScale', scale: 1.5 });
     expect(s.slots[0].scale).toBe(1);
     expect(s.refusal?.key).toBe('a');
+  });
+});
+
+describe('z-order', () => {
+  it('front raises above every other slot', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setZ', mode: 'front' });
+    expect(s.slots[0].zIndex).toBeGreaterThan(s.slots[1].zIndex);
+  });
+
+  it('back goes below', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'b' }), { type: 'setZ', mode: 'back' });
+    expect(s.slots[1].zIndex).toBeLessThan(s.slots[0].zIndex);
+  });
+
+  /**
+   * `raise` is one step in the paint order, not `+1` on the column: two slots at the
+   * same `z_index` (and the fixture starts both at 0) have no defined winner, so a
+   * step that landed on a tie would look to the admin like nothing happened. The
+   * whole stack is re-numbered 0..n-1 instead, which is order-preserving for the
+   * slots nobody touched and makes a tie impossible to store.
+   */
+  it('raise swaps with the neighbour above, even when the two were tied', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setZ', mode: 'raise' });
+    expect(s.slots[0].zIndex).toBe(1);
+    expect(s.slots[1].zIndex).toBe(0);
+  });
+
+  it('lower is the mirror, and leaves a slot already at the back alone', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'b' }), { type: 'setZ', mode: 'lower' });
+    expect(s.slots[1].zIndex).toBe(0);
+    expect(s.slots[0].zIndex).toBe(1);
+    const bottom = reduceEditor(s, { type: 'setZ', mode: 'lower' });
+    expect(bottom.slots[1].zIndex).toBe(0);
+  });
+
+  /** Found by running it: re-stacking by paint order also *reordered the array*, which is the list the admin reads. */
+  it('changes the numbers, never the draft order', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setZ', mode: 'front' });
+    expect(s.slots.map((x) => x._key)).toEqual(['a', 'b']);
+  });
+});
+
+describe('nudge, add, delete', () => {
+  it('moves 1px, and 10 with the coarse step', () => {
+    const one = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'nudge', dx: 1, dy: 0 });
+    expect(one.slots[0].x).toBe(101);
+    const ten = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'nudge', dx: 10, dy: 0 });
+    expect(ten.slots[0].x).toBe(110);
+  });
+
+  /**
+   * The defaults follow `newDraft` (page.tsx:47-69) where the columns are concerned —
+   * every one stated, because the writer replaces rows — but not where it is merely a
+   * placeholder: a new slot is named and sized against the canvas so the admin can see
+   * and save the box they just dropped, and it gets no `id` because `id` is the server's
+   * (`toDraft` derives `_key` from a real row, and saveSlots strips the field at :388).
+   */
+  it('adds a slot after the last, states every column, and selects it', () => {
+    const s = reduceEditor(start(), { type: 'addSlot' });
+    expect(s.slots).toHaveLength(3);
+    expect(selectedKeys(s)).toEqual([s.slots[2]._key]);
+    expect(s.slots[2].slotType).toBe('custom');
+    expect(s.slots[2].slotName).toBe('Slot 3');
+    expect(s.slots[2].snapToGrid).toBe(false);
+    expect(s.slots[2].gridSize).toBe(10);
+    expect(s.slots[2].imageUrl).toBeNull();
+    expect(s.slots[2].id).toBeUndefined();
+    expect([s.slots[2].width, s.slots[2].height]).toEqual([216, 270]);
+    expect(s.slots[2].slotOrder).toBe(2);
+    expect(s.slots[2].zIndex).toBeGreaterThan(s.slots[0].zIndex);
+  });
+
+  it('deletes exactly the selection', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'deleteSelected' });
+    expect(s.slots.map((x) => x._key)).toEqual(['b']);
+    expect(selectedKeys(s)).toEqual([]);
+  });
+
+  it('refuses to delete the last contestant slot, because activation needs one', () => {
+    const base = initialEditor([slot({ slotType: 'contestant' })], canvas);
+    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'deleteSelected' });
+    expect(s.slots).toHaveLength(1);
+    expect(s.refusal?.reason).toContain('contestant');
+  });
+
+  /** The activation rule is checked first, so a locked non-contestant is the way to see this one. */
+  it('refuses to delete a locked slot', () => {
+    const base = initialEditor([
+      slot({ slotType: 'contestant' }),
+      slot({ _key: 'b', id: '22222222-2222-4222-8222-222222222222', slotType: 'custom', locked: true }),
+    ], canvas);
+    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'b' }), { type: 'deleteSelected' });
+    expect(s.slots).toHaveLength(2);
+    expect(s.refusal).toEqual({ key: 'b', reason: expect.stringContaining('read-only') });
+  });
+});
+
+describe('undo and redo', () => {
+  const moved = () => reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 40, top: 40 } });
+
+  it('returns the geometry to the previous gesture', () => {
+    expect(reduceEditor(moved(), { type: 'undo' }).slots[0].x).toBe(100);
+  });
+
+  it('reapplies it', () => {
+    const back = reduceEditor(moved(), { type: 'undo' });
+    expect(reduceEditor(back, { type: 'redo' }).slots[0].x).toBe(140);
+  });
+
+  it('does nothing at the ends of the stack', () => {
+    expect(reduceEditor(start(), { type: 'undo' }).slots).toEqual(start().slots);
+    const s = moved();
+    expect(reduceEditor(s, { type: 'redo' })).toBe(s);
+  });
+
+  /** `revision` drives the debounced backdrop (spec D1); an undo that left it alone would show the pre-undo composite. */
+  it('bumps the revision so the composite preview refreshes', () => {
+    const s = moved();
+    const back = reduceEditor(s, { type: 'undo' });
+    expect(back.revision).toBe(s.revision + 1);
+    expect(reduceEditor(back, { type: 'redo' }).revision).toBe(back.revision + 1);
+  });
+
+  /** The guard is the point of `withHistory`: a gesture that did nothing must not be a step. */
+  it('never puts a refused gesture on the stack', () => {
+    const base = initialEditor([slot({ locked: true })], canvas);
+    const refused = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'drag', delta: { left: 30, top: 30 } });
+    expect(refused.past).toEqual([]);
+    expect(reduceEditor(refused, { type: 'undo' })).toBe(refused);
+  });
+
+  it('keeps at most 50 steps so an hour of dragging cannot grow without bound', () => {
+    let s = reduceEditor(start(), { type: 'select', key: 'a' });
+    for (let i = 0; i < 60; i++) s = reduceEditor(s, { type: 'nudge', dx: 1, dy: 0 });
+    expect(s.past.length).toBeLessThanOrEqual(50);
+    for (let i = 0; i < 60; i++) s = reduceEditor(s, { type: 'undo' });
+    expect(s.slots[0].x).toBe(110);
+  });
+});
+
+describe('commit', () => {
+  it('drops view-only fields so the PUT payload keeps the exact column set', () => {
+    const committed = reduceEditor(start(), { type: 'addSlot' });
+    const out = commitEditor(committed)[0];
+    expect(out).not.toHaveProperty('locked');
+    expect(out).not.toHaveProperty('aspectLock');
+    expect(out).toHaveProperty('snapToGrid');
+  });
+
+  /** The output is `SlotDraft[]`, which page.tsx keys by `_key` and saves minus `id`. */
+  it('keeps the fields the page needs to keep rendering the list', () => {
+    const out = commitEditor(start());
+    expect(out).toHaveLength(2);
+    expect(out[0]._key).toBe('a');
+    expect(out[0].id).toBe('11111111-1111-4111-8111-111111111111');
+    expect(out[1].id).toBe('22222222-2222-4222-8222-222222222222');
   });
 });
