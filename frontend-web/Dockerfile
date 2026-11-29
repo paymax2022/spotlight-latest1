@@ -45,6 +45,20 @@ ENV HOSTNAME=0.0.0.0
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+# Overlay text is drawn through librsvg, which resolves families via fontconfig. The
+# base image has neither /etc/fonts nor any font, so without these lines every
+# `font-family` in `buildTextOverlaySVG` — and every weight — renders the same fallback
+# sliver. Verified against this exact image: bare `node:26-alpine` produced an identical
+# raster for "Kumbh Sans" and "Arial", normal and bold.
+#
+# `fc-cache` runs as root and writes its cache to /var/cache/fontconfig, which is
+# world-readable, so the `USER node` renderer below still finds it. This is a build step,
+# not an environment variable: nothing has to be set in Railway for the font to work.
+RUN apk add --no-cache fontconfig \
+ && mkdir -p /usr/local/share/fonts/kumbh \
+ && cp /app/public/assets/fonts/KumbhSans.ttf /usr/local/share/fonts/kumbh/KumbhSans.ttf \
+ && chmod -R a+rX /usr/local/share/fonts/kumbh \
+ && fc-cache -f
 # Run as the built-in non-root `node` user (trivy DS-0002). The COPYs above use
 # --chown because Next writes to .next/cache at runtime; root-owned files would
 # turn a clean image into a runtime permission failure. The service binds a

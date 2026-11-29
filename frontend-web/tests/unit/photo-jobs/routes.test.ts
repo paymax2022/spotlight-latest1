@@ -50,12 +50,20 @@ const r2 = vi.hoisted(() => ({
  */
 const supabase = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
 
+/**
+ * B2's font census shells out to `fc-match`, which is whatever this machine happens to have.
+ * The route's job is to turn a verdict into a blocker, so the verdict is stubbed here and the
+ * parsing is tested where it belongs — tests/unit/contests/font-determinism.spec.ts.
+ */
+const fontVerify = vi.hoisted(() => ({ readFontCensus: vi.fn() }));
+
 vi.mock('@/src/server/photo-jobs/job-store', () => store);
 vi.mock('@/src/server/photo-jobs/worker', () => worker);
 vi.mock('@/src/lib/auth/server', () => auth);
 vi.mock('@/src/server/admin/auth', () => adminAuth);
 vi.mock('@/src/lib/storage/r2', () => r2);
 vi.mock('@/lib/supabase/server', () => supabase);
+vi.mock('@/src/lib/media/font-verify', () => fontVerify);
 
 import { GET, POST } from '@/app/api/photo-jobs/[id]/route';
 import { GET as LATEST } from '@/app/api/photo-jobs/latest/route';
@@ -139,6 +147,19 @@ beforeEach(() => {
         },
       }),
     }),
+  });
+  // The happy path: the font is installed and both weights resolve, so no font blocker may
+  // appear. The flipped case is at the end of the config describe block.
+  fontVerify.readFontCensus.mockReturnValue({
+    family: 'Kumbh Sans',
+    filePresent: true,
+    fileBytes: 118796,
+    sha256Matches: true,
+    toolAvailable: true,
+    normal: { requested: '"Kumbh Sans"', family: 'Kumbh Sans', style: 'Regular', file: '/usr/local/share/fonts/kumbh/KumbhSans.ttf', matched: true, error: null },
+    bold: { requested: '"Kumbh Sans:bold"', family: 'Kumbh Sans', style: 'Bold', file: '/usr/local/share/fonts/kumbh/KumbhSans.ttf', matched: true, error: null },
+    complete: true,
+    notes: [],
   });
   store.listPhotoAssets.mockResolvedValue([]);
   store.photoJobSummary.mockResolvedValue({ queued: 0, processing: 0, failed: 0, paused: 0, ready: 0 });
@@ -372,14 +393,26 @@ describe('GET /api/admin/photo-config-status', () => {
   // fault), and a probe that only runs when an admin presses preview cannot tell
   // the operator about it before a contestant notices.
 
-  function census(rows: any[] | null, error: any = null) {
+  function census(rows: any[] | null, error: any = null, overlayRows: any[] | null = null, overlayError: any = null) {
     const seen: { table: string; columns: string; filter: { column: string; values: unknown[] }; limit?: number }[] = [];
     supabase.createAdminClient.mockReturnValue({
       from: (table: string) => ({
         select: (columns: string) => ({
           in: (column: string, values: unknown[]) => {
             const entry: any = { table, columns, filter: { column, values } };
-            const result = Promise.resolve(error ? { data: null, error } : { data: rows ?? [], error: null });
+            // B2 adds a second census read, and it answers `[]` unless a case asks otherwise:
+            // a template row is not an overlay row, and letting the same fixture come back for
+            // both tables would make every existing case look overlay-bearing.
+            const isOverlay = table === 'template_text_overlays';
+            const result = Promise.resolve(
+              isOverlay
+                ? overlayError
+                  ? { data: null, error: overlayError }
+                  : { data: overlayRows ?? [], error: null }
+                : error
+                  ? { data: null, error }
+                  : { data: rows ?? [], error: null },
+            );
             // `.limit()` is recorded because it is the difference between a census
             // and an unbounded select on a diagnostics page, and the only way a
             // dropped cap shows up as a failing assertion instead of a slower page.
@@ -420,7 +453,8 @@ describe('GET /api/admin/photo-config-status', () => {
 
     // The filter is the point of the read: an archived row is history, and
     // counting it would report a broken frame that no contest can resolve.
-    expect(seen).toHaveLength(1);
+    // Two reads now: the templates, then the overlay rows belonging to them.
+    expect(seen).toHaveLength(2);
     expect(seen[0].table).toBe('contest_templates');
     expect(seen[0].filter).toEqual({ column: 'status', values: ['active', 'draft'] });
     // Not `select('*')`: the census needs four columns per row, and a configuration
@@ -429,6 +463,14 @@ describe('GET /api/admin/photo-config-status', () => {
     expect(seen[0].columns).toContain('template_url');
     expect(seen[0].columns).not.toBe('*');
     expect(typeof seen[0].limit).toBe('number');
+    // B2's second census is scoped by the ids the first one produced — not a blanket count of
+    // the table, which would include drafts nobody renders and archived history alike.
+    expect(seen[1].table).toBe('template_text_overlays');
+    expect(seen[1].columns).toBe('template_id');
+    expect(seen[1].filter).toEqual({ column: 'template_id', values: [uuid] });
+    expect(typeof seen[1].limit).toBe('number');
+    expect(body.overlays).toMatchObject({ counted: true, bearingTemplates: 0, overlayRows: 0 });
+    expect(body.fonts).toMatchObject({ family: 'Kumbh Sans', complete: true, source: 'container-fc-match' });
   });
 
   it('names the host and the reason for a frame the reader will refuse', async () => {
@@ -508,6 +550,72 @@ describe('GET /api/admin/photo-config-status', () => {
     const body = await res.json();
     expect(body.templates).toMatchObject({ counted: false, activeCount: 0, readableCount: 0, refused: [] });
     expect(body.blockers.join(' ')).toContain('templates could not be counted');
+  });
+
+  // ─── B2: the font verdict is gated on the overlays that need it ─────────────
+  //
+  // Task 0 measured that a bare `node:26-alpine` runtime resolves no family and no weight, so
+  // the census is pessimistic by default in a container built before the Dockerfile step. That
+  // is environment truth, not a defect the operator caused — and on a deployment whose live
+  // templates carry no authored text, saying "the font is missing" as a blocker is a banner
+  // nobody can act on. These two cases are the difference between a diagnostic and noise.
+
+  const brokenFont = {
+    family: 'Kumbh Sans',
+    filePresent: false,
+    fileBytes: null,
+    sha256Matches: false,
+    toolAvailable: false,
+    normal: { requested: '"Kumbh Sans"', family: null, style: null, file: null, matched: false, error: 'spawnSync fc-match ENOENT' },
+    bold: { requested: '"Kumbh Sans:bold"', family: null, style: null, file: null, matched: false, error: 'spawnSync fc-match ENOENT' },
+    complete: false,
+    notes: ['fontconfig is not installed in this container, so family and weight are decided by librsvg’s fallback'],
+  };
+
+  it('blocks on the font only when a live template actually carries overlay text', async () => {
+    fontVerify.readFontCensus.mockReturnValue(brokenFont);
+    census([frame()], null, [{ template_id: uuid }, { template_id: uuid }]);
+
+    const body = await (await CONFIG(configRequest())).json();
+    expect(body.overlays).toMatchObject({ counted: true, bearingTemplates: 1, overlayRows: 2 });
+    expect(body.fonts.complete).toBe(false);
+    const blockers = body.blockers.join(' ');
+    expect(blockers).toContain('1 active template(s) carry overlay text');
+    expect(blockers).toContain('Kumbh Sans');
+    // Names the fix as a rebuild, not a variable: the memory of this feature's first attempt
+    // is a `RAILWAY_*`-style env hunt that could never have worked.
+    expect(blockers).toMatch(/no fontconfig/);
+    expect(blockers).toMatch(/apk add fontconfig/);
+  });
+
+  it('reports the same broken font without a blocker when no template has overlays', async () => {
+    fontVerify.readFontCensus.mockReturnValue(brokenFont);
+    census([frame()], null, []);
+
+    const body = await (await CONFIG(configRequest())).json();
+    expect(body.overlays).toMatchObject({ counted: true, bearingTemplates: 0, overlayRows: 0 });
+    // The verdict is still published — an operator asking "is the font fine?" gets `false`
+    // rather than a page that implies it never checked.
+    expect(body.fonts.complete).toBe(false);
+    expect(body.blockers.join(' ')).not.toMatch(/font/i);
+  });
+
+  it('says the overlay count failed, with its code, rather than reporting zero text', async () => {
+    census([frame()], null, null, { code: '42P01', message: 'relation "template_text_overlays" does not exist' });
+
+    const body = await (await CONFIG(configRequest())).json();
+    expect(body.overlays).toMatchObject({ counted: false, code: '42P01' });
+    expect(body.blockers.join(' ')).toContain('Overlay text could not be counted');
+  });
+
+  it('skips the overlay read entirely when nothing is active', async () => {
+    const seen = census([frame({ id: 'd1', status: 'draft' })]);
+    const body = await (await CONFIG(configRequest())).json();
+    // `activeIds` is empty, so the second read would be `.in('template_id', [])` — a query that
+    // PostgREST answers as empty but that costs a round trip on every page view to learn.
+    expect(seen).toHaveLength(1);
+    expect(body.overlays).toMatchObject({ counted: true, bearingTemplates: 0 });
+    expect(body.templates).toMatchObject({ activeCount: 0, draftCount: 1 });
   });
 
   it('publishes the renderer\'s own bounds and preset list, verbatim', async () => {

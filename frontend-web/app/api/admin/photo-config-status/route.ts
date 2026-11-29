@@ -29,10 +29,18 @@
  * `status = 'active'` rows, so `draftCount` is something only an admin read can
  * report. `blend` hands the console the renderer's own preset list, numeric
  * bounds and enums instead of letting the studio restate them in another package.
+ *
+ * B2 adds `fonts` and `overlays`, and the pairing is the point. `readFontCensus()` asks the
+ * container what `fc-match` resolves, which is the only honest answer about font_family and
+ * font_weight — but on its own it would flag a missing font on a deployment whose templates
+ * carry no text at all. So the blocker fires on the intersection: overlays that exist AND a
+ * family that cannot be resolved. The verdict stays in the payload either way, because an
+ * operator who has to guess whether the font is fine is an operator who re-deploys.
  */
 import { handleApiError, successResponse } from '@/src/lib/api/responses';
 import { photoProviderConfig } from '@/src/lib/media/provider';
 import { templateImagePlan } from '@/src/lib/media/template-image';
+import { readFontCensus } from '@/src/lib/media/font-verify';
 import { hasR2Config } from '@/src/lib/storage/r2';
 import { BOUNDS, PRESETS, SHADOW_MODES } from '@/src/lib/rendering/blend/params';
 import { createAdminClient } from '@/src/lib/supabase/server';
@@ -54,6 +62,13 @@ const TEMPLATE_CENSUS_LIMIT = 500;
 /** Refused rows are listed for the operator; the counts stay exact either way. */
 const REFUSED_LIST_LIMIT = 20;
 
+/**
+ * Same reasoning as `TEMPLATE_CENSUS_LIMIT`, one number smaller: overlay rows are bounded by
+ * the validator at 12 per template, so a template set of 500 could hold 6,000 of them, and the
+ * census only needs the distinct template ids it is about to count.
+ */
+const OVERLAY_CENSUS_LIMIT = 2000;
+
 interface TemplateCensus {
   counted: boolean;
   activeCount: number;
@@ -67,6 +82,16 @@ interface TemplateCensus {
 }
 
 /**
+ * The census read and the ids it saw, kept apart because only one of them belongs in the
+ * payload. `activeIds` feeds the overlay count below; serialising 500 uuids to answer a
+ * question nobody on the page asked would make this the largest field in the response.
+ */
+interface TemplateCensusResult {
+  census: TemplateCensus;
+  activeIds: string[];
+}
+
+/**
  * Classify the stored template URLs without fetching any of them.
  *
  * `templateImagePlan` is the same predicate `readTemplateImage` runs before it
@@ -77,7 +102,7 @@ interface TemplateCensus {
  * rather than guessed at, because the preview route is the surface that pays a
  * fetch and reports them.
  */
-async function censusTemplates(supabase: ReturnType<typeof createAdminClient>): Promise<TemplateCensus> {
+async function censusTemplates(supabase: ReturnType<typeof createAdminClient>): Promise<TemplateCensusResult> {
   const { data, error } = await supabase
     .from('contest_templates')
     .select('id, name, status, template_url')
@@ -91,14 +116,17 @@ async function censusTemplates(supabase: ReturnType<typeof createAdminClient>): 
     // Postgres SQLSTATE (`42P01` = the migration is not applied here), never the
     // message — the payload's rule is names and verdicts, not values.
     return {
-      counted: false,
-      activeCount: 0,
-      readableCount: 0,
-      draftCount: 0,
-      refused: [],
-      refusedCount: 0,
-      truncated: false,
-      code: error.code ?? 'unknown',
+      census: {
+        counted: false,
+        activeCount: 0,
+        readableCount: 0,
+        draftCount: 0,
+        refused: [],
+        refusedCount: 0,
+        truncated: false,
+        code: error.code ?? 'unknown',
+      },
+      activeIds: [],
     };
   }
 
@@ -127,13 +155,62 @@ async function censusTemplates(supabase: ReturnType<typeof createAdminClient>): 
   }
 
   return {
+    census: {
+      counted: true,
+      activeCount: active.length,
+      readableCount: readable,
+      draftCount: rows.length - active.length,
+      refused,
+      refusedCount,
+      truncated: rows.length === TEMPLATE_CENSUS_LIMIT,
+    },
+    activeIds: active.map((r) => r.id),
+  };
+}
+
+interface OverlayCensus {
+  counted: boolean;
+  /** Active templates holding at least one overlay — the font blocker's denominator. */
+  bearingTemplates: number;
+  /** Overlay rows the renderer would draw for those templates. */
+  overlayRows: number;
+  truncated: boolean;
+  code?: string;
+}
+
+/**
+ * How much authored text the live templates actually carry.
+ *
+ * This is the census that makes the font verdict honest. `readFontCensus()` answers the same
+ * way in a container with no fontconfig whether the deployment has forty overlay-bearing
+ * templates or none, and a diagnostics page that blocks on the first case and stays silent on
+ * the second is a page that trains operators to ignore blockers. Only the intersection is
+ * worth a banner.
+ *
+ * Filtered by the active ids the template census already produced, rather than embedding
+ * `contest_templates(*)` through the FK: PostgREST's reverse join here would apply the
+ * table's public SELECT policy — which answers only `status = 'active'` rows and would make
+ * `draftCount` unprovable, the same reason the census above reads through the service-role
+ * client.
+ */
+async function censusOverlays(supabase: ReturnType<typeof createAdminClient>, activeIds: string[]): Promise<OverlayCensus> {
+  if (activeIds.length === 0) return { counted: true, bearingTemplates: 0, overlayRows: 0, truncated: false };
+  const { data, error } = await supabase
+    .from('template_text_overlays')
+    .select('template_id')
+    .in('template_id', activeIds)
+    .limit(OVERLAY_CENSUS_LIMIT);
+  if (error) {
+    // 42P01 here means migration 20272300000000 has not been applied to this environment —
+    // the same shape the template census reports, with the same reason: a code, not a 500.
+    return { counted: false, bearingTemplates: 0, overlayRows: 0, truncated: false, code: error.code ?? 'unknown' };
+  }
+  const rows = data ?? [];
+  return {
     counted: true,
-    activeCount: active.length,
-    readableCount: readable,
-    draftCount: rows.length - active.length,
-    refused,
-    refusedCount,
-    truncated: rows.length === TEMPLATE_CENSUS_LIMIT,
+    bearingTemplates: new Set(rows.map((r) => r.template_id)).size,
+    overlayRows: rows.length,
+    truncated: rows.length === OVERLAY_CENSUS_LIMIT,
   };
 }
 
@@ -143,7 +220,13 @@ export async function GET(request: Request) {
 
     const provider = photoProviderConfig();
     const summary = await photoJobSummary();
-    const templates = await censusTemplates(createAdminClient());
+    // One client for both reads: `createAdminClient()` mints a fresh service-role PostgREST
+    // caller per call, and the two censuses are the same query pattern against the same
+    // database — nothing here needs a second identity.
+    const client = createAdminClient();
+    const { census: templates, activeIds } = await censusTemplates(client);
+    const overlays = await censusOverlays(client, activeIds);
+    const fonts = readFontCensus();
     const r2Configured = hasR2Config();
     const publicBaseUrlConfigured = Boolean(process.env.R2_PUBLIC_BASE_URL);
     const paused = summary.paused ?? 0;
@@ -187,6 +270,29 @@ export async function GET(request: Request) {
       );
     }
 
+    // B2's two new sentences, and why they are conditional. `readFontCensus()` reports
+    // environment truth — bare `node:26-alpine` resolves no family and no weight — so an
+    // unconditional font blocker would sit on every deployment until the image change lands,
+    // including the ones with no authored text to draw. A blocker an operator cannot act on is
+    // worse than no blocker, because it teaches them to read the list as noise. The count read
+    // failing is checked first: an uncounted table cannot certify that nobody needs the font.
+    if (!overlays.counted) {
+      blockers.push(
+        `Overlay text could not be counted — the template_text_overlays read failed (code ${overlays.code}). ` +
+          'Apply the contest-template migrations, then reload this page.',
+      );
+    } else if (overlays.bearingTemplates > 0 && !fonts.complete) {
+      blockers.push(
+        fonts.toolAvailable
+          ? `${overlays.bearingTemplates} active template(s) carry overlay text this container cannot resolve to ` +
+            `“${fonts.family}” (${fonts.normal.error ?? `fontconfig answered ${fonts.normal.family ?? 'no match'}`}); ` +
+            'the composite draws that text in a substitute family.'
+          : `${overlays.bearingTemplates} active template(s) carry overlay text, but this image has no fontconfig, ` +
+            `so “${fonts.family}” and its weights cannot be resolved at all. Rebuild the runtime image with the ` +
+            'font step (apk add fontconfig, then fc-cache) — no environment variable fixes this.',
+      );
+    }
+
     return successResponse({
       provider: {
         configured: provider.configured,
@@ -227,6 +333,18 @@ export async function GET(request: Request) {
         source: 'url-shape',
         note:
           'Every verdict here is derived from the URL stored on the row, with no fetch: it is the same predicate the compositor runs before it spends a request. A frame that passes can still fail to download; the studio preview is where that answer comes from.',
+      },
+      fonts: {
+        // What this container would actually render, not what the Dockerfile claims. `notes`
+        // carries the two soft failures (no fontconfig; identical style for both weights) so the
+        // page can explain a `complete: false` without an operator reading source.
+        ...fonts,
+        source: 'container-fc-match',
+      },
+      overlays: {
+        ...overlays,
+        note:
+          'Counts the overlay rows belonging to the active templates above. Zero is a normal state: it means no authored text, not broken text.',
       },
       blend: {
         // The renderer's own tables, passed through rather than restated, so the
