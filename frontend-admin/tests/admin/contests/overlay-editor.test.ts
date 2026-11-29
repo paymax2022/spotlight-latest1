@@ -18,6 +18,7 @@ import {
   commitOverlayEditor,
   initialOverlayEditor,
   overlayEmBox,
+  overlayPaintOrder,
   reduceOverlayEditor,
 } from '@/lib/template-layout/overlay-editor';
 import type { EditorOverlay } from '@/lib/template-layout/overlay-editor';
@@ -173,6 +174,31 @@ describe('overlayEmBox', () => {
     const box = overlayEmBox(s.overlays[0]);
     expect(box.top + box.height).toBe(canvas.height);
     expect(s.overlays[0].y).toBe(canvas.height);
+  });
+});
+
+/**
+ * The painter's view of the same rows. `imageCompositor.ts:528` sorts a *copy* by `z_index`
+ * ascending before it builds the text layer, and the copy is the part that matters here: the
+ * canvas renders on every pointer sample, so an in-place sort would reorder `state.overlays` —
+ * an array some `past` entry still points at — and quietly rewrite undo history.
+ */
+describe('overlayPaintOrder', () => {
+  it('sorts ascending, whatever order the rows arrived in', () => {
+    const rows = [overlay({ _key: 'mid', zIndex: 5 }), overlay({ _key: 'back', zIndex: -3 }), overlay({ _key: 'front', zIndex: 9 })];
+    expect(overlayPaintOrder(rows).map((o) => o._key)).toEqual(['back', 'mid', 'front']);
+  });
+
+  it('keeps a z tie in the order the server returned it', () => {
+    const rows = [overlay({ _key: 'first', zIndex: 7 }), overlay({ _key: 'second', zIndex: 7 })];
+    expect(overlayPaintOrder(rows).map((o) => o._key)).toEqual(['first', 'second']);
+  });
+
+  it('leaves the caller array alone, because the rows double as undo history', () => {
+    const rows = [overlay({ _key: 'front', zIndex: 9 }), overlay({ _key: 'back', zIndex: 1 })];
+    const before = rows.map((o) => o._key);
+    overlayPaintOrder(rows);
+    expect(rows.map((o) => o._key)).toEqual(before);
   });
 });
 
