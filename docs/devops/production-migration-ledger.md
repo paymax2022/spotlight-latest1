@@ -3784,8 +3784,14 @@ Learned while landing this section's own evidence (PR #1048, squash `22f82de18`,
 none of it is derivable from reading either workflow alone.
 
 **The two gates read different, non-overlapping name sets.** Live branch protection on `main`
-(`gh api repos/…/branches/main/protection`) requires exactly five contexts — `backend`, `frontend-web`,
-`frontend-admin`, `migrations`, `secrets-scan`. `.github/required-checks.txt` lists nine, and **none of the
+(`gh api repos/…/branches/main/protection`) required exactly five contexts **as measured on 2026-11-16** —
+`backend`, `frontend-web`,
+`frontend-admin`, `migrations`, `secrets-scan`. *(Historical from here down: `main` now enforces all
+fourteen `@main` contexts, and `required-checks.txt` carries both sets, so the two gates read the same name
+set — see the status table at the top of
+[docs/launch/BRANCH-PROTECTION.md](../launch/BRANCH-PROTECTION.md). `scripts/ci/check-branch-protection.py`
+compares them on every run precisely so this paragraph cannot silently become true again, and the
+`ci.yml`/`ci-optimized.yml` line numbers below are the 2026-11-16 file, not today's.)* `.github/required-checks.txt` lists nine, and **none of the
 five is among them**: `backend (go build + vet) / verify`, `frontend-admin (type-check) / typecheck`,
 `frontend-web (regression + money + contract + tsc + lint) / verify`, `hygiene (client secrets + live-DB test
 gate + migration versions)`, `migrations (additive-only guard) / guard`, `mobile (whole-app tsc) / typecheck`,
