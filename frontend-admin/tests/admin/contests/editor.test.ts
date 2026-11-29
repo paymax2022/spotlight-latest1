@@ -11,6 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { initialEditor, reduceEditor, selectedKeys } from '@/lib/template-layout/editor';
+import { MIN_SLOT_PX, SCALE_BOUNDS } from '@/lib/template-layout/types';
 import type { EditorSlot } from '@/lib/template-layout/types';
 
 const canvas = { width: 1080, height: 1350 };
@@ -86,5 +87,75 @@ describe('drag-move', () => {
     const s = reduceEditor(start(), { type: 'drag', delta: { left: 30, top: 30 } });
     expect(s.slots).toEqual(start().slots);
     expect(s.refusal).toBeNull();
+  });
+});
+
+describe('resize', () => {
+  const sel = () => reduceEditor(start(), { type: 'select', key: 'a' });
+
+  it('grows width and height from the bottom-right handle', () => {
+    const s = reduceEditor(sel(), { type: 'resize', handle: 'se', delta: { left: 40, top: 50 } });
+    expect([s.slots[0].width, s.slots[0].height]).toEqual([340, 450]);
+    expect([s.slots[0].x, s.slots[0].y]).toEqual([100, 200]);
+  });
+
+  it('moves the origin when resizing from the left or top edge', () => {
+    const s = reduceEditor(sel(), { type: 'resize', handle: 'nw', delta: { left: 30, top: 20 } });
+    expect([s.slots[0].x, s.slots[0].y]).toEqual([130, 220]);
+    expect([s.slots[0].width, s.slots[0].height]).toEqual([270, 380]);
+  });
+
+  it('never inverts: a handle dragged past the opposite edge stops at the minimum', () => {
+    const s = reduceEditor(sel(), { type: 'resize', handle: 'se', delta: { left: -1000, top: -1000 } });
+    expect(s.slots[0].width).toBe(MIN_SLOT_PX);
+    expect(s.slots[0].height).toBe(MIN_SLOT_PX);
+  });
+
+  it('keeps the aspect ratio when aspectLock is on', () => {
+    const withLock = reduceEditor(sel(), { type: 'setAspectLock', key: 'a', locked: true });
+    const s = reduceEditor(withLock, { type: 'resize', handle: 'se', delta: { left: 100, top: 0 } });
+    // 300x400 at 100 px more width → 400 x 533.33 rounded, because height follows width.
+    expect(s.slots[0].width).toBe(400);
+    expect(s.slots[0].height).toBe(533);
+  });
+
+  it('refuses to resize a locked slot', () => {
+    const base = initialEditor([slot({ locked: true })], canvas);
+    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'resize', handle: 'se', delta: { left: 10, top: 10 } });
+    expect([s.slots[0].width, s.slots[0].height]).toEqual([300, 400]);
+    expect(s.refusal?.reason).toContain('read-only');
+  });
+});
+
+describe('rotate and scale', () => {
+  it('stores degrees as given', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setRotation', degrees: 12 });
+    expect(s.slots[0].rotation).toBe(12);
+  });
+
+  it('snaps to the nearest 15° when asked, which is what Shift does', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setRotation', degrees: 22, snap: 15 });
+    expect(s.slots[0].rotation).toBe(15);
+    const up = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setRotation', degrees: 23, snap: 15 });
+    expect(up.slots[0].rotation).toBe(30);
+  });
+
+  it('keeps rotation inside 0-359 so the numeric field and the row agree', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setRotation', degrees: 370 });
+    expect(s.slots[0].rotation).toBe(10);
+  });
+
+  it('clamps scale to the editor bounds, since the column and the writer impose none', () => {
+    const s = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setScale', scale: 9 });
+    expect(s.slots[0].scale).toBe(SCALE_BOUNDS.max);
+    const small = reduceEditor(reduceEditor(start(), { type: 'select', key: 'a' }), { type: 'setScale', scale: 0.1 });
+    expect(small.slots[0].scale).toBe(SCALE_BOUNDS.min);
+  });
+
+  it('refuses both on a locked slot', () => {
+    const base = initialEditor([slot({ locked: true })], canvas);
+    const s = reduceEditor(reduceEditor(base, { type: 'select', key: 'a' }), { type: 'setScale', scale: 1.5 });
+    expect(s.slots[0].scale).toBe(1);
+    expect(s.refusal?.key).toBe('a');
   });
 });
