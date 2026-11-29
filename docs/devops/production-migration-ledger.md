@@ -3396,7 +3396,7 @@ So the plan's conclusion survives, by a mechanism the plan did not have:
   with exit 2 for the reason measured in Task 2 Step 5. What the sweep does establish is the *absence of a
   backlog*, which is the fact that makes Task 6's batching question moot and Task 3's dump urgent.
 - The contrast case is the one to remember: `noop_docs_only` is valid **only** for a push
-  (`release-gates.py:185-190`), which is why dispatching the same docs-only SHA read as `failed` rather than
+  (`classify()`'s `event != "push"` branch), which is why dispatching the same docs-only SHA read as `failed` rather than
   as a no-op. A red `release gate` on a docs SHA is not evidence that docs deploy something; it is the
   classifier refusing to infer silence from an event that has no CI run by construction.
 
@@ -3688,11 +3688,36 @@ in both directions and both belong in the ledger:
   config, a workflow or a migration is not**, and once the staging leg goes green that push applies to
   production automatically with no reviewer in front of it.
   That inertness used to be an inference from an absence, and is now a proof: the gate reads the commit's
-  changed files before it will grant `noop_docs_only` (`release-gates.py:191-209`), so a push that touches
+  changed files before it will grant `noop_docs_only` (`classify()`'s absent-CI branch), so a push that touches
   anything outside those two globs and has no CI run **fails** instead of exiting 0 — and `superseded` has
-  to name main's newer tip or fail the same way (`:124-135`). The two silent verdicts, which are the only
+  to name main's newer tip or fail the same way (`superseded()`). The two silent verdicts, which are the only
   ways this gate can stop a release with nobody being told, are now the two that carry evidence. The
   docs-only SHA above still reads `noop_docs_only`, and correctly: both of its files are under `docs/`.
+- **The silence those proofs were meant to close had a third shape, and 2026-11-29 closed it.**
+  `superseded` proves a *newer commit exists*; it never asked whether that newer commit carries
+  *this* tree. That is the direction that bites when an operator re-runs an old failed train
+  (`gh run rerun <run>`): the re-run's own check-runs report green — they are the same attempt
+  rows the original run recorded — while `origin/main` has moved on, so the gate answered
+  `proceed` and `release.yml` deployed a tree two commits stale, having superseded nothing.
+  `classify()` now re-reads main's tip on **every poll** (it used to be fetched once, only when
+  something looked cancelled — a tip that moved mid-poll was invisible) and, for a `push` whose
+  tip differs from the judged SHA, reads *the successor's* changed files:
+  - all of them inside `['**.md','docs/**']` → still `proceed`, naming the successor as
+    docs-only. A docs merge landing while a train is in flight must not strand the code train,
+    because the successor produces no `ci.yml` run and would never ship this tree itself;
+  - anything deployable → `superseded`, with that successor's tip recorded, which is the honest
+    verdict since the newer push owns the release;
+  - unreadable or empty → `failed`. `workflow_dispatch` (rollback) is exempt: its SHA is *meant*
+    to be old.
+  `test-release-gates.py` pins nine `classify()` cases for it — superseded, successor named,
+  docs-only successor still proceeds (and says so), unreadable diff fails, empty diff fails,
+  tip-equal proceeds, a rollback dispatch is never called stale, red-beats-stale — plus four
+  on the polling loop: the tip is read once per poll, the successor's *files* are fetched (not
+  just its sha), and both verdicts come out of a run whose gates only turn green on the second
+  poll. The
+  one-shot `maybe_cancelled()` fetcher is gone — an unbounded `tip is _UNSET` guard meant a
+  train that had not yet seen a cancellation would keep comparing against a tip read minutes
+  earlier. `docs/launch/BRANCH-PROTECTION.md` documents the read-back lane that pairs with it.
 
 ### 6.5 Step-by-step disposition
 

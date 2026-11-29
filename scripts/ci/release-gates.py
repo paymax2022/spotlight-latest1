@@ -20,7 +20,10 @@ Verdicts, all real on this repo:
                   changed sits inside ci.yml's paths-ignore
                   ['**.md','docs/**'] — so there was nothing to build
   superseded      a required check reported cancelled AND main's tip is a
-                  different commit, so that newer push owns this release
+                  different commit, so that newer push owns this release — OR
+                  every gate is green but main's tip is a different commit that
+                  changes deployable paths, so this train is about to deploy a
+                  tree main has already moved past
   failed          something reported failure/timed_out/action_required, or a
                   quiet verdict could not prove itself
   timeout         the budget ran out with gates still unsettled
@@ -185,13 +188,18 @@ def latest_run(runs, path):
 
 
 def classify(check_runs, runs, required, event, absence_settled,
-             changed_paths=None, main_tip=None, sha=""):
+             changed_paths=None, main_tip=None, sha="", main_tip_paths=None):
     """Pure verdict logic. No I/O, no clock — the test drives it with fixtures.
 
     `changed_paths` (this commit's files) and `main_tip` (the commit at the head
     of main) are what the two silent verdicts are granted on, so they arrive
     optional and are only demanded on the branches that need them. Either being
     None there is a failure, never a fallback: the silence is the bug.
+
+    `main_tip_paths` is the successor commit's own file list, and it is what keeps
+    `superseded` honest in the other direction: refusing to ship because main moved
+    is only safe if the newer commit really does carry this content. It is required
+    on the proceed path of a push and ignored everywhere else.
     """
     latest = latest_by_name(check_runs)
     ci_run = latest_run(runs, CI_WORKFLOW)
@@ -258,6 +266,49 @@ def classify(check_runs, runs, required, event, absence_settled,
         return Verdict("failed", "red: " + ", ".join(bad), tuple(unsettled))
     if unsettled:
         return Verdict("waiting", f"{len(unsettled)} gate(s) unsettled", tuple(unsettled))
+
+    # A GREEN VERDICT IS ALSO A CLAIM ABOUT WHICH TREE GETS DEPLOYED.
+    #
+    # Every rule above proves this commit was verified; none of them proved this
+    # commit is still the newest thing on main. It can stop being true while CI runs
+    # — a merge lands, `ci.yml`'s concurrency group (`cancel-in-progress: true`)
+    # kills this commit's lanes, and a re-run of an older failed train re-queues a
+    # tree that is two commits behind, whose green rows are the OLD attempt's. Then
+    # this gate used to answer `proceed` and deploy it, and the deploy it overwrote
+    # was the newer train's work. So the tip is checked on the `proceed` path too.
+    #
+    # `push` only. A `workflow_dispatch` rollback deliberately names an old sha, so
+    # main's tip differs by definition and this rule would refuse every rollback.
+    if event == "push" and main_tip and not same_sha(main_tip, sha):
+        if main_tip_paths is None:
+            return Verdict("failed",
+                           f"this commit is green but is no longer main's tip "
+                           f"({main_tip[:9]}), and the successor commit's changed files "
+                           "could not be read — so it cannot be shown that a newer push "
+                           "will ship this content. Nothing deploys; re-dispatch with "
+                           "skip_gates to release this SHA on purpose.", ())
+        if not main_tip_paths:
+            return Verdict("failed",
+                           f"this commit is green but is no longer main's tip "
+                           f"({main_tip[:9]}), and that successor reported no changed "
+                           "files at all, which says nothing about whether it will ship "
+                           "this tree.", ())
+        if all_docs(main_tip_paths):
+            # The one case where deploying is still right: main moved, but only
+            # documentation moved. The successor's own train answers
+            # `noop_docs_only` and deploys NOTHING, so refusing here would strand
+            # this tree until some later code commit happened to carry it — a
+            # longer silence than the one this rule exists to close.
+            return Verdict("proceed",
+                           f"{len(required)} required checks green + {INTEG_WORKFLOW} "
+                           f"green; main's tip {main_tip[:9]} is newer but docs-only "
+                           f"({listing(main_tip_paths)}), so no later push would ship "
+                           "this tree", ())
+        return superseded(
+            "all gates are green for this commit, but main has moved on to a commit "
+            "that changes deployable paths: " + listing(main_tip_paths, 3),
+            main_tip, sha)
+
     return Verdict("proceed",
                    f"{len(required)} required checks green + {INTEG_WORKFLOW} green", ())
 
@@ -321,26 +372,13 @@ def make_fetchers(repo):
     return fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip
 
 
-def maybe_cancelled(check_runs, runs):
-    """Conservative pre-check for fetching main's tip: ANY cancelled row or run
-    for these two workflows, not only the latest attempt classify() will settle
-    on. Over-fetching costs one API call; under-fetching would hand classify() a
-    None tip and turn a legitimate superseded into a failure.
-    """
-    if any(row.get("conclusion") == "cancelled" for row in check_runs):
-        return True
-    return any(row.get("conclusion") == "cancelled" for row in runs
-               if row.get("path") in (CI_WORKFLOW, INTEG_WORKFLOW)
-               and row.get("event") == "push")
-
-
 def wait(sha, required, event, budget_s, absence_budget_s,
          fetch_check_runs, fetch_runs,
          fetch_commit_files=None, fetch_main_tip=None,
          sleep=time.sleep, clock=time.monotonic, log=print):
     start = clock()
     absence_deadline = start + absence_budget_s
-    paths = tip = _UNSET
+    paths = tip = tip_paths = _UNSET
     while True:
         now = clock()
         settled = now >= absence_deadline
@@ -354,13 +392,26 @@ def wait(sha, required, event, budget_s, absence_budget_s,
         if paths is _UNSET and settled and event == "push" \
                 and latest_run(runs, CI_WORKFLOW) is None:
             paths = fetch_commit_files(sha) if fetch_commit_files else None
-        if tip is _UNSET and fetch_main_tip is not None \
-                and maybe_cancelled(check_runs, runs):
-            tip = fetch_main_tip()
+        # Main's tip is the exception to "once": the drift it detects happens WHILE
+        # this train's CI runs, so a tip read on the first poll is exactly the value
+        # that proves nothing. One extra API call per 30s poll for a whole release is
+        # what it costs to know which tree is newest. This replaces the old lazy read
+        # that fetched the tip only when something reported `cancelled`: over-fetching
+        # costs a request, under-fetching hands classify() a None and lets a quiet
+        # verdict rest on a guess.
+        tip = fetch_main_tip() if fetch_main_tip is not None else None
+        # The successor's file list is only interesting while it IS a successor, and
+        # is re-read whenever the tip changes so a later merge cannot inherit an
+        # earlier successor's diff.
+        if tip and event == "push" and not same_sha(tip, sha) \
+                and fetch_commit_files is not None:
+            tip_paths = fetch_commit_files(tip)
+        else:
+            tip_paths = None
         verdict = classify(check_runs, runs, required, event, settled,
                            changed_paths=None if paths is _UNSET else paths,
-                           main_tip=None if tip is _UNSET else tip,
-                           sha=sha)
+                           main_tip=tip, sha=sha,
+                           main_tip_paths=None if tip_paths is _UNSET else tip_paths)
         if verdict.decision != "waiting":
             return verdict
         elapsed = int(now - start)
