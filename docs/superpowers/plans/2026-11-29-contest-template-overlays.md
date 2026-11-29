@@ -1073,7 +1073,7 @@ and `cp` the TTF + `OFL.txt` into `frontend-admin/public/assets/fonts/` (the adm
 
 ---
 
-## Task 13: Gates, spec corrections, push, PR #1191
+## Task 13: Gates, spec corrections, push, PR #1199 (planned as #1191)
 
 - [ ] **Step 1: Run every gate the CI lane runs, from the branch**, and paste the tails into the docs commit message:
 
@@ -1162,8 +1162,25 @@ red in `contest-admin-schedule-route.spec.ts` (control run in a detached worktre
 assertions, verbatim), §7 answers each boundary with the command that proves it, and §9 marks clause (b)
 and (c) as code-proven but not environment-proven — the image rebuild is the owner's, not ours.
 
-**Step 5** is the push and PR #1191 against `feat/contest-template-canvas`; its head sha, the dispatched
-run id and the check census are reported in the PR body from the same output, because a plan checkbox that
-records a number before the command printed it is worse than no checkbox.
+**Step 5** is the push and the PR against `feat/contest-template-canvas`. It opened as
+**[#1199](https://github.com/paymax2022/spotlight-latest1/pull/1199)**, not the `#1191` this plan
+predicted: `gh pr list --state all` shows #1191 and #1192 were taken by two unrelated arcs that have since
+merged to `main`. Head `79e72c630d560ea065018fcc0fef6954ff22113b`, base
+`9485a1f6286f8d08aa7b6d73ff9cc5db1c1e12a7`, 14 commits, `git diff --shortstat` **57 files changed, 8225
+insertions(+), 106 deletions(-)**.
+
+Two facts that change what the next rebase costs, both measured after the PR opened rather than assumed.
+First, **`fix/contest-template-supabase-origin` has landed**: `origin/main` is `69ab57baf` and the PR list
+reports #1188 `MERGED` — as a squash, so `git merge-base --is-ancestor 1323e7416 origin/main` exits **1**.
+Ancestry cannot prove the landing; the file can. `git show origin/main:frontend-web/src/lib/config/index.ts`
+now declares `TEMPLATE_STORAGE_BUCKETS` (`:122`), `PUBLIC_OBJECT_PATH_PREFIX` (`:125`),
+`isConfiguredSupabaseOrigin` (`:128`) and `isPublicTemplateObject` (`:139`) — the same names the other
+session said it had taken from this chain, at the same line offsets ±23. Second, and the reason that
+matters less than it sounds: **B2 itself never touched that file.** `git log 9485a1f62..HEAD --
+frontend-web/src/lib/config/index.ts` prints nothing, and `git diff --stat 9485a1f62..HEAD -- <file>` is
+empty, because the symbols entered the chain at P3/B1, below this PR's base. The owner's rebase recipe
+("keep main's `config/index.ts` whole, drop your Task 1's hunk") therefore has no hunk of mine to drop at
+this layer; the conflict lives one PR down the stack, between `feat/contest-template-studio` and main,
+and diffing the two versions shows only declaration order and doc-comment prose — same names, same values.
 
 **Step 6** holds: nothing merged, nothing deployed, `20272400000000` applied to no environment.
