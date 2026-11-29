@@ -19,7 +19,10 @@ export const PORTAL_ROUTES: Record<ProviderType, PortalRoute> = {
   vet: { label: 'Veterinary', home: '/health/vet/provider/requests', apply: '/health/vet/provider/onboarding' },
   pharmacy: { label: 'Pharmacy', home: '/health/pharmacy/provider', apply: '/health/pharmacy/provider/onboarding' },
   lab: { label: 'Laboratory', home: '/health/lab/provider/orders', apply: '/health/lab/provider/onboarding' },
-  restaurant: { label: 'Restaurant', home: '/food/restaurant', apply: '/food/restaurant/kyb' },
+  // The apply funnel is the create-store screen, not kyb: the capability is
+  // derived from restaurants.owner_id, and kyb.tsx resolves an EXISTING outlet
+  // — a prospect with no store cannot start there (same trap as 1f36fd1f7).
+  restaurant: { label: 'Restaurant', home: '/food/restaurant', apply: '/food/restaurant/manage' },
   // Riders are onboarded in Mobility; the food console only takes offers.
   rider: { label: 'Delivery rider', home: '/food/rider', apply: '/mobility/driver/onboarding' },
   driver: { label: 'Driver', home: '/mobility/driver', apply: '/mobility/driver/onboarding' },
