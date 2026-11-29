@@ -14,6 +14,7 @@ import {
   LOCAL_GOVERNMENT_KEY,
   STATE_OF_ORIGIN_KEY,
   VILLAGE_KEY,
+  lgaAvailabilityFor,
   lgaOptionsFor,
   localityResetsFor,
   parseVillagesResponse,
@@ -753,6 +754,13 @@ export default function ContestRegistrationWizard({ contestSlug }: { contestSlug
             const value = getFieldValue(formData, field.key);
             const error = errors[field.key];
             const colClass = field.type === 'textarea' || field.type === 'file' || field.type === 'multi_select' ? 'col-lg-12' : 'col-lg-6';
+            // The LGA list is derived, not fetched: it follows the state of ORIGIN, which is
+            // optional, while the state the applicant usually sees already filled in is their
+            // residence. So an LGA dropdown can legitimately have nothing to show, and a plain
+            // empty dropdown reads as a failed request. Ask the picker what it should say.
+            const lgaWaiting = field.key === LOCAL_GOVERNMENT_KEY
+              ? lgaAvailabilityFor(formData[STATE_OF_ORIGIN_KEY])
+              : null;
 
             return (
               <div className={colClass} key={field.key}>
@@ -785,7 +793,7 @@ export default function ContestRegistrationWizard({ contestSlug }: { contestSlug
                       name={field.key}
                       value={stringifyFieldValue(value)}
                       onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                      disabled={field.readOnly}
+                      disabled={field.readOnly || lgaWaiting?.disabled === true}
                       style={{
                         color: formTextColor,
                         backgroundColor: ui.fieldBg,
@@ -795,7 +803,7 @@ export default function ContestRegistrationWizard({ contestSlug }: { contestSlug
                         padding: '0 14px',
                       }}
                     >
-                      <option value="">Select an option</option>
+                      <option value="">{lgaWaiting ? lgaWaiting.placeholder : 'Select an option'}</option>
                       {getDynamicOptions(field.key, field.options || []).map((option) => (
                         <option value={option} key={option}>
                           {formatOptionLabel(option)}

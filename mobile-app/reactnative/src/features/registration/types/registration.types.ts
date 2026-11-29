@@ -106,6 +106,11 @@ export interface RegistrationField {
   type: FieldType;
   required?: boolean;
   readOnly?: boolean;
+  // Client-side only: the server never sends it. A select whose option list is derived
+  // from another field (the LGA list from the state of origin) sets this while its
+  // prerequisite is still blank, so the applicant sees an inert box naming what it waits
+  // for instead of a sheet with no rows. See utils/localityOptions.ts.
+  disabled?: boolean;
   placeholder?: string;
   helpText?: string;
   options?: string[];

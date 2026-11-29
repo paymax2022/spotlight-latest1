@@ -57,6 +57,32 @@ export function lgaOptionsFor(originState: unknown): string[] {
   return citiesForState(state);
 }
 
+export interface LgaAvailability {
+  disabled: boolean;
+  placeholder: string;
+}
+
+/**
+ * What the LGA picker may do right now. Same three decisions the web wizard makes
+ * (frontend-web/src/features/registration/locality-picker.ts):
+ *
+ *   - no state of origin chosen   -> not tappable, and the box says to choose one first;
+ *   - the state has LGAs          -> tappable, normal placeholder;
+ *   - the state has none on file  -> not tappable, and the message names THAT state.
+ *
+ * The old behaviour was to hand SelectField an enabled select with zero options, so the
+ * sheet opened to the string `No results for ""` — search wording for a search nobody ran.
+ * That is what was reported as "LGA is not fetching any local government": the list is
+ * local reference data, never fetched, and the state the applicant had picked was their
+ * residence, not their origin.
+ */
+export function lgaAvailabilityFor(originState: unknown): LgaAvailability {
+  const state = typeof originState === 'string' ? originState.trim() : '';
+  if (!state) return { disabled: true, placeholder: 'Select your state of origin first' };
+  if (lgaOptionsFor(state).length > 0) return { disabled: false, placeholder: 'Select your local government' };
+  return { disabled: true, placeholder: `No local governments listed for ${state}` };
+}
+
 function sameValue(previous: unknown, next: unknown): boolean {
   const a = typeof previous === 'string' ? previous : '';
   const b = typeof next === 'string' ? next : '';
@@ -136,6 +162,9 @@ export async function loadVillageChoices(
  * select follows the state of origin, and the village box carries the published
  * quarters of the chosen LGA as tap-to-fill suggestions.
  *
+ * The LGA select also carries `disabled`, which is how "there is nothing here yet" reaches
+ * the screen as an inert box with a reason instead of an openable sheet with no rows.
+ *
  * The village field STAYS a text field when it has options — that pairing is what
  * FieldRenderer renders as suggestions under an editable box, the RN equivalent of the
  * web's <datalist>. A quarter spelled differently at home has to remain typeable, so
@@ -151,10 +180,12 @@ export function withLocalityOptions(
 ): RegistrationField {
   if (field.key === LOCAL_GOVERNMENT_KEY) {
     const state = String(valueFor(STATE_OF_ORIGIN_KEY) ?? '').trim();
+    const availability = lgaAvailabilityFor(state);
     return {
       ...field,
       options: lgaOptionsFor(state),
-      placeholder: state ? 'Select your local government' : 'Select your state of origin first',
+      placeholder: availability.placeholder,
+      disabled: availability.disabled,
     };
   }
 

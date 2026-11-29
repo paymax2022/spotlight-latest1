@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  lgaAvailabilityFor,
   lgaOptionsFor,
   localityResetsFor,
   parseVillagesResponse,
@@ -31,6 +32,36 @@ describe('LGA options', () => {
   it('returns an empty list rather than throwing for a blank or unknown state', () => {
     expect(lgaOptionsFor('')).toEqual([]);
     expect(lgaOptionsFor('Somewhere Not In The Table')).toEqual([]);
+  });
+});
+
+// What the wizard renders that empty list into. An enabled <select> with no options is a
+// control that offers nothing and never says why, which is the report this pins:
+// "LGA option is not fetching any local government, after state is selected". LGAs are not
+// fetched — the list is local reference data keyed on the state of ORIGIN, and the state the
+// applicant sees selected is their residence. So "waiting on origin" has to be visible text
+// on a disabled control, and "this state has nothing on file" has to name the state.
+describe('LGA availability', () => {
+  it('waits on the state of origin with a readable reason', () => {
+    expect(lgaAvailabilityFor('')).toEqual({
+      disabled: true,
+      placeholder: 'Select your state of origin first',
+    });
+    expect(lgaAvailabilityFor(null)).toEqual(lgaAvailabilityFor(''));
+  });
+
+  it('opens once the state resolves', () => {
+    expect(lgaAvailabilityFor('Anambra')).toEqual({
+      disabled: false,
+      placeholder: 'Select your local government',
+    });
+  });
+
+  it('names a chosen state that has no local governments on file', () => {
+    const got = lgaAvailabilityFor('Somewhere Not In The Table');
+    expect(got.disabled).toBe(true);
+    expect(got.placeholder).toContain('Somewhere Not In The Table');
+    expect(got.placeholder).not.toMatch(/state of origin/i);
   });
 });
 

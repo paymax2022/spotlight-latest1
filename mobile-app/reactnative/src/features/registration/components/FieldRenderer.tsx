@@ -145,7 +145,10 @@ function renderField({ field, value, error, onChange, onUpload }: Props) {
           options={field.options ?? []}
           onChange={(v) => onChange(field.key, v)}
           error={error}
-          disabled={field.readOnly}
+          // `readOnly` means the account owns the answer; `disabled` means the list it
+          // would show is still waiting on another field. Either way the sheet must not
+          // open onto nothing.
+          disabled={field.readOnly || field.disabled === true}
           placeholder={field.placeholder ?? 'Select an option'}
         />
       );
