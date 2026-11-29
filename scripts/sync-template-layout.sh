@@ -36,3 +36,22 @@ for entry in \
   cmp "$src" "$dst"
   echo "sync-template-layout: copied $(wc -l < "$dst" | tr -d ' ') lines to ${dst#"$root/"}"
 done
+
+# THE FONT TRAVELS WITH THE RULES. `overlay-core.ts` states the family name the renderer asks
+# for, `frontend-web/public/assets/fonts/KumbhSans.ttf` is the file its image installs, and the
+# admin console declares the same bytes as an `@font-face` so a caption is drawn at the metrics it
+# will be rasterised at. A font that exists on one side only is the drift the loop above cannot
+# see — the two apps would disagree about the shape of the same row, which is the exact defect the
+# overlay arc set out to remove. `OFL.txt` is copied because the licence has to ship with the
+# font it licenses, not because the app reads it.
+web_fonts="$root/frontend-web/public/assets/fonts"
+admin_fonts="$root/frontend-admin/public/assets/fonts"
+mkdir -p "$admin_fonts"
+for name in KumbhSans.ttf OFL.txt; do
+  src="$web_fonts/$name"
+  dst="$admin_fonts/$name"
+  [ -f "$src" ] || { echo "sync-template-layout: missing $src" >&2; exit 1; }
+  cp "$src" "$dst"
+  cmp "$src" "$dst"
+  echo "sync-template-layout: copied $(wc -c < "$dst" | tr -d ' ') bytes to ${dst#"$root/"}"
+done
