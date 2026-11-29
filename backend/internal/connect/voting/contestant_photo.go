@@ -167,3 +167,25 @@ func (s *Service) withVotePhotos(list []MyVote) []MyVote {
 	}
 	return list
 }
+
+// withWinnerPhoto resolves the denormalised photo on a declared winner, and
+// withWinnerPhotos the whole winners list. Third read of the same column, same
+// rule as the two above: Repository.ListWinners joins contestants.photo_url into
+// EditionWinner.ContestantPhoto, so a winner whose row came from the registration
+// upload flow would otherwise be handed to the phone as a raw upload blob — which
+// the app's own photo door deliberately resolves to nothing, so the winners card
+// showed an initial while the leaderboard beside it showed the picture.
+func (s *Service) withWinnerPhoto(w *EditionWinner) *EditionWinner {
+	if w == nil {
+		return nil
+	}
+	w.ContestantPhoto = s.resolveContestantPhoto(w.ContestantPhoto, w.ContestantID)
+	return w
+}
+
+func (s *Service) withWinnerPhotos(list []EditionWinner) []EditionWinner {
+	for i := range list {
+		s.withWinnerPhoto(&list[i])
+	}
+	return list
+}
