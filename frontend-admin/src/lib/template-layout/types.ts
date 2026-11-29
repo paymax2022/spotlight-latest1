@@ -42,6 +42,25 @@ export interface EditorState {
   revision: number;
 }
 
+export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+/**
+ * `template_slots` has no range on either number: `scale NUMERIC NOT NULL DEFAULT 1`
+ * carries no CHECK (20260405700000:121) and `validateSlots` only requires a finite
+ * number (slots/route.ts:82-91). So these are the editor's own guard rails, chosen
+ * from what the renderer does with the value: a non-positive `scale` is silently
+ * treated as 1 by `planPlacement` (layout-core.ts:98 requires `> 0`), and an unbounded
+ * one lets `imageCompositor.ts:237` compute a box far larger than the canvas, which
+ * then composites to a mostly-empty image. 12 px is the smallest box a handle grab
+ * survives at.
+ */
+export const MIN_SLOT_PX = 12;
+export const SCALE_BOUNDS = { min: 0.5, max: 2 } as const;
+
 export type EditorAction =
   | { type: 'select'; key: string | null; additive?: boolean }
-  | { type: 'drag'; delta: { left: number; top: number } };
+  | { type: 'drag'; delta: { left: number; top: number } }
+  | { type: 'resize'; handle: HandleId; delta: { left: number; top: number } }
+  | { type: 'setRotation'; degrees: number; snap?: number }
+  | { type: 'setScale'; scale: number }
+  | { type: 'setAspectLock'; key: string; locked: boolean };
