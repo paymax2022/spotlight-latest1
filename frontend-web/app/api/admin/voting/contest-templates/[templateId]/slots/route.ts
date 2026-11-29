@@ -2,123 +2,10 @@ import { errorResponse, handleApiError, successResponse } from '@/src/lib/api/re
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { mapSlotRow } from '../../_shared';
-import {
-  isEditableStatus,
-  parseStudioSlotFields,
-  uuidOr,
-} from '@/src/server/template-studio/authoring';
+import { isEditableStatus, uuidOr } from '@/src/server/template-studio/authoring';
+import { toSlotRows, validateSlots } from '@/src/server/template-studio/slots';
 
 type RouteContext = { params: Promise<{ templateId: string }> };
-
-const VALID_SLOT_TYPES = new Set(['contestant', 'runner_up', 'badge', 'logo', 'custom']);
-const VALID_CROP_MODES = new Set(['cover', 'contain', 'fill', 'none']);
-
-/**
- * The stored defaults for the four P2 art columns (`20272200000000_contest_photo_blend.sql`),
- * written here rather than left to the DDL because this route *replaces* rows: a
- * payload that omits `anchor` has to produce the same row as one that sends
- * `'auto'`, and the response the admin reads back has to describe the row that
- * actually exists.
- */
-const SLOT_ART_DEFAULTS = {
-  image_url: null,
-  anchor: 'auto',
-  bleed: false,
-  face_protect: true,
-} as const;
-
-interface SlotInput {
-  slotName: string;
-  slotType: string;
-  slotOrder: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  rotation: number;
-  zIndex: number;
-  scale: number;
-  cropMode: string;
-  borderRadius: number;
-  opacity: number;
-  snapToGrid?: boolean;
-  gridSize?: number;
-  /**
-   * The slot's own art (spec §4): an overlay cut-out placed in the frame, plus how
-   * it is fitted. Validated by `parseStudioSlotFields`, which also applies the same
-   * host-trust rule the compositing reader enforces — an art URL the renderer will
-   * refuse to fetch is a 400 at save time, not a template that silently composites
-   * without its art.
-   */
-  artColumns: Record<string, unknown>;
-}
-
-type SlotsVerdict = { ok: true; slots: SlotInput[] } | { ok: false; error: string; code?: string };
-
-function validateSlots(raw: unknown): SlotsVerdict {
-  if (!Array.isArray(raw)) return { ok: false, error: 'slots must be an array' };
-
-  const slots: SlotInput[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const s = raw[i];
-    if (!s || typeof s !== 'object') return { ok: false, error: `slots[${i}] must be an object` };
-
-    const required: (keyof SlotInput)[] = [
-      'slotName', 'slotType', 'slotOrder', 'x', 'y', 'width', 'height',
-      'rotation', 'zIndex', 'scale', 'cropMode', 'borderRadius', 'opacity',
-    ];
-    for (const field of required) {
-      if (s[field] === undefined) return { ok: false, error: `slots[${i}].${field} is required` };
-    }
-    if (typeof s.slotName !== 'string' || !s.slotName.trim()) {
-      return { ok: false, error: `slots[${i}].slotName must be a non-empty string` };
-    }
-    if (!VALID_SLOT_TYPES.has(s.slotType)) {
-      return { ok: false, error: `slots[${i}].slotType must be one of ${[...VALID_SLOT_TYPES].join(', ')}` };
-    }
-    if (!VALID_CROP_MODES.has(s.cropMode)) {
-      return { ok: false, error: `slots[${i}].cropMode must be one of ${[...VALID_CROP_MODES].join(', ')}` };
-    }
-    const numericFields: (keyof SlotInput)[] = [
-      'slotOrder', 'x', 'y', 'width', 'height', 'rotation', 'zIndex', 'scale', 'borderRadius', 'opacity',
-    ];
-    for (const field of numericFields) {
-      if (typeof s[field] !== 'number' || !Number.isFinite(s[field] as number)) {
-        return { ok: false, error: `slots[${i}].${field} must be a number` };
-      }
-    }
-
-    // One validator for both request shapes, and the reason lives here rather than
-    // in the create route: `imageUrl` has to pass the same trust test the renderer
-    // applies, so a client that can PUT a slot can never store art that will not
-    // composite.
-    const art = parseStudioSlotFields(s);
-    if (!art.ok) {
-      return { ok: false, code: art.code, error: `slots[${i}]: ${art.error}` };
-    }
-
-    slots.push({
-      slotName: s.slotName,
-      slotType: s.slotType,
-      slotOrder: s.slotOrder,
-      x: s.x,
-      y: s.y,
-      width: s.width,
-      height: s.height,
-      rotation: s.rotation,
-      zIndex: s.zIndex,
-      scale: s.scale,
-      cropMode: s.cropMode,
-      borderRadius: s.borderRadius,
-      opacity: s.opacity,
-      snapToGrid: typeof s.snapToGrid === 'boolean' ? s.snapToGrid : undefined,
-      gridSize: typeof s.gridSize === 'number' ? s.gridSize : undefined,
-      artColumns: art.row,
-    });
-  }
-
-  return { ok: true, slots };
-}
 
 /**
  * PUT /api/admin/voting/contest-templates/[templateId]/slots
@@ -236,28 +123,9 @@ export async function PUT(request: Request, ctx: RouteContext) {
       return successResponse({ success: true, slots: [] });
     }
 
-    const rows = slots.map((s) => ({
-      template_id: templateUuid,
-      slot_name: s.slotName,
-      slot_type: s.slotType,
-      slot_order: s.slotOrder,
-      x: s.x,
-      y: s.y,
-      width: s.width,
-      height: s.height,
-      rotation: s.rotation,
-      z_index: s.zIndex,
-      scale: s.scale,
-      crop_mode: s.cropMode,
-      border_radius: s.borderRadius,
-      opacity: s.opacity,
-      ...(s.snapToGrid !== undefined ? { snap_to_grid: s.snapToGrid } : {}),
-      ...(s.gridSize !== undefined ? { grid_size: s.gridSize } : {}),
-      // Defaults first, then whatever the payload stated: an omitted field stores the
-      // column default, a stated field stores the value the validator accepted.
-      ...SLOT_ART_DEFAULTS,
-      ...s.artColumns,
-    }));
+    // Same rows the module has always produced; `toSlotRows` takes the template id so
+    // the draft preview (Task 11) can ask for the identical shape with `null` instead.
+    const rows = toSlotRows(slots, templateUuid);
 
     const { data: inserted, error: insertError } = await supabase.from('template_slots').insert(rows).select('*');
     if (insertError) {

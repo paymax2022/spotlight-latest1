@@ -2830,6 +2830,81 @@ Behaviour-preserving: the four existing studio specs report the same counts befo
 and after; the new spec asserts every refusal sentence verbatim."
 ```
 
+#### Execution record (2026-11-29, Task 10)
+
+Red first, as written. The spec was created before the module and run alone:
+`Test Files 1 failed (1) / Tests no tests`, `Error: Cannot find package
+'@/src/server/template-studio/slots'`, rc=1.
+
+**Counts.** The plan estimated 14 tests; the file that got written has **19** —
+10 in `validateSlots`, 4 in `toSlotRow`, 5 in `draftSlotRows`. The extra ones are the
+two cases the estimate skipped that the routes actually depend on: `validateSlots([])`
+must be **accepted** (the PUT clears a template's slots by replacing it with nothing, so
+a validator that refused the empty list would silently delete the "remove all slots"
+capability), and a payload that says nothing about art must yield an **empty**
+`artColumns` map, because the PUT's `ownsArt` guard is literally
+`s.artColumns.image_url !== undefined`. Materialising a default there would turn the
+shipped console's geometry-only PUT into an art-deleting one.
+
+Gates, in order, all on the tree being committed:
+
+| Command | Result |
+| --- | --- |
+| new spec alone (pre-implementation) | rc=1, `Cannot find package …/slots`, 0 tests |
+| new spec alone (post-implementation) | rc=0, 1 file, **19 passed** |
+| the four pre-existing specs — **before** the move | rc=0, 4 files, **125 passed** |
+| the same four — **after** the move | rc=0, 4 files, **125 passed** |
+| all five together | rc=0, 5 files, **144 passed** |
+| `npm run type-check` | rc=0, **0** `error TS` lines |
+
+**The move is verbatim, and that was measured rather than asserted.** `git
+show HEAD:…/slots/route.ts` lines 13–121 were diffed against the new module's moved
+block: 109 lines in, 109 out, **one** differing line, and it is a comment pronoun —
+"because this route *replaces* rows" became "because the slot route *replaces* rows",
+which is required because the code no longer lives in a route. Zero code lines differ.
+The `export ` prefixes were normalised away before comparing, and `validateSlots` is
+exported at its declaration with the trailing `export { … }` list reduced to the three
+constants, per the plan's "pick one, do not do both" note.
+
+**Mutants (7 applied, 7 killed, 0 survivors).** Driver kept outside the repo
+(`/tmp/mutate-slots-t10.py`); each mutant ran the new spec **plus** the four pre-existing
+specs, then restored `slots.ts` by `cp` and re-checked the sha256
+(`7a8b80dce6155a68…` identical before the battery and after it).
+
+| Mutant | Killed by |
+| --- | --- |
+| M1 reword the non-array sentence | 1 — `refuses a non-array with the writer's own sentence` |
+| M2 stop writing the art defaults | 3 — two new, **and the pre-existing** `writes the column defaults for the fields a plain geometry payload omits` |
+| M3 let a draft row carry `template_id` | 2 — `turns a draft into a row with an id but no template_id`, `returns storage-shaped rows for a valid draft` |
+| M4 drop the `slotsJson:` prefix | 2 — `quotes the writer sentence for a bad draft`, `keeps the art validator's code through the slotsJson prefix` |
+| M5 raise the cap to 240 | 1 — `refuses more slots than the editor allows` |
+| M6 accept `NaN` geometry | 2 — `refuses a non-numeric x`, `quotes the writer sentence for a bad draft` |
+| M7 let an empty draft through | 1 — `refuses an empty array rather than previewing a template with no slots` |
+
+Two of those rows are worth reading twice. **M2 killing a pre-existing test** is the
+behaviour-preservation proof the plan asked for, stated stronger: the extraction is
+guarded by assertions written before it existed, running through the real PUT route with
+a mocked Supabase (`calls.insertRows`), not only by the new file. **M5 needed a pin the
+plan did not have**: a spec that reads the cap only through `MAX_DRAFT_SLOTS` recomputes
+"241 slots … caps at 240" and passes, so the test now asserts `expect(MAX_DRAFT_SLOTS).toBe(24)`
+— the decision, not the symbol.
+
+**A driver bug worth recording, because it is this arc's recurring trap.** The first
+battery run printed all seven mutants as `KILLED` with `survivors: 0` and looked like a
+clean pass. Its baseline line read `rc=1 … | ? | failures=0` — a mutant run that fails
+identically to a green run. Cause: the driver passed `frontend-web/tests/…` to vitest
+while its `cwd` was already `frontend-web`, so no test file matched and every exit code
+was 1. The verdicts were measuring the driver. Fixed by making the paths relative to the
+vitest cwd and by refusing to report a verdict when the summary line is absent (the
+driver now returns `PROBE BROKEN: no summary`). Nothing was concluded from the first run.
+
+**Spec D1 amended as Step 6 required.** The sentence crediting `parseStudioSlotFields`
+with draft-slot validation is replaced with the moved `validateSlots`, and the
+parenthetical now says what was learned by reading the function: four art columns, no
+geometry, `x: "wide"` accepted, and the storage-shape mapper is the route's literal (now
+`toSlotRow`), not something `authoring.ts` returns. That last clause also corrects the
+spec's "so `slotRows` needs no new mapping" claim, which was wrong for the same reason.
+
 ---
 
 ### Task 11: Preview the unsaved draft — `slotsJson` through the route
