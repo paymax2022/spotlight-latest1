@@ -47,15 +47,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Fail here, before `npm ci`: an empty EXPO_TOKEN otherwise surfaces several
-      # steps later as expo-github-action's opaque auth error, after a two-minute
-      # install, on a lane the repo has already marked enabled.
+      # Fail here, before `npm ci`: a missing token should name itself, not surface as
+      # a generic auth error several steps into a lane the repo has marked enabled.
       - name: Preflight — EAS token present
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "${EXPO_TOKEN:-}" ]; then
-            echo "::error::EAS_ENABLED is true but EXPO_TOKEN is empty or missing. Mint an Expo access token (expo.dev → account → Access tokens), then: gh secret set EXPO_TOKEN --repo \"$GITHUB_REPOSITORY\""
+            echo "::error::EAS_ENABLED is true but EXPO_TOKEN is empty or missing. Mint a token at https://expo.dev/settings/access-tokens, then: gh secret set EXPO_TOKEN --repo \"$GITHUB_REPOSITORY\""
             exit 1
           fi
 

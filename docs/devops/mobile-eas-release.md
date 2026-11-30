@@ -59,17 +59,22 @@ whether it belongs to an account you can reach:
 ```bash
 eas whoami                                   # expect the account that owns the project
 eas project:info                             # slug paymax-react-native-app
+eas project:status                           # recent builds, submissions, updates — what exists today
 ```
 
 If either says you are not logged in, `eas login`. If the project is not under that
 account, `eas project:init` would make a *second* project — do not; fix the id instead.
 
-**2. Mint an Expo access token and store it as a repo secret.** On expo.dev, account
-settings → Access tokens → new token scoped to this project (read/write). Then, from
-the repo root:
+**2. Mint an Expo access token and store it as a repo secret.** Go to
+<https://expo.dev/settings/access-tokens> → **New access token**. Turn on **Limit access**
+and choose **Only selected accounts** with the account that owns
+`paymax-react-native-app` — the default grants every organization you belong to.
+(`EXPO_TOKEN` is the variable name the CLI and `expo/expo-github-action` read, and it
+takes precedence over `eas login`; a token is revocable on the same page without touching
+your password.) Then, from the repo root:
 
 ```bash
-gh secret set EXPO_TOKEN --repo paymax2022/spotlight-latest1   # paste the token, do not echo it
+gh secret set EXPO_TOKEN --repo paymax2022/spotlight-latest1   # paste it, do not echo it
 gh secret list --repo paymax2022/spotlight-latest1 | grep EXPO_TOKEN
 ```
 
