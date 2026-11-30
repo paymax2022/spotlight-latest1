@@ -2736,7 +2736,7 @@ is the same build as the newest AAB (identical 43,447,249 B; the script copies i
   key; and **one JWT-shaped string**, which is the file's own `EXPO_PUBLIC_SUPABASE_ANON_KEY`: 208 chars,
   present once at @2,484,679, byte-identical to the `staging` profile's value, decodes to
   `iss=supabase role=anon ref=wnic… exp=2090573596`. It is a **public-by-design** client key and both
-  scanners already allow-list it deliberately (`.gitleaks.toml:90`, explained at `:91-96`;
+  scanners already allow-list it deliberately (named in `.gitleaks.toml`'s `[allowlist].regexes` block — the `sb_secret_` entry and the commented legacy staging anon-key literal;
   `trivy-secret.yaml:23-29` — the whole file is one allow-rule). **No
   secret value ships.**
 - **Read regex output before believing it — two measured over-reads.** The JWT pattern most scanners ship
