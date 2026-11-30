@@ -226,6 +226,21 @@ jobs:
       # against a throwaway git repo, so a rule that stops biting reddens the PR.
       - name: Gate the secret-hygiene guard itself (mutation-checked)
         run: bash scripts/ci/test-check-client-secrets.sh
+      # Runbook Step 2 (2026-11-30) removed `.history/` and `.agentwork/` from every published ref.
+      # Deleting them once does not keep them gone: an editor re-tracks a snapshot in one save, and a branch
+      # cut from a pre-rewrite commit re-publishes the entire purge through the ordinary merge path - which
+      # is exactly what the 2026-11-30 census found (7 commits, and 121 local heads still carrying them).
+      # This instance runs layer 1 only: the lane's checkout is the default depth, so the script reports
+      # layers 2 and 3 as SKIPPED here rather than passing on history it cannot see. Layer 1 is still the
+      # highest-value layer for this lane, because it asks only "would this tree publish a snapshot path".
+      # The strong version - net-diff and full `--full-history` ancestry - runs in `which modules changed`,
+      # the only required lane whose checkout already pays for `fetch-depth: 0` (the pack is ~470 MiB, so
+      # fetching it twice for the same commit buys nothing). Mutation proof for the split, in
+      # scripts/ci/check-history-paths.sh: an add-then-untrack branch is green here and red there.
+      - name: Snapshot-path guard (post-purge)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/ci/check-history-paths.sh
       # No Go test may read DATABASE_URL — it is the production pooler, and the
       # live-DB suites insert fixtures and move money.
       - name: Check live-DB tests gate on TEST_DATABASE_URL only
@@ -419,6 +434,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The purge guard, run where the history is: all three layers execute here. See `secret-hygiene`'s
+      # copy of this step for the why;
+      # this instance is the one that can actually see grafted pre-rewrite commits, because layer 3 walks
+      # `--full-history` ancestry and this job's checkout has fetch-depth: 0. A branch rebased onto the
+      # rewritten main is green; a branch that merely deletes the snapshot paths and keeps old commits is
+      # not, and it would otherwise merge quietly because the tree and the net diff both look clean.
+      - name: Snapshot-path guard, full ancestry (post-purge)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/ci/check-history-paths.sh
       - name: Route
         id: route
         env:
