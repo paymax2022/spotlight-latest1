@@ -252,7 +252,7 @@ Deploy workflows **skip** (grey, not red) until you opt in with a repository/Env
 | `release.yml` (Railway, all three environments) | `RAILWAY_DEPLOY_ENABLED=true` — the ONLY brake. Set it to anything else and the chain stops at its first job. Nothing else has to be typed, dispatched, or approved. | `RAILWAY_TOKEN_DEVELOPMENT`, `RAILWAY_TOKEN_STAGING`, `RAILWAY_TOKEN_PRODUCTION` |
 | `db-migrate.yml` + `release.yml` (Supabase apply) | `DB_MIGRATE_ENABLED=true` (production), `DB_MIGRATE_STAGING_ENABLED=true` (staging) — each environment's apply is gated on its own variable, so one can be disabled without touching the other | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_STAGING_PROJECT_ID`, and `SUPABASE_DB_PASSWORD` / `SUPABASE_STAGING_DB_PASSWORD` |
 | `deploy-cpanel.yml` (Namecheap cPanel) | `CPANEL_DEPLOY_ENABLED=true` | see the workflow header |
-| `mobile-eas.yml` (EAS) | `EAS_ENABLED=true` | `EXPO_TOKEN` |
+| `mobile-eas.yml` (EAS) | `EAS_ENABLED=true` — never set on this repo; activation is `docs/devops/mobile-eas-release.md` | `EXPO_TOKEN` |
 
 > **Retired 2026-08-13:** `deploy-web.yml` (Vercel) was deleted — see
 > [ADR-027](../adr/ADR-027-deploy-target-cloud-run.md). It had never produced a successful run:

@@ -4,7 +4,7 @@
 # OTA (eas update) ships JS-only fixes instantly on the matching channel; native
 # changes require a full build + store review.
 #
-# Prereqs (one-time, see docs/launch blueprint §14):
+# Prereqs (one-time, see docs/devops/mobile-eas-release.md):
 #   - Real bundle IDs in app.json (replace com.anonymous.*), `eas init` (projectId)
 #   - Repo secret EXPO_TOKEN (Expo access token)
 #   - Store creds in EAS (Apple ASC API key / Play service account) for submit
@@ -46,6 +46,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Fail here, before `npm ci`: an empty EXPO_TOKEN otherwise surfaces several
+      # steps later as expo-github-action's opaque auth error, after a two-minute
+      # install, on a lane the repo has already marked enabled.
+      - name: Preflight — EAS token present
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "::error::EAS_ENABLED is true but EXPO_TOKEN is empty or missing. Mint an Expo access token (expo.dev → account → Access tokens), then: gh secret set EXPO_TOKEN --repo \"$GITHUB_REPOSITORY\""
+            exit 1
+          fi
+
       - uses: actions/setup-node@v7
         with:
           node-version: 20
