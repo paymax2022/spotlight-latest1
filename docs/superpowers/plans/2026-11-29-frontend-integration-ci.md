@@ -285,10 +285,10 @@ green and they settle spec D9's first question outright.
   ```
 
   So B2's `20272400000000_template_text_overlay_rules.sql` — and B1's `20272300000000` and
-  P1/P2's `20272100000000`/`20272200000000` — replay in order from empty on a throwaway
+  P1/P2's `20272100000001`/`20272200000000` — replay in order from empty on a throwaway
   Postgres in a GitHub runner, with `supabase_migrations.schema_migrations` agreeing at 763
   rows. That is the first such proof anywhere outside one laptop, and it is now recorded in
-  a log line rather than in prose.
+  a log line rather than in prose. The paste above is verbatim and keeps `20272100000000`, the version P1 held when that run happened; P1 is `20272100000001_contest_photo_assets_and_jobs.sql` now, and P1's plan, Task 10 Step 3, holds both renumber transcripts.
 - **Step 9 died on the runtime, not on the database.** vitest 5.1.0 collected all nine files,
   every one of them failed at import, and then the reporter itself threw:
 
@@ -371,7 +371,7 @@ Four hypotheses were killed before the mechanism was accepted:
 2. **App code** — this PR's diff against its base is CI files only (see "What this PR does not
    prove"), and the same nine specs pass on a laptop.
 3. **A migration that revokes** — none of the 763 files executes `ALTER DEFAULT PRIVILEGES`;
-   two only *discuss* it in comments (`20272100000000_contest_photo_assets_and_jobs.sql:360`,
+   two only *discuss* it in comments (`20272100000001_contest_photo_assets_and_jobs.sql:360`,
    `20272300000000_contest_template_studio.sql:306`), and both of those comments are the repo
    telling itself the defaults exist.
 4. **A skipped migration** — the read-back printed `history: 763 recorded, head
@@ -514,7 +514,7 @@ migrations, `[analytics]` disabled because logflare would not go healthy.
 | `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES=true` | `defaults: tables expose 12 of 12`, `tables: total=1410 missing-service-insert=0 missing-service-select=0 missing-anon-select=284`, `sequences: total=13 missing-service-usage=0`, `functions: total=1157 missing-service-exec=1`, `verdict: exposed`, rc **0** | **9 files / 43 tests / 0 skipped in 21.29s, zero occurrences of 42501** |
 
 The two surviving gaps are the proof the knob is safe: the one function without EXECUTE is
-`reject_contest_photo_asset_mutation` (`20272100000000_contest_photo_assets_and_jobs.sql:375` revokes
+`reject_contest_photo_asset_mutation` (`20272100000001_contest_photo_assets_and_jobs.sql:375` revokes
 it from `public, anon, authenticated, service_role`), and the 284 anon-restricted tables are the
 deliberate lockdowns — 31 `REVOKE … ON TABLE … FROM …;` statements in 7 migrations plus 5
 `rls_backend_only_lockdown`-family migrations that revoke inside a `DO $…$` loop. Migrations apply

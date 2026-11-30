@@ -164,7 +164,7 @@ jobs:
       # 12`, `missing-service-insert=0`, and the deliberate lockdowns survive —
       # `missing-anon-select=284` and exactly one function without EXECUTE,
       # `reject_contest_photo_asset_mutation`, revoked by our own
-      # 20272100000000_contest_photo_assets_and_jobs.sql. Same stack,
+      # 20272100000001_contest_photo_assets_and_jobs.sql. Same stack,
       # `npm run test:integration` = 9 files / 43 tests / 0 skipped, zero 42501.
       - name: Start the local Supabase stack
         env:

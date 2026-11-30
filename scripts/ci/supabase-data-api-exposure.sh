@@ -68,7 +68,7 @@
 #
 # The surviving gaps are deliberate, and they are the proof the knob is safe to flip. The one
 # function lacking EXECUTE is `reject_contest_photo_asset_mutation`, revoked by
-# supabase/migrations/20272100000000_contest_photo_assets_and_jobs.sql:375. The 284 tables
+# supabase/migrations/20272100000001_contest_photo_assets_and_jobs.sql:375. The 284 tables
 # denying anon SELECT are the ones this repository locks down on purpose — 31 `REVOKE … ON
 # TABLE … FROM …;` statements across 7 migrations (`grep -rniE 'revoke[^;]*on table[^;]*;'
 # supabase/migrations/*.sql`), plus 5 migrations of the `rls_backend_only_lockdown` family
