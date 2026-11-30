@@ -115,6 +115,49 @@ behind staging and production is activated for Dedicated NUBAN — that needs th
 printing it is not how to find out. A Tier-1 production user hitting this endpoint either gets a
 number or gets the 503 above; checking which is a one-call read for whoever holds that key.
 
+### Which surface serves this (measured 2026-11-30)
+
+"Is the 503 fix live?" has two different answers, because two deployments can serve this endpoint and
+different lanes write them:
+
+| Surface | Reached by | Written by |
+| --- | --- | --- |
+| `frontend-web-production-9259.up.railway.app` | the released mobile app — `eas.json`'s `production` profile bakes that host into `EXPO_PUBLIC_API_BASE_URL` | `release.yml` → `deploy Production (frontend-web)` |
+| `www.spotlightng.com` | browser users | `sync-frontend-web.yml` here (this repo is `paymax2022/spotlight-latest1`, so its own repository guard passes) → `paymax2022/spotlight-latest` → that repo's `deploy-cpanel.yml` |
+
+Both surfaces were built from a tree holding the identical fix: `service.ts` is blob
+`15e240533330d6655c98d6e945dc4aba4ca177e9` at `5a4e75b69` here and at `c264d60d5` in the mirror repo
+(the whole `src/server/virtual-accounts/` directory matches blob for blob), and the mirror landed at
+21:52Z while `release.yml` train `46317557844` reported `production=shipped` at 23:07Z.
+
+Three traps in proving that, all hit for real while closing this bug:
+
+`GET /api/v1/public/build` is **not** frontend proof. It is the Go service's own build info, stamped
+via `backend/BUILD_COMMIT` and `-ldflags` (see `backend/Dockerfile` and the `backend` row of
+`docs/devops/deployment-matrix.md`) and reached through the BFF catch-all, so curling it on either
+web host names the *backend* commit. Both hosts answered `5a4e75b69`, which says nothing about the
+`frontend-web` artifact.
+
+A `/_next/static/chunks` diff is the wrong instrument for this change too, because the fix is server
+code under `src/server/`. Grepping the ten chunks `/login` references returns zero hits on both hosts
+even though the fix is deployed — the sentence never enters a client bundle. Chunk diffs answer "which
+client build is this host serving"; cross-repo blob comparison answers "does the deployed source
+contain the change", and only an authenticated Tier-1 call answers "does this host behave differently
+now". The behaviour was exercised on the development surface; a production Tier-1 session is still the
+one cell nobody has filled in.
+
+The mirror's repository is `paymax2022/spotlight-latest` and this one is `paymax2022/spotlight-latest1`,
+so `sync-frontend-web.yml`'s own `if: github.repository == …` guard passes here. This repo's
+`Deploy to Namecheap cPanel (SSH)` leg is inert — see the header comment in
+`.github/workflows/deploy-cpanel.yml` — and reading its `skipped` as "the public host did not get the
+fix" is wrong: the sync lane is the writer, and for a SHA that touches no `frontend-web/` file,
+skipping is the *correct* answer.
+
+Shipping the JS side to installed phones is not wired yet: `mobile-eas.yml` is gated on
+`vars.EAS_ENABLED`, which is unset, no `EXPO_TOKEN` secret exists at repo or environment level, and
+the iOS bundle id in `app.json` is still a `com.anonymous.*` placeholder. Until those are configured,
+the released binary keeps calling whatever base URL its build profile baked.
+
 
 ---
 
