@@ -15,8 +15,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -108,7 +110,7 @@ func TestLiveDB_ReceiverPin_PickupTextsTheReceiverTheDropoffPinOnce(t *testing.T
 		t.Fatalf("%d SMS sent, want 1", sms.count())
 	}
 	to, body := sms.first()
-	if to != "2348000000000" { // Termii international format
+	if to != receiverPinTestPhone { // Termii international format
 		t.Fatalf("SMS went to %q, want the receiver's phone", to)
 	}
 	if !strings.Contains(body, dropoffPin) {
@@ -204,18 +206,127 @@ func TestLiveDB_ReceiverPin_NeverLogsOrAuditsThePin(t *testing.T) {
 		t.Fatalf("the failed send was not logged at all:\n%s", buf.String())
 	}
 
-	if strings.Contains(buf.String(), dropoffPin) || strings.Contains(buf.String(), "2348000000000") {
-		t.Fatalf("logs carry the PIN or the full receiver phone:\n%s", buf.String())
+	if line, ok := pinLeak(buf.String(), dropoffPin, receiverPinTestPhone); ok {
+		t.Fatalf("logs carry the PIN or the full receiver phone:\n%s", line)
 	}
 	var leaked int
 	if err := f.pool.QueryRow(context.Background(), `
 		SELECT count(*) FROM transport_audit_log
 		WHERE entity_id::text=$1 AND action LIKE 'parcel.receiver%'
-		  AND (new_value::text LIKE '%' || $2 || '%' OR new_value::text LIKE '%2348000000000%')`, p.ID, dropoffPin).Scan(&leaked); err != nil {
+		  AND (new_value::text LIKE '%' || $2 || '%' OR new_value::text LIKE '%' || $3 || '%')`,
+		p.ID, dropoffPin, receiverPinTestPhone).Scan(&leaked); err != nil {
 		t.Fatal(err)
 	}
 	if leaked != 0 {
 		t.Fatal("the receiver-notice audit rows carry the PIN or the full phone")
+	}
+}
+
+// receiverPinTestPhone is the fixture receiver's number in Termii international
+// format (no "plus"), i.e. exactly what normaliseReceiverPhone produces and
+// therefore exactly what must never reach a log line.
+const receiverPinTestPhone = "2348000000000"
+
+var (
+	// Benign digit carriers in a transport log line. These are stripped before
+	// looking for a secret because they are SUPPOSED to be there: the masked tail
+	// is the documented phone form, and ids and timestamps are not the PIN.
+	leakIDRe   = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
+	leakTimeRe = regexp.MustCompile(`\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?|\d{2}:\d{2}:\d{2}`)
+	leakMaskRe = regexp.MustCompile(`\*{2,}\d{1,4}`)
+)
+
+// pinLeak reports the first line of a captured log buffer that carries the
+// drop-off PIN or the full receiver phone. It exists because the naive
+// strings.Contains(buf, pin) is wrong about 0.10% of runs: generatePin() is
+// uniform over exactly 10,000 four-digit values, and a CORRECTLY redacted buffer
+// legitimately contains digit runs — the tail of the phone mask (*********0000),
+// the timestamp year (2026-…), and the parcel UUID. Release train 46442722994 was
+// stranded that way: the gate reported red for a leak that had already been
+// redacted, because the PIN happened to be 0000.
+//
+// So: drop the carriers that must be present, then require the secret to appear
+// on its own. A PIN that is part of a longer number (an amount, a hex id) is not
+// a leak; a PIN written out as a token — in a body, a query string, or bare — is.
+func pinLeak(buf, pin, phone string) (string, bool) {
+	for _, line := range strings.Split(buf, "\n") {
+		hay := leakMaskRe.ReplaceAllString(
+			leakTimeRe.ReplaceAllString(
+				leakIDRe.ReplaceAllString(line, " "), " "), " ")
+		if standsAlone(hay, pin) || standsAlone(hay, phone) {
+			return line, true
+		}
+	}
+	return "", false
+}
+
+// standsAlone reports whether secret occurs in hay without touching another
+// alphanumeric byte on either side.
+func standsAlone(hay, secret string) bool {
+	if secret == "" {
+		return false
+	}
+	alnum := func(b byte) bool {
+		return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	}
+	for from := 0; from <= len(hay); {
+		j := strings.Index(hay[from:], secret)
+		if j < 0 {
+			return false
+		}
+		j += from
+		leftOK := j == 0 || !alnum(hay[j-1])
+		rightOK := j+len(secret) == len(hay) || !alnum(hay[j+len(secret)])
+		if leftOK && rightOK {
+			return true
+		}
+		from = j + 1
+	}
+	return false
+}
+
+// TestReceiverPinLogLeakDetectionIsNotADigitCollision is a pure test (no database)
+// whose only job is to keep the security assertion honest in both directions: the
+// real redacted log it was written against must read clean for EVERY value the
+// generator can produce, and a line that genuinely prints the secret must not.
+func TestReceiverPinLogLeakDetectionIsNotADigitCollision(t *testing.T) {
+	// Verbatim from the failure this replaced: release train 46442722994, whose gate
+	// went red at 15:15:38Z because of a substring collision, not a leak. The two
+	// "[redacted]" markers are the product's own redact() output.
+	incident := "2026-11-30 15:11:43 [transport] parcel 98cf39a9-9244-4332-beba-555052408f3f: receiver PIN SMS to *********0000 failed: termii: provider returned 400: {\"to\":\"[redacted]\",\"sms\":\"Paymax: a parcel is on its way to you. When the courier hands it over, give them this delivery PIN: [redacted]. Do not share it before you have the parcel.\"}\n" +
+		"2026-11-30 15:11:43 [transport] parcel 98cf39a9-9244-4332-beba-555052408f3f: receiver PIN notice: no channel reached the receiver — the sender must pass the PIN on\n"
+
+	for n := 0; n < 10000; n++ {
+		pin := fmt.Sprintf("%04d", n)
+		if line, ok := pinLeak(incident, pin, receiverPinTestPhone); ok {
+			t.Fatalf("clean buffer flagged for PIN %s — the assertion is a digit collision, not a leak. line: %s", pin, line)
+		}
+	}
+
+	leaks := []struct{ why, buf, pin, phone string }{
+		{"provider error echoing the body", "2026-11-30 15:11:43 [transport] parcel 98cf: receiver PIN SMS to *********0000 failed: termii: 400 {\"sms\":\"give them this delivery PIN: 4721. Do not share it\"}", "4721", receiverPinTestPhone},
+		{"bare assignment", "2026-11-30 15:11:43 [transport] audit pin=4721 actor=u", "4721", receiverPinTestPhone},
+		{"whole line is the secret", "4721\n", "4721", receiverPinTestPhone},
+		{"raw receiver phone", "2026-11-30 15:11:43 [transport] texting 2348000000000 now", "4721", receiverPinTestPhone},
+		{"plus-prefixed phone", "2026-11-30 15:11:43 [transport] texting +2348000000000 now", "4721", receiverPinTestPhone},
+	}
+	for _, tc := range leaks {
+		if _, ok := pinLeak(tc.buf, tc.pin, tc.phone); !ok {
+			t.Errorf("%s: leak not detected in %q", tc.why, tc.buf)
+		}
+	}
+
+	clean := []struct{ why, buf, pin, phone string }{
+		{"PIN as a prefix of an amount", "2026-11-30 15:11:43 [transport] charge 472100 kobo", "4721", receiverPinTestPhone},
+		{"PIN inside a parcel id", "2026-11-30 15:11:43 [transport] parcel 1f472139-9244-4332-beba-555052408f3f accepted", "4721", receiverPinTestPhone},
+		{"PIN as the mask tail", "2026-11-30 15:11:43 [transport] SMS to *********4721 failed: no route", "4721", receiverPinTestPhone},
+		{"PIN as the year", "2026-11-30 15:11:43 [transport] scheduled for 4721 days", "2026", receiverPinTestPhone},
+		{"last 4 of a masked phone", "2026-11-30 15:11:43 [transport] SMS to *********0000 failed", "4721", receiverPinTestPhone},
+	}
+	for _, tc := range clean {
+		if line, ok := pinLeak(tc.buf, tc.pin, tc.phone); ok {
+			t.Errorf("%s: clean line flagged as a leak: %s", tc.why, line)
+		}
 	}
 }
 
