@@ -253,6 +253,12 @@ jobs:
       # rejection of brace patterns. Sub-second, so it shares this runner.
       - name: Test the module router
         run: python3 scripts/ci/test-changed-modules.py
+      # The live-DB scope step in the `changes` job below decides whether the only
+      # job that executes the live-DB suites runs, and an unresolvable diff used to
+      # kill it outright instead of failing open. Executed for real here, in a
+      # throwaway repo.
+      - name: Test the live-DB scope step fail-open
+        run: python3 scripts/ci/test-dbscope-orphan-before.py
       # The release gate is the only thing between a push to main and a
       # production deploy, and it decides by polling an API — so its verdict
       # logic is extracted where fixtures can drive it. Sub-second, no network,
@@ -438,6 +444,15 @@ jobs:
       # changed-modules.py's range logic INCLUDING its fail-open behaviour — if
       # the diff cannot be established we run the job rather than silently skip
       # the only thing that executes the live-DB suites.
+      #
+      # The existence test must be `git cat-file -e`, not `git rev-parse --verify`:
+      # rev-parse answers 0 for any well-formed 40-hex whether or not the object is
+      # in the store, so it guards nothing here, and the next line's `git diff` then
+      # exits 128 and kills the job under `bash -e`. That is how `which modules
+      # changed` went permanently red on 5ead43ed4 after main's history was rewritten
+      # (github.event.before named an orphaned commit). Same idiom as
+      # _reusable-migration-guard.yml and ci-optimized.yml. Pinned in both directions
+      # by scripts/ci/test-dbscope-orphan-before.py, which executes this body.
       - name: Does this push touch Go, migrations or CI itself?
         id: dbscope
         env:
@@ -451,7 +466,7 @@ jobs:
              && git rev-parse --verify "origin/$BASE" >/dev/null 2>&1; then
             FILES=$(git diff --name-only "origin/$BASE...HEAD")
           elif [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "$ZERO" ] \
-             && git rev-parse --verify "$BEFORE" >/dev/null 2>&1; then
+             && git cat-file -e "$BEFORE^{commit}" >/dev/null 2>&1; then
             FILES=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
           else
             echo "::warning::could not determine changed files; running the live-DB job"
