@@ -54,7 +54,13 @@ coverage/
 
 # Compiled Go binaries (build artifacts — never track). Anchored to the repo-root
 # backend binaries so they never match the backend/cmd/* source packages.
+# This block is GENERATED, so a rule added here is the only durable place for one:
+# `8886475f5` hand-edited /backend/server.exe into .gitignore without saying so here,
+# and the tree sat in drift for a month — which the pre-push hook reported by quietly
+# REWRITING .gitignore without that line (see the --check fix below). Anything inside
+# the AUTO-MANAGED markers that is not in the heredoc is deleted on the next --write.
 /backend/server
+/backend/server.exe
 /backend/marketplace-cron
 
 # Sensitive keys/certs (keep out of git by default)
@@ -130,21 +136,41 @@ update_target() {
     return 1
   fi
 
+  # "--check" used to fall through to the mv below: it rewrote the tracked file and THEN
+  # reported drift, so the caller's "run --write" advice had already happened to your tree,
+  # and a second --check on the same repo passed. A check must not be a write — .githooks/
+  # pre-push calls --check, so every push with an out-of-date managed block silently deleted
+  # whatever hand-added rule had drifted. Returns 2 for "differs, nothing touched".
+  if [[ "$mode" == "--check" ]]; then
+    rm -f "$tmp"
+    return 2
+  fi
+
   mv "$tmp" "$target"
   return 0
 }
 
 changed=0
 
-if update_target "$root_target" "$(render_root_managed)"; then
-  changed=1
-  echo "updated: $root_target"
-fi
+report() {
+  # rc 0 = rewrote, rc 2 = drift (check mode only), rc 1 = already in sync.
+  local rc="$1" target="$2"
+  if (( rc == 0 )); then
+    changed=1
+    echo "updated: $target"
+  elif (( rc == 2 )); then
+    changed=1
+    echo "drift: $target (left untouched because --check does not write)" >&2
+  fi
+}
 
-if update_target "$frontend_target" "$(render_frontend_managed)"; then
-  changed=1
-  echo "updated: $frontend_target"
-fi
+rc=0
+update_target "$root_target" "$(render_root_managed)" || rc=$?
+report "$rc" "$root_target"
+
+rc=0
+update_target "$frontend_target" "$(render_frontend_managed)" || rc=$?
+report "$rc" "$frontend_target"
 
 if [[ "$mode" == "--check" && "$changed" -eq 1 ]]; then
   echo "gitignore drift detected. Run: bash scripts/update-gitignore.sh --write" >&2
