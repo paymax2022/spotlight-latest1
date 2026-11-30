@@ -130,7 +130,8 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `a8d048a16` | the trip-seven record, the measured 220 s that refuted this file's own "~10 minute lane" claim, the `strict: false` protection reading, and the landing-conflict census |
 | `a498fc1fb` | the promotion recipe proven by experiment (three coordinated edits: rc 1 → rc 1 → rc 0), the `46430367862` job census (30 jobs, all `success`), the 27-open-PRs-to-`main` count, and the `paths-ignore` mechanism that explains why a markdown push reruns the lane |
 | `c7567aad7` | lane sample three (`46433663487`, 238 s) and the ~38-minute `integration-verify` cost that makes push-batching mandatory on this chain |
-| this commit | lane sample four (`46438263588`, 189 s, which widens the spread to 49 s), the first verify run to finish green on a head this PR carries (`46438263545`, 42 min 16 s), and the promotion recipe's fourth edit — `paths-ignore` on a required lane, a rule `ci.yml` and `integration-verify.yml` both already state in their own trigger comments |
+| `a87d318a0` | lane sample four (`46438263588`, 189 s, which widens the spread to 49 s), the first verify run to finish green on a head this PR carries (`46438263545`, 42 min 16 s), and the promotion recipe's fourth edit — `paths-ignore` on a required lane, a rule `ci.yml` and `integration-verify.yml` both already state in their own trigger comments |
+| this commit | lane sample five (`46453261371`, 212 s, on the head this PR now carries), and the corrected cancellation lag — sixteen seconds between `a8d048a16`'s push and the verify run it discarded, not the eleven first written here |
 
 ### Task 1 — the canary, red first
 
@@ -611,10 +612,11 @@ re-dispatching on the landing head is the pre-merge step.
 **The repeats, which are the samples the plan asked for.** The docs-only push `a8d048a16` retriggered the
 lane (run `46430345356`, `event: pull_request`): `success` in **227 s**, with `Live integration suite`
 and `Canary` both `success`; `a498fc1fb`'s push did it again — `46433663487`, **238 s** — and
-`c7567aad7`'s a fourth time — `46438263588`, **189 s** (job windows 13:27:42→13:31:22,
-13:37:57→13:41:44, 13:57:17→14:01:15, 14:22:42→14:25:51Z). Four cold starts, **220 / 227 / 238 / 189 s**,
-forty-nine seconds of spread around a mean of about 219 s, no retries — so cold-start length is no longer
-an argument, and four runs are still not a reliability record either, so D9's nightly fallback stays open
+`c7567aad7`'s a fourth time — `46438263588`, **189 s** — and this head's a fifth, `46453261371`, **212 s**
+(job windows 13:27:42→13:31:22, 13:37:57→13:41:44, 13:57:17→14:01:15, 14:22:42→14:25:51,
+15:41:44→15:45:16Z). Five cold starts, **220 / 227 / 238 / 189 / 212 s**, forty-nine seconds of spread around
+a mean of about 217 s, no retries — so cold-start length is no longer
+an argument, and five runs are still not a reliability record either, so D9's nightly fallback stays open
 until there are enough samples to price the flake rate. Worth
 recording why a markdown commit fired a lane whose trigger says `paths-ignore: ['**.md', 'docs/**']`:
 on `pull_request` that filter is evaluated against the **whole PR diff**, not the pushed commit, so any
@@ -695,7 +697,8 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
   harder fact recorded above: those lanes **never ran on this PR**, because `ci.yml` filters
   `pull_request` to base `main` and this base is `feat/contest-template-overlays`. Read as diff, not
   as verdict: `git diff --stat origin/feat/contest-template-overlays..HEAD`
-  is **13 files, +2,182/−9** — two workflows, this plan file, seven `scripts/ci` files, and
+  is **13 files, +2,496/−9** (re-measured at this head; `+2,182` was the count before the execution-record
+  commits) — two workflows, this plan file, seven `scripts/ci` files, and
   three files under `frontend-web/tests/integration/`. No `frontend-web/src` path, no
   `backend/` path, no migration. The three test files carry comment corrections, except
   `academy/acting-level-assessment.test.ts`, whose 37-line diff replaces a hardcoded
@@ -727,7 +730,7 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
   `46298324169` (18:59:44→19:38:05Z), `46321605519` (23:07:56→23:45:46Z) and `46438263545`
   (14:22:56→15:05:12Z, **42 min 16 s**). It is
   this branch's own pushes doing the cancelling, in a one-to-one chain: the push of `a8d048a16` at
-  13:37:54Z cancelled `46428616959` eleven seconds later, `a498fc1fb` at 13:57:14Z cancelled
+  13:37:54Z cancelled `46428616959` sixteen seconds later (13:38:10Z), `a498fc1fb` at 13:57:14Z cancelled
   `46430345240` at 13:57:32Z, and `c7567aad7` at 14:22:39Z cancelled `46433663482` at 14:22:53Z — that last
   one still in step 11 of 20 (`go test ./... -race`) after nearly an hour, with no `timeout-minutes` on the
   job to bound it; this lane declares 45, at `frontend-integration-ci.yml:80`. The operational rule this
@@ -735,7 +738,9 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
   close buys is visible in the third completion: `46438263545` is the first verify to reach a green finish
   on a head this PR carries, so the tree that has the green lane (`46438263588`) and 13 green check-runs is
   the same tree that passed the Postgres-backed `go test -race`, the full tsc sweep and the build-once
-  image end to end.
+  image end to end. This record stops at five samples for the same reason it was written in two commits and
+  not five: `a87d318a0`'s push started `46453261438`, another 42-minute window for a markdown-only delta, so
+  the numbers after it go in the PR body and the trip comment, which move no head.
 
 ### The finding that outruns this PR
 
