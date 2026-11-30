@@ -67,7 +67,7 @@ Established by reading the code and by executing probes, not inferred:
   bleed, no face-protect, and no image URL for a slot that is decorative art rather than a
   person). `template_slot_type` is the enum `('contestant','runner_up','badge','logo','custom')`,
   so the layer vocabulary the spec asks for exists; the placement policy does not.
-- P1's `20272100000000_contest_photo_assets_and_jobs.sql` gives `contest_photo_assets.render_params
+- P1's `20272100000001_contest_photo_assets_and_jobs.sql` gives `contest_photo_assets.render_params
   jsonb NOT NULL DEFAULT '{}'::jsonb`, which is where the blend's decisions get recorded without a
   new column, and `contest_photo_jobs.render_params`, which keys idempotency — so a blend change
   that must re-render is expressible as a params change and nothing else.

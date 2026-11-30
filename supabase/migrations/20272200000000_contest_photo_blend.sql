@@ -1,7 +1,7 @@
 -- Contest photo blend layer (P2): the columns the renderer reads.
 -- Additive only; every default keeps today's behaviour reachable.
 --
--- Version note: 20272100000000 is P1's photo asset/job table and
+-- Version note: 20272100000001 is P1's photo asset/job table and
 -- 20272000000000 is main's locality_villages. Per
 -- scripts/ci/check-migration-versions.sh the NEWCOMER moves: if `main` gains a
 -- 202722* version while this PR is open, renumber this file to a version after
