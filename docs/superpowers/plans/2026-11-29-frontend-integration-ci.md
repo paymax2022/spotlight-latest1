@@ -129,7 +129,8 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `b323be484` (trip seven) | the parity step deleted and replaced by `supabase-data-api-exposure.sh` (20-check self-test), `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` on the boot step, the academy spec self-seeding its batch, the trip-six record below — and, pushed as its own docs follow-up, the trip-seven verdict that made the lane green |
 | `a8d048a16` | the trip-seven record, the measured 220 s that refuted this file's own "~10 minute lane" claim, the `strict: false` protection reading, and the landing-conflict census |
 | `a498fc1fb` | the promotion recipe proven by experiment (three coordinated edits: rc 1 → rc 1 → rc 0), the `46430367862` job census (30 jobs, all `success`), the 27-open-PRs-to-`main` count, and the `paths-ignore` mechanism that explains why a markdown push reruns the lane |
-| this commit | lane sample three (`46433663487`, 238 s) and the ~38-minute `integration-verify` cost that makes push-batching mandatory on this chain |
+| `c7567aad7` | lane sample three (`46433663487`, 238 s) and the ~38-minute `integration-verify` cost that makes push-batching mandatory on this chain |
+| this commit | lane sample four (`46438263588`, 189 s, which widens the spread to 49 s), the first verify run to finish green on a head this PR carries (`46438263545`, 42 min 16 s), and the promotion recipe's fourth edit — `paths-ignore` on a required lane, a rule `ci.yml` and `integration-verify.yml` both already state in their own trigger comments |
 
 ### Task 1 — the canary, red first
 
@@ -609,11 +610,12 @@ re-dispatching on the landing head is the pre-merge step.
 
 **The repeats, which are the samples the plan asked for.** The docs-only push `a8d048a16` retriggered the
 lane (run `46430345356`, `event: pull_request`): `success` in **227 s**, with `Live integration suite`
-and `Canary` both `success`, and this head's push did it again — `46433663487`, `success` in **238 s**
-(job windows 13:27:42→13:31:22, 13:37:57→13:41:44, 13:57:17→14:01:15Z). Three cold starts, **220 / 227 /
-238 s**, eighteen seconds of spread, no retries — so cold-start length is no longer an argument, and three
-runs are still not a reliability record either, so D9's nightly fallback stays open until there are enough
-samples to price the flake rate. Worth
+and `Canary` both `success`; `a498fc1fb`'s push did it again — `46433663487`, **238 s** — and
+`c7567aad7`'s a fourth time — `46438263588`, **189 s** (job windows 13:27:42→13:31:22,
+13:37:57→13:41:44, 13:57:17→14:01:15, 14:22:42→14:25:51Z). Four cold starts, **220 / 227 / 238 / 189 s**,
+forty-nine seconds of spread around a mean of about 219 s, no retries — so cold-start length is no longer
+an argument, and four runs are still not a reliability record either, so D9's nightly fallback stays open
+until there are enough samples to price the flake rate. Worth
 recording why a markdown commit fired a lane whose trigger says `paths-ignore: ['**.md', 'docs/**']`:
 on `pull_request` that filter is evaluated against the **whole PR diff**, not the pushed commit, so any
 branch that contains workflow or test files re-runs every lane on every push. That is the same mechanism
@@ -629,8 +631,8 @@ object that could silently flip `strict`. Rehearsed on a copy with the parser's 
 line, and the repo's declaration file was left untouched. `gh pr list --state open` counts **37** open
 PRs, **27** of them targeting `main` — the census the promotion write has to survive.
 
-**And what promotion really takes: three coordinated edits, not one.** That is not a guess — it was
-run, on copies, with the hygiene test as the instrument. Appending the context to
+**And what promotion really takes: four coordinated edits, not one — three visible to the validator.**
+That is not a guess — it was run, on copies, with the hygiene test as the instrument. Appending the context to
 `.github/required-checks.txt` alone makes `python3 scripts/ci/test-changed-modules.py` return
 **rc=1**:
 
@@ -658,6 +660,22 @@ the lane runs — which matters here, because `branches: ['main']` would stop th
 stacked chain entirely. All three files were then restored and hash-proven
 (`173f1da3bb953b2d`, `ecdbf8fc5f4e6a30`, `8228c41c9961c580`), leaving `git status --porcelain` with
 nothing but this plan file.
+
+**The fourth edit no script checks.** The validator's own failure text names the hazard it can see — a
+required context whose workflow does not start PRs on the gated branch "would wait forever on
+'Expected — waiting for status'" (`test-changed-modules.py:222-227`) — but the lane can hang a merge for
+the sibling reason, which line 221 cannot read: its `pull_request:` trigger carries
+`paths-ignore: ['**.md', 'docs/**']`, and a **path-skipped** required check never reports either. The
+repository has already written this rule down twice — `integration-verify.yml`'s trigger comment: "if this
+is ever made a REQUIRED check, drop the pull_request paths-ignore (a path-skipped required check reports as
+perpetually pending)", and `ci.yml`'s: "`pull_request` deliberately has NO paths-ignore … GitHub reports a
+path-SKIPPED required check as perpetually 'Expected — waiting for status', not as passed". So promotion is
+**four** edits: the three above, plus dropping that filter from this workflow's `pull_request:` block.
+The same reading settles the branch-list choice: line 221 accepts `['main']` exactly as it accepts
+`['*']`, and `['main']` is the house style — `ci.yml` filters `pull_request: branches: [main]`, which is
+also why none of the 14 required contexts have ever reported for this PR's head and why the dispatches
+above are the substitute evidence. The tradeoff is coverage, not correctness: `['main']` stops the lane
+voting on stacked PRs whose base is not `main`, `'*'` keeps them.
 
 ### Incident, disclosed
 
@@ -703,18 +721,21 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
   → rc 1, `0 of 12`, `total=1411 missing-service-insert=1`, both remedy lines; restored → rc 0.
 - The lane is not required, so a PR can merge with it red. Promotion is an owner action;
   the command is in the PR body.
-- **`integration-verify` costs about 38 minutes, and any push inside that window cancels it.** Its
-  concurrency group is ref-scoped — `integ-${{ github.ref }}` with `cancel-in-progress: true` — so it is
-  this branch's own pushes doing the cancelling: of the 9 runs recorded against
-  `feat/contest-integration-ci`, **6 ended `cancelled`** and only 2 completed (`46298324169`,
-  18:59:44→19:38:05Z, and `46321605519`, 23:07:56→23:45:46Z), each ~38 min, with the ninth in flight.
-  Each of my later pushes — `a8d048a16` at 13:37:54Z and `a498fc1fb` at 13:57:14Z — cancelled the verify
-  run the previous push had started (13:38:10Z and 13:57:32Z). The operational rule this chain has to
-  follow, for every lane and not just this one: batch the pushes. This commit's push supersedes
-  `46433663482` the same way — it was still in step 11 of 20 (`go test ./... -race`) after nearly an hour,
-  with no `timeout-minutes` on the job to bound it — and the substitute evidence for the same head is the
-  CI dispatch `46434855850`, whose `backend (go build + vet)` (703 s) and `live-DB suites (Postgres +
-  migrations)` (925 s) both closed `success`.
+- **`integration-verify` costs 38–42 minutes, and any push inside that window cancels it.** Its
+  concurrency group is ref-scoped — `integ-${{ github.ref }}` with `cancel-in-progress: true`. Of the 10
+  runs recorded against `feat/contest-integration-ci`, **7 ended `cancelled`** and 3 completed green:
+  `46298324169` (18:59:44→19:38:05Z), `46321605519` (23:07:56→23:45:46Z) and `46438263545`
+  (14:22:56→15:05:12Z, **42 min 16 s**). It is
+  this branch's own pushes doing the cancelling, in a one-to-one chain: the push of `a8d048a16` at
+  13:37:54Z cancelled `46428616959` eleven seconds later, `a498fc1fb` at 13:57:14Z cancelled
+  `46430345240` at 13:57:32Z, and `c7567aad7` at 14:22:39Z cancelled `46433663482` at 14:22:53Z — that last
+  one still in step 11 of 20 (`go test ./... -race`) after nearly an hour, with no `timeout-minutes` on the
+  job to bound it; this lane declares 45, at `frontend-integration-ci.yml:80`. The operational rule this
+  chain has to follow, for every lane and not just this one: batch the pushes. What leaving a window to
+  close buys is visible in the third completion: `46438263545` is the first verify to reach a green finish
+  on a head this PR carries, so the tree that has the green lane (`46438263588`) and 13 green check-runs is
+  the same tree that passed the Postgres-backed `go test -race`, the full tsc sweep and the build-once
+  image end to end.
 
 ### The finding that outruns this PR
 
