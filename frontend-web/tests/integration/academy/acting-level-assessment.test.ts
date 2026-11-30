@@ -20,8 +20,11 @@
  * Each spec sits its OWN level paper, so no spec depends on another's attempt
  * count — the attempt ceiling is three, and a retake spec needs all of them.
  *
- * Local only, like tests/integration/profile: CI has no PostgREST here, so this
- * skips itself rather than reporting a green that ran nothing.
+ * These specs need a live stack, and now have one in CI: frontend-integration-ci.yml boots
+ * Supabase, applies the 763 migrations, and runs this suite for real, with
+ * scripts/ci/frontend-integration-canary.py refusing a run where a file produced no
+ * assertions. When the variables are absent — a laptop with no stack, or any other lane —
+ * the file skips itself rather than reporting a green that ran nothing.
  *
  *   set -a; source frontend-web/.env.local; set +a
  *   cd frontend-web && npm run test:integration
@@ -47,12 +50,16 @@ const db = () => createClient(URL as string, KEY as string, { auth: { persistSes
 
 const STAMP = Date.now();
 const EMAIL = `acting-level-${STAMP}@seed.test`;
-// The only local batch, carrying no programme of its own and a zero fee — so the
-// enrolment falls through to the default curriculum, which is what the seed targets.
-const BATCH_ID = '90008aaa-9a7b-40cc-b8a3-09e578cf94dc';
-
 let userId = '';
 let applicationId = '';
+// The batch is seeded by this spec rather than assumed. It used to be a literal UUID that
+// exists only in the laptop's development database, so a fresh `supabase db push` stack —
+// which is what the frontend-integration-ci lane boots — answered the application insert
+// with `academy_applications_batch_id_fkey`, and the file's four specs skipped while the
+// canary counted zero assertions. The two properties the enrolment logic depends on, a
+// batch carrying no programme of its own and a zero fee, hold by construction for a row
+// this spec just inserted.
+let batchId = '';
 let learner: LearnerRef = { enrollmentId: '', programId: null, batchId: null };
 
 type SnapshotItem = {
@@ -180,10 +187,25 @@ describe.skipIf(!live)('Acting level assessment end to end', () => {
     if (error || !created.user) throw new Error(`test user: ${error?.message ?? 'none created'}`);
     userId = created.user.id;
 
+    const { data: batch, error: batchErr } = await client
+      .from('academy_batches')
+      .insert({
+        batch_name: `Acting level fixture batch ${STAMP}`,
+        start_date: '2026-12-30',
+        training_schedule: 'weekdays',
+        duration_weeks: 24,
+        max_students: 30,
+        training_fee_ngn: 0,
+      })
+      .select('id')
+      .single();
+    if (batchErr || !batch) throw new Error(`test batch: ${batchErr?.message ?? 'none created'}`);
+    batchId = (batch as { id: string }).id;
+
     const { data: app, error: appErr } = await client
       .from('academy_applications')
       .insert({
-        user_id: userId, batch_id: BATCH_ID, full_name: 'Acting Seed Learner',
+        user_id: userId, batch_id: batchId, full_name: 'Acting Seed Learner',
         email: EMAIL, phone: '08000000000', status: 'approved', tuition_total_ngn: 0,
       })
       .select('id')
@@ -214,6 +236,7 @@ describe.skipIf(!live)('Acting level assessment end to end', () => {
       await client.from('academy_enrollments').delete().eq('id', learner.enrollmentId);
     }
     if (applicationId) await client.from('academy_applications').delete().eq('id', applicationId);
+    if (batchId) await client.from('academy_batches').delete().eq('id', batchId);
     if (userId) await client.auth.admin.deleteUser(userId);
   });
 

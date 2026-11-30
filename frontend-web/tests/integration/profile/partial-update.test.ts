@@ -24,7 +24,11 @@
  *
  * This one stays because it is not a database test. It exercises
  * updateUserProfile — application code, and the omit-undefined logic above is
- * the thing under test — so it cannot move to a Go suite. It runs locally only:
+ * the thing under test — so it cannot move to a Go suite. It runs wherever a live
+ * stack answers SUPABASE_URL: on a laptop, and in the frontend-integration-ci lane,
+ * which boots one and refuses the run if the file produces no assertions.
+ *
+ * By hand, against a running stack:
  *
  *   set -a; source frontend-web/.env.local; set +a
  *   npm run test:integration

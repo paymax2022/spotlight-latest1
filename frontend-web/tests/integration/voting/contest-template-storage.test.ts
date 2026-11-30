@@ -21,7 +21,8 @@
  *   4. an insert refused by a foreign key leaves NOTHING in the bucket — the orphan
  *      the old code wrote on every retry.
  *
- * Local only, like the other live lanes. `SPOTLIGHT_ADMIN_API_KEY` needs no real
+ * Runs against any live stack: locally, and in the frontend-integration-ci lane that boots
+ * one. `SPOTLIGHT_ADMIN_API_KEY` needs no real
  * value: the route and this test share a process, so the spec sets its own fixture
  * key and authenticates with it (src/server/admin/auth.ts:54).
  *

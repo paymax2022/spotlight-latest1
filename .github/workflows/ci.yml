@@ -392,27 +392,39 @@ jobs:
       # demonstrably the real shape. No network, no Docker, no stack.
       - name: Test the Supabase status reader
         run: bash scripts/ci/test-supabase-status-env.sh
-      # Third quarter of the same lane. scripts/ci/supabase-privilege-parity.sh grants
-      # table access on the runner's stack, so the risk it carries is the opposite of a
-      # missing green: widening a privilege one of the repo's revokes took away (78
-      # `revoke … from public` statements across 26 migration files). Fourteen stub-psql
-      # checks pin the refusal paths (unset URL, absent client, unknown flag), that
-      # `--check-only` sends no GRANT at all, that the repair is one ON_ERROR_STOP
-      # transaction, and that every grantee list contains only anon/authenticated/service_role.
-      # Three mutations were run against the shipped script and it was restored
-      # byte-identically (sha256 8fe4d2d75d67… printed before and after): letting
-      # `--check-only` fall through to the repair → 12 passed / 2 FAILED; appending
-      # `, public` to a table grantee list → 13 / 1 FAILED; replacing a function's grantee
-      # list with `to public` → 13 / 1 FAILED. The first draft of the grantee check grepped
-      # for the phrase `to public` and passed the second of those with 14 green, which is why
-      # the assertion parses the list instead of matching text — and why it asserts `seen=3`
-      # so an over-stripped scan cannot go vacuously true. The SQL itself needs a Postgres;
-      # it was executed against scratch databases on the local stack, which were then dropped
-      # (`remaining parity_scratch dbs = 0`, `ci_other role present = 0`, and the dev stack's
-      # own 1411 public relations untouched). Those transcripts are in
-      # docs/superpowers/plans/2026-11-29-frontend-integration-ci.md.
-      - name: Test the Supabase privilege-parity guard
-        run: bash scripts/ci/test-supabase-privilege-parity.sh
+      # Third quarter of the same lane. scripts/ci/supabase-data-api-exposure.sh replaces
+      # scripts/ci/supabase-privilege-parity.sh, which was deleted here: its census keyed on the
+      # grantee NAME (`relacl not like '%service_role=%'`) and a post-cutover ACL still contains
+      # that text (`service_role=Dxtm/postgres` keeps TRUNCATE, REFERENCES, TRIGGER, MAINTAIN),
+      # so it printed `no_service_role=0` for 1,378 tables that had lost SELECT/INSERT/UPDATE/
+      # DELETE. The replacement refuses instead of repairing — a repair would undo the repo's 31
+      # `REVOKE … ON TABLE … FROM …;` statements in 7 migrations and the 5
+      # `rls_backend_only_lockdown`-family migrations that revoke in a loop — so the risk it
+      # carries is a missing green, not a widened privilege. Twenty stub-psql checks pin the four
+      # refusals (unset URL, absent client, unknown flag, --help), eight verdict shapes (rc
+      # 0/1/2/1/2/2/2/1), and three source-level invariants: the SQL uses has_*_privilege bit
+      # tests, reads pg_default_acl through aclexplode, and computes the verdict from BOTH
+      # numbers so a verdict word its own numbers refute exits 2. Run against the predecessor
+      # recovered with `git show HEAD:scripts/ci/supabase-privilege-parity.sh` the same suite is
+      # 5 passed / 15 failed — only the four refusals were ever shared — which is why the old
+      # suite could not have caught trip six. Three mutations, each built as a copy in /tmp and
+      # run via `SCRIPT=`, so the shipped file was never modified: injecting a
+      # `grant all on table …` line into the SQL → 19/1 FAILED "the guard sent a write statement
+      # to psql"; re-adding `not like '%service_role=%'` to the defaults line → 19/1 FAILED "the
+      # guard still matches the grantee NAME"; deciding on `$word` instead of the two numbers →
+      # 19/1 FAILED "the numbers outrank a verdict word that its own numbers refute". Each is
+      # caught by exactly one assertion. Beyond the stubs, the guard ran against a real runner-
+      # shaped replica (project repro158: CLI 2.114.0, supabase/postgres:17.6.1.158, 763
+      # migrations): ON posture `defaults: tables expose 12 of 12`,
+      # `tables: total=1410 missing-service-insert=0`, verdict `exposed`, rc 0; then a live
+      # `alter default privileges … revoke select, insert, update, delete on tables from anon,
+      # authenticated, service_role` plus one new table → `defaults: tables expose 0 of 12`,
+      # `missing-service-insert=1`, verdict `not exposed`, rc 1 with both remedy lines; restoring
+      # the default returned it to rc 0. The transcript is in
+      # docs/superpowers/plans/2026-11-29-frontend-integration-ci.md (guard sha256
+      # 077daf1d3bac…, suite unchanged since).
+      - name: Test the Supabase Data API exposure guard
+        run: bash scripts/ci/test-supabase-data-api-exposure.sh
 
   # Which module lanes does this change need? One shared filter file
   # (.github/module-filters.json) drives the gating below, so a module's paths

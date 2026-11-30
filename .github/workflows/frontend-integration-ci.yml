@@ -130,7 +130,42 @@ jobs:
       # Retried with a teardown between attempts, health-gated, and it writes the
       # four env values the specs read. See the script's header for why the retry
       # cannot be `with-retry.sh supabase start`.
+      #
+      # SUPABASE_API_AUTO_EXPOSE_NEW_TABLES is the load-bearing line, and it is the
+      # whole reason the nine specs were unreachable. Supabase stopped auto-exposing
+      # new tables to the Data API — announced 2026-04-28, default for new projects
+      # 2026-05-30, enforced on every existing project 2026-10-30 (org discussion
+      # #45329). CLI 2.114.0 implements that locally: inside the binary the boot
+      # sequence is gated on `api.auto_expose_new_tables` and otherwise runs an
+      # embedded revoke-api-privileges.sql, verbatim
+      #   alter default privileges for role postgres in schema public
+      #     revoke select, insert, update, delete on tables
+      #       from anon, authenticated, service_role;
+      #   … usage, select on sequences …   … execute on functions …
+      # with caller `if ($.isSome(I) && I.value) return; yield* L8H(…,
+      # "revoke-api-privileges.sql", bmL)` — unset means the revoke RUNS. Our
+      # supabase/config.toml declares no such key, so the runner revoked the defaults
+      # of role `postgres` in schema `public` BEFORE `db push` created its 1,410
+      # tables, and every table inherited the revocation:
+      #   {postgres=arwdDxtm/postgres, anon=Dxtm/postgres, authenticated=Dxtm/postgres,
+      #    service_role=Dxtm/postgres}
+      # — the a/r/w/d bits gone, Dxtm left, which is why a name match on `service_role=`
+      # looked healthy while POST /rest/v1/registrations answered 42501.
+      #
+      # The knob is the compatibility switch the platform shipped for this transition,
+      # and flipping it cannot weaken anything this repository protects: it only
+      # restores the pre-cutover boot default, and migrations apply after boot, so a
+      # migration's own REVOKE always outranks it. Measured on a throwaway replica of
+      # this job (project repro158, CLI 2.114.0, image supabase/postgres:17.6.1.158,
+      # PostgREST 16.1, these 763 migrations): ON gives `defaults: tables expose 12 of
+      # 12`, `missing-service-insert=0`, and the deliberate lockdowns survive —
+      # `missing-anon-select=284` and exactly one function without EXECUTE,
+      # `reject_contest_photo_asset_mutation`, revoked by our own
+      # 20272100000000_contest_photo_assets_and_jobs.sql. Same stack,
+      # `npm run test:integration` = 9 files / 43 tests / 0 skipped, zero 42501.
       - name: Start the local Supabase stack
+        env:
+          SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'
         run: bash scripts/ci/start-supabase-stack.sh
 
       # `--local` is load-bearing, and run 46296674163 is the proof: bare
@@ -173,32 +208,43 @@ jobs:
             "select version from supabase_migrations.schema_migrations
              order by version desc limit 5" | sed 's/^/applied: /'
 
-      # Restore the platform's table/sequence/function grants before the specs run.
+      # Prove, from the database itself, that the Data API can reach the tables the
+      # migrations created. Read-only: this step issues no GRANT, no REVOKE, no DDL.
       #
-      # Run 46298324125 is why this step exists. The stack booted, all 763 migrations
-      # applied, the four env values were present (the length probe printed them), vitest
-      # really ran the nine files — and every one of them died on the same first object:
-      # `permission denied for table registrations`, code 42501, hint `Grant the SELECT,
-      # INSERT, UPDATE ON public.registrations TO service_role;` (same for contests,
-      # user_profiles, academy_applications, finance_referral_codes). The app was never
+      # Runs 46298324125 and 46321605492 are why this step exists. The stack booted, all
+      # 763 migrations applied, the four env values were present (the length probe
+      # printed them), vitest really ran the nine files — and every one of them died on
+      # the first object it touched: `permission denied for table registrations`, code
+      # 42501, hint `Grant the required privileges to the current role with: GRANT
+      # SELECT, INSERT ON public.registrations TO service_role;`. The app was never
       # reached; the lane was testing its own ACLs.
       #
-      # The mechanism is per-database, and it was measured rather than guessed:
-      # `pg_default_acl` is not a cluster-wide catalog, so the Supabase image's bootstrap
-      # `alter default privileges in schema public grant all on tables to postgres, anon,
-      # authenticated, service_role` governs only the database it ran in. On the local
-      # stack, `postgres` holds 27 default-privilege rows and a second database created on
-      # the SAME container holds 0 — and a table made there gets a NULL `relacl`, i.e.
-      # owner-only, which is precisely the runner's condition. The step's own `defaults:`
-      # and `owner census:` lines print the runner's numbers so this claim stays checkable.
+      # What previously made this lane lie was the step that sat here. Trip five's fix
+      # counted residue with `array_to_string(relacl,' ') not like '%service_role=%'` —
+      # a match on the grantee NAME — and a post-cutover ACL still contains the literal
+      # text `service_role=`, because the role keeps TRUNCATE, REFERENCES, TRIGGER and
+      # MAINTAIN (the `Dxtm` above). So that census printed `no_service_role=0` for 1,410
+      # unreachable tables, and its repair had nothing to do: the tables were not
+      # owner-only, so the NULL-ACL loop it keyed on never fired. Trip six's log refuted
+      # it from the other side — the repair summary printed, the specs still reported
+      # 42501. Its per-database `pg_default_acl` story was wrong too: the cause is
+      # boot-time ALTER DEFAULT PRIVILEGES in the one database the CLI pushes to, which
+      # is why the fix belongs in the step above.
       #
-      # Failure here is intentional: a residual owner-only object means the specs would
-      # report 42501 instead of exercising RLS, which is the same false-green family the
-      # canary at the end of this job exists to refuse. Objects that DO carry an explicit
-      # ACL are listed and left alone — 26 migrations under supabase/migrations revoke from
-      # PUBLIC, and re-granting over one of those would undo a deliberate security decision.
-      - name: Privilege parity (restore the platform grants the image bootstraps)
-        run: bash scripts/ci/supabase-privilege-parity.sh
+      # So this step measures privilege BITS (`has_table_privilege` and friends, which
+      # resolve defaults, direct grants, membership and PUBLIC the way the executor does)
+      # and refuses with the remedy in its message. It does not repair, deliberately: a
+      # blanket grant would undo this repository's 31 `REVOKE … ON TABLE … FROM …;`
+      # statements in 7 migrations and the 5 `rls_backend_only_lockdown`-family migrations
+      # that revoke anon and authenticated in a loop. And tests/integration/photo-jobs
+      # .test.ts asserts BOTH directions on the same objects — anon's RPC calls must be
+      # refused with 42501, while anon's SELECT on `contest_photo_assets` must return an
+      # empty set with `error === null`, which only holds if the SELECT grant really exists.
+      # A repair that widens privileges cannot see that difference; a measurement can. The
+      # printed census (`defaults:`, `tables:`, `sequences:`, `functions:`, `probe:`) is the
+      # evidence, and the verdict line must agree with the two numbers or the step exits 2.
+      - name: Data API exposure (measure the boot-time defaults, write nothing)
+        run: bash scripts/ci/supabase-data-api-exposure.sh
 
       - name: Live integration suite (vitest JSON + human log)
         working-directory: frontend-web

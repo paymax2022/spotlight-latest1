@@ -125,7 +125,8 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `1fc636e39` | `db push --local --yes` and the qualified history read-back, after the second runner trip |
 | `4654cd380` | this execution record — and the push that cancelled trip three, which is what the "Trip three" section is about |
 | `793401a00` | Node 22 for this job, the real rc stash, the length-only env probe, and the two corrected comments — the fixes trip four produced |
-| (lane head) | `supabase-privilege-parity.sh` + its 14-check self-test, the new workflow step, the `ci.yml` wiring, and the trip-five record below — the fixes trip five produced |
+| `a0a681260` | `supabase-privilege-parity.sh` + its 14-check self-test, the new workflow step, the `ci.yml` wiring, and the trip-five record below — the fixes trip five produced, **whose diagnosis trip six refuted** |
+| (trip seven) | the parity step deleted and replaced by `supabase-data-api-exposure.sh` (20-check self-test), `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` on the boot step, the academy spec self-seeding its batch, and the trip-six record below |
 
 ### Task 1 — the canary, red first
 
@@ -372,6 +373,12 @@ Four hypotheses were killed before the mechanism was accepted:
 
 ### Task 6 (found by the runner, not the plan) — privilege parity
 
+> **This section's diagnosis was wrong, and trip six proved it.** It is kept verbatim because the
+> measurements in it are real and because the way it went wrong is the reason the replacement step
+> measures privilege *bits* instead of reading ACL text. The corrected mechanism is in the trip-six
+> section below; the script this section justifies, `supabase-privilege-parity.sh`, is deleted in
+> trip seven.
+
 The mechanism is per-database, and it was measured rather than inferred. Two databases, one
 container, read-only:
 
@@ -448,11 +455,99 @@ phrase `to public`, and the `, public` mutation passed it with 14 green. The che
 the grantee list and asserts it saw three grants, so neither a text-match miss nor an
 over-stripped scan can go vacuously true.
 
-**Trip six, in flight:** the new step's `defaults:` and `owner census:` lines are the point.
-If the runner's stack really has `default-privilege rows in THIS database: 0`, trip six prints
-that and the nine suites reach the application for the first time; if it prints rows, the 42501s
-had a different cause and this step is a no-op with a printed proof of that. Either way the log
-now says which.
+**Trip six, run `46321605492` on head `a0a681260`: refuted, and it said so.** The other three
+lanes went green (`CI — CLAUDE.md gates` 46321788677, integration-verify 46321605519, security
+46321605490), the parity step printed its repair summary — and all nine specs still died on
+`permission denied for table registrations`, code 42501. Two facts from that log kill the Task 6
+story: the step's own census reported `no_service_role=0`, and the tables were not owner-only. A
+non-null `relacl` means something wrote it, and the runner's stack had written this:
+
+```
+{postgres=arwdDxtm/postgres, anon=Dxtm/postgres, authenticated=Dxtm/postgres,
+ service_role=Dxtm/postgres}
+```
+
+The grantee names are all present, so a predicate matching on the name
+(`array_to_string(relacl,' ') not like '%service_role=%'`) is satisfied by a table the API cannot
+write to: what disappeared is the `a/r/w/d` bit group — SELECT, INSERT, UPDATE, DELETE — while
+`Dxtm` (TRUNCATE, REFERENCES, TRIGGER, MAINTAIN) stayed. That is a confident wrong verdict, which
+is the same failure family the canary exists to refuse, just pointed at the guard instead of the
+tests. The NULL-ACL loop the repair keyed on had nothing to repair.
+
+**The real mechanism, reproduced rather than inferred.** Supabase stopped auto-exposing new tables
+to the Data API: announced 2026-04-28, default for new projects 2026-05-30, enforced on every
+existing project 2026-10-30 ([org discussion #45329](https://github.com/orgs/supabase/discussions/45329)).
+CLI 2.114.0 implements it locally. In the binary (`@supabase/cli-darwin-x64/bin/supabase`) the boot
+sequence is gated on `api.auto_expose_new_tables` and otherwise runs an embedded
+`revoke-api-privileges.sql`, quoted verbatim from the variable `bmL`:
+
+```
+alter default privileges for role postgres in schema public
+  revoke select, insert, update, delete on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  revoke usage, select on sequences from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  revoke execute on functions from anon, authenticated, service_role;
+```
+
+with caller `if ($.isSome(I) && I.value) return; yield* L8H(…, "revoke-api-privileges.sql", bmL)` —
+unset means the revoke **runs**. `supabase/config.toml` declares no such key, so the runner revoked
+role `postgres`'s defaults in schema `public` *before* `db push` created its 1,410 tables, and every
+table inherited the revocation. The `Grant the required privileges … TO service_role;` hint is the
+patched image's own (`supabase/postgres:17.6.1.158`), not PostgREST's and not ours — and it is a
+heuristic: inside the container an INSERT that lacked only INSERT was answered with `HINT: … GRANT
+SELECT ON public.hint_probe_h TO service_role;`. A second reason to measure bits, not read hints.
+
+**Proof, on a throwaway replica built to match the job.** Project `repro158` in `/tmp/sb-repro`: CLI
+2.114.0, image `public.ecr.aws/supabase/postgres:17.6.1.158`, PostgREST 16.1, this repository's 763
+migrations, `[analytics]` disabled because logflare would not go healthy.
+
+| boot posture | the new guard prints | `npm run test:integration` |
+|---|---|---|
+| default (knob unset) | `defaults: tables expose 0 of 12`, `verdict: not exposed`, rc **1**, and `POST /rest/v1/registrations` answers 403 `{"code":"42501"}` | 9 files dead on 42501 |
+| `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES=true` | `defaults: tables expose 12 of 12`, `tables: total=1410 missing-service-insert=0 missing-service-select=0 missing-anon-select=284`, `sequences: total=13 missing-service-usage=0`, `functions: total=1157 missing-service-exec=1`, `verdict: exposed`, rc **0** | **9 files / 43 tests / 0 skipped in 21.29s, zero occurrences of 42501** |
+
+The two surviving gaps are the proof the knob is safe: the one function without EXECUTE is
+`reject_contest_photo_asset_mutation` (`20272100000000_contest_photo_assets_and_jobs.sql:375` revokes
+it from `public, anon, authenticated, service_role`), and the 284 anon-restricted tables are the
+deliberate lockdowns — 31 `REVOKE … ON TABLE … FROM …;` statements in 7 migrations plus 5
+`rls_backend_only_lockdown`-family migrations that revoke inside a `DO $…$` loop. Migrations apply
+after boot, so a migration's own REVOKE always outranks the restored default. The reverse direction
+was also verified live: `alter default privileges … revoke select, insert, update, delete on tables
+from anon, authenticated, service_role;` plus one new table produced exactly the runner's
+`Dxtm` residual and moved the guard to rc **1** with `missing-service-insert=1`; restoring the
+default returned it to rc **0**.
+
+**Why the replacement measures instead of repairing.** A blanket grant over every table would undo
+the lockdowns above and turn refusal-asserting specs into false greens.
+`frontend-web/tests/integration/photo-jobs.test.ts` asserts both directions on the same objects:
+`:371` requires anon's four RPC calls to fail with `42501|permission denied`, while `:375-386`
+requires anon's SELECT on `contest_photo_assets` and `contest_photo_jobs` to return an empty set
+with `error === null` — and an RLS deny-by-omission looks identical to a missing privilege unless
+the error is asserted. A repair cannot see that difference. So `supabase-data-api-exposure.sh`
+issues one statement, writes nothing, and refuses with the remedy in its message. Its 20-check
+stub-psql suite is wired into `ci.yml`'s hygiene job: run against the predecessor recovered with
+`git show HEAD:scripts/ci/supabase-privilege-parity.sh` it scores **5 passed / 15 failed** (only the
+four refusals were shared — which is exactly why the old suite could not have caught this), and three
+mutants, each built as a copy in `/tmp` and selected with `SCRIPT=` so the shipped file was never
+modified, are each caught by exactly one assertion at **19 passed / 1 failed**: an injected
+`grant all on table …` line, a re-added `not like '%service_role=%'`, and a decision made on
+`$word` instead of the two numbers.
+
+**Trip six also found a real spec bug.** `academy/acting-level-assessment.test.ts` hardcoded
+`BATCH_ID = '90008aaa-…'`, a row that exists only in the laptop's development database, so a fresh
+`db push` stack answered the application insert with `academy_applications_batch_id_fkey` and the
+file's four specs skipped — zero assertions, which the canary refuses by design. The spec now inserts
+its own batch (no programme attached, `training_fee_ngn: 0`, the two properties the enrolment logic
+depends on) and deletes it in `afterAll`. Verified on the replica: 4 tests pass in 4.7s inside the
+full-suite run. Its header and the two sibling headers that claimed the suite is "local only" now
+name the lane.
+
+**Trip seven, in flight:** the boot step carries `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` and
+the exposure guard sits where the parity step sat, so the log will show `defaults: tables expose 12
+of 12` before the suite runs. Everything above is already measured locally on a runner-shaped stack;
+trip seven is the first trip whose runner result should be a green, and the only unobserved part is
+whether a hosted-runner `supabase start` honours the env knob the way the laptop's does.
 
 ### Incident, disclosed
 
@@ -470,22 +565,67 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
 
 - `frontend-web (regression + money + contract + tsc + lint)` and every existing lane are
   untouched by this diff: `git diff --stat origin/feat/contest-template-overlays..HEAD`
-  is **10 files**, all of them CI-side — two workflows, this plan file, and seven
-  `scripts/ci` files. No `frontend-web/` path, no `backend/` path, no migration.
+  is **13 files, +2,182/−9** — two workflows, this plan file, seven `scripts/ci` files, and
+  three files under `frontend-web/tests/integration/`. No `frontend-web/src` path, no
+  `backend/` path, no migration. The three test files carry comment corrections, except
+  `academy/acting-level-assessment.test.ts`, whose 37-line diff replaces a hardcoded
+  laptop-only `BATCH_ID` with a batch the spec seeds and cleans up (trip six proved the
+  literal cannot resolve on a fresh stack).
 - Nothing ships. No merge, no deploy, no environment variable written, no migration
   applied to any environment; `20272400000000` remains unapplied everywhere (that is
   B2's owner action, and the runner trips applied it only to a throwaway runner-local
   database that was destroyed with the job). The laptop's own stack still heads at
   `20272100000000` with 759 rows recorded — re-read from
-  `supabase_migrations.schema_migrations`, not remembered.
-- Whether the nine specs **pass** is still unobserved. Trip five reached them and every one
-  died on grants, so the application layer beneath the ACLs has never been exercised in a
-  runner; trip six is the first trip whose result will mean something about the code.
-- The parity step's SQL was exercised on scratch databases on the local stack, not on a
-  runner image. The runner's own `defaults:` / `owner census:` lines are the missing half,
-  and they are what trip six prints.
+  `supabase_migrations.schema_migrations`, not remembered. The `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES`
+  knob is set **only** in this workflow's boot step; no hosted environment receives it here.
+- Whether the nine specs pass **in a runner** is still unobserved. Locally they are proven:
+  against a replica of this job's stack (project `repro158`, CLI 2.114.0, image
+  `supabase/postgres:17.6.1.158`, PostgREST 16.1, the 763 migrations, the knob on) the suite is
+  **9 files / 43 tests / 0 skipped in 21.29s with zero 42501s**, and the same tree with the knob
+  off reproduces the runner's 42501 wall. What a hosted runner adds is only whether its
+  `supabase start` honours the env form of the knob.
+- The exposure guard's SQL was executed against a real Postgres, not only the stubs: ON posture
+  rc 0 with `defaults: tables expose 12 of 12` and `total=1410 missing-service-insert=0`; a live
+  `alter default privileges … revoke select, insert, update, delete on tables …` plus one new table
+  → rc 1, `0 of 12`, `total=1411 missing-service-insert=1`, both remedy lines; restored → rc 0.
 - The lane is not required, so a PR can merge with it red. Promotion is an owner action;
   the command is in the PR body.
+
+### The finding that outruns this PR
+
+The platform stopped auto-exposing new tables on 2026-10-30, and the knob above fixes the **local**
+stack only: there is no env var on the hosted plane. So any table this repository creates in dev,
+staging or production after that date is unreachable through that environment's Data API unless a
+migration granted it explicitly. Supabase-js surfaces are the ones that break — the BFF's
+`createClient`, storage RLS reads, the academy flows; the Go suites are unaffected because they
+connect as `postgres` through the pooler.
+
+Two measurements bound the risk. The laptop's own stack (`localhost:54322`, read-only, booted before
+the cutover) is healthy in exactly the shape the knob restores:
+
+```
+total=1411  missing-service-insert=0  missing-anon-select=284
+```
+
+and the repository already carries the durable pattern — 31 `GRANT … ON TABLE … TO service_role;`
+statements, in the same 7 migrations that hold the 31 `REVOKE … ON TABLE … FROM …;` statements
+(`20271073000000_pin_tables_postgrest_lockdown.sql:49-52` is the clearest example: revoke from
+`PUBLIC, anon, authenticated`, then hand `ALL` to `service_role`). Post-cutover tables should follow
+that pairing rather than rely on a default.
+
+This is an owner action on three environments, and it is read-only to check first — run it per
+environment through the scoped ops workflow, never against the shared dev database from a laptop:
+
+```
+psql "$SUPABASE_DB_URL" -t -A -c "select count(*) filter (where not
+  has_table_privilege('service_role', c.oid,'insert')) || ' of ' || count(*)
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r','p')"
+```
+
+Any non-zero first number is a table the API cannot write. The durable remedy is explicit GRANTs in
+a migration per table the Data API must serve, which also keeps the deliberate lockdowns intact.
+This PR does not apply it anywhere; it records the query and the reason.
 
 ### Follow-ups deliberately not taken here
 
