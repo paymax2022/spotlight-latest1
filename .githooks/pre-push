@@ -113,3 +113,66 @@ if (( violations )); then
   echo "  MAX_PUSH_FILE_MB=75 git push"
   exit 1
 fi
+
+# ---- workflow schema: GitHub must be able to LOAD the files this push uploads ----
+# Why a workflow check lives in a hook and not only in CI: the lane that lints
+# workflows — `workflows (actionlint)` — is a job of ci.yml, so a file ci.yml cannot
+# load takes its own detector down with it. Measured 2026-11-29: adding
+# `permissions: {administration: read}` to a ci.yml job (a scope GitHub does not know)
+# produced a run named ".github/workflows/ci.yml" with ZERO jobs, no check-run and no
+# annotation. Nothing went red; nine required contexts simply never appeared, which is
+# indistinguishable from "still running", and the PR sat blocked with nothing to read.
+# The only place that mistake can be caught before it lands is the machine pushing it.
+# Same command and same pinned version as the CI lane, so the two cannot disagree:
+#   go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+workflows_touched=0
+if grep -qE '[[:space:]]\.github/workflows/[^[:space:]]+\.ya?ml$' "${tmp_objects}.check"; then
+  workflows_touched=1
+fi
+
+if (( workflows_touched )); then
+  if command -v actionlint >/dev/null 2>&1; then
+    # Lint what the push SENDS, not the working tree: `git push` uploads commits, so an
+    # uncommitted local fix would read as a green here while GitHub still refuses the
+    # committed file — the exact failure this block exists to prevent. Each pushed SHA's
+    # own .github/workflows tree is extracted and linted.
+    lint_failed=0
+    for sha in $(awk '{print $2}' "$tmp_refs" | grep -v "^${zero_sha}$" | sort -u); do
+      dir="$(mktemp -d)"
+      if ! git archive "$sha" .github/workflows | tar -x -C "$dir"; then
+        # Our own extraction failed, not the caller's YAML: say so and keep pushing, the
+        # same way the missing-binary note below does. Silent would be the wrong choice.
+        echo "note: could not extract .github/workflows from $sha — that ref was not linted."
+        rm -rf "$dir"
+        continue
+      fi
+      if ! lint_out="$(cd "$dir" && actionlint -no-color -oneline -shellcheck= \
+                                       -pyflakes= .github/workflows/*.yml 2>&1)"; then
+        # Explicit file arguments, not the bare form: with no arguments actionlint refuses
+        # to run outside a directory it recognises as a project ("no project was found in
+        # any parent directories"), which the extracted tree is not — it has no .git.
+        echo "pre-push check failed: GitHub will not load a workflow file actionlint rejects."
+        echo "  ref: $sha"
+        printf '%s\n' "$lint_out" | sed 's/^/  /'
+        lint_failed=1
+      fi
+      rm -rf "$dir"
+    done
+    if (( lint_failed )); then
+      echo
+      echo "Fix:"
+      echo "  correct the named key. An unknown permissions: scope is the expensive one:"
+      echo "  GitHub refuses the whole file, so every required context from that workflow"
+      echo "  stops reporting and PRs hang on \"Expected\". The accepted scopes are listed"
+      echo "  in scripts/ci/workflow-schema.py, which audits every workflow file on CI too."
+      exit 1
+    fi
+    echo "pre-push: actionlint clean for the workflows being pushed."
+  else
+    # Never block a push for a tool this machine has no way to get, but do not be silent
+    # about it either: the alternative is discovering the breakage as a missing check.
+    echo "note: this push changes .github/workflows/ but actionlint is not installed, so"
+    echo "      the schema check ran only in scripts/ci/workflow-schema.py form (on CI)."
+    echo "      Install the version CI pins: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
+  fi
+fi
