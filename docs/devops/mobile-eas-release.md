@@ -18,7 +18,7 @@ this repository yet, so every Expo-side statement is "what the config says", not
 |---|---|
 | push of a `mobile-v*` tag | `eas build --platform all --profile production --non-interactive --no-wait --auto-submit` |
 | `workflow_dispatch`, `ota_only=true` | exports the profile's env, then `eas update --branch <profile> --message <sha>` |
-| `workflow_dispatch`, `ota_only=false` | `eas build --profile <profile> --platform <platform> --no-wait` |
+| `workflow_dispatch`, `ota_only=false` | `eas build --platform <platform> --profile <profile> --non-interactive --no-wait` |
 
 Profiles live in `mobile-app/reactnative/eas.json`: `development`, `staging`,
 `preview` (extends `staging`), `staging-aab` (extends `staging`), `production`,
@@ -43,14 +43,15 @@ Profiles live in `mobile-app/reactnative/eas.json`: `development`, `staging`,
    `development` profile stays off the OTA path, every profile in the dispatch form's
    options list actually exports, and the workflow still runs the exporter *before*
    `eas update`.
-3. **A missing token fails fast.** The job's first step now checks `EXPO_TOKEN` and
-   prints the `gh secret set` command instead of letting `expo/expo-github-action`
-   surface an opaque auth error after `npm ci`.
+3. **A missing token fails fast.** The job's first run step checks `EXPO_TOKEN` and
+   prints the exact `gh secret set` command, so the failure names itself instead of
+   surfacing as a generic authentication error partway through the job.
 
 ## Owner steps
 
-Run from `mobile-app/reactnative` unless stated. Steps 1-2 are the only blockers; 3 is
-what makes an update reach a device; 4-7 are one-time project setup; 8 is the first run.
+Run from `mobile-app/reactnative` unless stated. Steps 1-2 unblock the job, step 3 is what
+makes an update reach a device, 4-6 are one-time project and store setup, 7 flips the
+brake, and 8 is the first run.
 
 **1. Give yourself access to the Expo project.** `extra.eas.projectId` is already set
 (`c69cdff3-1818-47f8-9d72-658a2c83832d`), so `eas init` is done — what is unknown is
@@ -63,7 +64,9 @@ eas project:status                           # recent builds, submissions, updat
 ```
 
 If either says you are not logged in, `eas login`. If the project is not under that
-account, `eas project:init` would make a *second* project — do not; fix the id instead.
+account, do not run `eas project:init` to paper over it — it creates or links a project,
+and the easy outcome of that is a second one. Set `extra.eas.projectId` to the project you
+can actually access, or move that project into the account.
 
 **2. Mint an Expo access token and store it as a repo secret.** Go to
 <https://expo.dev/settings/access-tokens> → **New access token**. Turn on **Limit access**
@@ -102,9 +105,9 @@ The `--help` signatures behind those lines, from eas-cli 27.3.0:
 The App Store record is keyed on it, so change it before the first iOS build, in
 `app.json` only (`eas.json` does not carry it).
 
-**5. Store credentials for `--auto-submit`.** Tag pushes add `--auto-submit`, which
-fails without them. `eas credentials` manages both: an App Store Connect API key for
-iOS and a Play service-account JSON for Android.
+**5. Store credentials for `--auto-submit`.** Tag pushes add `--auto-submit`, so submitting
+needs them. `eas credentials` manages both: an App Store Connect API key for iOS and a Play
+service-account JSON for Android.
 
 **6. Sentry source maps (optional, one-time).** `SENTRY_ORG`, `SENTRY_PROJECT`,
 `SENTRY_AUTH_TOKEN` as EAS secrets, per the workflow header and
@@ -135,14 +138,23 @@ name this commit SHA, because the workflow passes `--message ${{ github.sha }}`.
 `config.version ?? '1.0.0'` (`node_modules/@expo/config-plugins/build/utils/Updates.js`).
 So every build — staging or production, any native change — reports runtime `1.0.0`, and
 an update published to the `production` branch is offered to installs whose native binary
-predates the JS it assumes. Either add `"version": "1.0.0"` to `app.json` and bump it
-whenever native code changes, or switch the policy to `"nativeVersion"` / `"fingerprint"`.
-It changes what old installs are served, so it is a release decision, not a fix.
+predates the JS it assumes. Two ways out: add `"version": "1.0.0"` to `app.json` and bump it
+whenever native code changes (this is also what the store-facing version should be, per
+Expo's recommended workflow), or move the policy to `"fingerprint"`, which derives the
+runtime from the native inputs. Do **not** switch to `"nativeVersion"` while
+`cli.appVersionSource` is `"remote"` — Expo documents those two as incompatible ("It's not
+supported if you are using Expo Update and runtime policy set to `nativeVersion`… use the
+`appVersion` policy instead"), and that is precisely why this file chose `appVersion`.
+Either change alters what old installs are served, so it is a release decision, not a fix.
 
 **`autoIncrement: false` on `production`, `staging` and `production-apk`.** With
-`cli.appVersionSource: "remote"`, a rebuilt store artifact reuses its build number, which
-Play rejects as a duplicate. Set it to `true` for the profiles you submit from, or bump
-explicitly with `eas build --profile production --platform android --build-number N`.
+`cli.appVersionSource: "remote"` the build number lives on Expo's servers and EAS raises it
+only when the profile sets `autoIncrement: true`; with `false` a rebuilt artifact carries
+the same `versionCode`/`buildNumber`, and Expo names a duplicate version number as "one
+common cause for app store rejections". Set `autoIncrement: true` on the profiles you submit
+from. To seed the remote counter from what is already in the stores, run
+`eas build:version:set -p android` (and `-p ios`), which asks for the last released number;
+`eas build:version:sync` goes the other way, writing the server value back into native code.
 
 ## Brakes and recovery
 
