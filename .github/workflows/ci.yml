@@ -206,14 +206,15 @@ jobs:
   secret-hygiene:
     name: hygiene (client secrets + live-DB test gate + migration versions)
     runs-on: ubuntu-latest
-    # administration: read is for the branch-protection read-back below
-    # (check-branch-protection.py). It is scoped to THIS job, not the workflow: the
-    # token still cannot WRITE protection — apply-branch-protection.sh needs a repo
-    # admin's token, which is exactly why the declaration and the enforced set drifted
-    # (AUD-TEST-003) with nobody able to notice. Read is enough to notice.
+    # `contents: read` only, and that is deliberate. There is no `administration` scope:
+    # GitHub's accepted list is pinned by the `permissions audit` in
+    # test-changed-modules.py, and naming a key outside it does not fail one step — the
+    # whole file is refused, the run comes up with ZERO jobs and no check-run, and all
+    # nine ci.yml contexts stop reporting, which is what happened on 2026-11-29. The
+    # branch-protection read-back below therefore does not ask for a grant it cannot have;
+    # it asks for a token that already has repo admin.
     permissions:
       contents: read
-      administration: read
     steps:
       - uses: actions/checkout@v4
       - name: Check for secrets in client bundles
@@ -311,13 +312,17 @@ jobs:
       - name: Test the branch-protection drift check
         run: python3 scripts/ci/test-branch-protection-check.py
       # Then the real read: GitHub's enforced contexts for every branch the file declares.
-      # DRIFT (either direction) is red. An unreadable read is an AMBER and exit 0,
-      # deliberately: a job-level `administration: read` should be enough, but if the
-      # token cannot see the endpoint, a permanent red here would train people to
-      # re-merge through the one lane that means something. Owner cron can pass --strict.
+      # DRIFT (either direction) is red. The read itself answers only to a token with repo
+      # admin — `GET /branches/<b>/protection` is an admin endpoint, and the runner's
+      # GITHUB_TOKEN is never one (there is no permission scope that makes it one, which is
+      # why the step takes BRANCH_PROTECTION_READ_TOKEN and falls back to github.token,
+      # exactly like adr-assign.yml's ADR_ASSIGN_TOKEN). With no such secret the checker
+      # prints `status=NOT_AUTHORISED` and exits 0: the read is unavailable, not failed.
+      # Making it red — or amber on every push to main — would train people to ignore the
+      # one lane that means something; `--strict` is for a run that does hold the token.
       - name: Check branch protection matches required-checks.txt
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BRANCH_PROTECTION_READ_TOKEN || github.token }}
         run: python3 scripts/ci/check-branch-protection.py
       # The manual single-service lane (ops-railway-upload.yml) has no release.yml
       # matrix to copy, so it DERIVES the upload shape from the instance's live

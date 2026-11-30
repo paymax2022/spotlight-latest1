@@ -106,28 +106,41 @@ treats these as separate findings:
 | declared but not enforced | `status=DRIFT` + each context named | 1 |
 | enforced but not declared | `status=DRIFT` + each context named | 1 |
 | an empty list | `status=UNPROTECTED` — GitHub answered, the branch has no gate | 1 |
-| 403/404, or no token that can read it | `status=unreadable` + `::warning::` | 0, or 1 with `--strict` |
+| refused, and this token has no repo admin | `status=NOT_AUTHORISED`, a plain note | 0, or 1 with `--strict` |
+| refused, and this token claims repo admin | `status=unreadable` + `::warning::` | 0, or 1 with `--strict` |
 
-Two deliberate choices:
+Three deliberate choices:
 
 - **Order is not drift.** The file's order is the apply script's business; GitHub compares
   membership. `compare()` diffs sets, so tidying the list cannot redden the lane. The
   converse is pinned in the harness: an empty enforced set stays `readable`, because
   collapsing it into "could not read" is how an unprotected branch gets reported as merely
   unchecked and the gate disappears twice.
-- **An unreadable read is amber, not red.** The endpoint needs `administration: read`. The
-  hygiene job is granted `permissions: {contents: read, administration: read}` and given
-  `GH_TOKEN: ${{ github.token }}`, so the normal path reads it. If a fork PR or a policy
-  change makes the token blind, a permanent red on a *required* context teaches everyone to
-  merge through the lane that matters; the warning says drift is UNCHECKED instead. An owner
-  cron with an admin token should run it `--strict`, where a refusal is itself the incident.
+- **The two refusals are different news, so they print differently.** Who is asking is settled
+  by `GET /repos/{repo}` → `.permissions.admin`, the same predicate GitHub applies to the
+  protection endpoint, and it is asked once per run rather than once per branch. Without repo
+  admin the read is unavailable *by design*, so it is a note: an always-amber required lane is
+  an always-ignored lane. With repo admin a refusal IS news, and it stays amber even off
+  `--strict`, because drift could be hiding behind it.
+- **`administration` is not a permission scope, so no CI token can read this.** Granting it is
+  not unavailable — it does not exist. Writing `administration: read` in a job's `permissions:`
+  does not fail that step: GitHub refuses the whole *file*, the run comes up with zero jobs, no
+  check-run and no annotation, and every required context from that workflow stops reporting.
+  Measured 2026-11-29 on the commit that first added this read-back; the accepted scope list and
+  the audit are in `scripts/ci/workflow-schema.py`. So the step reads
+  `GH_TOKEN: ${{ secrets.BRANCH_PROTECTION_READ_TOKEN || github.token }}` — the same
+  optional-privileged-token idiom as `adr-assign.yml`'s `ADR_ASSIGN_TOKEN`. With no such secret
+  the lane states NOT_AUTHORISED; add a read-only maintainer secret and the read-back becomes
+  real without touching the workflow. Until then the authoritative read is a human one:
+  `python3 scripts/ci/check-branch-protection.py` from a shell whose `gh` is a repo admin.
 
 `scripts/ci/test-branch-protection-check.py` pins all of the above against stubbed reads and
 asserts the wiring **structurally** — it parses `ci.yml` with `yaml.safe_load` and checks the
-job's `permissions` map, that the job is one of the enforced contexts, that the step really
-runs the script, and that the read step carries a token and does *not* carry `--strict`.
-Substring greps were the first draft and were mutation-proven to pass with the grant deleted,
-because the job's own comment contains the phrase.
+job's `permissions` map against GitHub's accepted scopes, that the job is one of the enforced
+contexts, that the step really runs the script, and that the read step carries a token and does
+*not* carry `--strict`. Substring greps were the first draft and were mutation-proven to pass
+with the grant deleted, because the job's own comment contains the phrase. Both I/O seams
+(`fetch` and the admin `probe`) are injected, so the harness makes no network calls.
 
 ## Still-proposed extras for `main` (never applied)
 
