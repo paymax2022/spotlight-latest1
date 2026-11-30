@@ -54,18 +54,31 @@ if [ -z "${BASE:-}" ]; then
   # A pull_request checkout lands on refs/pull/N/merge, whose second parent is the base tip.
   BASE=$(resolve "$(git rev-parse --verify --quiet "${REV}^2" 2>/dev/null)")
 fi
-if [ -n "${BASE:-}" ] && git merge-base --is-ancestor "$BASE" "$REV" 2>/dev/null; then
-  ADDED=$(git diff --name-only "$BASE" "$REV" | grep -E "$PAT" | sort -u || true)
+# The anchor is `merge-base BASE REV`, not BASE: a PR's `base.sha` is the base *tip*, which is not an
+# ancestor of the head whenever the branch is behind main — the normal state. Diffing a non-ancestor
+# against the head compares two unrelated trees, so it would both hide real additions and report
+# unrelated deletions. merge-base is exactly what GitHub shows as the PR's diff (three-dot), and for
+# two commits in one history it always resolves to an ancestor of REV. It only fails to resolve when
+# BASE is absent from this checkout (shallow) or the two lines have no common ancestor.
+if [ -n "${BASE:-}" ]; then
+  ANCHOR=$(git merge-base "$BASE" "$REV" 2>/dev/null || true)
+else
+  ANCHOR=""
+fi
+if [ -n "${ANCHOR:-}" ]; then
+  # --no-renames: rename detection over this repo's ~11k-file tree prints "exhaustive rename detection
+  # was skipped" and costs time for no benefit — an added snapshot path is an addition under any mode.
+  ADDED=$(git diff --name-only --no-renames "$ANCHOR" "$REV" | grep -E "$PAT" | sort -u || true)
   N=$(printf '%s' "$ADDED" | grep -c . || true)
   if [ "${N:-0}" -gt 0 ]; then
-    echo "::error:: $N snapshot path(s) added in ${BASE:0:9}..$REV — rebase onto the rewritten main"
+    echo "::error:: $N snapshot path(s) added in ${ANCHOR:0:9}..$REV — rebase onto the rewritten main"
     printf '%s\n' "$ADDED" | head -5
     FAIL=1
   else
-    echo "history-path guard layer 2 passed: 0 snapshot paths added in ${BASE:0:9}..$REV"
+    echo "history-path guard layer 2 passed: 0 snapshot paths added in ${ANCHOR:0:9}..$REV"
   fi
 else
-  echo "history-path guard layer 2 SKIPPED: no base commit in this checkout (pass BASE_SHA, or check out with fetch-depth>=2)"
+  echo "history-path guard layer 2 SKIPPED: no merge-base between the base and $REV is resolvable in this checkout (pass BASE_SHA, or check out with fetch-depth>=2)"
 fi
 
 # -- layer 3: whose ancestry would be grafted onto main -------------------------------
