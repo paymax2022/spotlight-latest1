@@ -45,13 +45,19 @@ def decl(text):
     return path
 
 
-def run(argv, fetch):
-    """main() with both streams captured; returns (rc, stdout, stderr)."""
+def run(argv, fetch, probe=None):
+    """main() with both streams captured and BOTH I/O seams replaced.
+
+    `probe` is "can this token read protection at all" (the repo view's
+    .permissions.admin). Defaulting it to None-unknown rather than to the real reader
+    is what keeps this file offline: without the default, every refusal case below
+    would shell out to `gh api repos/x/y` and the test would pass or fail on network.
+    """
     out, err = io.StringIO(), io.StringIO()
     saved = {k: os.environ.pop(k, None) for k in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY")}
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = cbp.main(argv, fetch=fetch)
+            rc = cbp.main(argv, fetch=fetch, probe=probe or (lambda: None))
     finally:
         for k, v in saved.items():
             if v is not None:
@@ -89,6 +95,14 @@ check("unprotected is named, not counted as unreadable",
       "status=UNPROTECTED" in cbp.line("main", cbp.compare([A], [])), True)
 check("unreadable never claims a count it does not have",
       "status=unreadable" in cbp.line("main", cbp.compare([A], None)), True)
+# The other refusal: a token that was never able to read this. Named differently
+# because the operator's action differs (add a maintainer token, not debug GitHub).
+check("not-authorised is its own state",
+      "status=NOT_AUTHORISED" in cbp.line("main", cbp.compare([A], None),
+                                          "not-authorised"), True)
+check("not-authorised does not pretend to be a failure",
+      "status=unreadable" in cbp.line("main", cbp.compare([A], None),
+                                      "not-authorised"), False)
 
 # --- main() exit codes, with the API replaced ---------------------------------
 with tempfile.TemporaryDirectory() as td:
@@ -134,6 +148,37 @@ with tempfile.TemporaryDirectory() as td:
     rc, out, err = run(["--repo", "x/y", "--file", str(one), "--strict"],
                        lambda b: None)
     check("unreadable with --strict -> 1", rc, 1)
+
+    # A token with no repo admin is the CI steady state: the read is unavailable BY
+    # DESIGN, so it must not put an amber on every push to main. Silence here is the
+    # point — an always-warning lane is an always-ignored lane.
+    rc, out, err = run(["--repo", "x/y", "--file", str(one)], lambda b: None,
+                       probe=lambda: False)
+    check("not-authorised -> 0", rc, 0)
+    check("not-authorised is named on stdout", "status=NOT_AUTHORISED" in out, True)
+    check("not-authorised raises no ::warning::", "::warning::" in err, False)
+    check("not-authorised says how to make it real",
+          "BRANCH_PROTECTION_READ_TOKEN" in err, True)
+    # ...but --strict means someone expects the read to work, so the same state IS the
+    # incident they asked to be told about.
+    rc, out, err = run(["--repo", "x/y", "--file", str(one), "--strict"], lambda b: None,
+                       probe=lambda: False)
+    check("not-authorised with --strict -> 1", rc, 1)
+    check("strict says it was the token, not GitHub", "repo admin" in err, True)
+    # A token that CLAIMS admin and still gets refused is news, amber included.
+    rc, out, err = run(["--repo", "x/y", "--file", str(one)], lambda b: None,
+                       probe=lambda: True)
+    check("admin-but-refused still warns", "UNCHECKED" in err, True)
+    check("admin-but-refused is not called NOT_AUTHORISED",
+          "NOT_AUTHORISED" in out, False)
+    # The probe is asked once per run, not per branch: an extra call per branch would
+    # be the kind of silent API pressure that turns into a secondary rate limit.
+    calls = []
+    both = decl("@main\nbackend\n@develop\nfrontend-web\n")
+    rc, out, err = run(["--repo", "x/y", "--file", str(both)], lambda b: None,
+                       probe=lambda: calls.append(1) or False)
+    check("two refused branches -> rc 0", rc, 0)
+    check("the token was probed once, not per branch", len(calls), 1)
 
     # Every declared branch is checked, and one clean branch must not mask a dirty one.
     two = decl("@main\nbackend\n@develop\nfrontend-web\n")
@@ -183,8 +228,19 @@ job = yaml.safe_load(ci_text)["jobs"]["secret-hygiene"]
 check("the lane that hosts this check is itself a required context",
       job["name"] in declared_main(), True)
 perms = job.get("permissions") or {}
-check("its job grants administration:read (the endpoint needs it)",
-      perms.get("administration"), "read")
+# This assertion used to read `check("its job grants administration:read", ..., "read")`
+# — and it PASSED, right up to the point where GitHub refused to load ci.yml at all,
+# because the scope it pinned does not exist. A fixture test can certify a configuration
+# the platform rejects; the schema has to be checked against the platform, not intention.
+# The list lives in scripts/ci/workflow-schema.py, so this cannot drift from the audit.
+ws_spec = importlib.util.spec_from_file_location(
+    "ws", ROOT / "scripts/ci/workflow-schema.py")
+ws = importlib.util.module_from_spec(ws_spec)
+ws_spec.loader.exec_module(ws)
+check("its job requests no scope GitHub rejects",
+      sorted(set(perms) - set(ws.LEGAL_SCOPES)), [])
+check("its job no longer requests the scope that broke the file",
+      "administration" in perms, False)
 check("and keeps contents:read", perms.get("contents"), "read")
 
 steps = {s.get("name", ""): s for s in job["steps"]}
@@ -198,8 +254,13 @@ check("the required job RUNS this test too",
 # because it looks like it exists. Pin the env on the step that does the read.
 read_step = next((s for s in job["steps"]
                   if "check-branch-protection.py" in str(s.get("run", ""))), None)
-check("the read step is given the runner token",
-      "github.token" in str((read_step or {}).get("env", {})), True)
+read_env = str((read_step or {}).get("env", {}))
+check("the read step is given a token", "github.token" in read_env, True)
+# ...and the token it would rather have. Without a maintainer token the endpoint is
+# unreadable by design, and the checker says NOT_AUTHORISED instead of dressing a
+# permission gap up as a green gate or a permanent amber.
+check("the read step prefers a token that can actually read protection",
+      "BRANCH_PROTECTION_READ_TOKEN" in read_env, True)
 check("the read step is not --strict (a permission gap must not fake a red)",
       "--strict" in str((read_step or {}).get("run", "")), False)
 check("both steps are named, like every other step in this job",
