@@ -6,8 +6,8 @@
 -- unique index — a red `migrate staging`/`migrate production` leg is a release
 -- train outage, and D2's invariant is enforced in the transaction instead.
 --
--- Version note: 20272100000000 is P1, 20272200000000 is P2, and main's ceiling at
--- the time of writing is 20272000000000. Per scripts/ci/check-migration-versions.sh
+-- Version note: 20272100000001 is P1 — it moved out of 20272100000000 when #1191 landed
+-- contestant_video_profile there — and 20272200000000 is P2. Per scripts/ci/check-migration-versions.sh
 -- the NEWCOMER moves: if main gains a 202723* version while PR #1189 is open,
 -- renumber this file above the new maximum and re-run the merged-chain replay,
 -- because `db push` silently skips a duplicate version.
@@ -302,7 +302,7 @@ comment on function public.archive_contest_template(uuid, uuid) is
 comment on function public.contest_template_versions(uuid) is
   'The whole lineage of a template, root and siblings, ordered by version descending. Returns {chain:[{id,name,version,status,published_at,created_at}]}';
 
--- Privileges, following P1's tail (20272100000000:357-395) and the reason it
+-- Privileges, following P1's tail (20272100000001:357-395) and the reason it
 -- recorded there: this schema's ALTER DEFAULT PRIVILEGES hand EXECUTE to anon,
 -- authenticated and service_role for every new function, so `revoke … from public`
 -- alone is not enough. These four mutate the table the live gallery reads, so the
