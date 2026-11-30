@@ -126,7 +126,7 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `4654cd380` | this execution record — and the push that cancelled trip three, which is what the "Trip three" section is about |
 | `793401a00` | Node 22 for this job, the real rc stash, the length-only env probe, and the two corrected comments — the fixes trip four produced |
 | `a0a681260` | `supabase-privilege-parity.sh` + its 14-check self-test, the new workflow step, the `ci.yml` wiring, and the trip-five record below — the fixes trip five produced, **whose diagnosis trip six refuted** |
-| (trip seven) | the parity step deleted and replaced by `supabase-data-api-exposure.sh` (20-check self-test), `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` on the boot step, the academy spec self-seeding its batch, and the trip-six record below |
+| `b323be484` (trip seven) | the parity step deleted and replaced by `supabase-data-api-exposure.sh` (20-check self-test), `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` on the boot step, the academy spec self-seeding its batch, the trip-six record below — and, pushed as its own docs follow-up, the trip-seven verdict that made the lane green |
 
 ### Task 1 — the canary, red first
 
@@ -254,7 +254,8 @@ run **`46297471658`**, which entered `concurrency: fe-integration-${{ github.ref
 
 Two corrections, both now in the workflow's comment so the next reader does not repeat it:
 the filter only thrifts a PR whose diff is *entirely* documents, and while this PR carries
-code, every push — including a sentence in a plan file — restarts a ~10 minute lane. Batch
+code, every push — including a sentence in a plan file — restarts the lane (3½ minutes as measured in
+trip seven, and it cancels whatever is mid-flight). Batch
 prose into the commit that needs it. The claim in `4654cd380`'s message ("does not refire or
 cancel the in-flight lane run") was wrong as it was written; it is being retracted here
 rather than amended away, because the evidence that refutes it is a run id anyone can open.
@@ -543,11 +544,58 @@ depends on) and deletes it in `afterAll`. Verified on the replica: 4 tests pass 
 full-suite run. Its header and the two sibling headers that claimed the suite is "local only" now
 name the lane.
 
-**Trip seven, in flight:** the boot step carries `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` and
-the exposure guard sits where the parity step sat, so the log will show `defaults: tables expose 12
-of 12` before the suite runs. Everything above is already measured locally on a runner-shaped stack;
-trip seven is the first trip whose runner result should be a green, and the only unobserved part is
-whether a hosted-runner `supabase start` honours the env knob the way the laptop's does.
+**Trip seven, run `46428616901` on head `b323be484`: green — the lane's first, and the hosted runner
+does honour the env knob.** Job `frontend-web integration (live Supabase)` (id `141882041061`) ran
+13:27:42Z → 13:31:22Z: thirteen steps `success`, step 12 `Stack logs (failure only)` `skipped`,
+which is the designed shape of a passing run.
+
+- Step 6 echoes its own env, and the line is there: `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: true`.
+  Inside that same step the CLI applied **763** migrations, from
+  `Applying migration 20260101000000_enable_extensions.sql` to
+  `20272400000000_template_text_overlay_rules.sql`.
+- Step 7 (`supabase db push --local --yes`) therefore had nothing left to do — `Local database is up
+  to date.` That is the mechanism confirmed on the runner, not inferred: boot creates the schema, so
+  boot is also the only place the revoke-vs-expose decision can be made.
+- Step 8 read the history back from the qualified table: `history: 763 recorded, head
+  20272400000000`, then the five newest versions — `20272400000000`, `20272300000000`,
+  `20272200000000`, `20272100000000`, `20271800000000`.
+- Step 9, the guard, printed the same bit-level census the laptop replica printed with the knob on,
+  on a different machine: `defaults: tables expose 12 of 12 Data API privileges`,
+  `tables: total=1410 missing-service-insert=0 missing-service-select=0 missing-anon-select=284`,
+  `sequences: total=13 missing-service-usage=0`, `functions: total=1157 missing-service-exec=1`,
+  four `probe:` rows (contest_photo_assets, contest_photo_jobs, registrations, user_profiles) all
+  `true`, `verdict: exposed (defaults=12 of 12, tables-missing-service-insert=0)`, and
+  `data-api exposure: OK — anon, authenticated and service_role reach every migrated table`.
+- Step 10: `Test Files 9 passed (9)`, `Tests 43 passed (43)`, `Duration 10.56s`, and the step's own
+  cross-check line `vitest exited 0; report is 18052 bytes`.
+- Step 11, the canary: `numTotal : 43 (passed 43, failed 0, pending 0) success=True`,
+  `required : 9 spec file(s), min collected 9, report holds 9`, nine `FILE … passed=N skipped=0
+  failed=0` lines — 4, 5, 5, 13, 2, 2, 3, 3, 6 = 43 — then `integration canary passed`. The nine
+  per-file counts are the same distribution the local run produced; only the machine differs.
+- Summed over all eighteen entries of the run's log archive: **0** occurrences of `42501` or
+  `permission denied`. Six trips of that string and it is absent from the runner's log.
+
+**Cost, which is the number the required-check decision actually needs.** 220 s end to end: checkout
+7 s, CLI install 4 s, `npm ci` 57 s, stack boot 119 s (image pulls included), `db push` 1 s, guard 0 s,
+vitest 12 s, canary 0 s, teardown 12 s. Trips five and six each measured 213 s (same boot, then the
+42501 wall). So the lane is a **3½-minute** check, not the "~10 minute" this file and the workflow's
+own comment asserted while every trip was red — both claims are corrected here against those three
+measurements. Spec §5 / decision D9 justified keeping the lane non-required partly on cold-start
+length; that part of the argument is now false, and what remains is only hosted-egress contention —
+worth re-deciding rather than inheriting.
+
+**What trip seven reveals about the other gates.** `CI — CLAUDE.md gates` did not run on this PR at
+all. Read the triggers with `yaml.safe_load`: `ci.yml` has `on.pull_request.branches: ['main']`, and
+this PR's base is `feat/contest-template-overlays`. Only `security.yml` and `integration-verify.yml`
+(broad `pull_request` triggers) fired, plus this lane. The consequence is structural, not accidental:
+in a stack this deep — #1200 → overlays → #1199 → canvas → #1190 → studio → #1189 → blend → #1181 —
+no PR above the bottom has base `main`, so the fourteen required contexts are never evaluated for any
+of them, and feature branches carry no protection here to evaluate them either. The gate arrives in
+one place: the bottom PR into `main`, whose diff carries the whole chain. So the honest CI statement
+for this PR is: the lane is green on the final head, and the fourteen contexts exist only as the
+manual `workflow_dispatch` run `46321788677` (`success`) on the predecessor head `a0a681260` —
+re-dispatching on the landing head is the pre-merge step, and `gh workflow run ci.yml --ref <head>`
+is how.
 
 ### Incident, disclosed
 
@@ -563,8 +611,10 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
 
 ### What this PR does not prove
 
-- `frontend-web (regression + money + contract + tsc + lint)` and every existing lane are
-  untouched by this diff: `git diff --stat origin/feat/contest-template-overlays..HEAD`
+- "`frontend-web` and every existing lane are untouched by this diff" is the softer version of a
+  harder fact recorded above: those lanes **never ran on this PR**, because `ci.yml` filters
+  `pull_request` to base `main` and this base is `feat/contest-template-overlays`. Read as diff, not
+  as verdict: `git diff --stat origin/feat/contest-template-overlays..HEAD`
   is **13 files, +2,182/−9** — two workflows, this plan file, seven `scripts/ci` files, and
   three files under `frontend-web/tests/integration/`. No `frontend-web/src` path, no
   `backend/` path, no migration. The three test files carry comment corrections, except
@@ -578,12 +628,13 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
   `20272100000000` with 759 rows recorded — re-read from
   `supabase_migrations.schema_migrations`, not remembered. The `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES`
   knob is set **only** in this workflow's boot step; no hosted environment receives it here.
-- Whether the nine specs pass **in a runner** is still unobserved. Locally they are proven:
-  against a replica of this job's stack (project `repro158`, CLI 2.114.0, image
-  `supabase/postgres:17.6.1.158`, PostgREST 16.1, the 763 migrations, the knob on) the suite is
-  **9 files / 43 tests / 0 skipped in 21.29s with zero 42501s**, and the same tree with the knob
-  off reproduces the runner's 42501 wall. What a hosted runner adds is only whether its
-  `supabase start` honours the env form of the knob.
+- Whether the nine specs pass **in a runner** is no longer unobserved: trip seven, run
+  `46428616901`, is `9 files / 43 tests / 0 skipped in 10.56s` with zero `42501`s in the whole job
+  log. Locally the same tree produced **9 files / 43 tests / 0 skipped in 21.29s** against a replica
+  of this job's stack (project `repro158`, CLI 2.114.0, image `supabase/postgres:17.6.1.158`,
+  PostgREST 16.1, the 763 migrations, the knob on), and the same tree with the knob off reproduces the
+  runner's old 42501 wall. What remains unobserved is **repeatability**: one green cold start is not a
+  reliability record, which is why the nightly fallback (spec D9) is still an open owner action.
 - The exposure guard's SQL was executed against a real Postgres, not only the stubs: ON posture
   rc 0 with `defaults: tables expose 12 of 12` and `total=1410 missing-service-insert=0`; a live
   `alter default privileges … revoke select, insert, update, delete on tables …` plus one new table

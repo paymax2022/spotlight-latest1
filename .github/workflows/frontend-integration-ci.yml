@@ -52,8 +52,11 @@ on:
     # cancelled, steps 6-9 = skipped, the canary = failure because it runs with
     # `if: always()`).
     # The practical rule for the next person: while this PR's diff contains code,
-    # every push — including a sentence in a plan file — restarts a ~10 minute lane.
-    # Batch prose into the code commit that needs it.
+    # every push — including a sentence in a plan file — restarts the lane and
+    # cancels whatever is mid-flight. Measured cost of one full lane: 220 s
+    # (run 46428616901; trips five and six were 213 s each), so this is a 3½-minute
+    # check rather than the "~10 minute" this comment guessed while every trip was
+    # red. Batch prose into the code commit that needs it anyway.
     paths-ignore:
       - '**.md'
       - 'docs/**'
