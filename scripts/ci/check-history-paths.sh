@@ -28,21 +28,22 @@ set -uo pipefail
 PAT='^(\.history|\.agentwork)/'
 PATHS='.history .agentwork'
 BASE="${1:-${BASE_SHA:-}}"
+REV="${CHECK_REV:-HEAD}"   # .githooks/pre-push sets this to each ref being pushed
 FAIL=0
 
-if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
-  echo "::error:: history-path guard: HEAD does not resolve — refusing to report a pass"
+if ! git rev-parse --verify "$REV" >/dev/null 2>&1; then
+  echo "::error:: history-path guard: $REV does not resolve — refusing to report a pass"
   exit 1
 fi
 
 # -- layer 1: the tree that would be published ----------------------------------------
-TIP_HITS=$(git ls-tree -r --name-only HEAD | grep -Ec "$PAT" || true)
+TIP_HITS=$(git ls-tree -r --name-only "$REV" | grep -Ec "$PAT" || true)
 if [ "${TIP_HITS:-0}" -gt 0 ]; then
-  echo "::error:: $TIP_HITS snapshot path(s) are tracked at HEAD — the 2026-11-30 purge is being undone"
-  git ls-tree -r --name-only HEAD | grep -E "$PAT" | head -5
+  echo "::error:: $TIP_HITS snapshot path(s) are tracked at $REV — the 2026-11-30 purge is being undone"
+  git ls-tree -r --name-only "$REV" | grep -E "$PAT" | head -5
   FAIL=1
 else
-  echo "history-path guard layer 1 passed: 0 snapshot paths tracked at $(git rev-parse --short HEAD)"
+  echo "history-path guard layer 1 passed: 0 snapshot paths tracked at $(git rev-parse --short "$REV")"
 fi
 
 resolve() { [ -n "${1:-}" ] && git cat-file -e "${1}^{commit}" 2>/dev/null && echo "$1"; }
@@ -51,17 +52,17 @@ resolve() { [ -n "${1:-}" ] && git cat-file -e "${1}^{commit}" 2>/dev/null && ec
 [ -n "$BASE" ] && BASE=$(resolve "$BASE")
 if [ -z "${BASE:-}" ]; then
   # A pull_request checkout lands on refs/pull/N/merge, whose second parent is the base tip.
-  BASE=$(resolve "$(git rev-parse --verify --quiet 'HEAD^2' 2>/dev/null)")
+  BASE=$(resolve "$(git rev-parse --verify --quiet "${REV}^2" 2>/dev/null)")
 fi
-if [ -n "${BASE:-}" ] && git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
-  ADDED=$(git diff --name-only "$BASE" HEAD | grep -E "$PAT" | sort -u || true)
+if [ -n "${BASE:-}" ] && git merge-base --is-ancestor "$BASE" "$REV" 2>/dev/null; then
+  ADDED=$(git diff --name-only "$BASE" "$REV" | grep -E "$PAT" | sort -u || true)
   N=$(printf '%s' "$ADDED" | grep -c . || true)
   if [ "${N:-0}" -gt 0 ]; then
-    echo "::error:: $N snapshot path(s) added in ${BASE:0:9}..HEAD — rebase onto the rewritten main"
+    echo "::error:: $N snapshot path(s) added in ${BASE:0:9}..$REV — rebase onto the rewritten main"
     printf '%s\n' "$ADDED" | head -5
     FAIL=1
   else
-    echo "history-path guard layer 2 passed: 0 snapshot paths added in ${BASE:0:9}..HEAD"
+    echo "history-path guard layer 2 passed: 0 snapshot paths added in ${BASE:0:9}..$REV"
   fi
 else
   echo "history-path guard layer 2 SKIPPED: no base commit in this checkout (pass BASE_SHA, or check out with fetch-depth>=2)"
@@ -71,14 +72,14 @@ fi
 if [ -e "$(git rev-parse --git-path shallow)" ]; then
   echo "history-path guard layer 3 SKIPPED: shallow clone would under-report; needs fetch-depth: 0"
 else
-  TOUCHERS=$(git log --format=%H --full-history HEAD -- $PATHS 2>/dev/null || true)
+  TOUCHERS=$(git log --format=%H --full-history "$REV" -- $PATHS 2>/dev/null || true)
   M=$(printf '%s' "$TOUCHERS" | grep -c . || true)
   if [ "${M:-0}" -gt 0 ]; then
-    echo "::error:: $M commit(s) reachable from HEAD touch the purged paths — this branch carries pre-rewrite history"
-    git log --oneline --full-history -10 HEAD -- $PATHS
+    echo "::error:: $M commit(s) reachable from $REV touch the purged paths — this branch carries pre-rewrite history"
+    git log --oneline --full-history -10 "$REV" -- $PATHS
     FAIL=1
   else
-    echo "history-path guard layer 3 passed: 0 commits in $(git rev-list --count HEAD) touch $PATHS"
+    echo "history-path guard layer 3 passed: 0 commits in $(git rev-list --count "$REV") touch $PATHS"
   fi
 fi
 
