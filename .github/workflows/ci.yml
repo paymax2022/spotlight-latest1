@@ -232,6 +232,25 @@ jobs:
         run: python3 scripts/ci/check-simulated-writes.py
 
       - name: Check migration versions are unique
+        # schema_migrations is keyed on the leading 14 digits ALONE, so two files that
+        # differ only after the timestamp are one migration: a fresh replay aborts with
+        # schema_migrations_pkey, and `supabase db push` against an environment that
+        # already recorded that version skips the newcomer silently (see the header of
+        # _reusable-migration-guard.yml). A `pull_request` checkout is the merge result,
+        # so this step CAN see a collision — but it only votes when the HEAD moves. It
+        # missed #1180: its guard and hygiene jobs went green 2026-11-27T00:21Z, main's
+        # 20272100000000_contestant_video_profile.sql landed 2026-11-29T14:52Z, and the
+        # PR still reads mergeable=MERGEABLE / mergeStateStatus=CLEAN because textual
+        # merges cannot see a version clash. So before landing a PR that carries a
+        # migration, run the guard against the merge result yourself:
+        #   T=$(git merge-tree --write-tree origin/main HEAD | head -1)
+        #   C=$(git commit-tree "$T" -p HEAD -p origin/main)
+        #   git worktree add --detach /tmp/merge-check "$C"
+        #   bash /tmp/merge-check/scripts/ci/check-migration-versions.sh
+        # 20272100000001_contest_photo_assets_and_jobs.sql is on its second renumber by
+        # exactly that route: first against main's 20272000000000_locality_villages.sql
+        # before its PR could open, then against the video-profile file above. The
+        # script's convention decides the winner — the newcomer moves.
         run: bash scripts/ci/check-migration-versions.sh
 
       - name: Check SQL parameter order in the migration chain
@@ -239,7 +258,7 @@ jobs:
         # with a DEFAULT, and the only place that surfaces is the apply — so a
         # migration can sit unapplied-looking until a fresh replay, which the
         # staging legs run days after the merge. It cost the first draft of
-        # 20272100000000_contest_photo_assets_and_jobs.sql exactly that, and a
+        # 20272100000001_contest_photo_assets_and_jobs.sql exactly that, and a
         # duplicate-version collision with main's 20272000000000_locality_villages.sql
         # cost the same file a renumber before its PR could open. Silent
         # and sub-second across all 760 files; names the file, function and

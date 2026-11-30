@@ -25,10 +25,10 @@
 
 ### Task 1: Asset and job tables with the claim semantics in SQL
 
-**Executed 2026-11-26 as `c519776b5`** (`20272100000000_contest_photo_assets_and_jobs.sql`, the live-DB spec that proves it) plus `0b66aee21`, the CI guard the first application needed: `make rls-check` could not reach the database and printed a pass anyway, and a defaulted parameter followed a required one is rejected at creation time, so both are now checked before the migration is trusted.
+**Executed 2026-11-26 as `c519776b5`** (`20272100000000_contest_photo_assets_and_jobs.sql`, the live-DB spec that proves it) plus `0b66aee21`, the CI guard the first application needed: `make rls-check` could not reach the database and printed a pass anyway, and a defaulted parameter followed a required one is rejected at creation time, so both are now checked before the migration is trusted. The filename lives at **`20272100000001`** now — a second version collision, recorded in Task 10 Step 3 — so every path below is written against the current name and the numbers inside the two execution records are not.
 
 **Files:**
-- Create: `supabase/migrations/20272100000000_contest_photo_assets_and_jobs.sql`
+- Create: `supabase/migrations/20272100000001_contest_photo_assets_and_jobs.sql`
 - Test: `frontend-web/tests/integration/photo-jobs.test.ts`
 
 **Interfaces:**
@@ -47,7 +47,7 @@
 
 - [x] **Step 1: Write the migration**
 
-Create `supabase/migrations/20272100000000_contest_photo_assets_and_jobs.sql`:
+Create `supabase/migrations/20272100000001_contest_photo_assets_and_jobs.sql`:
 
 ```sql
 -- P1 of the AI contestant-photo compositing build (docs/superpowers/specs/
@@ -425,7 +425,7 @@ Run:
 ```bash
 cd /Users/paymax/Documents/spotlight/main/.worktrees/contest-photo-jobs
 DB="$(grep -m1 '^DATABASE_URL' backend/.env | cut -d= -f2- | tr -d '"')"
-psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20272100000000_contest_photo_assets_and_jobs.sql
+psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20272100000001_contest_photo_assets_and_jobs.sql
 psql "$DB" -tAc "select tablename from pg_tables where schemaname='public' and tablename like 'contest_photo%' order by 1;"
 psql "$DB" -tAc "select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace and n.nspname='public' where c.relname in ('contest_photo_assets','contest_photo_jobs');"
 ```
@@ -778,7 +778,7 @@ means the skip branch fired — fix the credentials or the schema cache before c
 - [x] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20272100000000_contest_photo_assets_and_jobs.sql \
+git add supabase/migrations/20272100000001_contest_photo_assets_and_jobs.sql \
         frontend-web/tests/integration/photo-jobs.test.ts
 git commit -m "feat(photo): contest photo asset rows and durable render jobs"
 ```
@@ -6136,6 +6136,89 @@ about the tree after the PR-time renumber and says so where it stands.
   'spatial_ref_sys')`. The only stderr attributable to this migration is again its
   own re-apply `NOTICE: trigger "contest_photo_assets_immutable" … does not exist,
   skipping`. Scratch database dropped afterwards.
+
+  **Second renumber, 2026-11-30: `20272100000000` → `20272100000001`.** The slot this
+  migration took at PR time was claimed again while #1180 sat unmerged: `1bbe758ea`
+  (PR #1191) landed `20272100000000_contestant_video_profile.sql` on main at
+  **2026-11-29T14:52:15Z**. Proven with the guard's own command against the merge
+  result, not against either head:
+
+  ```
+  $ T=$(git merge-tree --write-tree origin/main ff1e3e304 | head -1)   # rc=0, NO conflict
+  $ C=$(git commit-tree "$T" -p ff1e3e304 -p origin/main)
+  $ git worktree add --detach /tmp/merge-check-renumber-before "$C"
+  $ bash /tmp/merge-check-renumber-before/scripts/ci/check-migration-versions.sh
+  ::error file=supabase/migrations/20272100000000_contest_photo_assets_and_jobs.sql::Migration version 20272100000000 is used by more than one file (20272100000000_contest_photo_assets_and_jobs.sql,20272100000000_contestant_video_profile.sql). …
+  FAILED: migration versions are not unique.
+    current max: 20272100000000                                            # rc=1
+  ```
+
+  with both sides as controls: origin/main alone (`c099ebf39`, 762 files) and this
+  branch alone (`ff1e3e304`, 760 files) each pass at **rc=0**, so the collision is
+  created **only by the merge** — and `git merge-tree` merges it cleanly, because the
+  filenames differ; a clean conflict list proves the *textual* merge is cheap, never
+  that the *chain* applies. After `git mv` to `20272100000001` (blob unchanged,
+  `894266f25321fea8b382e4389e3cdcb34bfd0a38`, reported as `R100`):
+
+  ```
+  $ bash /tmp/merge-check-renumber-after/scripts/ci/check-migration-versions.sh
+  migration version guard passed — 763 migrations, all versions unique.      # rc=0
+  ```
+
+  and the same merged tree passes `python3 scripts/ci/check-sql-param-order.py
+  supabase/migrations` at rc=0. `20272100000001` is free everywhere — zero files match
+  that prefix on origin/main or on any branch of this chain — and it keeps the order the
+  first replay proved: `20271900000000_rising_star_editions.sql`,
+  `20272000000000_locality_villages.sql`, `20272100000000_contestant_video_profile.sql`,
+  then this file. Renumbering **downward** or to the script's literal advice ("a version
+  after the current maximum", which was `20272400000000` in the merged tree of PR #1200)
+  would have moved these base tables behind their dependents.
+
+  Renaming is free because the migration is applied nowhere: `git log` shows it exists on
+  no branch that has ever merged, and a branch-filtered census returns
+  **0 runs for `ops-db-push.yml`, `ops-db-push-scoped.yml`, `db-migrate.yml` and
+  `release.yml` on each of the six chain branches** (`?branch=<b>`, `.total_count`), so no
+  environment holds `20272100000000_contest_photo_assets_and_jobs.sql` in
+  `supabase_migrations.schema_migrations`. That matters because of what leaving it alone
+  would do: `_reusable-migration-guard.yml:45-47` records that `supabase db push` keys on
+  the version alone, applies one of the pair, records the version, and skips the other
+  **with no error at all** — and main's occupant of that slot IS already applied to
+  staging and production, so the photo tables would have been silently absent from both,
+  behind a green deploy.
+
+  **Why #1180's own green gates did not catch this, and would not have caught the next
+  one either.** Its migration checks are green and stale: `migrations (additive-only
+  guard) / guard` completed 2026-11-27T00:21:37Z, `hygiene (… migration versions)`
+  00:21:49Z, `live-DB suites (Postgres + migrations)` 00:36:28Z (run `45916183556`) —
+  **two days before** #1191 took the slot. A base move does not re-trigger `ci.yml`, and
+  the PR still reads `mergeable: MERGEABLE`, `mergeStateStatus: CLEAN`, because both are
+  textual. So the reusable guard's whole-tree duplicate check — which does see the merge
+  result on a `pull_request` checkout, and is the reason the next push to this branch must
+  be watched — only votes when the head moves. Fixing that is not this branch's job; the
+  actionable rule is **re-run the version guard against the merge result before landing any
+  PR that carries a migration**, which is the recipe above.
+
+  **…and a restack of the parent dropped this commit, so the proof had to run twice.**
+  `af89aa6ef` was the branch head from 16:40:41Z. At **17:01:23Z** the whole chain was
+  rebased onto `e7f82d567` and force-pushed as one unit
+  (`head_ref_force_pushed` on #1180 at 17:01:23Z, `refs/heads/feat/contest-photo-assets-jobs`
+  → `31f959fee`), and that restack did not carry the renumber: its tree again holds
+  `20272100000000_contest_photo_assets_and_jobs.sql`, so the pushed chain re-opened the exact
+  hole this step closes. It was re-applied with `git cherry-pick -x af89aa6ef` — the commit
+  carrying this paragraph — blob unchanged at
+  `894266f25321fea8b382e4389e3cdcb34bfd0a38`, and re-measured against the main of
+  the new base (`5ead43ed4`, 762 migrations) rather than the numbers above:
+  `merge(origin/main, 31f959fee)` **rc 1 with two `::error` lines** (control), this branch
+  alone **760 → rc 0**, `merge(origin/main, this tree)` **763 → rc 0**
+  `migration version guard passed — 763 migrations, all versions unique`, and
+  `check-sql-param-order.py` on that merged tree rc 0. The apply census was re-run on the
+  six new remote tips too: still **0** runs of `ops-db-push.yml`, `ops-db-push-scoped.yml`,
+  `db-migrate.yml` and `release.yml` on each, so nothing had applied either version in
+  between.
+  **Rule: a rebase of a parent does not carry a child's fix, and it never announces that it
+  dropped one.** Anyone who restacks this chain has to diff the parent's old head against the
+  new one — `git range-diff <oldBase>..<oldHead> <newBase>..<newHead>` — because the dropped
+  commit is the ` < commit` row in that table, and here it was the only row of its kind.
 - [x] **Step 4: The live-DB tests actually ran.** `npm run test:integration --
   tests/integration/photo-jobs.test.ts` against the local Supabase →
   **12 passed, 0 skipped** (an executed count, which is the whole point: this
