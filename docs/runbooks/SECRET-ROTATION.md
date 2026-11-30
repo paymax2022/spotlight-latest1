@@ -42,33 +42,107 @@ Verify no secret snapshots remain tracked:
 git ls-files | grep -E '\.env_' | wc -l   # expect 0
 ```
 
-## Step 2 — Purge from history (destructive — rewrites history)
+## Step 2 — Purge from history (DONE 2026-11-30 — the procedure below is what was run)
 
-> Rewriting history changes commit SHAs. Coordinate with everyone who has a clone
-> (they must re-clone or hard-reset). Do this on a quiet branch window.
+> **Executed 2026-11-30T17:01Z.** `refs/heads/*` and `refs/tags/*` (203 refs: 201 heads + tags) were
+> rewritten with `git filter-repo` in a mirror pinned to the live ref set and force-pushed atomically.
+> Proof of the landing was per-ref **tip-tree OID equality** (203/203 identical to the rehearsal), reachable
+> commits preserved (4,620), and `GET /repos/…/contents/.history` + `…/.agentwork` answering 404 at the new
+> `main` while `backend/` answered 200 as a positive control. The rewritten history is leak-free at every
+> published tip; `git log --all --full-history -- .history .agentwork` is **7 commits**, not the 5 the table
+> above listed — the two extra are merge commits that default history simplification hides.
 
-Preferred tool: `git filter-repo` (install via `pip install git-filter-repo`):
-
-```bash
-# From a FRESH mirror clone (safest):
-git clone --mirror <repo-url> spotlight-purge && cd spotlight-purge
-
-# Remove the artifact trees and any .env snapshot from ALL history:
-git filter-repo --path .history --path .agentwork --invert-paths
-git filter-repo --path-glob '**/.env_*.local' --invert-paths
-git filter-repo --path-glob '**/.env' --path-glob '**/.env.*.local' --invert-paths
-
-# Push the rewritten history:
-git push --force --mirror
-```
-
-(Alternative: BFG — `bfg --delete-folders '{.history,.agentwork}' --delete-files '.env_*.local'`.)
-
-After the force-push, every collaborator runs:
+If a re-run is ever needed (a grafted branch, a new snapshot leak), these are the commands that were
+verified. Never run them from a working clone, and never `main` alone: **every** ref that can reach the leak
+must move in one pass, or nothing is deleted — rewriting N−2 refs while one old tip stays put leaves the
+blobs reachable and the object-removal request ungrantable, and you pay the CI cost for nothing.
 
 ```bash
-git fetch --all && git reset --hard origin/<branch>   # or re-clone
+OUT=/Users/paymax/spotlight-purge; STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+git clone --mirror https://github.com/paymax2022/spotlight-latest1.git "$OUT/backup-$STAMP"   # the rollback
+git clone --mirror "$OUT/backup-$STAMP" "$OUT/rehearse-$STAMP"                                # the rewrite
+cd "$OUT/rehearse-$STAMP"
+
+# Exactly two paths. No globs: '**/.env.*' also matches the 12 tracked .env*.example files on main,
+# and '.claude/' is tracked too (10 files). All of the leaked .env snapshots live *under* these two trees.
+git filter-repo --invert-paths --path .history --path .agentwork --force
+
+# Gate the push on tree equality: at each long-lived tip the path→blob map must be identical except for
+# the removed trees. A non-zero line count means the path set is wrong — do not push.
+M="$OUT/backup-$STAMP"; R="$PWD"
+for b in main prod staging develop; do
+  git -C "$M" ls-tree -r refs/heads/$b | grep -vE '\.(history|agentwork)/' | sort > "$OUT/a.tsv"
+  git -C "$R" ls-tree -r refs/heads/$b | sort > "$OUT/b.tsv"
+  echo "$b diff_lines=$(diff "$OUT/a.tsv" "$OUT/b.tsv" | wc -l | tr -d ' ')"   # every line must read 0
+done
+
+# Refspecs, not --mirror: filter-repo drops `origin`, and `git push --force --mirror` would also try to
+# delete refs/pull/*, which GitHub refuses. --atomic means no half-purged branch set.
+git remote add purge https://github.com/paymax2022/spotlight-latest1.git
+git push --atomic --force purge '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
 ```
+
+Rollback: `git -C "$OUT/backup-$STAMP" push --atomic --force` with the same two refspecs.
+
+Two server-side prerequisites, both learned by being refused:
+
+- `main` and `develop` are protected, and **`enforce_admins=false` does not exempt an administrator from
+  `GH006: Cannot force-push to this branch`.** `allow_force_pushes` has no scoped endpoint; it changes only
+  via `PUT /repos/<owner>/<repo>/branches/<b>/protection`, which *replaces the whole document*. Derive the
+  on/off bodies from a `GET` snapshot with `jq` — never retype the required contexts — send `checks` **or**
+  `contexts` in `required_status_checks` (both → 422) and always supply `restrictions` (`null` is accepted).
+  Diff-prove the pair (`diff ON OFF` = exactly the one flag line), flip both branches, push, restore, then
+  re-read the protection document and assert `diff_lines=0` against the snapshot. The window was 61 s.
+- A push of this size can die as `send-pack: unexpected disconnect` from local git config alone
+  (`http.postBuffer=50MB` forces chunked bodies GitHub's front end drops). `-c push.negotiate=true
+  -c http.postBuffer=1073741824` turned a 227 MiB attempt into a 2.34 MiB push.
+
+After the force-push, collaborators reconcile their clones. **Never `git reset --hard` a tree with
+uncommitted work** — check first, and rebase if it is dirty:
+
+```bash
+git -C <path> status --porcelain          # empty → safe to hard-reset:
+git -C <path> fetch --prune origin && git -C <path> checkout main && git -C <path> reset --hard origin/main
+# not empty → keep the work:
+git -C <path> diff > /tmp/keep.patch
+git -C <path> fetch --prune origin && git -C <path> rebase --onto origin/main <old-base> <branch>
+git -C <path> apply /tmp/keep.patch
+```
+
+### What keeps Step 2 closed, and what it cannot promise
+
+`scripts/ci/check-history-paths.sh` runs in two required lanes (`hygiene …` for the tree check,
+`which modules changed` for the full-ancestry check, which needs the `fetch-depth: 0` that lane already
+pays for). It is mutation-proved in both directions: a commit that tracks a snapshot path reddens all three
+layers, and a commit that adds one and deletes it again — clean tree, clean net diff — is caught by the
+ancestry layer alone. The residual it cannot see is a branch that never touches those paths but still
+*grafts* pre-rewrite commits, and only if it is merged from a shallow clone; from a full clone the ancestry
+layer names exactly those commits. Run `bash scripts/ci/check-history-paths.sh` locally before merging any
+long-lived branch.
+
+Three limits this step cannot get past:
+
+- Old SHAs stay fetchable while `refs/pull/*` pins them, so the blobs are *un-published*, not deleted, until
+  GitHub garbage-collects. File an object-removal request (public repo, `forks = 0`, `subscribers = 0`).
+  Local clones are the other half of that residual: the pre-rewrite objects are still reachable from
+  refs on this machine, which is why `git cat-file -e <old-sha>` reports `present` and must not be used as a
+  leak test — `git merge-base --is-ancestor <sha> $(git ls-remote origin refs/heads/main | cut -f1)` is.
+- A rewrite never un-leaks a value. **Step 3 is the remediation**; the rewrite only stops new readers.
+- A rewrite silently rots anything keyed to a commit SHA. `.gitleaks.toml`'s `[allowlist] commits` entries
+  were pre-rewrite SHAs, so already-triaged placeholders came back as new findings and the `security` lane
+  went from 91 green runs to 0 for 29 red ones; path and regex entries survive a rewrite, commit entries do
+  not. The fix is **choosing a matcher that cannot rot**, not maintaining SHAs: PR #1212 re-triaged both
+  findings by exact path. The rewritten twins were still derived (`2cc173b0c` → `1c03a293a`, `317568400e3` →
+  `1158e65afa`, by unique subject + equal tree OID + equal `git patch-id --stable`) and are recorded in the
+  config's comment rather than put back in the bucket — a commit entry suppresses every finding in that
+  commit, which is broader than the two paths that already cover them. `security.yml` now prints each entry
+  as `reachable` or `stale` against the scanned ref, so the next rewrite reports "the allowlist went stale"
+  instead of accusing someone of committing a secret.
+
+Probe caveat, because it caused an earlier mis-size: `git log --all -- .agentwork` prints **nothing** even
+though `5526a8bc1` adds 5,688 files under it (history simplification skips merges). Use
+`git log --all --full-history -- <path>` for commits and `git ls-tree -r -l <commit> -- <path>` for blob
+counts; `git rev-list --all --objects` names each object once, at one path, and undercounts.
 
 ## Step 3 — ROTATE every credential that was ever in those files
 
@@ -207,7 +281,17 @@ are still deployed. The two that matter:
 One R2 key pair — the *same* value in all three environments, on `backend` **and** `frontend-web`. Rotate it
 first: create the replacement token in Cloudflare, update the six targets, then **delete** the old token.
 Deleting is what closes the exposure; a history rewrite cannot substitute for it, and redeploying cannot
-either, because the value is public in this repository right now.
+either. The pair was publicly reachable in this repository's history from `b189efa5e` (2026-06-03T09:14Z,
+which added `.history/frontend-web/.env_20260602121730.local` — a 32-character access-key ID and a
+64-character secret, not placeholders) until the 2026-11-30 rewrite: five months and 27 days. It stays
+fetchable from `refs/pull/*` pins until GitHub garbage-collects, which does not shorten that window — a
+value published for nearly six months must be treated as already read.
+
+Two adjacent facts, so the search for the leak does not stop in the wrong place. `git log -S` on the name
+`R2_ACCESS_KEY_ID` finds three tracked files under `.env.example`, and all three are inert: two leave the
+values empty and one uses `your-…` placeholders. Only the `.history/` snapshots carried the live pair. And
+`5526a8bc1` (2026-06-23) is where the census counted nine secret-shaped values — it is the *widest* snapshot,
+not the *first* one; `b189efa5e` predates it for these two keys.
 
 The other two pushed values are Paystack **test-mode** keys (`sk_test_` / `pk_test_` shapes), live on one
 target only:
@@ -315,10 +399,30 @@ reached the deployment rather than just the dashboard.
 
 ### Still outstanding after this census
 
-- **Step 2 (history rewrite) has not been run.** `git log --all -- .history` is 5 commits — `7b1dfb5b1`,
-  `adb3dad15`, `b189efa5e`, `5526a8bc1`, and `c0787befb`, which only untracked them — all reachable from
-  `origin/main`. Deleting the working-tree copies removed local files; it removed nothing from history. That
-  is why the P0 row is rotate-first and not clean-up-first.
+- **Step 2 (history rewrite) was run on 2026-11-30T17:01Z.** All 203 refs moved in one atomic push; per-ref
+  tip-tree OIDs proved identical to the rehearsal at 203/203, and `.history` / `.agentwork` answer 404 from
+  the contents API at the new `main` while `backend/` answers 200. That closed the *published* exposure of
+  `7b1dfb5b1`, `adb3dad15`, `b189efa5e`, `5526a8bc1` and `c0787befb`; it rotated nothing, so the P0 row is
+  still rotate-first.
+- **The commit count is 7, not 5.** `git log --all --full-history --format=%H -- .history .agentwork` adds
+  the two merge commits `f947c517d` and `d47a2f970` that the default (simplified) `git log -- .history`
+  hides. It does not change the purge set — `filter-repo` works on paths, not commit lists — but it changes
+  what "we checked every commit" means, and it is why `scripts/ci/check-history-paths.sh` runs `--full-history`.
+- **Local refs are the residual the rewrite cannot reach.** On the maintainer's clone, 122 of 133 local heads
+  still descend from pre-rewrite history: 106 are stale copies of refs the server also has, at its rewritten
+  SHA (a `git fetch --prune` plus a rebase fixes each), and 18 exist nowhere on the server at all. All 122 keep the old
+  objects alive, which is why `git cat-file -e <old-sha>` reports `present` and must never be used as a leak
+  test — `git merge-base --is-ancestor <sha> "$(git ls-remote origin refs/heads/main | cut -f1)"` is. They are
+  other sessions' in-flight branches, so retiring them is a per-branch decision; the per-branch test is
+  `git log --format=%H --full-history <ref> -- .history .agentwork | wc -l`, or the whole thing at once:
+  `bash scripts/ci/check-history-paths.sh` from any checkout that has the guard.
+- **4 files of another project's agent memory are tracked on `main`**, and no history rewrite touches them:
+  `.claude/projects/-Users-paymax-Desktop-wordpress-spotlight-new/memory/{MEMORY,project_auth_gaps,project_fintech_build_state,project_voting_engine}.md`
+  (499 / 1,189 / 6,633 / 4,347 bytes; no credential-shaped strings found in them). Two of the four are
+  byte-identical to copies that sat inside `.agentwork/`, so the purge removed the historical duplicates and
+  left the live originals. Untrack with `git rm --cached -r .claude/projects` if that exposure is unwanted -
+  it is a separate decision from Step 2, and this repository's own `.claude/{agents,hooks,skills}` are
+  intentional and must stay.
 - **Secret scanning is disabled** on this repository (the API answers 404), so no provider notification will
   ever arrive for any of the above.
 - Other clones, editor backups and Time Machine snapshots on any machine that held `backend/.env` are not

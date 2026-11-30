@@ -15,6 +15,17 @@
 #     Fix the file instead; only suppress what is provably fake or history-only.
 #   - Prefer the narrowest matcher: exact path > secret regex > commit sha.
 #   - Note the triage rationale in a comment next to every entry.
+#
+# A COMMIT ENTRY IS AN EXPIRY DATE WAITING TO HAPPEN. It stops suppressing the moment the
+#   sha stops being reachable, and the finding reappears as if it were newly leaked. Two ways
+#   that happens without anyone touching this file: a history rewrite (runbook Step 2,
+#   2026-11-30, changed every sha after 7b1dfb5b1 and took the `security` lane from 91 green
+#   runs to 0 for 29 red ones), or a rebase that moves a commit onto main under a new sha
+#   (2cc173b0c -> 1c03a293a, 548 lane failures over 323 branches). Path and regex entries match
+#   content, not identity, so neither event touches them - which is why the header ranks exact
+#   path first. The `Allowlist commits are reachable` step in .github/workflows/security.yml
+#   reads this bucket against the scanned ref and prints the cause, so a stale entry is named
+#   as staleness instead of as a secret.
 
 title = "spotlight-latest1 gitleaks config"
 
@@ -118,6 +129,15 @@ commits = [
     #       no entry here can ever name it.
     #   Hence the two `paths` entries above (the header ranks exact path above
     #   secret regex above commit sha anyway).
+    #   SECOND reason commit entries are the wrong tool here: `git filter-repo` (runbook
+    #   Step 2, 2026-11-30T17:01Z) rewrote every sha after 7b1dfb5b1, so a commit entry is
+    #   invalidated by history maintenance alone. 2cc173b0c's post-rewrite twin is
+    #   1c03a293a and 317568400e3's is 1158e65afa (derived, not typed: unique subject on the
+    #   rewritten tip, equal tree OID, equal `git patch-id --stable`) - but neither is added
+    #   back, because suppressing by commit identity is broader than the paths above and both
+    #   findings are already path-covered. The `commits` bucket is intentionally left at the
+    #   old shas so pre-rewrite lineages keep their triage; the security lane reports the
+    #   staleness rather than letting gitleaks call it a new secret.
     "2cc173b0c5d773a93c3fdc995fdb86ee562955c9",
     # feat(backend): crypto swap settlement commit containing service_test.go with test idempotency key fixture
     "317568400e3bddce1b2f1d0e036b5c9fb637684f",

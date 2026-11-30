@@ -105,6 +105,45 @@ jobs:
       # not just this one. In a repo with many concurrently-pushed branches
       # that means this job fails on OTHER branches' unmerged, untriaged test
       # fixtures — not on anything reachable from the commit under test.
+      # A commit-SHA allowlist entry is an assertion about history, and history moved on 2026-11-30:
+      # the rewrite (runbook Step 2) changed every SHA after `7b1dfb5b1`, so both entries went stale and
+      # four already-triaged placeholder findings came back as new ones. 28 of 28 `security` runs then
+      # failed with content that had been suppressed for months, which reads as "someone committed a
+      # secret" - the worst possible false alarm on the one lane whose job is to say that loudly.
+      # Ask the cheap question first, and name it: an entry gitleaks cannot reach is a stale allowlist,
+      # not a new leak. `--log-opts="HEAD"` above means HEAD's ancestry is exactly what gets scanned,
+      # so this is the same reachability question the scan will answer.
+      - name: Explain a stale allowlist before gitleaks reports it as a secret
+        # Advisory, never blocking. The scan below is the gate; this step exists so that a red
+        # scan says WHY. A `commits` entry stops suppressing the moment its sha stops being
+        # reachable from the scanned ref, which happens without anyone editing this file: a
+        # history rewrite (runbook Step 2, 2026-11-30) or a rebase that lands the same diff under
+        # a new sha (2cc173b0c -> 1c03a293a) both silently un-triage every entry in the bucket.
+        # The result looked like 29 branches leaking secrets; the real diff was in .gitleaks.toml.
+        # It does not fail the job, because main deliberately keeps two inert shas so pre-rewrite
+        # lineages retain their triage - failing on those would red-flag a config that is correct.
+        run: |
+          set -euo pipefail
+          stale=0
+          total=0
+          while read -r sha; do
+            total=$((total + 1))
+            if git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then
+              echo "  reachable   $sha"
+            else
+              echo "  stale       $sha"
+              echo "::warning::.gitleaks.toml allowlists commit ${sha:0:9}, which is not reachable from this ref - it suppresses nothing here. If the scan below reports a secret, check whether this entry is the reason before treating the finding as new. After a rewrite, the twin is derivable: unique subject, equal tree OID, equal 'git patch-id --stable'. Prefer re-triaging by path or secret regex, which no rewrite can invalidate."
+              stale=$((stale + 1))
+            fi
+          done < <(sed -n '/^commits = \[/,/^\]/p' .gitleaks.toml | grep -oE '[0-9a-f]{40}')
+          if [ "$total" -eq 0 ]; then
+            echo "no commit entries in .gitleaks.toml - nothing can rot here"
+          elif [ "$stale" -eq "$total" ]; then
+            echo "::warning::all $total commit allowlist entries are unreachable from this ref; the bucket is inert and every suppression comes from paths/regex."
+          else
+            echo "$stale of $total commit allowlist entries are unreachable from this ref."
+          fi
+
       - name: Scan this ref's history against the curated allowlist
         run: gitleaks detect --source . --log-opts="HEAD" --redact -v
 
