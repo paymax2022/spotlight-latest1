@@ -51,17 +51,17 @@ Two more shape facts the report gave, both of which the canary must respect rath
 - Consumes: a vitest JSON report (`--report PATH`), a list of required spec files (`--require-file`, repeatable), a floor on collected files (`--min-files`).
 - Produces: exit `0` healthy, `1` a spec did not run or a test failed, `2` the probe itself is broken (missing file, empty bytes, unparseable JSON, or a report without the keys it reads). stderr carries `::error::` annotations; stdout carries one `FILE <path> passed=N skipped=M failed=K` line per file.
 
-- [ ] **Step 1: Write the failing self-test.** Fixtures are written by the test itself so it is hermetic; scenario names mirror what each one protects. The optional `CANARY_REAL_REPORT` scenario replays the captured env-less report so the synthetic shapes are anchored to the tool's real output.
+- [x] **Step 1: Write the failing self-test.** Fixtures are written by the test itself so it is hermetic; scenario names mirror what each one protects. The optional `CANARY_REAL_REPORT` scenario replays the captured env-less report so the synthetic shapes are anchored to the tool's real output.
 
-- [ ] **Step 2: Run it, record the red.** `bash scripts/ci/test-frontend-integration-canary.sh` must fail with "canary not found" before Step 3 exists.
+- [x] **Step 2: Run it, record the red.** `bash scripts/ci/test-frontend-integration-canary.sh` must fail with "canary not found" before Step 3 exists.
 
-- [ ] **Step 3: Implement `frontend-integration-canary.py`** per the rules above (suffix match, per-file ≥1 pass, any failure red, broken input loud at rc=2).
+- [x] **Step 3: Implement `frontend-integration-canary.py`** per the rules above (suffix match, per-file ≥1 pass, any failure red, broken input loud at rc=2).
 
-- [ ] **Step 4: Run the self-test green, then mutation-prove it.** Two mutants: (a) `passed == 0` → `False` (accepts an all-skipped file) and (b) the rc-2 path → rc-0 (silently passes a broken report). Each must turn the suite red, and the restore must be proven by a hash, not by eye.
+- [x] **Step 4: Run the self-test green, then mutation-prove it.** Two mutants: (a) `passed == 0` → `False` (accepts an all-skipped file) and (b) the rc-2 path → rc-0 (silently passes a broken report). Each must turn the suite red, and the restore must be proven by a hash, not by eye.
 
-- [ ] **Step 5: Prove it against the real captured report** (`/tmp/b3-skipreport.json`): expect `rc=1` naming all nine files as "every test skipped".
+- [x] **Step 5: Prove it against the real captured report** (`/tmp/b3-skipreport.json`): expect `rc=1` naming all nine files as "every test skipped".
 
-- [ ] **Step 6: Commit** both files.
+- [x] **Step 6: Commit** both files.
 
 ---
 
@@ -74,13 +74,13 @@ Two more shape facts the report gave, both of which the canary must respect rath
 - Consumes: `scripts/ci/with-retry.sh`, `scripts/ci/start-postgres-service.sh` (not used — Supabase manages its own containers; recorded so the next reader knows it was considered), `frontend-web`'s `test:integration`, `supabase/migrations/**`, the canary from Task 1.
 - Produces: a check named `frontend-web integration (live Supabase)`; the job writes the vitest JSON report to `/tmp/integration.json` and fails before the canary ever runs if `supabase start` did not come up healthy.
 
-- [ ] **Step 1: Write the workflow** — triggers `pull_request` (any base, so it runs on this stacked chain) + `workflow_dispatch`; `paths-ignore: '**.md', 'docs/**'` because the lane is not a required check, so a path-skipped run cannot hang a merge; `supabase start` wrapped in `with-retry.sh`; health gate before `db push`; both reporters so the log stays readable and the JSON exists; `supabase stop` under `if: always()`.
+- [x] **Step 1: Write the workflow** — triggers `pull_request` (any base, so it runs on this stacked chain) + `workflow_dispatch`; `paths-ignore: '**.md', 'docs/**'` because the lane is not a required check, so a path-skipped run cannot hang a merge; `supabase start` wrapped in `with-retry.sh`; health gate before `db push`; both reporters so the log stays readable and the JSON exists; `supabase stop` under `if: always()`.
 
-- [ ] **Step 2: Validate the YAML with the lane's own tool** — find the `workflows (actionlint)` job's command in `ci.yml` and run that exact command against this file.
+- [x] **Step 2: Validate the YAML with the lane's own tool** — find the `workflows (actionlint)` job's command in `ci.yml` and run that exact command against this file.
 
-- [ ] **Step 3: Prove the canary invocation line** by running the same shell pipeline locally against the captured all-skipped report: the step must exit non-zero, which is what the runner will do before it ever reaches a database.
+- [x] **Step 3: Prove the canary invocation line** by running the same shell pipeline locally against the captured all-skipped report: the step must exit non-zero, which is what the runner will do before it ever reaches a database.
 
-- [ ] **Step 4: Commit.**
+- [x] **Step 4: Commit.**
 
 ---
 
@@ -93,20 +93,20 @@ Two more shape facts the report gave, both of which the canary must respect rath
 - Consumes: `scripts/ci/test-frontend-integration-canary.sh`.
 - Produces: the canary is guarded on every PR, so a later edit to either file that breaks the contract is caught without needing a Supabase boot.
 
-- [ ] **Step 1: Add the step**, following the surrounding comment style: why the test runs in `hygiene` rather than in the new lane.
+- [x] **Step 1: Add the step**, following the surrounding comment style: why the test runs in `hygiene` rather than in the new lane.
 
-- [ ] **Step 2: Run the edited workflow's hygiene logic locally** where it is cheap (`bash -n` on every script, `python3 -m py_compile`, plus actionlint on `ci.yml`), and record the tails.
+- [x] **Step 2: Run the edited workflow's hygiene logic locally** where it is cheap (`bash -n` on every script, `python3 -m py_compile`, plus actionlint on `ci.yml`), and record the tails.
 
-- [ ] **Step 3: Commit.**
+- [x] **Step 3: Commit.**
 
 ---
 
 ## Task 4: Gates, plan record, push, PR
 
-- [ ] **Step 1: Run the gates this branch can run** — actionlint (the `workflows (actionlint)` lane's own command), the hygiene scripts' self-tests touched, `git diff --check`, and the canary suite.
-- [ ] **Step 2: Append an execution record** to this file: what the real report proved, what the first runner trip proved or failed to prove, and the fallback if `supabase start` does not work in a runner.
-- [ ] **Step 3: Push, open the PR against `feat/contest-template-overlays`,** hand-dispatch `ci.yml --ref feat/contest-integration-ci` (base is not `main`), report the head sha, run ids, the paginated check census, and what CI does not prove.
-- [ ] **Step 4: Do not merge, do not deploy.** Report owner actions, including the branch-protection command that would make the new check required.
+- [x] **Step 1: Run the gates this branch can run** — actionlint (the `workflows (actionlint)` lane's own command), the hygiene scripts' self-tests touched, `git diff --check`, and the canary suite.
+- [x] **Step 2: Append an execution record** to this file: what the real report proved, what the first runner trip proved or failed to prove, and the fallback if `supabase start` does not work in a runner.
+- [x] **Step 3: Push, open the PR against `feat/contest-template-overlays`,** hand-dispatch `ci.yml --ref feat/contest-integration-ci` (base is not `main`), report the head sha, run ids, the paginated check census, and what CI does not prove.
+- [x] **Step 4: Do not merge, do not deploy.** Report owner actions, including the branch-protection command that would make the new check required.
 
 ---
 
@@ -592,10 +592,66 @@ in a stack this deep — #1200 → overlays → #1199 → canvas → #1190 → s
 no PR above the bottom has base `main`, so the fourteen required contexts are never evaluated for any
 of them, and feature branches carry no protection here to evaluate them either. The gate arrives in
 one place: the bottom PR into `main`, whose diff carries the whole chain. So the honest CI statement
-for this PR is: the lane is green on the final head, and the fourteen contexts exist only as the
-manual `workflow_dispatch` run `46321788677` (`success`) on the predecessor head `a0a681260` —
-re-dispatching on the landing head is the pre-merge step, and `gh workflow run ci.yml --ref <head>`
-is how.
+for this PR is: the lane is green on the final head, and the fourteen contexts exist only as manual
+`workflow_dispatch` runs — `46321788677` (`success`) on the predecessor head `a0a681260`, and
+`46430367862` on **this** head `a8d048a16`, whose job log closes at **30 jobs, all `success`**,
+including `hygiene (client secrets + live-DB test gate + migration versions)`,
+`openapi (validate all contracts) / validate`, `migrations (additive-only guard) / guard`,
+`live-DB suites (Postgres + migrations)` and `frontend-web (regression + money + contract + tsc + lint)`.
+A dispatch is still not a PR vote — it runs the same jobs but reports under a different event, so
+`required` checks stay unmet for merging until the chain's bottom PR into `main` is what carries them.
+`gh workflow run ci.yml --ref <head>` is how the dispatch is made, and re-dispatching on the landing
+head is the pre-merge step.
+
+**The repeat, which is the sample the plan asked for.** The docs-only push `a8d048a16` retriggered the
+lane (run `46430345356`, `event: pull_request`): `success` in **227 s**, with `Live integration suite`
+and `Canary` both `success`. Against trip seven's 220 s that is two greens two minutes apart in cost,
+so cold-start length is no longer an argument — but two runs are a beginning, not a reliability record,
+and D9's nightly fallback stays open until there are enough samples to price the flake rate. Worth
+recording why a markdown commit fired a lane whose trigger says `paths-ignore: ['**.md', 'docs/**']`:
+on `pull_request` that filter is evaluated against the **whole PR diff**, not the pushed commit, so any
+branch that contains workflow or test files re-runs every lane on every push. That is the same mechanism
+that would leave a *docs-only PR* hanging at "Expected — waiting for status" if the lane were ever made
+required — one filter, two opposite consequences.
+
+Two other numbers from the same re-read, because the owner action in the PR body depends on them:
+`gh api …/branches/main/protection` returns **14** contexts with **`strict: false`**, and
+`scripts/ci/apply-branch-protection.sh:24-26,59` sets that `false` deliberately — so promoting this
+lane means appending to `.github/required-checks.txt` and running that script, never hand-PUT-ing an
+object that could silently flip `strict`. Rehearsed on a copy with the parser's own `--file` override
+(`required-checks.py:105`): `--branch main` resolves **14** contexts today and **15** with the appended
+line, and the repo's declaration file was left untouched. `gh pr list --state open` counts **37** open
+PRs, **27** of them targeting `main` — the census the promotion write has to survive.
+
+**And what promotion really takes: three coordinated edits, not one.** That is not a guess — it was
+run, on copies, with the hygiene test as the instrument. Appending the context to
+`.github/required-checks.txt` alone makes `python3 scripts/ci/test-changed-modules.py` return
+**rc=1**:
+
+```
+- required check 'frontend-web integration (live Supabase)' has no job reporting 'frontend-web integration (live Supabase)' in ci.yml or ci-optimized.yml — renaming a required job blocks every PR
+```
+
+because `GATED_WORKFLOWS` at `test-changed-modules.py:125` is still `("ci.yml", "ci-optimized.yml")`.
+Adding `frontend-integration-ci.yml` to that tuple is not sufficient either — **rc=1** again, with two
+new lines:
+
+```
+- frontend-integration-ci.yml: cannot read its pull_request branch list
+- frontend-integration-ci.yml is required on 'main' but its workflow only starts PRs on []
+```
+
+`pull_request_branches()` (lines 168–180) matches an inline `branches: [...]` flow list and otherwise
+returns `None` — its own comment says "block-style or absent list: not something to guess at" — so a
+`pull_request:` key carrying only `paths-ignore:` reads as "starts PRs on nothing". With all three in
+place (declaration appended, the lane added to `GATED_WORKFLOWS`, and `branches: ['*']` written
+inline under `pull_request:`) the same command returns **rc=0**, `ok — 15 module filter sets, all
+assertions passed`, zero failure lines. `'*'` is the literal the validator treats as the wildcard, and
+GitHub reads it the same as today's absent filter, so that edit buys readability without changing when
+the lane runs — which matters here, because `branches: ['main']` would stop the lane firing on this
+stacked chain entirely. All three files were then restored and hash-proven
+(`173f1da3bb953b2d`, `ecdbf8fc5f4e6a30`, `8228c41c9961c580`), leaving `git status --porcelain` with
+nothing but this plan file.
 
 ### Incident, disclosed
 
@@ -677,6 +733,31 @@ psql "$SUPABASE_DB_URL" -t -A -c "select count(*) filter (where not
 Any non-zero first number is a table the API cannot write. The durable remedy is explicit GRANTs in
 a migration per table the Data API must serve, which also keeps the deliberate lockdowns intact.
 This PR does not apply it anywhere; it records the query and the reason.
+
+### Landing this chain onto `main` — one known conflict, and it is a duplicate
+
+Measured with `git merge-tree --write-tree origin/main origin/feat/contest-integration-ci`: rc **1**,
+one conflicted path — `frontend-web/src/lib/config/index.ts` — while `.github/workflows/ci.yml` and
+`frontend-web/src/server/registration/supabase-store.ts` auto-merge. The cause is not drift but
+duplication: this chain carries `43828bc4f fix(contest-studio): trust the configured Supabase origin
+for template images`, and `main` later received `b60c4e2c7 fix(photos): trust the configured Supabase
+origin when reading template images (#1188)` — the same gate, landed by the owner independently. With
+block comments, line comments and blanks stripped, both files are **103 lines**, and their normalized
+diff is **four lines of declaration order**: `TEMPLATE_STORAGE_BUCKETS` and `PUBLIC_OBJECT_PATH_PREFIX`
+sit before `configuredSupabaseOrigin()` in the chain and after it on `main`. Same exports, same bodies,
+same behaviour; the two test files (`tests/unit/config/trusted-image-origin.test.ts` vs
+`tests/unit/config/remote-image-allowlist.spec.ts`) do not collide, so both survive.
+
+The reconciliation, when the chain is promoted — deliberately not performed here, because it means
+rewriting a branch below this PR:
+
+```bash
+git checkout origin/main -- frontend-web/src/lib/config/index.ts   # keep #1188's ordering
+cd frontend-web && npx vitest run tests/unit/config                # both spec files should pass
+```
+
+For scale, `git rev-list --count origin/feat/contest-photo-assets-jobs..origin/main` is **124** with
+merge-base `b926c8b4b`, and that single file is the whole reconciliation cost measured so far.
 
 ### Follow-ups deliberately not taken here
 
