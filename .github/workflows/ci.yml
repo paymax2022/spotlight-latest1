@@ -206,6 +206,15 @@ jobs:
   secret-hygiene:
     name: hygiene (client secrets + live-DB test gate + migration versions)
     runs-on: ubuntu-latest
+    # `contents: read` only, and that is deliberate. There is no `administration` scope:
+    # GitHub's accepted list is pinned by the `permissions audit` in
+    # test-changed-modules.py, and naming a key outside it does not fail one step — the
+    # whole file is refused, the run comes up with ZERO jobs and no check-run, and all
+    # nine ci.yml contexts stop reporting, which is what happened on 2026-11-29. The
+    # branch-protection read-back below therefore does not ask for a grant it cannot have;
+    # it asks for a token that already has repo admin.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Check for secrets in client bundles
@@ -291,6 +300,30 @@ jobs:
       # recorded Actions payloads only, no network.
       - name: Test the release outcome report
         run: bash scripts/ci/test-release-summary.sh
+      # .github/required-checks.txt is a DECLARATION: it lists the contexts the release
+      # gate waits on and the set the apply script PUTs. `main`'s section has carried 14
+      # since #1063 (2026-11-18) while GitHub enforced five of them — the `ci-optimized.yml`
+      # set — until 2026-11-29, so this job, `workflows (actionlint)` and
+      # `openapi (validate all contracts) / validate` were decoration: a merge could land with
+      # them red, which is the class of accident that shipped a contract that fails lint.
+      # This pins the checker that reads the difference back — stub-driven, so both drift
+      # directions, an unprotected branch, and a refused read assert in both directions.
+      # Local only, no network.
+      - name: Test the branch-protection drift check
+        run: python3 scripts/ci/test-branch-protection-check.py
+      # Then the real read: GitHub's enforced contexts for every branch the file declares.
+      # DRIFT (either direction) is red. The read itself answers only to a token with repo
+      # admin — `GET /branches/<b>/protection` is an admin endpoint, and the runner's
+      # GITHUB_TOKEN is never one (there is no permission scope that makes it one, which is
+      # why the step takes BRANCH_PROTECTION_READ_TOKEN and falls back to github.token,
+      # exactly like adr-assign.yml's ADR_ASSIGN_TOKEN). With no such secret the checker
+      # prints `status=NOT_AUTHORISED` and exits 0: the read is unavailable, not failed.
+      # Making it red — or amber on every push to main — would train people to ignore the
+      # one lane that means something; `--strict` is for a run that does hold the token.
+      - name: Check branch protection matches required-checks.txt
+        env:
+          GH_TOKEN: ${{ secrets.BRANCH_PROTECTION_READ_TOKEN || github.token }}
+        run: python3 scripts/ci/check-branch-protection.py
       # The manual single-service lane (ops-railway-upload.yml) has no release.yml
       # matrix to copy, so it DERIVES the upload shape from the instance's live
       # rootDirectory. Wrong here is the bug class that cost 40 minutes on 2026-11-16:

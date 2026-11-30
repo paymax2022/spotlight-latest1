@@ -20,6 +20,10 @@ rg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rg)
 
 failures = []
+# Distinguishes "the caller did not supply this fact" from "the fact is None/empty",
+# which is the whole difference between an unreadable successor and a successor with
+# no files at all. release-gates.py keeps its own private sentinel for the same reason.
+_UNSET = object()
 CI = rg.CI_WORKFLOW
 INTEG = rg.INTEG_WORKFLOW
 REQ = rg.required_names()
@@ -54,9 +58,13 @@ def green_set():
 
 
 def decide(check_runs, runs, event="push", absence_settled=True,
-           paths=None, tip=None, sha=SHA):
+           paths=None, tip=None, sha=SHA, tip_paths=_UNSET):
+    # Passed only when supplied, so the pre-existing cases keep driving the
+    # signature they were written against and a new failure names the NEW behaviour
+    # instead of aborting the whole suite on the first line.
+    extra = {} if tip_paths is _UNSET else {"main_tip_paths": tip_paths}
     return rg.classify(check_runs, runs, REQ, event, absence_settled,
-                       changed_paths=paths, main_tip=tip, sha=sha)
+                       changed_paths=paths, main_tip=tip, sha=sha, **extra)
 
 
 class _Clock:
@@ -138,6 +146,47 @@ check("cancelled with an unreadable tip -> failed",
 check("superseded names the successor",
       OTHER[:9] in decide([cr(REQ[0], conclusion="cancelled")] + crs[1:], runs,
                           tip=OTHER).reason, True)
+
+# --- THE THIRD SILENCE: a green train whose tree main has already moved past ---
+# Cancellation was the only path to `superseded`, so a stale-but-green train was
+# allowed to deploy. That is not hypothetical: `gh run rerun <old failed train>`
+# re-queues a commit two behind main, its gates then read green (they are the OLD
+# attempt's green rows), and the gate returns `proceed` — shipping a stale tree and
+# overwriting whatever the newer train put there. So the tip is compared on the
+# proceed path too. Would break if classify() still reached `proceed` on a moved tip.
+check("green but main moved on -> superseded",
+      decide(*green_set(), tip=OTHER, tip_paths=CODE).decision, "superseded")
+check("stale-tree supersession names the successor",
+      OTHER[:9] in decide(*green_set(), tip=OTHER, tip_paths=CODE).reason, True)
+# `superseded` is only honest if the newer commit really will ship this content. A
+# DOCS-only successor produces its own train, whose gate answers `noop_docs_only`
+# and deploys nothing — so refusing here would strand the code forever, which is a
+# worse silence than the one being fixed. Would break if the rule ignored the
+# successor's diff.
+check("successor is docs-only -> still proceed",
+      decide(*green_set(), tip=OTHER, tip_paths=DOCS).decision, "proceed")
+check("proceed says the successor was docs-only",
+      "docs-only" in decide(*green_set(), tip=OTHER, tip_paths=DOCS).reason, True)
+# Same two guards the other quiet verdicts already carry: an unreadable fact and an
+# empty one are not evidence, and neither may decide a deploy silently.
+check("successor diff unreadable -> failed",
+      decide(*green_set(), tip=OTHER, tip_paths=None).decision, "failed")
+check("successor diff empty -> failed",
+      decide(*green_set(), tip=OTHER, tip_paths=[]).decision, "failed")
+# Still main's tip -> nothing superseded it, so the normal release is untouched.
+check("green with tip equal to this sha -> proceed",
+      decide(*green_set(), tip=SHA, tip_paths=[]).decision, "proceed")
+# A rollback dispatches an OLD sha on purpose: main's tip is different by
+# definition, so the drift rule must be push-only or it would refuse every rollback.
+# Would break if the rule read the tip without reading `event`.
+check("dispatch of an old sha is not called stale",
+      decide(*green_set(), event="workflow_dispatch", tip=OTHER,
+             tip_paths=CODE).decision, "proceed")
+# Red stays red: a stale tree that ALSO failed a required check must page a human
+# about the failure, not bury it under a benign supersession.
+check("stale + red -> failed, not superseded",
+      decide([cr(REQ[0], conclusion="failure")] + crs[1:], runs, tip=OTHER,
+             tip_paths=CODE).decision, "failed")
 
 # --- a non-required lane going red must NOT stop a release -------------------
 # `security` (CodeQL/gitleaks/trivy) and ci-optimized.yml both fire on a main push
@@ -323,6 +372,54 @@ got = rg.wait(SHA, REQ, "push", 2400, 300,
               sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
 check("a cancelled check with no tip fetcher is not silently superseded",
       got.decision, "failed")
+
+# And the tip must be re-read EVERY poll, not cached from the first one: the whole
+# point is that main moves WHILE this train's CI runs. A commit fetched once at t=0
+# still equals the sha, so a cached read would approve the stale deploy the rule
+# exists to refuse. CI is therefore unsettled on poll 1 (the gate is still waiting)
+# and fully green on poll 2 — which is when the tip has already moved.
+class _Polls:
+    def __init__(self, crs, runs, after, tip):
+        self.crs, self.runs, self.after, self.tip = crs, runs, after, tip
+        self.n = 0
+        self.tip_calls = 0
+
+    def check_runs(self, _sha):
+        self.n += 1
+        if self.n < self.after:
+            return ([cr(REQ[0], status="in_progress", conclusion=None, id=1)] +
+                    self.crs[1:])
+        return self.crs
+
+    def runs_for(self, _sha):
+        return self.runs
+
+    def main_tip(self):
+        self.tip_calls += 1
+        return SHA if self.n < self.after else self.tip
+
+
+crs, runs = green_set()
+p = _Polls(crs, runs, 2, OTHER)
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              p.check_runs, p.runs_for,
+              fetch_commit_files=lambda sha: CODE,
+              fetch_main_tip=p.main_tip,
+              sleep=_Clock(30).sleep, clock=_Clock(30), log=lambda *_: None)
+check("wait re-reads main's tip every poll and supersedes a stale green train",
+      got.decision, "superseded")
+check("tip was read once per poll", p.tip_calls > 1, True)
+# The successor's OWN diff has to be fetched by id, or the docs-only escape hatch is
+# unreachable in production and every mid-flight merge strands a release.
+seen = []
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: crs, lambda sha: runs,
+              fetch_commit_files=lambda sha: seen.append(sha) or
+              (DOCS if sha == OTHER else CODE),
+              fetch_main_tip=lambda: OTHER,
+              sleep=_Clock(30).sleep, clock=_Clock(30), log=lambda *_: None)
+check("wait reads the successor's files, not just its sha", OTHER in seen, True)
+check("docs-only successor does not strand the release", got.decision, "proceed")
 
 # --- which verdicts are allowed to exit 0 without deploying ------------------
 # The two quiet verdicts are only safe because each now proves itself. A third
