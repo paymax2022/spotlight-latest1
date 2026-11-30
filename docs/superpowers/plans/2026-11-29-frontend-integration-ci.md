@@ -127,6 +127,9 @@ PR: **#1200** — https://github.com/paymax2022/spotlight-latest1/pull/1200 (pla
 | `793401a00` | Node 22 for this job, the real rc stash, the length-only env probe, and the two corrected comments — the fixes trip four produced |
 | `a0a681260` | `supabase-privilege-parity.sh` + its 14-check self-test, the new workflow step, the `ci.yml` wiring, and the trip-five record below — the fixes trip five produced, **whose diagnosis trip six refuted** |
 | `b323be484` (trip seven) | the parity step deleted and replaced by `supabase-data-api-exposure.sh` (20-check self-test), `SUPABASE_API_AUTO_EXPOSE_NEW_TABLES: 'true'` on the boot step, the academy spec self-seeding its batch, the trip-six record below — and, pushed as its own docs follow-up, the trip-seven verdict that made the lane green |
+| `a8d048a16` | the trip-seven record, the measured 220 s that refuted this file's own "~10 minute lane" claim, the `strict: false` protection reading, and the landing-conflict census |
+| `a498fc1fb` | the promotion recipe proven by experiment (three coordinated edits: rc 1 → rc 1 → rc 0), the `46430367862` job census (30 jobs, all `success`), the 27-open-PRs-to-`main` count, and the `paths-ignore` mechanism that explains why a markdown push reruns the lane |
+| this commit | lane sample three (`46433663487`, 238 s) and the ~38-minute `integration-verify` cost that makes push-batching mandatory on this chain |
 
 ### Task 1 — the canary, red first
 
@@ -593,21 +596,24 @@ no PR above the bottom has base `main`, so the fourteen required contexts are ne
 of them, and feature branches carry no protection here to evaluate them either. The gate arrives in
 one place: the bottom PR into `main`, whose diff carries the whole chain. So the honest CI statement
 for this PR is: the lane is green on the final head, and the fourteen contexts exist only as manual
-`workflow_dispatch` runs — `46321788677` (`success`) on the predecessor head `a0a681260`, and
-`46430367862` on **this** head `a8d048a16`, whose job log closes at **30 jobs, all `success`**,
-including `hygiene (client secrets + live-DB test gate + migration versions)`,
-`openapi (validate all contracts) / validate`, `migrations (additive-only guard) / guard`,
-`live-DB suites (Postgres + migrations)` and `frontend-web (regression + money + contract + tsc + lint)`.
-A dispatch is still not a PR vote — it runs the same jobs but reports under a different event, so
-`required` checks stay unmet for merging until the chain's bottom PR into `main` is what carries them.
-`gh workflow run ci.yml --ref <head>` is how the dispatch is made, and re-dispatching on the landing
-head is the pre-merge step.
+`workflow_dispatch` runs — `46321788677` (`success`) on the predecessor head `a0a681260`,
+`46430367862` on `a8d048a16`, and `46434855850` on this head `a498fc1fb`. Both of the last two close at
+**30 jobs, all `success`**, including `hygiene (client secrets + live-DB test gate + migration
+versions)`, `openapi (validate all contracts) / validate`, `migrations (additive-only guard) / guard`,
+`live-DB suites (Postgres + migrations)` (925 s) and `frontend-web (regression + money + contract + tsc
++ lint)`. A dispatch is still not a PR vote — it runs the same jobs but reports under a different event,
+so `required` checks stay unmet for merging until the chain's bottom PR into `main` is what carries
+them. `gh workflow run ci.yml --ref <branch>` is how the dispatch is made — `--ref` takes a branch or
+tag name only, so a raw commit SHA is refused with `HTTP 422: No ref found for: <sha>` — and
+re-dispatching on the landing head is the pre-merge step.
 
-**The repeat, which is the sample the plan asked for.** The docs-only push `a8d048a16` retriggered the
+**The repeats, which are the samples the plan asked for.** The docs-only push `a8d048a16` retriggered the
 lane (run `46430345356`, `event: pull_request`): `success` in **227 s**, with `Live integration suite`
-and `Canary` both `success`. Against trip seven's 220 s that is two greens two minutes apart in cost,
-so cold-start length is no longer an argument — but two runs are a beginning, not a reliability record,
-and D9's nightly fallback stays open until there are enough samples to price the flake rate. Worth
+and `Canary` both `success`, and this head's push did it again — `46433663487`, `success` in **238 s**
+(job windows 13:27:42→13:31:22, 13:37:57→13:41:44, 13:57:17→14:01:15Z). Three cold starts, **220 / 227 /
+238 s**, eighteen seconds of spread, no retries — so cold-start length is no longer an argument, and three
+runs are still not a reliability record either, so D9's nightly fallback stays open until there are enough
+samples to price the flake rate. Worth
 recording why a markdown commit fired a lane whose trigger says `paths-ignore: ['**.md', 'docs/**']`:
 on `pull_request` that filter is evaluated against the **whole PR diff**, not the pushed commit, so any
 branch that contains workflow or test files re-runs every lane on every push. That is the same mechanism
@@ -697,6 +703,18 @@ resolves to the stub, and runs from `/tmp` where there is no `supabase/config.to
   → rc 1, `0 of 12`, `total=1411 missing-service-insert=1`, both remedy lines; restored → rc 0.
 - The lane is not required, so a PR can merge with it red. Promotion is an owner action;
   the command is in the PR body.
+- **`integration-verify` costs about 38 minutes, and any push inside that window cancels it.** Its
+  concurrency group is ref-scoped — `integ-${{ github.ref }}` with `cancel-in-progress: true` — so it is
+  this branch's own pushes doing the cancelling: of the 9 runs recorded against
+  `feat/contest-integration-ci`, **6 ended `cancelled`** and only 2 completed (`46298324169`,
+  18:59:44→19:38:05Z, and `46321605519`, 23:07:56→23:45:46Z), each ~38 min, with the ninth in flight.
+  Each of my later pushes — `a8d048a16` at 13:37:54Z and `a498fc1fb` at 13:57:14Z — cancelled the verify
+  run the previous push had started (13:38:10Z and 13:57:32Z). The operational rule this chain has to
+  follow, for every lane and not just this one: batch the pushes. This commit's push supersedes
+  `46433663482` the same way — it was still in step 11 of 20 (`go test ./... -race`) after nearly an hour,
+  with no `timeout-minutes` on the job to bound it — and the substitute evidence for the same head is the
+  CI dispatch `46434855850`, whose `backend (go build + vet)` (703 s) and `live-DB suites (Postgres +
+  migrations)` (925 s) both closed `success`.
 
 ### The finding that outruns this PR
 
