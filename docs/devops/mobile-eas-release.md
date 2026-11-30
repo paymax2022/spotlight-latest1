@@ -169,6 +169,14 @@ from. To seed the remote counter from what is already in the stores, run
   `profile=production` and `ota_only=false` builds without submitting, which is the
   safer way to validate step 5.
 
+## Sharp edge worth knowing before you enable it
+
+`.github/workflows/mobile-eas.yml` installs `eas-version: latest`. Every `--help` signature quoted above
+came from the CLI on this machine (27.3.0, with 27.11.0 already offered), so on a future runner the
+subcommand surface can differ from this page without anything in the repo changing. Pinning it
+(`eas-version: 27.3.0`) trades currency for reproducibility — say so deliberately, since a pinned CLI also
+pins whatever store-submit bug the lane would otherwise pick up a fix for.
+
 ## Still not covered
 
 `EAS_ENABLED` also gates the full-build legs on any tag push, so activating the lane
