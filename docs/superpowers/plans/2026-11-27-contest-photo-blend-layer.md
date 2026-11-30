@@ -21,6 +21,7 @@
 - Frontend-web has no `pg` dependency: anything touching SQL goes through `supabase.rpc()` against a function from the migration. P2 needs no new function.
 - Tests never assert a golden image; they assert the numeric relation the spec claims (spec §14).
 - Branch is stacked on `feat/contest-photo-assets-jobs` (P1, PR #1180). Its PR base is that branch, not `main`.
+- P1's migration is `20272100000001_contest_photo_assets_and_jobs.sql`. It was drafted into `20272000000000`, moved to `20272100000000` when main landed `locality_villages` there, and moved once more when #1191 landed `20272100000000_contestant_video_profile.sql` on 2026-11-29 — the NEWCOMER moves, per `scripts/ci/check-migration-versions.sh`. P1's plan, Task 10 Step 3, holds both transcripts. Records in this file that still name `20272100000000` (Task 11 Step 3's apply-order tail) measured the earlier slot and keep the version they measured.
 
 ---
 
@@ -74,7 +75,7 @@ describe('contest photo blend migration', () => {
 ```sql
 -- Contest photo blend layer (P2): the columns the renderer reads.
 -- Additive only; every default keeps today's behaviour reachable.
--- Version note: 20272100000000 is P1's photo asset/job table and
+-- Version note: 20272100000001 is P1's photo asset/job table and
 -- 20272000000000 is main's locality_villages. Per
 -- scripts/ci/check-migration-versions.sh the NEWCOMER moves: if `main` gains a
 -- 202722* version while this PR is open, renumber this file to a version after
