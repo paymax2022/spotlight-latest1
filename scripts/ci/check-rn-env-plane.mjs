@@ -286,9 +286,19 @@ test('every profile the dispatch form offers can produce an OTA bundle', () => {
   // Ties the workflow's choices to eas.json: add `development` (or typo a profile)
   // to the `profile` options and this fails here instead of on the runner.
   const wf = readFileSync(join(REPO_ROOT, '.github/workflows/mobile-eas.yml'), 'utf8');
-  const m = wf.match(/profile:\s*\n(?:\s+[^\n]*\n)*?\s+options:\s*\[([^\]]*)\]/);
-  assert.ok(m, 'mobile-eas.yml no longer declares profile options');
-  const options = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+  // Line-scoped on purpose. The first version spanned the input block with
+  // /profile:\s*\n(?:\s+[^\n]*\n)*?\s+options:.../, and CodeQL scored that as
+  // exponential backtracking (high severity): `\s+` inside a repeated group whose
+  // body also matches whitespace means a `profile:` line followed by enough blank
+  // indentation backtracks forever — in the required hygiene lane, not on a runner.
+  // A YAML flow sequence is one line, so a bounded window of linear per-line tests
+  // reads the same fact with no nested quantifier.
+  const lines = wf.split('\n');
+  const at = lines.findIndex((l) => /^[ \t]*profile:[ \t]*$/.test(l));
+  assert.ok(at >= 0, 'mobile-eas.yml no longer declares a `profile` input block');
+  const decl = lines.slice(at, at + 8).find((l) => /^[ \t]*options:[ \t]*\[[^\]]*\]/.test(l));
+  assert.ok(decl, 'the `profile` input no longer declares an inline options list (block-style options need this guard updated too)');
+  const options = decl.slice(decl.indexOf('[') + 1, decl.indexOf(']')).split(',').map((s) => s.trim()).filter(Boolean);
   assert.ok(options.length >= 1, 'the profile options list is empty');
   for (const profile of options) {
     const { code, out } = live(profile);
