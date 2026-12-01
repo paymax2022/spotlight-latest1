@@ -279,6 +279,10 @@ describe('compositeImage fetches a stored template URL', () => {
     );
 
     const result = await compositeImage({
+      // B2 made `textOverlays` required (see imageCompositor's CompositorInput).
+      // This spec pins the fetch gate, not the text layer, so the honest answer is
+      // "no overlays" written in the open rather than a field left to a default.
+      textOverlays: [],
       templateUrl: DEV_TEMPLATE_URL,
       templateWidth: 8,
       templateHeight: 8,
@@ -296,6 +300,7 @@ describe('compositeImage fetches a stored template URL', () => {
 
     await expect(
       compositeImage({
+        textOverlays: [],
         templateUrl: 'https://cdn.test/template.png',
         templateWidth: 8,
         templateHeight: 8,
