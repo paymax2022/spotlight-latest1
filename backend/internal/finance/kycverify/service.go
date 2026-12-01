@@ -185,6 +185,22 @@ func (s *Service) GetSession(ctx context.Context, userID, sessionID string) (*Se
 	if sess.UserID != userID {
 		return nil, nil, ErrForbidden
 	}
+	// This is the endpoint K11 polls, so it is also where a row written before the
+	// resolve-on-provider-failure fix can escape: a session still at TIER_PENDING
+	// whose checks are all terminal would otherwise wait forever, because
+	// verification is automated (ADR-PR808) and nothing else writes that row.
+	// Recompute is the same idempotent domain transition the write path uses —
+	// deliberately not a SQL heuristic, since "all required groups failed" needs
+	// RequiredChecks (a tier-2 member who has only done ID_NUMBER is legitimately
+	// still pending). Only the waiting state is reconciled; a settled session costs
+	// one read. If the reconcile fails, the stored row is served unchanged.
+	if sess.Status == SessTierPending {
+		if resolved, rerr := s.orch.Recompute(ctx, sessionID); rerr == nil {
+			sess.Status = resolved
+		} else if !errors.Is(rerr, ErrIllegalTransition) {
+			log.Printf("kycverify: poll reconcile session=%s: %v", sessionID, rerr)
+		}
+	}
 	checks, err := s.repo.ListChecksForSession(ctx, sessionID)
 	if err != nil {
 		return nil, nil, err
@@ -296,6 +312,16 @@ func (s *Service) RunCheck(ctx context.Context, userID, sessionID string, ct pro
 		}
 		if terr := applyCheckTransition(stored.Status, provider.KycFailed); terr == nil {
 			_ = s.repo.SetCheckStatus(ctx, stored.ID, provider.KycFailed, reason)
+		}
+		// Resolve the session too. Without this the row keeps the status it had
+		// when the first check started (TIER_PENDING, set above) even though its
+		// only check is now terminal, and the member's K11 poll waits forever on a
+		// session that will never change — verification is fully automated
+		// (ADR-PR808), so no human is coming to move it. Best effort: the provider
+		// error is what the caller must see, and Recompute is idempotent, so the
+		// next attempt re-resolves it.
+		if _, rerr := s.orch.Recompute(ctx, sessionID); rerr != nil {
+			log.Printf("kycverify: recompute after provider failure session=%s: %v", sessionID, rerr)
 		}
 		return nil, gerr
 	}
