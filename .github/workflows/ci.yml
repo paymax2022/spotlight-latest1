@@ -311,6 +311,13 @@ jobs:
       # so it shares this runner rather than getting a lane of its own.
       - name: Test the release gate
         run: python3 scripts/ci/test-release-gates.py
+      # The gate can only report what happened to a train that already exists. The
+      # merge-time question — "if I merge now, does this train reuse the PR's own
+      # integration-verify, or strand it?" — is answered by the same tree key, from
+      # `git merge-tree`, before the merge. Pinned here against a real throwaway
+      # remote so the predictor itself is on trial, not a stand-in for it.
+      - name: Test the merge-window predictor
+        run: python3 scripts/ci/test-merge-window.py
       # The release chain's upload step. Railway's upload-initiate request answered
       # a non-JSON body on 2026-11-16 and halted all three staging legs of run
       # 43886555996 — a blip on their side that reads as a broken chain on ours, and
