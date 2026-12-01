@@ -6,9 +6,10 @@
 // The pipeline (template image + contestant cutout -> final image) exists and
 // define where a contestant's photo lands on it. Without this screen the
 // pipeline has no template to run against and is unreachable in practice.
-// Slot placement here is numeric fields, not a drag-and-drop canvas — a
-// static preview of the template image with a proportionally-scaled overlay
-// box gives a rough visual sense of placement per slot.
+// Slot placement is both: SlotCanvas drags the boxes, and the numeric fields
+// under each box are the same rows. The canvas projects the template's own
+// pixels through the vendored layout-core, so what an admin sees is the
+// geometry the compositor will use — see template-layout-sync.test.ts.
 
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -21,12 +22,16 @@ import {
   deleteContestTemplate, replaceTemplateSlots,
   duplicateContestTemplate, publishContestTemplate, archiveContestTemplate,
   listContestTemplateVersions, uploadSlotArt, previewContestTemplate, getStudioConfig,
+  slotsJsonForPreview,
   checkTemplateImage, TEMPLATE_IMAGE_ACCEPT, TEMPLATE_MAX_MB, TEMPLATE_FORMATS_LABEL,
   type ContestTemplate, type ContestTemplatePatch, type StudioConfig, type TemplateSlot,
   type TemplateSlotInput, type TemplateSlotType, type TemplateCropMode, type TemplateStatus,
   type TemplateSlotAnchor, type TemplateVersion,
 } from '@/services/contestTemplatesService';
 import TemplateStudio, { type SlotArtPatch, type StudioPatch } from './TemplateStudio';
+import SlotCanvas from './SlotCanvas';
+import { commitEditor, mergeCanvas } from '@/lib/template-layout/editor';
+import type { EditorSlot, EditorState } from '@/lib/template-layout/types';
 import type { VotingContest } from '@/types/competitions';
 
 const STATUS_COLOR: Record<TemplateStatus, string> = {
@@ -68,6 +73,34 @@ function newDraft(order: number): SlotDraft {
   };
 }
 
+/**
+ * A draft row as the canvas sees it: the same fields, plus the one fact the row
+ * knows and the draft does not — whether it may be moved. `locked` follows
+ * `TemplateStudio.tsx:155` verbatim rather than inventing a second reading of D6,
+ * so the panel greying a control and the canvas refusing a drag can never disagree.
+ */
+function toEditorSlot(d: SlotDraft, t: ContestTemplate): EditorSlot {
+  return { ...d, locked: t.status !== 'draft' };
+}
+
+/**
+ * How long a settled gesture waits before it asks the renderer for that layout.
+ *
+ * Not a tick count: the route runs the whole sharp pipeline (fetch, composite,
+ * encode), so one preview per pointer-up is the expensive reading of a burst —
+ * nudge a handle and the request already in flight is obsolete. 600 ms is the
+ * number the spec gives (§D1), and only one request is ever in flight because
+ * `studioSeq` supersedes the older answer, as it does for every studio write.
+ */
+const CANVAS_PREVIEW_DEBOUNCE_MS = 600;
+
+/*
+ * The canvas's render state is assembled by `mergeCanvas` (editor.ts), next to the reducer it
+ * has to agree with: geometry from `slotDrafts`, view state from `canvasEditor`, and the one
+ * view-only slot field — `aspectLock` — carried across because `commitEditor` strips it and a
+ * resize reads it from the merged state.
+ */
+
 function ContestTemplatesInner() {
   const params = useSearchParams();
   const initialContestId = params.get('contestId') ?? '';
@@ -108,6 +141,14 @@ function ContestTemplatesInner() {
   const [studioError, setStudioError] = useState<string | null>(null);
   const [studioNotice, setStudioNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; applied: boolean; decisions?: string[] } | null>(null);
+  /**
+   * The canvas's view state, for whichever template is expanded.
+   *
+   * It never becomes the payload; `slotDrafts` does. It resets when the expansion
+   * changes so a drag undone on one template is not resurrected on another, and a
+   * selection naming keys from another row cannot drag nothing.
+   */
+  const [canvasEditor, setCanvasEditor] = useState<EditorState | null>(null);
   const [versions, setVersions] = useState<TemplateVersion[] | null>(null);
   const previewRef = useRef<{ url: string } | null>(null);
   /**
@@ -117,6 +158,15 @@ function ContestTemplatesInner() {
    * state — see studio-sequence.ts for the race this closes.
    */
   const studioSeq = useRef(0);
+  /**
+   * The sample the last preview used. The preview route composites a file and
+   * stores nothing (D4), so the only copy of the photo in the composite is this
+   * File — and a gesture-end preview has to reuse it. `openTemplate` clears it:
+   * another row's applicant photo would describe neither template.
+   */
+  const previewSample = useRef<File | null>(null);
+  /** The pending gesture-end preview. `null` means nothing is waiting. */
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const contest = useMemo(() => contests.find((c) => c.id === contestId), [contests, contestId]);
 
@@ -144,6 +194,12 @@ function ContestTemplatesInner() {
 
   useEffect(() => { void loadContests(); }, [loadContests]);
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
+  // A gesture that settled 600 ms before the admin left the page has no row to
+  // preview any more, and its response would write studio state onto whatever the
+  // unmounted tree used to be.
+  useEffect(() => () => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+  }, []);
 
   // One configuration read for the whole screen. The slider bounds, the preset and
   // mode lists and the slot anchors are the renderer's own tables, published by
@@ -220,6 +276,16 @@ function ContestTemplatesInner() {
       aspectRatio: t.aspectRatio || '',
     });
     setSlotDrafts(t.slots.map(toDraft));
+    setCanvasEditor(null);
+    // The retained sample belongs to the row that was open, not to this one:
+    // compositing the previous template's photo onto this layout would describe
+    // neither. A timer still waiting to fire is the same mistake one gesture late,
+    // so it is cancelled here rather than left to preview a closed row.
+    previewSample.current = null;
+    if (previewTimer.current) {
+      clearTimeout(previewTimer.current);
+      previewTimer.current = null;
+    }
     setError(null); setNotice(null);
     // A new expansion is a new set of answers: the draft starts from this row's
     // stored values, and the previous row's error sentence, preview and history
@@ -270,7 +336,8 @@ function ContestTemplatesInner() {
     }
   }
 
-  function updateSlot(key: string, field: keyof SlotDraft, value: string | number) {
+  /** `boolean` joins the value types because `snapToGrid` is a column the numeric fields cannot carry. */
+  function updateSlot(key: string, field: keyof SlotDraft, value: string | number | boolean) {
     setSlotDrafts((prev) => prev.map((s) => (s._key === key ? { ...s, [field]: value } : s)));
   }
 
@@ -402,15 +469,48 @@ function ContestTemplatesInner() {
     }
   }
 
-  async function runPreview(t: ContestTemplate, file: File | null) {
+  /**
+   * Task 11: when a gesture settles, re-render the composite from the layout that
+   * has not been saved yet, so the admin sees what Save will produce.
+   *
+   * `onState` already pushed the new geometry into `slotDrafts` and `canvasEditor`,
+   * so this only asks the renderer. Two refusals are deliberate:
+   *  · no sample, no preview. The route composites a file and stores nothing (D4),
+   *    so with no file there is no honest answer about a draft — the last saved
+   *    backdrop stays up and the canvas keeps saying "placement only";
+   *  · no mapper answer, no preview. `slotsJsonForPreview` returns null for a slot
+   *    that says nothing about its art, which on the save path is a raise. A
+   *    pointer-up handler must not throw over it.
+   *
+   * The timer coalesces: a burst of settles becomes one request, and `runPreview`
+   * takes the usual `studioSeq` token, so the newest answer is the one that lands.
+   */
+  function queueCanvasPreview(t: ContestTemplate, next: EditorState) {
+    const file = previewSample.current;
+    if (!file) return;
+    const slotsJson = slotsJsonForPreview(commitEditor(next));
+    if (slotsJson === null) return;
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => {
+      previewTimer.current = null;
+      void runPreview(t, file, slotsJson);
+    }, CANVAS_PREVIEW_DEBOUNCE_MS);
+  }
+
+  async function runPreview(t: ContestTemplate, file: File | null, slotsJson?: string) {
     if (!file) {
       return setStudioError('Choose an image to preview with. The preview composites your own file and stores nothing.');
     }
+    // Retained for the canvas: a gesture-end preview has no file of its own, and
+    // the route needs one to composite against. `openTemplate` clears it, so this
+    // can never carry a photo from one row's template onto another's.
+    previewSample.current = file;
     setStudioBusy(true); setStudioError(null); setStudioNotice(null);
     const op = ++studioSeq.current;
     try {
       const result = await previewContestTemplate(t.id, {
         sample: file,
+        slotsJson,
         photoMode: studioDraft.photoMode,
         blendPreset: studioDraft.blendPreset,
         blendSettings: studioDraft.blendSettings,
@@ -465,6 +565,7 @@ function ContestTemplatesInner() {
       if (!isCurrent(studioSeq.current, op)) return;
       setStudioNotice(`Duplicated as "${copy.name}" v${copy.version}, a draft with the same ${slots.length} slots. Edit the copy.`);
       setExpandedId(copy.id);
+      setCanvasEditor(null);
       setEditDraft({
         name: copy.name,
         status: copy.status,
@@ -639,27 +740,23 @@ function ContestTemplatesInner() {
 
                         {/* Preview + slot editor */}
                         <div style={{ marginTop: 20, display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                          {t.templateUrl && (
-                            <div style={{ position: 'relative', width: 260, flexShrink: 0 }}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={t.templateUrl} alt={t.name} style={{ width: '100%', display: 'block', borderRadius: 6, border: `1px solid ${colors.border}` }} />
-                              {t.width > 0 && t.height > 0 && slotDrafts.map((s) => (
-                                <div
-                                  key={s._key}
-                                  title={s.slotName || s.slotType}
-                                  style={{
-                                    position: 'absolute',
-                                    left: `${(s.x / t.width) * 100}%`,
-                                    top: `${(s.y / t.height) * 100}%`,
-                                    width: `${(s.width / t.width) * 100}%`,
-                                    height: `${(s.height / t.height) * 100}%`,
-                                    border: `2px solid ${colors.primary}`,
-                                    background: tint(colors.primary, 0.18),
-                                    boxSizing: 'border-box',
-                                    pointerEvents: 'none',
-                                  }}
-                                />
-                              ))}
+                          {t.templateUrl && t.width > 0 && t.height > 0 && (
+                            <div style={{ width: 320, flexShrink: 0 }}>
+                              <SlotCanvas
+                                state={mergeCanvas(canvasEditor, slotDrafts.map((d) => toEditorSlot(d, t)), { width: t.width, height: t.height })}
+                                onState={(next) => { setCanvasEditor(next); setSlotDrafts(commitEditor(next)); }}
+                                templateName={t.name}
+                                templateUrl={t.templateUrl}
+                                backdropUrl={preview?.url ?? null}
+                                refreshing={studioBusy}
+                                onGestureEnd={(next) => queueCanvasPreview(t, next)}
+                              />
+                              <p style={{ margin: '6px 0 0', fontSize: 11, color: colors.muted }}>
+                                Drag a box to move it · Shift-click adds to the selection · click the canvas then use arrows to nudge 1 px (Shift for
+                                10), Delete to remove, ⌘Z to undo. The bar above the frame sets paint order, the resize ratio and the slot list. The
+                                numbers below are the same values, saved the same way. Let go and the composite re-renders that layout — unsaved, from
+                                the photo you previewed — so what you see is what<strong> Save</strong> writes.
+                              </p>
                             </div>
                           )}
 
@@ -697,7 +794,7 @@ function ContestTemplatesInner() {
                                   <Button variant="danger" sm onClick={() => removeSlot(s._key)}>Remove</Button>
                                 </div>
                                 <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))' }}>
-                                  {(['slotOrder', 'x', 'y', 'width', 'height', 'rotation', 'zIndex', 'scale', 'borderRadius', 'opacity'] as const).map((field) => (
+                                  {(['slotOrder', 'x', 'y', 'width', 'height', 'rotation', 'zIndex', 'scale', 'borderRadius', 'opacity', 'gridSize'] as const).map((field) => (
                                     <div key={field}>
                                       <label style={{ display: 'block', fontSize: 11, color: colors.muted, marginBottom: 2 }}>{field}</label>
                                       <Input
@@ -715,6 +812,24 @@ function ContestTemplatesInner() {
                                       style={{ width: '100%', padding: '8px 10px', fontSize: 13, borderRadius: 6, border: `1px solid ${colors.border}` }}
                                     >
                                       {CROP_MODES.map((v) => <option key={v} value={v}>{v}</option>)}
+                                    </select>
+                                  </div>
+                                  {/*
+                                    The grid pair lives here, not in the numeric row,
+                                    because one of the two is a boolean. `snapToGrid` was
+                                    the switch nothing read until the canvas; leaving it
+                                    out of the editor would keep it that way for an admin
+                                    who never drags a box.
+                                  */}
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: 11, color: colors.muted, marginBottom: 2 }}>snapToGrid</label>
+                                    <select
+                                      value={s.snapToGrid ? 'true' : 'false'}
+                                      onChange={(e) => updateSlot(s._key, 'snapToGrid', e.target.value === 'true')}
+                                      style={{ width: '100%', padding: '8px 10px', fontSize: 13, borderRadius: 6, border: `1px solid ${colors.border}` }}
+                                    >
+                                      <option value="false">off</option>
+                                      <option value="true">on</option>
                                     </select>
                                   </div>
                                 </div>

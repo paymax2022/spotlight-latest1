@@ -320,6 +320,29 @@ function toWireSlot(slot: TemplateSlotInput, index: number): Record<string, unkn
   };
 }
 
+/**
+ * The unsaved canvas layout, encoded for the preview route's `slotsJson` part
+ * (Task 11 / D1).
+ *
+ * It maps through `toWireSlot` — the same function `replaceTemplateSlots` uses a
+ * line above — because the promise the studio makes is that a preview can never
+ * show geometry Save would refuse. A second, hand-written literal list here would
+ * silently break that promise the first time the wire mapper grew a rule, which is
+ * exactly how the shipped numeric editor came to 400 on art-bearing templates.
+ *
+ * Returns `null` rather than throwing when a slot omits `imageUrl`. On the save
+ * path that omission raises, and it should: the body would clear somebody's
+ * ribbon. Here the caller is a pointer-up handler, and "there is no draft to send,
+ * keep the last backdrop" is the answer that leaves the admin's work intact.
+ */
+export function slotsJsonForPreview(slots: TemplateSlotInput[]): string | null {
+  try {
+    return JSON.stringify(slots.map(toWireSlot));
+  } catch {
+    return null;
+  }
+}
+
 /** Replaces the full slot list for a template in one call. */
 export async function replaceTemplateSlots(id: string, slots: TemplateSlotInput[]): Promise<TemplateSlot[]> {
   const res = await fetch(`${webProxyBase()}${BASE}/${encodeURIComponent(id)}/slots`, {
@@ -415,6 +438,13 @@ export type PreviewRequest = {
   xOffset?: number;
   yOffset?: number;
   scale?: number;
+  /**
+   * Unsaved layout, as the Save payload's own camelCase array, JSON-encoded. The
+   * preview route runs it through the writer's `validateSlots` (the module Task 10
+   * moved out of the PUT route), so a preview can never show geometry that Save would
+   * refuse. Absent means: render what is stored.
+   */
+  slotsJson?: string;
 };
 
 export type PreviewResult = {
@@ -444,6 +474,9 @@ export async function previewContestTemplate(id: string, input: PreviewRequest):
   if (input.xOffset !== undefined) form.set('xOffset', String(input.xOffset));
   if (input.yOffset !== undefined) form.set('yOffset', String(input.yOffset));
   if (input.scale !== undefined) form.set('scale', String(input.scale));
+  // Sent as text, not as an object: `FormData` would hand the route a `[object Object]`,
+  // and the route's refusal for unparseable JSON is the answer the canvas needs.
+  if (input.slotsJson !== undefined) form.set('slotsJson', input.slotsJson);
 
   const res = await fetch(`${webProxyBase()}${BASE}/${encodeURIComponent(id)}/preview`, {
     method: 'POST',

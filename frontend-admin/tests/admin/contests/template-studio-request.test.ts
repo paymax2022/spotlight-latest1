@@ -46,6 +46,7 @@ import {
   previewContestTemplate,
   publishContestTemplate,
   replaceTemplateSlots,
+  slotsJsonForPreview,
   uploadSlotArt,
   updateContestTemplate,
   type TemplateSlot,
@@ -559,5 +560,49 @@ describe('updateContestTemplate surfaces the route clamp report', () => {
     const result = await updateContestTemplate('t-1', { blendPreset: 'studio' });
     expect(result.clamped).toEqual(['blendSettings.featherPx']);
     expect(result.template.id).toBe('t-1');
+  });
+});
+
+/**
+ * Task 11: the canvas previews the layout it has not saved yet by handing the
+ * preview route the same slot array Save would put on the wire.
+ *
+ * The risk in that design is the obvious one — a second mapper. If the preview
+ * built its own object literals, the backdrop could render geometry Save would
+ * refuse (or accept geometry Save would trim differently), and an admin would
+ * publish a look they never saw. So `slotsJsonForPreview` runs the payload
+ * through `toWireSlot`, the function `replaceTemplateSlots` already uses, and the
+ * first test below proves the two arrays are the same array by asking the save
+ * path what it actually sent.
+ */
+describe('slotsJsonForPreview hands the preview route the save payload', () => {
+  it('encodes exactly the array replaceTemplateSlots puts on the wire', async () => {
+    const slots = [
+      geometryOnly({ imageUrl: 'https://x.test/a.png', anchor: 'bottom', bleed: true, faceProtect: false }),
+      geometryOnly({ slotName: '  Grand Ribbon  ', slotType: 'foreground', zIndex: 2, imageUrl: null }),
+    ];
+    const calls = stubFetch(() => jsonResponse({ success: true, slots: [] }));
+    await replaceTemplateSlots('t-1', slots);
+
+    const json = slotsJsonForPreview(slots);
+    expect(json).not.toBeNull();
+    expect(JSON.parse(String(json))).toEqual(bodyOf(calls[0]).slots);
+  });
+
+  it('trims the name the way the wire does, so a preview is never looser than a save', () => {
+    const parsed = JSON.parse(
+      String(slotsJsonForPreview([geometryOnly({ slotName: '  Grand Ribbon  ', imageUrl: null })])),
+    ) as Record<string, unknown>[];
+
+    expect(parsed[0].slotName).toBe('Grand Ribbon');
+  });
+
+  it('answers null instead of throwing when a slot says nothing about its art', () => {
+    // `toWireSlot` raises here — on the save path that refusal is the point,
+    // because a body without `imageUrl` would clear somebody's ribbon. A gesture
+    // handler must not crash for the same omission, so the preview side turns it
+    // into "no draft to send" and keeps the last saved backdrop. The raise itself is
+    // pinned above, where a save is the operation being tested.
+    expect(slotsJsonForPreview([geometryOnly()])).toBeNull();
   });
 });
