@@ -124,9 +124,17 @@ async function fetchImageBuffer(url: string): Promise<Buffer> {
     throw new Error(`Remote image host is not allowed: ${url}`);
   }
 
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, { cache: 'no-store', redirect: 'follow' });
   if (!response.ok) {
     throw new Error(`Failed to fetch image: ${url} (${response.status})`);
+  }
+  // `follow` means the allowlist ran against the URL we asked for, not the one we
+  // landed on. Re-checking the final URL is what stops an editable template row or
+  // a stored slot art URL from becoming a redirect primitive into a host this app
+  // has decided not to trust — the same re-check readTemplateImage makes
+  // (src/lib/media/template-image.ts:114).
+  if (response.url && !isAllowedRemoteImageUrl(response.url)) {
+    throw new Error(`Remote image redirected off the allowed hosts: ${url} -> ${response.url}`);
   }
   const arrayBuffer = await response.arrayBuffer();
   return Buffer.from(arrayBuffer);

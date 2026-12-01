@@ -235,3 +235,79 @@ describe('compositeImage', () => {
     expect(tight.buffer.byteLength).toBeGreaterThan(soft.buffer.byteLength);
   });
 });
+
+/**
+ * B1 (PR #1189 review): `fetchImageBuffer` ran its allowlist against the URL it
+ * *asked for*. Node's default `redirect: 'follow'` then hands back whatever host
+ * the server chose, so an editable template row or a stored slot art URL could
+ * become a redirect primitive into a host this app has decided not to trust —
+ * the same gap `readTemplateImage` already closes with its
+ * `redirected-off-origin` re-check (src/lib/media/template-image.ts:114). The
+ * fix re-checks `response.url` after the fetch; these pin it for both fetch
+ * sites, the template (compositeImage:451) and the slot photo (:192).
+ *
+ * A `new Response()` carries `url: ''`, so the redirect is simulated by
+ * stamping the final URL the real fetch would report after following.
+ */
+describe('fetchImageBuffer redirect guard', () => {
+  const redirectedOffOrigin = async (bytes: Uint8Array) => {
+    const res = new Response(new Uint8Array(bytes), { status: 200 });
+    Object.defineProperty(res, 'url', { value: 'https://evil.example/landed-here.png' });
+    return res;
+  };
+
+  it('drops a slot photo whose fetch redirected off the allowlist — nothing from that host is drawn', async () => {
+    // Not a reject: §10 reserves throwing for the composite and store steps, so
+    // processSlot degrades a bad slot to null and the job completes without it.
+    // What the guard must guarantee is that the redirect response's bytes — here
+    // a flat red PNG — never reach the canvas, and that the reason is logged.
+    const noisyError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () =>
+      redirectedOffOrigin(await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 })));
+
+    const r = await compositeImage({
+      templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400),
+      templateWidth: 400, templateHeight: 400,
+      slots: [{ ...baseSlot, photo_url: 'https://res.cloudinary.com/demo/image/upload/p.png' }],
+    });
+
+    expect((await pixelAt(r.buffer, 150, 150)).rgb).toEqual([20, 40, 80]); // the template, not the red
+    expect((await pixelAt(r.buffer, 299, 299)).rgb).toEqual([20, 40, 80]); // box corner too
+    expect(noisyError).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to process slot'),
+      expect.objectContaining({ message: expect.stringMatching(/redirected off the allowed hosts/) }),
+    );
+    noisyError.mockRestore();
+  });
+
+  it('refuses a template URL whose fetch redirected off the allowlist', async () => {
+    vi.stubGlobal('fetch', async () => redirectedOffOrigin(await opaqueTemplate(400)));
+
+    await expect(compositeImage({
+      templateUrl: 'https://res.cloudinary.com/demo/image/upload/t.png',
+      templateWidth: 400, templateHeight: 400,
+      slots: [{ ...baseSlot, photo_bytes: await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 }) }],
+    })).rejects.toThrow(/redirect/);
+  });
+
+  it('still fetches a response that stayed on an allowed host', async () => {
+    const template = await opaqueTemplate(400);
+    const photo = await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 });
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const url = String(input);
+      urls.push(url);
+      const res = new Response(new Uint8Array(url.endsWith('p.png') ? photo : template));
+      Object.defineProperty(res, 'url', { value: url }); // same-origin landing: no redirect
+      return res;
+    });
+
+    const r = await compositeImage({
+      templateUrl: 'https://res.cloudinary.com/demo/image/upload/t.png',
+      templateWidth: 400, templateHeight: 400,
+      slots: [{ ...baseSlot, photo_url: 'https://res.cloudinary.com/demo/image/upload/p.png' }],
+    });
+    expect(urls).toHaveLength(2);
+    expect((await pixelAt(r.buffer, 150, 150)).rgb).toEqual([255, 0, 0]);
+  });
+});
