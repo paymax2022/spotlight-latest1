@@ -22,7 +22,7 @@
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { SlotConfig } from '@/src/lib/rendering/imageCompositor';
+import type { SlotConfig, TextOverlayConfig } from '@/src/lib/rendering/imageCompositor';
 
 // Lazy + memoized for the same reason as supabase-store.ts / contest-store.ts:
 // time whenever env is unset (vitest collection, next build).
@@ -64,6 +64,21 @@ export const SLOT_COLUMNS = 'id, slot_name, slot_type, slot_order, x, y, width, 
  */
 export const TEMPLATE_COLUMNS = 'id, version, template_url, width, height, photo_mode, blend_preset, blend_settings';
 
+/**
+ * §8.2's authored text, one row per caption.
+ *
+ * `template_id` is filtered in the query but deliberately not selected: it is the
+ * join key, and a row that came back with it would invite a reader to wonder which
+ * of the two ids a render used. `label` *is* selected even though the compositor
+ * never draws it, because it is the string an operator sees in the studio layer list
+ * and the one a `console.warn` about a refused colour has to name.
+ *
+ * Same one-literal rule as `SLOT_COLUMNS`: postgrest-js parses this string at the
+ * type level, so splitting it across lines with `+` widens it to `string` and the row
+ * type becomes `GenericStringError`.
+ */
+export const OVERLAY_COLUMNS = 'id, label, field_type, content, x, y, font_size, font_weight, color, z_index';
+
 /** §11's `anchor` domain, validated the way `params.ts` validates `shadow`. */
 const ANCHORS = ['auto', 'top', 'centre', 'bottom'] as const;
 type Anchor = (typeof ANCHORS)[number];
@@ -71,8 +86,7 @@ type Anchor = (typeof ANCHORS)[number];
 const asAnchor = (value: unknown): Anchor =>
   (ANCHORS as readonly unknown[]).includes(value) ? (value as Anchor) : 'auto';
 
-export interface ResolvedTemplate {
-  /**
+export interface ResolvedTemplate {  /**
    * Identity of the template that was resolved, not just its pixels.
    *
    * The photo job queue keys each render by template, so a template edit that
@@ -112,6 +126,22 @@ export interface ResolvedTemplate {
    * this list to a P1-shaped call without changing what that call draws.
    */
   foregroundSlots: SlotConfig[];
+  /**
+   * §8.2: the template's authored captions, in `z_index` order — the order the
+   * compositor paints them in, so the list needs no second sort.
+   *
+   * These are the *stored* rows: `content` is the placeholder the operator typed, not
+   * the string a given render draws. Substituting the live contest title or the
+   * contestant's stage name needs the job's own ids, which a template does not have —
+   * that step is `resolveOverlayConfigs` in the runner. Keeping them separate is what
+   * lets the studio preview and the queue resolve the same row against different
+   * contexts (a draft preview has no contest at all) without either of them re-deciding
+   * the fallback rules.
+   *
+   * Empty, never null, for a template with no overlays and for a read that failed: see
+   * the note on `foregroundSlots`, which is the same argument.
+   */
+  textOverlays: TextOverlayConfig[];
 }
 
 /**
@@ -155,6 +185,50 @@ export function toSlot(row: Record<string, unknown>): SlotConfig {
     face_protect: r.face_protect ?? true,
     // photo_url intentionally left unset — the caller fills it in with the
     // contestant's own (possibly cutout) photo.
+  };
+}
+
+/**
+ * One `template_text_overlays` row → one `TextOverlayConfig`, as authored.
+ *
+ * The numbers go through `Number` for the same reason `toSlot`'s do: the columns are
+ * numeric but a jsonb/CSV import can hand back a string, and `font_size: "48"` inside
+ * an SVG attribute would be a rendering question nobody asked. `content` stays the
+ * operator's placeholder text rather than a live field value — resolving
+ * `field_type` to a string needs the contest and the contestant, which is the
+ * runner's knowledge, not the template's (`overlay-fields.ts`). And `color` travels
+ * untouched because the two places that must react to a hand-written row are the
+ * writer's validator and the compositor's own refusal, not this read: a resolver that
+ * silently rewrote `#000" onload=…` to white would hide the row from the only error
+ * message that can get it fixed.
+ *
+ * `font_weight` is the one field that does get normalised, and only because its type is
+ * a two-value union: anything that is not exactly `'normal'` becomes `'bold'`, which is
+ * the column's own `DEFAULT` (20260405700000_contest_image_templates.sql:144). A
+ * hand-written `700` would otherwise arrive as a value the type says cannot exist, and
+ * a numeric CSS weight is a reasonable thing for someone to type in a SQL console.
+ *
+ * Exported for the same reason as `toSlot`: the studio preview must draw what the queue
+ * will draw, and a second mapper is a second place a new overlay column can be
+ * forgotten.
+ */
+export function toOverlayConfig(row: Record<string, unknown>): TextOverlayConfig {
+  const r = row as typeof row & {
+    id: string; label: string | null; field_type: string; content: string;
+    x: unknown; y: unknown; font_size: unknown; font_weight: unknown;
+    color: unknown; z_index: unknown;
+  };
+  return {
+    id: r.id,
+    label: r.label ?? '',
+    field_type: r.field_type,
+    content: String(r.content ?? ''),
+    x: Number(r.x),
+    y: Number(r.y),
+    font_size: Number(r.font_size),
+    font_weight: r.font_weight === 'normal' ? 'normal' : 'bold',
+    color: String(r.color ?? '#FFFFFF'),
+    z_index: Number(r.z_index),
   };
 }
 
@@ -236,6 +310,23 @@ export async function resolveActiveTemplateForContest(
     );
   }
 
+  // §8.2's captions, read the same way as the art above: ordered by the column the
+  // compositor paints in, and failure-tolerant for the same reason. A template that
+  // has never had an overlay authored returns an empty list here, which is what every
+  // row in the database does today — so this query changes what a *new* template can
+  // draw without changing what an existing one draws.
+  const { data: overlayRows, error: overlayError } = await supabase
+    .from('template_text_overlays')
+    .select(OVERLAY_COLUMNS)
+    .eq('template_id', template.id)
+    .order('z_index', { ascending: true });
+
+  if (overlayError) {
+    console.warn(
+      `[template-resolver] Failed to query template_text_overlays for template_id=${template.id}: ${overlayError.message} — rendering without captions.`,
+    );
+  }
+
   return {
     templateId: template.id,
     templateVersion: Number(template.version),
@@ -247,5 +338,6 @@ export async function resolveActiveTemplateForContest(
     blendPreset: template.blend_preset ?? 'natural',
     blendSettings: template.blend_settings ?? null,
     foregroundSlots: (foregroundRows ?? []).map(toSlot),
+    textOverlays: (overlayRows ?? []).map(toOverlayConfig),
   };
 }

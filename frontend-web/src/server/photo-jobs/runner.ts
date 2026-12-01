@@ -38,7 +38,7 @@ import { getPhotoProvider } from '@/src/lib/media/provider';
 import { readTemplateImage } from '@/src/lib/media/template-image';
 import { compositeWithBlend, type BlendCompositingArgs, type BlendOverrides } from '@/src/lib/rendering/blend/composite';
 import { isBlendDisabled, resolveBlendParams, type BlendParams } from '@/src/lib/rendering/blend/params';
-import { compositeImage, type CompositorInput } from '@/src/lib/rendering/imageCompositor';
+import { compositeImage, type CompositorInput, type TextOverlayConfig } from '@/src/lib/rendering/imageCompositor';
 import { resolveActiveTemplateForContest, type ResolvedTemplate } from '@/src/server/registration/template-resolver';
 import { readAssetBytes } from './assets';
 import {
@@ -52,6 +52,7 @@ import {
 } from './job-store';
 import { storePhoto } from './persist';
 import { renderVariant, type VariantName } from './variants';
+import { readOverlayFields, resolveOverlayConfigs, type OverlayFields } from './overlay-fields';
 
 export type RunOutcome = 'ready' | 'failed' | 'cancelled';
 
@@ -128,6 +129,16 @@ export async function runPhotoJob(job: PhotoJob): Promise<RunOutcome> {
   // computable from this row plus `blend/params.ts`.
   const params = resolveBlendParams(template.blendPreset, template.blendSettings);
 
+  // §8.2: the authored captions become this render's strings, here and nowhere else,
+  // because this is the only place that holds both the template's rows and the job's
+  // ids. Two reads, and only when there is something to substitute into — a template
+  // with no captions cannot be changed by a title it will never draw. Both are
+  // failure-tolerant: an unreadable name costs a caption, not a portrait.
+  const fields: OverlayFields = template.textOverlays.length
+    ? await readOverlayFields({ registrationId: job.registration_id, contestId: job.contest_id })
+    : { contestTitle: null, contestantName: null };
+  const overlays = resolveOverlayConfigs(template.textOverlays, fields);
+
   await setPhotoJobProgress(job.id, 'compositing', 70);
 
   const render = await chooseRender({
@@ -136,6 +147,7 @@ export async function runPhotoJob(job: PhotoJob): Promise<RunOutcome> {
     cutoutUrl: cutout.resultUrl,
     pasteUrl: cutout.resultUrl || fetchable.url,
     overrides: overridesFrom(job.render_params),
+    textOverlays: overlays,
   });
 
   let composited: { key: string; buffer: Buffer; mimeType: string; width: number; height: number };
@@ -255,6 +267,8 @@ async function chooseRender(args: {
   /** what the paste draws: the cutout, or the original when there is no cutout */
   pasteUrl: string;
   overrides: BlendOverrides;
+  /** §8.2's captions, resolved against this job's contest and contestant */
+  textOverlays: TextOverlayConfig[];
 }): Promise<Render> {
   const { template, params } = args;
 
@@ -268,6 +282,13 @@ async function chooseRender(args: {
     templateWidth: template.templateWidth,
     templateHeight: template.templateHeight,
     slots: [{ ...template.slot, photo_url: args.pasteUrl }, ...template.foregroundSlots],
+    // §8.2, and the reason it is read here rather than in the blend branch: this one
+    // closure is the baseline *and* the read-degrade *and* the engine's fallback, so
+    // the captions reach all three paths from a single expression. A paste that drew no
+    // text would otherwise publish a portrait with its caption missing on exactly the
+    // runs where nothing else about it changed, and the job record would say nothing
+    // about it.
+    textOverlays: args.textOverlays,
   });
 
   if (isBlendDisabled(params)) {
@@ -301,6 +322,11 @@ async function chooseRender(args: {
       canvas: { width: template.templateWidth, height: template.templateHeight },
       slot: template.slot,
       foregroundSlots: template.foregroundSlots,
+      // Not `paste().textOverlays` and not a re-resolution: one array, built once, handed
+      // to the blend and to its own fallback. The two callers of these pixels — the
+      // blended render and the degrade inside `compositeWithBlend` — then cannot disagree
+      // about what the portrait says.
+      textOverlays: args.textOverlays,
       params,
       photoMode: template.photoMode,
       overrides: args.overrides,

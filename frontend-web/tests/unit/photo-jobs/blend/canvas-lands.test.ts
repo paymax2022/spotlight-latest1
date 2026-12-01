@@ -22,6 +22,13 @@
  * including `id`, which the renderer needs and which is the reason a draft row gets
  * `draft-slot-N` instead of nothing.
  */
+
+// `textOverlays: []` sits on every `compositeImage` call in this file, and it is not
+// decoration. B2 made the field required so a call site cannot forget the template's
+// authored text by accident; these fixtures describe templates holding no overlay rows,
+// so the honest answer is the empty list. Writing it out also keeps §14.11's byte-parity
+// claim testable rather than assumed: if a golden render changes after these lines exist,
+// an empty overlay list stopped being a no-op, and that is a bug in the compositor.
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
@@ -84,6 +91,7 @@ function slotIn(box: typeof SLOT_BOX, over: Partial<SlotConfig> = {}): SlotConfi
 describe('a dragged box lands where it was drawn', () => {
   it('paints the subject inside the box and not 40px outside it', async () => {
     const out = await compositeImage({
+      textOverlays: [],
       templateBytes: await transparentTemplate(),
       templateWidth: CANVAS.width,
       templateHeight: CANVAS.height,
@@ -108,6 +116,7 @@ describe('a dragged box lands where it was drawn', () => {
     // This case composites once, at half scale; the moved box is the case above it. The
     // point is that the value the reducer clamps is the value the renderer multiplies.
     const scaled = await compositeImage({
+      textOverlays: [],
       templateBytes: await transparentTemplate(),
       templateWidth: CANVAS.width,
       templateHeight: CANVAS.height,
@@ -142,6 +151,7 @@ describe('a dragged box lands where it was drawn', () => {
     expect(verdict.rows[0].id).toBe('draft-slot-1');
 
     const out = await compositeImage({
+      textOverlays: [],
       templateBytes: await transparentTemplate(),
       templateWidth: CANVAS.width,
       templateHeight: CANVAS.height,

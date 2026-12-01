@@ -19,6 +19,12 @@
  *   and skips the `template_slots` read. It goes through `draftSlotRows`, which is the
  *   PUT route's own validator moved to `template-studio/slots.ts`, so a preview can
  *   never show a layout that Save would refuse.
+ * - **an optional caption draft** — `overlaysJson` is the same bargain for
+ *   `template_text_overlays`, through `draftOverlayRows`, and it **replaces** the stored
+ *   rows rather than adding to them. Three states, and two of them are not the same:
+ *   absent means "preview what is stored", `[]` means "preview none" — because an empty
+ *   replacement list is a legal Save payload, so a layer the operator cleared must
+ *   preview cleared.
  *
  * It never writes: no asset row, no stored object, no job (D3). The response *is*
  * the product, which is also why `Cache-Control: no-store` — a studio that shows a
@@ -29,7 +35,8 @@ import { errorResponse, handleApiError } from '@/src/lib/api/responses';
 import { classifyFormDataParseFailure } from '@/src/lib/api/multipart-request';
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
-import { SLOT_COLUMNS, TEMPLATE_COLUMNS } from '@/src/server/registration/template-resolver';
+import { OVERLAY_COLUMNS, SLOT_COLUMNS, TEMPLATE_COLUMNS } from '@/src/server/registration/template-resolver';
+import { draftOverlayRows } from '@/src/server/template-studio/overlays';
 import { draftSlotRows } from '@/src/server/template-studio/slots';
 import {
   MAX_SAMPLE_BYTES,
@@ -110,6 +117,26 @@ export async function POST(request: Request, ctx: RouteContext) {
       draftRows = verdict.rows;
     }
 
+    // The caption draft, under the same rules: refused before `createAdminClient()` for
+    // the same cost reason, and never answered by falling back to the stored rows. An
+    // empty array is *not* a refusal here — unlike slots, where a layout with no
+    // contestant window cannot render, "no captions" is a template an operator is allowed
+    // to save, so `[]` means "preview this frame with no text on it" and reaches
+    // `buildPreview` as an empty list.
+    let draftOverlays: Record<string, unknown>[] | null = null;
+    const overlaysJson = text(form, 'overlaysJson');
+    if (overlaysJson !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(overlaysJson);
+      } catch {
+        return errorResponse('overlaysJson is not valid JSON', 400, 'draft_overlays_invalid');
+      }
+      const verdict = draftOverlayRows(parsed);
+      if (!verdict.ok) return errorResponse(verdict.error, 400, verdict.code);
+      draftOverlays = verdict.rows;
+    }
+
     const supabase = createAdminClient();
     const { data: template, error: templateError } = await supabase
       .from('contest_templates')
@@ -123,9 +150,9 @@ export async function POST(request: Request, ctx: RouteContext) {
     }
 
     // A missing row still goes through `buildPreview`, which owns the sentence and
-    // the code; only the slot read is skipped, because there is no template id to
-    // read slots for — and it is skipped a second way, when the caller supplied its
-    // own draft, because then the table has nothing to contribute to the answer.
+    // the code; only the child reads are skipped, because there is no template id to
+    // read slots or captions for — and they are skipped a second way, when the caller
+    // supplied its own draft, because then the table has nothing to contribute to the answer.
     let slotRows: Record<string, unknown>[] = [];
     if (template && draftRows === null) {
       const { data: rows, error: slotsError } = await supabase
@@ -142,9 +169,33 @@ export async function POST(request: Request, ctx: RouteContext) {
     }
     slotRows = draftRows ?? slotRows;
 
+    // The captions, read the same way and skipped for the same two reasons — no row to
+    // scope the query to, or a draft that leaves the table nothing to contribute. A failure
+    // here is a 500 rather than a caption-less preview, because the question this surface
+    // answers is about the text: rendering the frame without its captions because a query
+    // timed out is the silent disagreement the draft rules above exist to remove. And the
+    // table is not new — `template_text_overlays` arrived in 20260405700000, so a refusal
+    // means the database is unreachable, not that a migration is pending somewhere.
+    let overlayRows: Record<string, unknown>[] = [];
+    if (template && draftOverlays === null) {
+      const { data: rows, error: overlaysError } = await supabase
+        .from('template_text_overlays')
+        .select(OVERLAY_COLUMNS)
+        .eq('template_id', templateId)
+        .order('z_index', { ascending: true });
+
+      if (overlaysError) {
+        console.error('[admin/voting/contest-templates/preview POST] overlays:', overlaysError.message);
+        return errorResponse('Failed to load template overlays', 500);
+      }
+      overlayRows = rows ?? [];
+    }
+    overlayRows = draftOverlays ?? overlayRows;
+
     const result = await buildPreview({
       template: (template ?? null) as PreviewTemplateRow | null,
       slotRows,
+      overlayRows,
       sampleBytes,
       overrides,
     });

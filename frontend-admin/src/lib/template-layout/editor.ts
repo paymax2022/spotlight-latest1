@@ -16,7 +16,7 @@ import type { CanvasSize, TemplateBox } from './vendor/layout-core';
 import { alignmentGuides, snapBoxToGrid } from './snapping';
 import type { Guide } from './snapping';
 import { MIN_SLOT_PX, SCALE_BOUNDS } from './types';
-import type { CommittedSlot, EditorAction, EditorSlot, EditorState, ZMode } from './types';
+import type { CommittedSlot, EditorAction, EditorSlot, EditorState, SelectAction, ZMode } from './types';
 
 /**
  * Undo depth, in gestures. Fifty is the "an hour of dragging must not grow the tab's
@@ -43,8 +43,12 @@ export function selectedKeys(state: EditorState): string[] {
  * multi-slot drag into a single-slot drag. `null` means "no state to publish" — the
  * canvas must not report a gesture that changed nothing, because a reported state is
  * what queues a preview.
+ *
+ * Typed as `SelectAction`, not `EditorAction`, so the caption canvas can ask this question
+ * without importing the slot actions — resize and rotate have no meaning for a box whose
+ * height is derived from `font_size`.
  */
-export function selectOnGrab(selection: string[], key: string, additive: boolean): EditorAction | null {
+export function selectOnGrab(selection: string[], key: string, additive: boolean): SelectAction | null {
   if (!additive && selection.includes(key)) return null;
   return { type: 'select', key, additive };
 }

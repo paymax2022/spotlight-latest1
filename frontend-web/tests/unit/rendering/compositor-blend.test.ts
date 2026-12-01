@@ -19,6 +19,13 @@
  * test that hard-codes "jpeg wins here" is a second source of truth that fails
  * on the next libvips upgrade.
  */
+
+// `textOverlays: []` sits on every `compositeImage` call in this file, and it is not
+// decoration. B2 made the field required so a call site cannot forget the template's
+// authored text by accident; these fixtures describe templates holding no overlay rows,
+// so the honest answer is the empty list. Writing it out also keeps §14.11's byte-parity
+// claim testable rather than assumed: if a golden render changes after these lines exist,
+// an empty overlay list stopped being a no-op, and that is a bug in the compositor.
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chooseEncode, compositeImage } from '@/src/lib/rendering/imageCompositor';
@@ -57,6 +64,7 @@ describe('compositeImage', () => {
     });
 
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: 'https://res.cloudinary.com/demo/image/upload/t.png',
       templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, x: 50, y: 50, width: 100, height: 100,
@@ -77,6 +85,7 @@ describe('compositeImage', () => {
 
   it('takes the caller\'s bytes instead of fetching the URL a second time', async () => {
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400),
       templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, photo_url: UNFETCHABLE, photo_bytes: await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 }) }],
@@ -90,6 +99,7 @@ describe('compositeImage', () => {
     // Quadrants: top-left black, top-right green, bottom-left red, bottom-right yellow.
     const subject = await rgbaPng(100, 100, (x, y) => ({ r: x < 50 ? 0 : 255, g: y < 50 ? 0 : 255, b: 0, a: 255 }));
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400), templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, photo_bytes: subject,
         placement: placed({ source: { x: 50, y: 50, width: 50, height: 50 }, scale: 4 }) }],
@@ -102,6 +112,7 @@ describe('compositeImage', () => {
   it('clips to the window a placement provides, and never past it', async () => {
     const big = await flatPng(600, 600, { r: 255, g: 255, b: 255, a: 255 });
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(1000), templateWidth: 1000, templateHeight: 1000,
       slots: [{ ...baseSlot, photo_bytes: big,
         placement: placed({ source: { x: 0, y: 0, width: 600, height: 600 },
@@ -119,6 +130,7 @@ describe('compositeImage', () => {
     // subject a little rather than fail a claimed job.
     const subject = await rgbaPng(100, 100, (x, y) => ({ r: x < 50 ? 0 : 255, g: y < 50 ? 0 : 255, b: 0, a: 255 }));
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400), templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, photo_bytes: subject,
         placement: placed({ source: { x: 80, y: 80, width: 100, height: 100 } }) }],
@@ -128,6 +140,7 @@ describe('compositeImage', () => {
 
   it('draws underlays below every slot', async () => {
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400), templateWidth: 400, templateHeight: 400,
       underlays: [{ buffer: await flatPng(20, 20, { r: 0, g: 0, b: 0, a: 255 }), left: 10, top: 10 }],
       slots: [{ ...baseSlot, photo_bytes: await flatPng(200, 200, { r: 9, g: 9, b: 9, a: 0 }) }],
@@ -140,7 +153,7 @@ describe('compositeImage', () => {
     const face = { x: 150, y: 150, width: 60, height: 60 };
     const subjectBytes = await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 });
     const badgeBytes = await flatPng(200, 200, { r: 0, g: 255, b: 0, a: 255 });
-    const shared = { templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400), templateWidth: 400, templateHeight: 400 };
+    const shared = { templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400), templateWidth: 400, templateHeight: 400, textOverlays: [] };
 
     const protected_ = await compositeImage({ ...shared, faceSafe: { face, strength: 0.92 },
       slots: [
@@ -186,6 +199,7 @@ describe('compositeImage', () => {
     });
 
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400), templateWidth: 400, templateHeight: 400,
       faceSafe: { face: { x: 150, y: 150, width: 60, height: 60 }, strength: 0.92 },
       slots: [
@@ -266,6 +280,7 @@ describe('fetchImageBuffer redirect guard', () => {
       redirectedOffOrigin(await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 })));
 
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: UNFETCHABLE, templateBytes: await opaqueTemplate(400),
       templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, photo_url: 'https://res.cloudinary.com/demo/image/upload/p.png' }],
@@ -284,6 +299,7 @@ describe('fetchImageBuffer redirect guard', () => {
     vi.stubGlobal('fetch', async () => redirectedOffOrigin(await opaqueTemplate(400)));
 
     await expect(compositeImage({
+      textOverlays: [],
       templateUrl: 'https://res.cloudinary.com/demo/image/upload/t.png',
       templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, photo_bytes: await flatPng(200, 200, { r: 255, g: 0, b: 0, a: 255 }) }],
@@ -303,6 +319,7 @@ describe('fetchImageBuffer redirect guard', () => {
     });
 
     const r = await compositeImage({
+      textOverlays: [],
       templateUrl: 'https://res.cloudinary.com/demo/image/upload/t.png',
       templateWidth: 400, templateHeight: 400,
       slots: [{ ...baseSlot, photo_url: 'https://res.cloudinary.com/demo/image/upload/p.png' }],

@@ -130,7 +130,10 @@ const DEV_TEMPLATE_URL = TEMPLATE_URL.replace(SUPABASE_ORIGIN, 'http://127.0.0.1
  * `photoMode`/`blendPreset`/`blendSettings`/`foregroundSlots` are what
  * `template-resolver.ts` reads (§11) and the runner reads nothing else from
  * `blend_*`, so a stub that forgot one would be testing a shape the resolver
- * cannot produce.
+ * cannot produce. `textOverlays` joined that list in P3 Task 6; these templates
+ * author none, which is what keeps §14.11's byte-identity cases byte-identical —
+ * and, because the runner skips the title and name reads when the list is empty,
+ * what keeps this file free of a fourth mock.
  */
 function template(overrides: Record<string, unknown> = {}) {
   return {
@@ -143,6 +146,7 @@ function template(overrides: Record<string, unknown> = {}) {
     blendPreset: 'natural',
     blendSettings: null,
     foregroundSlots: [],
+    textOverlays: [],
     slot: slot(),
     ...overrides,
   };
