@@ -270,7 +270,15 @@ def find_reusable(sha, runs, fetch_tree, fetch_pr_head, fetch_runs, state,
             state["heads"][sha] = fetch_pr_head(sha) or ()
         for head in state["heads"].get(sha, ()):
             if head:
-                rows.extend(_cached(state["runs"], head, fetch_runs) or ())
+                # Deliberately NOT cached, unlike the tree and the PR head: a run list is
+                # the one fact here that changes while this loop is running, and the
+                # entire point of reuse is the poll on which a `pull_request` verification
+                # turns green. Caching it froze train `46674958984` (`90f174b4a`,
+                # 2026-12-01): the PR run closed/success at 15:27:20Z, the first read had
+                # already stored it as in_progress, and the gate then waited a further
+                # 10m44s for a push run it no longer needed. One extra request per head
+                # per 30s poll, only while the ordinary answer is missing.
+                rows.extend(fetch_runs(head) or ())
         heads = {r.get("head_sha") for r in rows
                  if r.get("path") == INTEG_WORKFLOW
                  and r.get("event") == "pull_request" and r.get("head_sha")}
@@ -531,8 +539,10 @@ def wait(sha, required, event, budget_s, absence_budget_s,
     start = clock()
     absence_deadline = start + absence_budget_s
     paths = tip = tip_paths = _UNSET
-    # Cache for the reuse evidence, which is per-commit and therefore read once.
-    state = {"trees": {}, "heads": {}, "runs": {}}
+    # Cache for the reuse evidence that IS a per-commit constant: a commit's tree and the
+    # PR heads filed against it never change. Its run RESULTS are not cached — see
+    # `find_reusable`, where a frozen in-flight row cost train `46674958984` ten minutes.
+    state = {"trees": {}, "heads": {}}
     while True:
         now = clock()
         settled = now >= absence_deadline

@@ -683,6 +683,37 @@ else:
     rcheck("each commit's tree is read at most once across the whole budget",
            (seen.count(SHA), seen.count(PR_HEAD)), (1, 1))
 
+    # --- the PR run may go green WHILE this train is still waiting -------------
+    # Measured on train `46674958984` (squash `90f174b4a`, merged 15:05:34Z): the
+    # PR-side integration-verify run `46671268822` reached completed/success at
+    # 15:27:20Z, yet the gate kept printing ".github/workflows/integration-verify.yml
+    # run" as unsettled until 15:38:04Z and its reason line read "…integration-verify.yml
+    # green", NOT "reused". Cause: `find_reusable` cached the PR head's RUNS LIST on the
+    # first poll, when that run was still in_progress, and never re-read it. Trees and PR
+    # heads are constants of a commit, so caching them is free; a RUN RESULT is not, and a
+    # cached negative freezes the exact case reuse exists to serve — merging while the
+    # PR-side verify is still running, which is the normal case. Would break if the runs
+    # cache came back, or if a mid-wait green still could not satisfy the predicate.
+    integ_asks = []
+
+    def pr_runs_moving(commit):
+        if commit != PR_HEAD:
+            return [run(CI, id=900)]
+        integ_asks.append(commit)
+        return [pending] if len(integ_asks) == 1 else [green_pr]
+
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, pr_runs_moving,
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  fetch_tree=lambda c: SAME_TREE,
+                  fetch_pr_head=lambda c: [PR_HEAD],
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("PR verification that closes mid-wait is reused", got.decision, "proceed")
+    rcheck("the mid-wait reuse says so in the reason", "reus" in got.reason.lower(),
+           True)
+    rcheck("the PR head's runs are re-read, not cached once", len(integ_asks) > 1, True)
+
 # --- which verdicts are allowed to exit 0 without deploying ------------------
 # The two quiet verdicts are only safe because each now proves itself. A third
 # silent verdict would be a new way for a release to stop without anyone being
