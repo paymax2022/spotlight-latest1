@@ -87,7 +87,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 10 | DVA / virtual accounts | ✅ mounted | Go `/api/finance/va/me` → 401 |
 | 11 | **Paid voting (the flagship revenue path)** | ❌ blocked at 08:35Z → **⚠️ config-ON, data-blocked** | `paidVotingEnabled` is now `true` and `POST /api/v2/votes/paid/initiate` with a real package returns **404 `Contestant not found`**, not 400 `Paid voting is not enabled` — the gate passes and the last blocker is `contestantCount: 0` (D2) |
 | 12 | Restaurant card checkout | ✅ **green on all three planes** | Go → **401** (mounted); Railway BFF → **401**; www/cPanel → **503 → 401** at 14:10:34Z, after mirror deploy 117 shipped this branch's `production-module-flags.env` (§7.3) |
-| 13 | Estate-dues card checkout | ⚠️ **both rails live, no UI caller** | Go initiate + status → 401, and www now answers **401** on `…/dues/invoices/<id>/pay/paystack/initiate` and **401** on `GET …/dues/paystack/<ref>/status` (was 404) at 14:10:56Z (§7.3). Still no client screen calls either proxy, so the rail is reachable by API, not by user |
+| 13 | Estate-dues card checkout | ⚠️ **rails live; no caller uses them yet** | Go initiate + status → 401, and www now answers **401** on `…/dues/invoices/<id>/pay/paystack/initiate` and **401** on `GET …/dues/paystack/<ref>/status` (was 404) at 14:10:56Z (§7.3). There is no web dues screen at all, and the mobile sheet's card rail reaches the invoice by **top-up-then-spend**, not through these two proxies — so the rails are chargeable but no user path exercises them yet (§7.3) |
 | 14 | Academy application fee | ⚠️ configured-paid, zero price | fee is `0` → the initiate self-errors before Paystack |
 | 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed** | `POST /api/webhooks/monnify/go` → 404 (was already absent: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
@@ -612,10 +612,28 @@ request because the page declares `dynamic = 'force-dynamic'`) is open on the li
 absent too. `RestaurantCheckoutClient.tsx:130` returns the empty-cart screen when
 `!cart || cart.lines.length === 0`, and the cart is read from `localStorage` inside a `useEffect`,
 so an anonymous server fetch cannot reach the `{cardEnabled && …}` block at :215. Naming the gap
-instead of closing it: **no test under `frontend-web/tests/` asserts that render** — grep for
-`Pay With Card` or `cardEnabled` returns zero files — so the button's appearance for a logged-in
-user who has a cart rests on reading the JSX. Two `render()` cases (flag on, flag off) would make
-it a gate, and it is the cheapest remaining item in this report.
+instead of closing it: **no test asserts that render.** `provider-004-visibility-order.spec.ts:143`
+does drive a user to `/restaurant/checkout`, but it waits for `POST /api/v1/restaurant/…/orders`
+(:147) — the wallet rail — so it never looks at the card button, and grep for `Pay With Card` or
+`cardEnabled` under `frontend-web/tests/` returns zero files.
+
+Making it a gate is not as cheap as it first sounds, and the reason is measurable: `frontend-web`
+has **no DOM test harness** — `package.json` carries neither `jsdom` nor any `@testing-library`
+package, `vitest.config.ts:17` sets `environment: 'node'`, and every per-file override in
+`tests/unit/` says `@vitest-environment node`. So the two routes are:
+
+1. **Add `jsdom` + `@testing-library/react` to frontend-web** and write two `render()` cases
+   (`cardEnabled` true / false). Honest cost: three devDeps into a package with its own `npm audit`
+   gate, in a week where the mobile `overrides` chain produced #1223, #1227 and #1228.
+2. **Extend the Playwright lane**, which needs no new dependency: seed the cart before navigation
+   (`context.addInitScript` with `spotlight.food.cart.v1`, read by `loadLocalCart()` at
+   `src/lib/restaurant/index.ts:51-56`) and assert the button in both flag states. There is no
+   `addInitScript` or `localStorage.setItem` precedent in `tests/e2e/` yet, so it establishes the
+   pattern rather than reusing one.
+
+Until either lands, the button's appearance for a logged-in user with a cart rests on reading the
+JSX at `RestaurantCheckoutClient.tsx:215`, which is why the row above says *proven to the server,
+not to the pixel*.
 
 **CI board on `0fa789ca1`, 14:12Z census: 32 success / 16 skipped / 3 in progress / 1 failure.**
 The in-progress set is `verify` (integration-verify), `backend (go build + vet) / verify`, and the
@@ -647,5 +665,35 @@ so the next flat `overrides` entry fails a required lane instead of a phone buil
 backend legs of #1222/#1224, which run in train `46897339485` — at 14:12Z still inside
 `release gate`, behind integration-verify. Read that train's `release outcome (per environment)`
 job for what actually shipped; the web-plane answer is already settled above.
+
+**One scope finding that changes what row 13 can mean.** A census of `frontend-web/app/` (excluding
+`app/api/`) finds **no estate dues page at all** — dues exist on the web plane only as API routes, so
+"no UI caller" on the web side is a client that does not exist yet, not a button left unwired. The
+dues payment UI is in the mobile app, and it is **not** wallet-only the way it first reads:
+`mobile-app/reactnative/app/dues/index.tsx:25-30` routes through `checkout.start({ …, charge: () =>
+pay.mutateAsync(inv.id) })`, where `checkout = usePurchasePayment()` (:21) and
+`<PaymentSheet controller={checkout} />` (:71) renders the uniform two-rail sheet.
+
+What that sheet's card rail actually does is the interesting part, and it is deliberate.
+`usePurchasePayment.ts:257-262` records that the built-in card rail **credits the wallet first and
+then runs the module's ordinary wallet charge** — because the previous version opened a client-side
+charge *and* debited the wallet, so the customer paid twice, and if the wallet was short the debit
+failed after the card had already been captured. The current order, :265-303, is:
+`cardTopupBlockedReason` → `startCardTopup` → `extractAccessCode` (fails closed if the server's
+transaction cannot be resumed) → `gateway.open` → `waitForTopup(reference)` (a client success
+callback is not proof of payment) → `finalize(req, 'card')`. Net wallet change is zero and the money
+moves on one ledger.
+
+So the honest status of ask 2 for estate dues is: **the rail is live and chargeable, and the mobile
+path works, but it reaches the invoice through a top-up rather than as a direct dues charge.** The
+hook explicitly supports the direct form — the `onCard` field (`:64-76`) replaces the built-in rail
+with a server-initiated redirect, under the precondition its own comment states: *"Only wire onCard
+to a flow that is ACTUALLY wallet-free end to end (verified server-side, e.g.
+restaurant.PlaceOrderPaystackFunded)"*. The two proxies #1222 landed are exactly the missing client
+half for that: `onCard: () => initiateEstateDuesPaystack(invoice)` against
+`/api/v1/estate/[id]/dues/invoices/[invoiceId]/pay/paystack/initiate`, plus the status route to
+confirm. That is a mobile change plus an EAS release — and mobile has no CI release lane
+(`vars.EAS_ENABLED` unset), so it is owner-gated by construction, not something a merge can ship.
+Food orders, by contrast, had the opposite defect: a button with no rail (D1), which is now guarded.
 
 
