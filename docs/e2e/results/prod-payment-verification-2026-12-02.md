@@ -772,4 +772,31 @@ confirm. That is a mobile change plus an EAS release — and mobile has no CI re
 (`vars.EAS_ENABLED` unset), so it is owner-gated by construction, not something a merge can ship.
 Food orders, by contrast, had the opposite defect: a button with no rail (D1), which is now guarded.
 
+**But the host the released app actually calls does not have those proxies yet — measured, not
+inferred.** `mobile-app/reactnative/eas.json:65` bakes
+`EXPO_PUBLIC_API_BASE_URL = https://frontend-web-production-9259.up.railway.app` into production
+builds (`:33` is the staging host), so a released build talks to the **Railway** BFF, not
+`www.spotlightng.com`. An unauthenticated differential at 16:09Z separates the two planes cleanly:
+
+| route | Railway production BFF | `www.spotlightng.com` (cPanel) |
+|---|---|---|
+| `POST /api/v1/estate/<id>/dues/invoices/<id>/pay/paystack/initiate` | **404 — route absent** | 401 — mounted, flag open |
+| `GET /api/v1/estate/<id>/dues/paystack/<ref>/status` | **404 — route absent** | 401 |
+| `GET /api/v1/estate/dues` (control) | 401 | 401 |
+| `POST /api/v1/restaurant/<id>/orders/paystack/initiate` | 401 | 401 |
+
+The control row is what makes the 404s mean something: the same client, same host, same path style
+answers 401 where the route exists, so 404 is "this build has no such route", not "the app is down".
+Restaurant is 401 on both because its proxy predates `f3b5b4142` (the tree production last shipped);
+the estate pair is 404 on Railway because `0fa789ca1` never got a `deploy Production (frontend-web)`
+leg — cPanel deploy 117 fed only `www`.
+
+That fixes the order of operations for the estate direct-charge work, and it argues against writing
+the mobile call first. `frontend-web/src/server/estate/dues.ts:23-27` already returns `estateId` on
+every invoice row (`mapInvoice` reads `estate_id`), so the client would not need a new
+resident-scoped proxy — the only open design question is answered. But until a train ships
+`deploy Production (frontend-web)` and the two routes answer 401 on the Railway host, an `onCard`
+wiring in `app/dues/index.tsx` would ship a guaranteed 404 to every released device. Sequence:
+train ships the BFF → re-probe the Railway host → wire `onCard` → owner-run EAS release.
+
 
