@@ -386,3 +386,31 @@ failure: it means the flag gate was passed and the auth guard refused my unauthe
 writes Railway services, cPanel is fed by the committed flag file, and nothing in CI proves the two
 agree. §6.5 closes that gap for this flag; a permanent fix is a parity probe on both hosts after
 each deploy.
+
+### 7.1 Confirmation sweep (12:59Z by the build endpoint's own clock), and one harness bug it caught
+
+`bash scripts/prod-payment-recheck.sh` again after the two PRs were opened. The probe time is the
+response's own arithmetic, not my clock: `/api/v1/public/build` reported `started_at
+12:23:55Z` with `uptime_seconds 2140`, i.e. **12:59:35Z**, and the second call the same start with
+2146 s. Every verdict above reproduced **verbatim** — same commit `f3b5b4142`, no service restart
+in between, www still 503 on restaurant, both BFFs still 404 on the unmerged estate routes,
+Railway still 500 on the webhook, `contestantCount: 0`, and the real-package initiate still 404
+`Contestant not found`.
+
+That sweep also caught a defect in **my own harness**, and it had produced a false finding.
+`probe()` built its request body with `-d "${3:-{}"}"`: the shell ends a parameter expansion at the
+**first** `}`, so the default is `{` and a literal `}` is appended to every caller-supplied body.
+The paid-vote probe therefore sent `{…}}`, and production correctly answered `400 "Invalid JSON
+body"` — which I had written up as "an unknown package id surfaces as a parse error". It does not.
+With the default assigned on its own line, the same two calls answer:
+
+| body | answer |
+|---|---|
+| nil `packageId` | `404 {"error":"Vote package not found or inactive"}` on both BFF hosts |
+| a real active `packageId` | `404 {"error":"Contestant not found"}` |
+
+Two well-labelled 404s in a defined order — package gate, then contestant gate — and neither
+reaches the insert or the gateway. The API was never wrong; the probe was. Anyone reusing this
+script should treat `Invalid JSON body` from it as a harness bug first.
+
+

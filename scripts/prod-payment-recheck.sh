@@ -7,11 +7,16 @@ RB=https://frontend-web-production-9259.up.railway.app
 NIL=00000000-0000-4000-8000-000000000000
 CID=d0067d41-6d28-4295-841b-b2ba79b0a21b
 
-probe() { # method url label
+probe() { # method url [body] label
   local out body code tmp
+  # `${3:-{}}` is a trap, and it fired: the shell ends the expansion at the FIRST
+  # `}`, so a literal `}` was appended to every body — the paid-vote probe then
+  # reported production's own 400 "Invalid JSON body" as if it were an API defect.
+  # Assign the default on its own line.
+  body="${3-}"; [ -n "$body" ] || body='{}'
   tmp=$(mktemp)
   out=$(curl -s -m 25 -o "$tmp" -w $'HTTP=%{http_code}' -X "$1" "$2" \
-        -H 'content-type: application/json' -d "${3:-{}"} 2>/dev/null)
+        -H 'content-type: application/json' -d "$body" 2>/dev/null)
   code="${out##*HTTP=}"
   body=$(head -c 150 "$tmp" | tr -d '\n')
   printf '%-78s %s  %s\n' "$4" "${code:-ERR}" "${body:-<empty>}"
