@@ -18,12 +18,13 @@ function authHeaders(): Record<string, string> {
   return { 'Content-Type': 'application/json' };
 }
 
-// listPendingKyc/approveKyc/rejectKyc used to call /api/finance/admin/kyc/{pending,
-// users/:id/approve,users/:id/reject} — an admin approving a tier with no
-// automated identity check behind it (that endpoint hashed BVN/NIN and stored
-// it, nothing more). Both the endpoints and this page's UI (app/admin/finance/kyc)
-// console at /admin/finance/kyc-verify (finance.admin.kyc), which reviews
-// actual Dojah/Smile ID/Youverify check results, not a bare tier number.
+// The old tier-approval surface is gone: listPendingKyc/approveKyc/rejectKyc used
+// to call /api/finance/admin/kyc/{pending,users/:id/approve,users/:id/reject} —
+// an admin approving a tier with no automated identity check behind it (that
+// endpoint hashed BVN/NIN and stored it, nothing more). Verification is fully
+// automated now (ADR-PR808), so those routes, the /admin/finance/kyc console and
+// this module's callers were removed together. apiRoot() above stays because the
+// wallet/dispute routes in this file are also /api/finance/admin/... paths.
 
 export async function getAdminWalletBalance(userId: string): Promise<WalletBalance> {
   const res = await fetch(`${financeAdminBase()}/wallets/${encodeURIComponent(userId)}/balance`, {
