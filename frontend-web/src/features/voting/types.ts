@@ -3,6 +3,8 @@
 // Enums / union literals
 export type VotingType = 'free' | 'paid' | 'hybrid';
 export type VoteLimitScope = 'user' | 'email' | 'phone' | 'device' | 'ip' | 'session';
+// Documents the historical values vote_transactions.payment_provider can hold
+// (its DB CHECK still admits them) — NOT the providers the platform supports today.
 export type PaymentProvider = 'paystack' | 'flutterwave' | 'monnify' | 'squad';
 export type VotingStatus = 'draft' | 'active' | 'paused' | 'closed';
 

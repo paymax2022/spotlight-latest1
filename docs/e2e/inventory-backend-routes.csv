@@ -1453,7 +1453,6 @@ internal/app/finance_routes.go,GET,/api/v1/telemedicine/doctors/:id/availability
 internal/app/finance_routes.go,GET,/api/v1/telemedicine/doctors/:id/reviews,/api/v1/telemedicine
 internal/app/finance_routes.go,GET,/api/v1/telemedicine/specialties,/api/v1/telemedicine
 internal/app/finance_routes.go,POST,/api/webhooks/maplerad/go,(root)
-internal/app/finance_routes.go,POST,/api/webhooks/monnify/go,(root)
 internal/app/finance_routes.go,POST,/api/webhooks/paystack/go,(root)
 internal/app/health_lab_routes.go,POST,/api/finance/health/lab/orders,/api/finance/health/lab
 internal/app/health_lab_routes.go,GET,/api/finance/health/lab/orders,/api/finance/health/lab

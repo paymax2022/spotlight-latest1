@@ -1,6 +1,6 @@
 // Package disbursement holds the multi-provider payout registry, the deterministic
 // mock fallback, and the auto-failover chooser. It is provider-agnostic: every
-// concrete client (Paystack, Monnify) is wrapped so the corridor stays routable
+// concrete client (Paystack) is wrapped so the corridor stays routable
 // offline (blank creds / transport error → deterministic mock), mirroring the FX
 // orchestration adapters/*_live.go live-vs-mock seam.
 

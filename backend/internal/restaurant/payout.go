@@ -764,7 +764,7 @@ func payoutBlockReason(kybStatus string, payable bool) string {
 
 // RegistryDisburser wraps a disbursement provider registry and implements
 // WithdrawalDisburser, routing withdrawal disbursements through the configured
-// provider (e.g., Paystack, Monnify).
+// provider (e.g., Paystack).
 type RegistryDisburser struct {
 	reg *disbursement.Registry
 }

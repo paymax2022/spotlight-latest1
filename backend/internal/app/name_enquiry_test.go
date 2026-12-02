@@ -23,41 +23,47 @@ func (s stubResolver) ResolveAccount(_ context.Context, bankCode, acct string) (
 	return &providerInterfaces.AccountResolution{AccountName: s.name, AccountNumber: acct, BankCode: bankCode}, nil
 }
 
-func TestNameEnquiryResolver_PrefersMonnifyThenPaystack(t *testing.T) {
+// TestNameEnquiryResolver_ResolvesViaPaystack proves the configured provider
+// answers and its holder name is returned verbatim.
+func TestNameEnquiryResolver_ResolvesViaPaystack(t *testing.T) {
 	ctx := context.Background()
-	var mCalls, pCalls int
-	monnify := stubResolver{name: "JOHN SMITH", calls: &mCalls}
+	var pCalls int
 	paystack := stubResolver{name: "PAYSTACK NAME", calls: &pCalls}
 
-	r := newNameEnquiryResolver(monnify, paystack)
+	r := newNameEnquiryResolver(paystack)
 	res, err := r.ResolveAccount(ctx, "057", "0123456789")
-	if err != nil || res.AccountName != "JOHN SMITH" || pCalls != 0 {
-		t.Fatalf("monnify first: res=%+v err=%v paystack calls=%d", res, err, pCalls)
+	if err != nil || res.AccountName != "PAYSTACK NAME" || pCalls != 1 {
+		t.Fatalf("paystack must answer: res=%+v err=%v calls=%d", res, err, pCalls)
 	}
+}
 
-	// Monnify rejects (e.g. a bank code it does not know) → Paystack answers.
-	r = newNameEnquiryResolver(stubResolver{err: errors.New("invalid bank code"), calls: &mCalls}, paystack)
-	if res, err := r.ResolveAccount(ctx, "50211", "0123456789"); err != nil || res.AccountName != "PAYSTACK NAME" {
-		t.Fatalf("fallback: res=%+v err=%v", res, err)
+// TestNameEnquiryResolver_BlankOrErrorIsNotAnAnswer proves a blank holder name or
+// a provider error surfaces as an error — never a made-up name.
+func TestNameEnquiryResolver_BlankOrErrorIsNotAnAnswer(t *testing.T) {
+	ctx := context.Background()
+	var calls int
+	if _, err := newNameEnquiryResolver(stubResolver{err: errors.New("invalid bank code"), calls: &calls}).
+		ResolveAccount(ctx, "50211", "0123456789"); err == nil {
+		t.Fatal("a failing provider must surface an error")
 	}
+	if _, err := newNameEnquiryResolver(stubResolver{name: "  ", calls: &calls}).
+		ResolveAccount(ctx, "057", "0123456789"); err == nil {
+		t.Fatal("a blank account name must not count as an answer")
+	}
+}
 
-	// An empty holder name is not an answer.
-	r = newNameEnquiryResolver(stubResolver{name: "  ", calls: &mCalls}, paystack)
-	if res, _ := r.ResolveAccount(ctx, "057", "0123456789"); res == nil || res.AccountName != "PAYSTACK NAME" {
-		t.Fatalf("blank monnify name must fall through: %+v", res)
-	}
+// TestNameEnquiryResolver_SkipsNilProviderAndReportsNoProvider proves the nil-
+// tolerance that lets a provider-less boot stand: a nil client yields no
+// resolver at all (callers keep "no provider ⇒ no verification").
+func TestNameEnquiryResolver_SkipsNilProviderAndReportsNoProvider(t *testing.T) {
+	var pCalls int
+	paystack := stubResolver{name: "PAYSTACK NAME", calls: &pCalls}
 
-	// Both fail → error, never a made-up name.
-	r = newNameEnquiryResolver(stubResolver{err: errors.New("down"), calls: &mCalls}, stubResolver{err: errors.New("down"), calls: &pCalls})
-	if _, err := r.ResolveAccount(ctx, "057", "0123456789"); err == nil {
-		t.Fatal("both providers failing must be an error")
-	}
-
-	// Only configured clients are used; none configured → nil (no verification).
-	if r := newNameEnquiryResolver(nil, paystack); r == nil {
-		t.Fatal("paystack alone should still resolve")
-	}
-	if r := newNameEnquiryResolver(nil, nil); r != nil {
+	if r := newNameEnquiryResolver(nil); r != nil {
 		t.Fatal("no configured provider must give nil, not a mock")
+	}
+	// A single configured provider behind an unconfigured slot still resolves.
+	if r := newNameEnquiryResolver(paystack); r == nil {
+		t.Fatal("paystack alone should still resolve")
 	}
 }

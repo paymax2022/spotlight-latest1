@@ -61,7 +61,6 @@ Go backend (from `inventory-backend-routes.csv`):
 | Method | Path | File |
 |---|---|---|
 | POST | `/api/webhooks/paystack/go` | `internal/app/finance_routes.go:933` |
-| POST | `/api/webhooks/monnify/go` | `internal/app/finance_routes.go:940` |
 | POST | `/api/webhooks/maplerad/go` | `internal/app/finance_routes.go:986` |
 | POST | `/api/kyc/webhooks/:provider` | `internal/app/finance_routes.go:1066` |
 | POST | `/api/v1/fx/webhooks/:provider` | `internal/app/finance_routes.go:928` |
@@ -81,7 +80,7 @@ documented live handler), `POST /api/kyc/webhooks/[provider]`
 
 ## (c) External integrations (env vars in `backend/internal/config/config.go` + docker-compose)
 
-- **Payments / banking rails:** Paystack (`PAYSTACK_*`), Monnify (`MONNIFY_*`),
+- **Payments / banking rails:** Paystack (`PAYSTACK_*`),
   Maplerad (`MAPLERAD_*`, VA + FX + custody), Eversend (`EVERSEND_*`, FX),
   academy rails (`BNPL_*`, `DISBURSE_*`, `BILLING_*`, `PAYOUT_*`),
   Quidax (`QUIDAX_*`, crypto), invest broker + market data (`INVEST_*`).

@@ -3,7 +3,10 @@
 
 export type TransferType = 'wallet_to_wallet' | 'wallet_to_bank' | 'bank_to_bank';
 export type TransferSourceType = 'wallet' | 'bank';
-export type TransferProvider = 'paystack' | 'monnify';
+// The API only ever returns 'paystack' now. Rows persisted before Monnify was
+// removed can still carry provider='monnify'; those render through the badge's
+// unknown-provider fallback rather than this union.
+export type TransferProvider = 'paystack';
 
 export type TransferStatus =
   | 'funds_reserved'

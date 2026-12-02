@@ -186,7 +186,7 @@ traceability matrix shows no P0 case in `TODO`/`MANUAL`-only where automation wa
       `FEATURE_INVEST_PIN_DEV_BYPASS` **off**.
 - [ ] Every money mutation confirmed to require `Idempotency-Key`; replay = no-op verified per
       Tier-0 module.
-- [ ] Webhook signature verification confirmed for Paystack/Monnify/Maplerad/Eversend and KYC
+- [ ] Webhook signature verification confirmed for Paystack/Maplerad/Eversend and KYC
       providers; replayed event does not double-apply.
 - [ ] Reconciliation jobs (crypto, top5events pending-order, transport scheduler, marketplace
       cron) run clean against staging.

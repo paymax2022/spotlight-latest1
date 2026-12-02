@@ -72,7 +72,7 @@ type CardSecrets struct {
 	Expiry string
 }
 
-// DisbursementProvider abstracts a bank-payout gateway (Paystack, Monnify, …).
+// DisbursementProvider abstracts a bank-payout gateway (Paystack, …).
 // It is an ADDITIVE capability — kept separate from PaymentProvider so existing
 // adapters need not change. A single concrete client may satisfy both.
 // All amounts are integer kobo. Provider credentials are server-side only.
@@ -91,7 +91,7 @@ type DisbursementProvider interface {
 	VerifyWebhookSignature(payload []byte, signature string) bool
 	// ParseWebhook normalizes a raw provider webhook into a WebhookEvent.
 	ParseWebhook(payload []byte) (*WebhookEvent, error)
-	// Name returns the provider identifier (e.g. "paystack", "monnify").
+	// Name returns the provider identifier (e.g. "paystack").
 	Name() string
 }
 

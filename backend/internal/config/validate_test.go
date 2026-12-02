@@ -52,7 +52,6 @@ func TestValidate_ProdHappyPath(t *testing.T) {
 	c.FeatureWalletEnabled = true
 	c.FeatureBankTransfersEnabled = true
 	c.PaystackSecretKey = "sk_live_abc123def456ghi789"
-	c.MonnifySecretKey = "MNFY_live_secret_abc123"
 	if err := c.Validate(); err != nil {
 		t.Fatalf("fully configured prod must pass, got: %v", err)
 	}

@@ -9,15 +9,14 @@ import (
 )
 
 // nameEnquiryResolver answers bank name-enquiry (account number → holder name)
-// for payout-account verification: Monnify first, then Paystack.
+// for payout-account verification, walking the configured providers in order.
 //
 // It holds only REAL, configured clients — never the disbursement registry,
 // whose entry for an unconfigured provider is a mock that invents holder names
 // and would silently defeat the name check. A provider that errors (for example
-// a bank code it does not recognise: the app's bank list uses Paystack codes,
-// which differ from Monnify's for some fintech banks) or returns a blank name
-// falls through to the next one; if none answers, the caller gets an error and
-// the account stays unverified.
+// a bank code it does not recognise) or returns a blank name falls through to
+// the next one; if none answers, the caller gets an error and the account stays
+// unverified.
 type nameEnquiryResolver struct {
 	// The base provider supplies the rest of the interface; only ResolveAccount
 	// is used by payout-account verification.
@@ -25,11 +24,12 @@ type nameEnquiryResolver struct {
 	order []providerInterfaces.DisbursementProvider
 }
 
-// newNameEnquiryResolver returns nil when neither client is configured, so
-// callers keep their "no provider ⇒ no verification" behaviour.
-func newNameEnquiryResolver(monnify, paystack providerInterfaces.DisbursementProvider) providerInterfaces.DisbursementProvider {
+// newNameEnquiryResolver returns nil when no client is configured, so callers
+// keep their "no provider ⇒ no verification" behaviour. Unconfigured (nil)
+// providers are skipped, which is what lets a Paystack-less dev boot survive.
+func newNameEnquiryResolver(paystack providerInterfaces.DisbursementProvider) providerInterfaces.DisbursementProvider {
 	var order []providerInterfaces.DisbursementProvider
-	for _, p := range []providerInterfaces.DisbursementProvider{monnify, paystack} {
+	for _, p := range []providerInterfaces.DisbursementProvider{paystack} {
 		if p != nil {
 			order = append(order, p)
 		}

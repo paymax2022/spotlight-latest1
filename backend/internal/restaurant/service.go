@@ -294,7 +294,7 @@ func (s *Service) WithKYBStorage(p *r2.Presigner) *Service {
 }
 
 // WithDisbursementRegistry wires the provider disbursement registry so merchant
-// withdrawals are routed through a real payment provider (Paystack, Monnify, etc.)
+// withdrawals are routed through a real payment provider (Paystack, etc.)
 // instead of the default NoopDisburser (sandbox mode). nil-safe: if no registry
 // is attached, withdrawals default to NoopDisburser (funds stay reserved).
 func (s *Service) WithDisbursementRegistry(reg *disbursement.Registry) *Service {

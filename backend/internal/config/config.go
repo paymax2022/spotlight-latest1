@@ -142,13 +142,6 @@ type Config struct {
 	VertoFXWebhookSecret string
 	VertoFXBaseURL       string
 
-	// Monnify credentials (bank-payout provider 2 / disbursement). Server-side only.
-	MonnifyAPIKey        string
-	MonnifySecretKey     string
-	MonnifyContractCode  string
-	MonnifyProd          bool
-	MonnifyWebhookSecret string
-
 	// Multi-provider bank-transfer routing.
 	TransferProviderDefault string // default disbursement provider ("paystack")
 	TransferFailoverEnabled bool   // auto-failover to the next provider on error
@@ -1048,12 +1041,6 @@ func Load() Config {
 		VertoFXWebhookSecret: getEnv("VERTOFX_WEBHOOK_SECRET", ""),
 		VertoFXBaseURL:       getEnv("VERTOFX_BASE_URL", ""),
 
-		MonnifyAPIKey:        getEnv("MONNIFY_API_KEY", ""),
-		MonnifySecretKey:     getEnv("MONNIFY_SECRET_KEY", ""),
-		MonnifyContractCode:  getEnv("MONNIFY_CONTRACT_CODE", ""),
-		MonnifyProd:          getEnvBool("MONNIFY_PROD", false),
-		MonnifyWebhookSecret: getEnv("MONNIFY_WEBHOOK_SECRET", ""),
-
 		TransferProviderDefault: getEnv("TRANSFER_PROVIDER_DEFAULT", "paystack"),
 		TransferFailoverEnabled: getEnvBool("TRANSFER_FAILOVER_ENABLED", true),
 
@@ -1443,11 +1430,6 @@ func (c Config) Validate() error {
 	paymentsOn := c.FeatureWalletEnabled || c.FeatureBankTransfersEnabled
 	require(paymentsOn, "PAYSTACK_SECRET_KEY", c.PaystackSecretKey)
 	prefix(c.PaystackSecretKey, "sk_", "PAYSTACK_SECRET_KEY")
-
-	// Monnify is one optional disbursement provider; Paystack is the default.
-	// Only demand its secret when it is the configured default.
-	require(c.FeatureBankTransfersEnabled && strings.EqualFold(strings.TrimSpace(c.TransferProviderDefault), "monnify"),
-		"MONNIFY_SECRET_KEY", c.MonnifySecretKey)
 
 	if c.VertoFXProd && c.VertoFXBaseURL != "" {
 		problems = append(problems, "VERTOFX_BASE_URL must not be set when VERTOFX_PROD=true — it reroutes every VertoFX call away from the real provider")

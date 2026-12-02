@@ -87,3 +87,54 @@ immutable audit row. Member routes gated by `FEATURE_BANK_TRANSFERS_ENABLED`
 Default provider + failover order; per-tier transfer limits; fee schedule; whether
 bank→bank is enabled for end users vs admin-only; bank list refresh cadence; PIN
 length + lockout policy.
+
+---
+
+## Superseded — 2026-12-02: the second provider is removed
+
+**Status:** Superseded as to its multi-provider half. The routing *mechanism* this ADR
+decided (a name-keyed `DisbursementProvider` registry with a configurable default and
+failover, and the ports-and-adapters seam it sits behind) still stands and is unchanged;
+what is gone is the second rail it was written to route between.
+
+Monnify was never configured in production: the deployed variable is misspelt
+`MONNIFY_SECCRET_KEY`, so both credential fields read empty and the creds gate never
+passed. Because `disbursement.NewLive(name, nil)` returns `NewMock(name)`, the live
+registry held a **deterministic mock named "monnify"** as the failover target while
+`TRANSFER_FAILOVER_ENABLED` defaults to true. A payout that errored at Paystack therefore
+failed over to a fake provider whose `InitiatePayout` always returns a synthetic pending
+transfer code and whose `GetTransferStatus` always answers `successful` — recording a
+payout that never happened. Two providers were supposed to mean redundancy; one unconfigured
+provider plus its mock meant fabricated success.
+
+Removed: the Monnify adapter package, its registry entry, `/api/webhooks/monnify/go`, the
+name-enquiry priority slot, the KYC-verify registration, the five config fields and their
+prod validation rule, and the `monnify` value from every **request** position in both
+contracts (pin-a-provider body fields, `BeneficiaryInput`, the list filter). The two
+**response** schemas — `BankTransfer.provider` and `Beneficiary.provider` — keep
+`monnify` in their enum on purpose: rows written while the rail was registered still carry
+it, and a contract that omits a value the API can return is a contract the API violates.
+`supabase/migrations/20260819000000_transfer_bank_multiprovider.sql` is deliberately left
+alone — it is an applied migration guarded by checksum, and the rows already written under
+`provider='monnify'` cannot be censused from here.
+
+Replaced by: a single-provider Paystack rail. Re-introducing a second disbursement provider
+requires registering a real client (never a nil-backed `NewLive`) and re-widening the API
+enums in the same change. Until then `TRANSFER_FAILOVER_ENABLED` remains read but inert —
+`failoverOrder` yields exactly one name, so there is no second hop to enable or disable.
+
+Three nuances worth recording. (1) The fabricated success came from the *payout* leg only:
+`reconcileFiredLeg` looks the provider up by the status already persisted on the row
+(`registry.ByName(bt.Provider)`), and `byName` is built from the same registration list, so
+once this entry is gone a legacy `provider='monnify'` row fails closed with "provider not
+registered" instead of being reconciled against the mock's always-`successful` answer.
+(2) Rows that were **already** written as `provider_initiated` under `provider='monnify'`
+before this change are untouched by a code delete — they hold funds in a state the app can no
+longer verify, and need an explicit data reconciliation against Paystack/the provider.
+(3) The *status* leg is still mock-degraded on the surviving rail, and that is safe only because
+of who reads it: `liveWrap.GetTransferStatus` answers with `mockProvider` (always `successful`)
+when Paystack errors or returns nothing, and `reconcileFiredLeg` deliberately settles **only**
+`failed`/`reversed`, so a fabricated `successful` cannot sweep suspense → settlement — it lands on
+`ErrPayoutAlreadyFired` and the row stays held. Anyone who later makes that branch settle a polled
+`successful` turns the same mock into fabricated settlement. The invariant belongs to the caller,
+not the wrapper; it is asserted in `reconcileFiredLeg`'s doc comment.

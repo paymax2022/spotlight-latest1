@@ -22,9 +22,11 @@ export function StatusBadge({ status }: { status: TransferStatus }) {
   );
 }
 
-const PROVIDER_COLORS: Record<TransferProvider, { fg: string; bg: string }> = {
+// Keyed by string, not TransferProvider: legacy rows persisted while Monnify was
+// still registered can carry any provider value, and a lookup miss must fall
+// through to the neutral badge instead of crashing the table.
+const PROVIDER_COLORS: Record<string, { fg: string; bg: string }> = {
   paystack: { fg: '#0c5d56', bg: '#d1faf3' },
-  monnify:  { fg: '#1e3a8a', bg: '#dbeafe' },
 };
 
 export function ProviderBadge({ provider, failoverFrom }: { provider: TransferProvider; failoverFrom?: TransferProvider | null }) {

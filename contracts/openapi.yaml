@@ -3541,7 +3541,7 @@ components:
         amount_kobo: { type: integer, format: int64, description: Amount in minor units (kobo). }
         narration: { type: string }
         save_beneficiary: { type: boolean, description: Persist the destination as a saved beneficiary. }
-        provider: { type: string, enum: [paystack, monnify], description: Optional — pin a provider; defaults to the registry default with failover. }
+        provider: { type: string, enum: [paystack], description: Optional — pin a provider; defaults to the registry default with failover. }
         pin: { type: string, description: "Transaction PIN; verified server-side, never logged" }
     BankToBankRequest:
       type: object
@@ -3556,7 +3556,7 @@ components:
         account_number: { type: string }
         amount_kobo: { type: integer, format: int64, description: Amount in minor units (kobo). }
         narration: { type: string }
-        provider: { type: string, enum: [paystack, monnify] }
+        provider: { type: string, enum: [paystack] }
         pin: { type: string, description: "Transaction PIN; verified server-side, never logged" }
     BankTransfer:
       type: object
@@ -3573,7 +3573,7 @@ components:
         provider:
           type: string
           enum: [paystack, monnify]
-          description: Provider that handled the transfer; persisted for webhook routing.
+          description: "Provider that handled the transfer; persisted for webhook routing. Only paystack is routable today — monnify names legacy rows written before that rail was removed (ADR-011 superseded, 2026-12-02) and the API never writes it."
         status:
           type: string
           description: >
@@ -3599,12 +3599,12 @@ components:
         account_number_last4: { type: string }
         account_name: { type: string }
         nickname: { type: string }
-        provider: { type: string, enum: [paystack, monnify] }
+        provider: { type: string, enum: [paystack, monnify], description: "Saved rail for this beneficiary. Legacy rows may still read monnify; the API accepts only paystack on write." }
     ProviderHealth:
       type: object
       required: [provider, healthy]
       properties:
-        provider: { type: string, enum: [paystack, monnify] }
+        provider: { type: string, enum: [paystack] }
         healthy: { type: boolean }
         last_checked: { type: string, format: date-time }
 
@@ -14622,7 +14622,7 @@ paths:
       summary: List supported destination banks (provider-backed, payment_banks fallback)
       description: >
         Returns the bank list backing the bank picker. Sourced from the active
-        provider's ListBanks (Paystack/Monnify) with the local payment_banks
+        provider's ListBanks (Paystack) with the local payment_banks
         reference table as fallback.
       tags: [Transfers]
       security: [{ bearerAuth: [] }]
@@ -14653,7 +14653,7 @@ paths:
               properties:
                 bank_code: { type: string }
                 account_number: { type: string }
-                provider: { type: string, enum: [paystack, monnify], description: Optional — pin a specific provider; defaults to the registry default. }
+                provider: { type: string, enum: [paystack], description: Optional — pin a specific provider; defaults to the registry default. }
       responses:
         '200':
           description: Resolved account name
@@ -14752,7 +14752,7 @@ paths:
                 account_number: { type: string }
                 account_name: { type: string }
                 nickname: { type: string }
-                provider: { type: string, enum: [paystack, monnify] }
+                provider: { type: string, enum: [paystack] }
       responses:
         '201':
           description: Beneficiary saved
@@ -14854,7 +14854,7 @@ paths:
       parameters:
         - { name: type, in: query, schema: { type: string } }
         - { name: source_type, in: query, schema: { type: string, enum: [wallet, bank] } }
-        - { name: provider, in: query, schema: { type: string, enum: [paystack, monnify] } }
+        - { name: provider, in: query, schema: { type: string, enum: [paystack] } }
         - { name: status, in: query, schema: { type: string } }
       responses:
         '200':
