@@ -3572,8 +3572,8 @@ components:
           description: Funding source — wallet debit, or bank collection pass-through.
         provider:
           type: string
-          enum: [paystack]
-          description: Provider that handled the transfer; persisted for webhook routing.
+          enum: [paystack, monnify]
+          description: "Provider that handled the transfer; persisted for webhook routing. Only paystack is routable today — monnify names legacy rows written before that rail was removed (ADR-011 superseded, 2026-12-02) and the API never writes it."
         status:
           type: string
           description: >
@@ -3599,7 +3599,7 @@ components:
         account_number_last4: { type: string }
         account_name: { type: string }
         nickname: { type: string }
-        provider: { type: string, enum: [paystack] }
+        provider: { type: string, enum: [paystack, monnify], description: "Saved rail for this beneficiary. Legacy rows may still read monnify; the API accepts only paystack on write." }
     ProviderHealth:
       type: object
       required: [provider, healthy]

@@ -189,9 +189,10 @@ const FIXTURE_TRANSFERS: Transfer[] = [
   },
 ];
 
+// One row per registered provider: HealthStrip keys its cards by provider name,
+// and Paystack is the only rail registered since Monnify was removed (2026-12-02).
 const FIXTURE_HEALTH: ProviderHealth[] = [
   { provider: 'paystack', healthy: true, last_checked: iso(1) },
-  { provider: 'paystack', healthy: true, last_checked: iso(2) },
 ];
 
 function delay<T>(value: T): Promise<T> {
