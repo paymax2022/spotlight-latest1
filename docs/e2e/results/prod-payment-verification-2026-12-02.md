@@ -706,19 +706,33 @@ max clients are limited to pool_size: 15 (SQLSTATE XX000))
 
 This is a new failure mode for the staging leg, distinct from the two already recorded here — the
 silent `set -e` death of #1164 and the Railway F2 upload fault — and like them it is **infra**, not
-schema: the CLI
-resolves `--linked` through the staging project's session-mode Supavisor pool, and all fifteen
-session slots were already held at 14:47Z. Nothing in either squash could have caused it —
+schema: the CLI resolves `--linked` through the staging project's session-mode Supavisor pool, and
+all fifteen session slots were already held at 14:47Z. Nothing in either squash could have caused it —
 `git show --name-only` gives `c6cc15ed6` = 43 files (16 of them `backend/**/*.go`), `0fa789ca1` =
 28 files (0 under `backend/`), and **0 paths under any `migrations/` directory in either**, so no
 schema change was even queued. The run never reached the point of asking.
 
-What that costs, precisely: **ask 3's Go half is on the development backend only.** Monnify's removal
-touches 16 backend files, and `deploy Production (backend)` was skipped, so
-`backend/internal/provider/monnify/` is gone from dev and still present in the production binary.
-Asks 1 and 2 needed no Railway leg — both live in `frontend-web` (`config/production-module-flags.env`,
-`src/lib/feature-flags.ts`, the two estate proxies, the guarded checkout rail), and cPanel deploy 117
-already put them on `www.spotlightng.com`, which is what the 503→401 and 404→401 flips above prove.
+**What is and is not in the production backend, from the train census.** The last train that shipped
+all three environments is run `46876428970` on `f3b5b4142` (11:58Z):
+`verdict=proceed development=shipped staging=shipped production=shipped`. Every main push after it
+reads `verdict=superseded … not-attempted ×3` — `791c29370`, `04d6ce02c`, `370d018e9`, `c6cc15ed6`,
+`3c8a88b26`, the same starvation recorded for 2026-12-01 — and the sixth (`0fa789ca1`) got as far as
+development before the pooler refused. So production's Go service is running the `f3b5b4142` tree, and
+two things follow in opposite directions:
+
+- **Ask 3 is not yet live where money moves.** `git merge-base --is-ancestor c6cc15ed6 f3b5b4142`
+  fails, so Monnify's removal — 16 backend files, including `provider/monnify/monnify.go`,
+  `disbursement/registry.go` and the webhook — is on the development backend only. The production
+  binary still registers it, which is what keeps §7.2's `MK_TEST_***` credential a live code path
+  until the §6.8 owner delete.
+- **Ask 2 needed no Railway leg, and its Go half was already in production.** The estate Paystack
+  rail landed in `5f0917b1c` (2026-09-23), which *is* an ancestor of `f3b5b4142`, and §7.2 read
+  `sk_live_***` plus `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED=true` on the deployed production
+  backend. With cPanel deploy 117 having put the two BFF proxies on `www.spotlightng.com`, the chain
+  `POST /api/v1/estate/<estateId>/dues/invoices/<invoiceId>/pay/paystack/initiate` → `proxyToGoBackend`
+  → Go → Paystack is open at both ends. What is missing is a client that calls it: the web plane has no
+  dues page (the scope finding below) and the mobile dues screen still reaches the invoice through a top-up.
+
 Because the connection limit is transient, the retry is automatic: the peer merge of #1228 at
 15:47:59Z moved `main` to `a3f958631` and fired train `46919011753`, which re-runs the whole chain
 including `migrate staging`. The manual equivalent — `gh run rerun 46897339485 --job 143550526295` —
