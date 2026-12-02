@@ -82,10 +82,14 @@ Device verification checklist (do this once on a real Android and a real iPhone,
 6. Put the learner app in the background for the token lifetime (10 minutes), return, and rejoin: it fetches a
    fresh token rather than reusing the expired one.
 
-`npx expo prebuild --platform ios` currently fails in this repo on an unrelated `plist` / `@xmldom/xmldom`
-incompatibility (it fails identically without the LiveKit plugins), so iOS native configuration, including the
-microphone and camera permission strings, is not verified by that route. Android prebuild succeeds and includes
-CAMERA, RECORD_AUDIO and MODIFY_AUDIO_SETTINGS.
+`npx expo prebuild` works on both platforms in this repo. Until 2026-12-02 it failed on iOS because a flat
+`@xmldom/xmldom` npm override pushed `@expo/plist` past the API it calls, and this runbook recorded that failure
+as permanent; PR #1228 scoped the override per consumer and added a required `hygiene` step that rejects an
+override outside its consumer's declared range, plus a non-required `mobile (expo prebuild smoke)` lane. Verified
+on `a3f958631`: `npx expo prebuild --no-install --clean` exits 0, generates `ios/` and `android/`, and the
+generated `ios/PaymaxReactNative/Info.plist` carries the plugin-applied permission keys, so iOS native
+configuration — including the microphone and camera permission strings — IS checkable by that route now. Android
+prebuild includes CAMERA, RECORD_AUDIO and MODIFY_AUDIO_SETTINGS.
 
 ## Rotating the secret
 
