@@ -37,7 +37,6 @@ Never expose these to a client. The Go backend reads them via `internal/config`.
 | `PAYSTACK_SECRET_KEY` | Paystack `sk_…` — charges/verification, AND webhook HMAC-SHA512 verification (`provider/paystack/paystack.go` `VerifyWebhookSignature` signs with this key — Paystack has no separate webhook secret, unlike Stripe) |
 | `PAYSTACK_WEBHOOK_SECRET` | Unused — read into config (`PaystackWebhookKey`) but never consumed anywhere. Safe to leave unset; do not rely on it for webhook verification |
 | `PAYSTACK_BASE_URL` | Dev-only Paystack API override — point at the tools/fakes service (e.g. `http://localhost:9100`) to run initialize/verify/refund without real keys. Empty = live `https://api.paystack.co`. `config.Validate()` fails boot if set outside development |
-| `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY`, `MONNIFY_WEBHOOK_SECRET` | Monnify transfers |
 | `VERTOFX_CLIENT_ID`, `VERTOFX_API_KEY`, `VERTOFX_WEBHOOK_SECRET` | VertoFX credentials + webhook (NGN virtual accounts, FX; gated by `FEATURE_VERTOFX`) |
 | `MAPS_GOOGLE_KEY` | Google Maps (autocomplete, geocoding, Distance Matrix) — **all address lookup runs server-side through this** |
 | `MAPS_GEOAPIFY_KEY`, `MAPS_MAPTILER_KEY`, `MAPS_HERE_KEY`, `MAPS_MAPBOX_TOKEN` | Other map provider keys (fallbacks / tiles) |

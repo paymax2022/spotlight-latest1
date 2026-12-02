@@ -103,8 +103,10 @@ approve → `marketplace_seller` role granted → `/me/capabilities` ACTIVE.
   failure-semantics tests were vacuously passing `{processed:false}` without
   reaching fetch. Fixed refs; 18/18 now pass.
 - Go paystack receiver correctly unmounted without `PAYSTACK_SECRET_KEY`
-  (fail-closed); Maplerad/Monnify handlers mounted only with real clients
-  (mock-verifier anti-pattern documented in wiring).
+  (fail-closed); provider webhook handlers are mounted only when a real client is
+  configured (mock-verifier anti-pattern documented in wiring). The Monnify entry
+  this row observed was a mock named monnify registered as the failover target and
+  has since been removed from the codebase.
 
 ## Defect summary
 

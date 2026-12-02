@@ -106,7 +106,6 @@ inaccessible; with it on, it behaves per spec. **Watch for dev-bypass flags** â€
 | Provider | Vars | Sandbox toggle |
 |---|---|---|
 | Paystack (payments/payout) | `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET` | test secret key |
-| Monnify | `MONNIFY_API_KEY/SECRET_KEY/CONTRACT_CODE`, `MONNIFY_WEBHOOK_SECRET` | `MONNIFY_PROD=false` |
 | Maplerad (cards/FX) | `MAPLERAD_PUBLIC_KEY/SECRET_KEY`, `MAPLERAD_WEBHOOK_SECRET` | `MAPLERAD_PROD=false` |
 | Eversend (FX) | `EVERSEND_CLIENT_ID/SECRET`, `EVERSEND_WEBHOOK_SECRET` | `EVERSEND_PROD=false` |
 | Dojah / SmileID / YouVerify (KYC) | `DOJAH_*`, `SMILEID_*`, `YOUVERIFY_*` | `*_PROD=false` |

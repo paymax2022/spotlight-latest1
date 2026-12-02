@@ -151,7 +151,7 @@ that appeared in a committed `.env`/snapshot as compromised and rotate it at the
 source. Based on the config surface, rotate at minimum:
 
 - Supabase: `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, anon key, DB password (`DATABASE_URL`).
-- Payment/rails providers: Paystack (`sk_*`), Monnify, Eversend, VertoFX.
+- Payment/rails providers: Paystack (`sk_*`), Eversend, VertoFX.
 - KYC providers: Dojah, Smile ID, Youverify keys.
 - Messaging/media: Resend, Termii, Cloudflare R2 (`R2_*`), VideoSDK.
 - AI: `ANTHROPIC_API_KEY`.
@@ -337,8 +337,6 @@ two names. Two snapshot names can resolve to one deployed key, and a deployed ke
 | `LIVEKIT_API_SECRET` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web | LiveKit Cloud → project keys |
 | `MAPLERAD_SECRET_KEY` | prod/backend, stg/backend | Maplerad console |
 | `MAPS_GOOGLE_KEY` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web | Google Cloud → Credentials (restrict it by API and referrer while you are there) |
-| `MONNIFY_API_KEY` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web | Monnify → Dashboard → Account settings → API keys |
-| `MONNIFY_SECCRET_KEY` / `MONNIFY_SECRET_KEY` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web | Monnify → Dashboard → Account settings → API keys — the misspelling is the load-bearing name |
 | `PAYSTACK_SECRET_KEY` | stg/backend, stg/frontend-web | Paystack → Settings → API keys (roll, then re-point the webhook) — staging only, and `sk_test_` shaped — production holds a different value |
 | `QUIDAX_API_KEY` | prod/backend, prod/frontend-web, stg/backend, stg/frontend-web | Quidax → API management |
 | `QUIDAX_WEBHOOK_SECRET` | stg/backend, stg/frontend-web | Quidax → webhook signing secret — staging only |
@@ -351,7 +349,7 @@ two names. Two snapshot names can resolve to one deployed key, and a deployed ke
 
 Step 3's *"rotate at minimum"* list was written from the config surface, not from the deployments.
 Measured against the 187 distinct variable names live across the nine targets, it is right about most
-families (Supabase, R2, Paystack, Monnify, Termii, Eversend, Dojah, the Arena seeds, `KYC_PII_ENC_KEY`) and
+families (Supabase, R2, Paystack, Termii, Eversend, Dojah, the Arena seeds, `KYC_PII_ENC_KEY`) and
 wrong in both directions:
 
 - **Step 3 names seven things no deployment carries**: `SUPABASE_JWT_SECRET`, `ANTHROPIC_API_KEY`, VertoFX,
@@ -388,9 +386,10 @@ reached the deployment rather than just the dashboard.
    value as both `SUPABASE_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY`; development calls it
    `SUPABASE_SERVICE_ROLE_KEY`; production calls it `SUPABASE_SECRET_KEY`. The three environments are not at
    equivalent privilege levels, and renaming the variable in code changes who can bypass RLS.
-3. **Misspelled variables are load-bearing.** Production and staging read `MONNIFY_SECCRET_KEY` and
+3. **Misspelled variables are load-bearing.** Production and staging read
    `TERMIL_LIVE_API_KEY`. Correcting the spelling in code without adding the corrected variable to Railway
-   flips the service onto an unset value.
+   flips the service onto an unset value. (`MONNIFY_SECCRET_KEY` was the other example; it no longer matters —
+   the misspelt name meant Monnify was never configured, and the provider has since been removed.)
 4. **Staging runs two Paystack integrations, both in test mode.** Its `backend` and `frontend-web` share one
    `PAYSTACK_SECRET_KEY`, while `frontend-admin` has a different one — and the `frontend-admin` value is the
    test key that is also readable in git history. Both staging values are `sk_test_` shaped, so no staging

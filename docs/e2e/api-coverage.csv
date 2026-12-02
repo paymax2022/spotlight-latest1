@@ -1452,7 +1452,6 @@ path,method,source,coverage_class,evidence
 /api/v1/telemedicine/doctors/:id/reviews,GET,backend,uncovered,
 /api/v1/telemedicine/specialties,GET,backend,uncovered,
 /api/webhooks/maplerad/go,POST,backend,internal-or-infra-only,
-/api/webhooks/monnify/go,POST,backend,internal-or-infra-only,
 /api/webhooks/paystack/go,POST,backend,internal-or-infra-only,
 /api/finance/health/lab/orders,POST,backend,exercised-by-live-e2e,e2e:frontend-web/tests/e2e/health/hlt-003-lab.spec.ts|e2e-via-bff(app/api/finance/[...path]/route.ts):frontend-web/tests/e2e/health/hlt-003-lab.spec.ts|e2e:frontend-web/tests/e2e/health/hlt-006-edge.spec.ts|e2e-via-bff(app/api/finance/[...path]/route.ts):frontend-web/tests/e2e/health/hlt-006-edge.spec.ts
 /api/finance/health/lab/orders,GET,backend,exercised-by-live-e2e,e2e:frontend-web/tests/e2e/health/hlt-003-lab.spec.ts|e2e-via-bff(app/api/finance/[...path]/route.ts):frontend-web/tests/e2e/health/hlt-003-lab.spec.ts|e2e:frontend-web/tests/e2e/health/hlt-006-edge.spec.ts|e2e-via-bff(app/api/finance/[...path]/route.ts):frontend-web/tests/e2e/health/hlt-006-edge.spec.ts

@@ -206,6 +206,6 @@ Component's "Verify account" button disabled until all fields filled
 - [ ] Audit events when account verified (currently just log.Printf)
 - [ ] Manual re-verification endpoint for admin console
 - [ ] Account verification webhook for Paystack status updates
-- [ ] Support for other disbursement providers (Monnify, Flutterwave)
+- [ ] Support for other disbursement providers (Flutterwave)
 - [ ] Cached verification results (reduce Paystack API calls)
 - [ ] Verification retry with exponential backoff for transient failures

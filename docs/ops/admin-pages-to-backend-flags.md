@@ -69,7 +69,7 @@ Class legend: GATED = needs the flag(s) in the Gate column; UNGATED = always reg
 | `/admin/payments-finance` | /api/admin/payments-finance/* (web-proxy) | (frontend-web, not Go) | - | - | [NEXT] |
 | `/admin/payments-finance/adjustments` | /api/admin/payments-finance/* (web-proxy) | (frontend-web, not Go) | - | - | [NEXT] |
 | `/admin/finance/kyc-verify` (page removed with ADR-PR808) | GET /api/finance/admin/kyc/routing-rules, PUT /api/finance/admin/kyc/routing-rules/:check_type, GET /api/finance/admin/kyc/users/:id — review-queue, cases/:id, cases/:id/approve\|reject and events are no longer mounted (live 404 on all three environments) | FEATURE_KYC_VERIFY_ENABLED | false | APP_ENV=production\|prod: ABORTS unless a provider is set (DOJAH_SECRET_KEY, or SMILEID_PARTNER_ID+SMILEID_API_KEY, or YOUVERIFY_TOKEN) AND KYC_PII_ENC_KEY = base64 of exactly 32 bytes. Other APP_ENV: warning only (boots with empty registry / nil cipher). | [GATED] Registered only if flag && pool != nil. RBAC finance.admin.kyc. No admin-console caller remains for routing-rules; the routes stay for ops tooling and the per-user snapshot. |
-| `/admin/finance/wallets` | GET /api/finance/admin/wallets/:user_id/balance\|transactions | FEATURE_WALLET_ENABLED | false | PAYSTACK_SECRET_KEY (must start sk_). Prod abort if missing/placeholder; non-prod warning. (Same for FEATURE_BANK_TRANSFERS_ENABLED, which also needs MONNIFY_SECRET_KEY.) | [GATED] RBAC finance.admin.transfers. |
+| `/admin/finance/wallets` | GET /api/finance/admin/wallets/:user_id/balance\|transactions | FEATURE_WALLET_ENABLED | false | PAYSTACK_SECRET_KEY (must start sk_). Prod abort if missing/placeholder; non-prod warning. (Same for FEATURE_BANK_TRANSFERS_ENABLED.) | [GATED] RBAC finance.admin.transfers. |
 | `/admin/finance/disputes` | GET /api/finance/disputes; POST /api/finance/admin/disputes/:id/resolve | FEATURE_DISPUTES_ENABLED | false | None | [GATED] Member list route sits behind module gate key "disputes" (503 if enforce + unpublished). |
 | `/admin/merchant-onboarding` | /api/admin/onboarding/* | FEATURE_ONBOARDING_ENABLED | false | None | [GATED] onboarding.Register returns without mounting when flag off. |
 | `/admin/featured-placement` | /api/placement/admin/review-queue, /campaigns/:id[/action] | FEATURE_PLACEMENT_ENABLED | false | None | [GATED] |
@@ -653,7 +653,7 @@ All flags are read in `backend/internal/config/config.go` via `getEnvBool("<NAME
 | Flag | Pages unlocked | Default | Startup prerequisites / crash risk |
 |---|---|---|---|
 | `FEATURE_KYC_VERIFY_ENABLED` | Finance > KYC Verify | false | APP_ENV=production\|prod: ABORTS unless a provider is set (DOJAH_SECRET_KEY, or SMILEID_PARTNER_ID+SMILEID_API_KEY, or YOUVERIFY_TOKEN) AND KYC_PII_ENC_KEY = base64 of exactly 32 bytes. Other APP_ENV: warning only (boots with empty registry / nil cipher). |
-| `FEATURE_WALLET_ENABLED` | Wallets | false | PAYSTACK_SECRET_KEY (must start sk_). Prod abort if missing/placeholder; non-prod warning. (Same for FEATURE_BANK_TRANSFERS_ENABLED, which also needs MONNIFY_SECRET_KEY.) |
+| `FEATURE_WALLET_ENABLED` | Wallets | false | PAYSTACK_SECRET_KEY (must start sk_). Prod abort if missing/placeholder; non-prod warning. (Same for FEATURE_BANK_TRANSFERS_ENABLED.) |
 | `FEATURE_DISPUTES_ENABLED` | Disputes | false | None |
 | `FEATURE_ONBOARDING_ENABLED` | Merchant onboarding | false | None |
 | `FEATURE_PLACEMENT_ENABLED` | Featured placement | false | None |
@@ -715,7 +715,7 @@ All flags are read in `backend/internal/config/config.go` via `getEnvBool("<NAME
 - `FEATURE_KYC_VERIFY_ENABLED`: abort only when `APP_ENV` is `production`/`prod` (config.go validate). On the development backend a missing provider/key merely warns, but KYC then has no providers and the PII cipher fails closed.
 - `FEATURE_ARENA_ENABLED`: abort in production without a valid `ARENA_SIGNING_SEED_*`.
 - `FEATURE_TRANSPORT_ENABLED` (also FEATURE_TRANSPORT_MODES/SCHEDULING): `log.Fatalf` in production without a MapService (enable `FEATURE_MAPS_ENABLED` + real `MAPS_PROVIDER`).
-- `FEATURE_WALLET_ENABLED` / `FEATURE_BANK_TRANSFERS_ENABLED`: production abort without `PAYSTACK_SECRET_KEY` (`sk_` prefix) and, for bank transfers, `MONNIFY_SECRET_KEY`.
+- `FEATURE_WALLET_ENABLED` / `FEATURE_BANK_TRANSFERS_ENABLED`: production abort without `PAYSTACK_SECRET_KEY` (`sk_` prefix).
 - `FEATURE_MAPS_ENABLED`: production abort without `MAPS_GOOGLE_KEY`.
 - Independent of flags: staging/production abort if `DATABASE_URL` missing or the pool cannot connect; `AUTH_JWT_LOCAL_VERIFY=true` needs `SUPABASE_URL` or `SUPABASE_JWT_SECRET`; any non-placeholder `PAYSTACK_SECRET_KEY` not starting `sk_` aborts in prod.
 

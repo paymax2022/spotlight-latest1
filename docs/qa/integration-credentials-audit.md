@@ -44,7 +44,6 @@ noted):** ✅ supplied · 🟡 sandbox/test · 🔵 live-shaped · ⛔ placehold
 |---|---|---|---|---|---|
 | **Paystack** | payments, VA, payout, webhooks | finance wallet/va/transfers, academy | REAL if key, else mock | 🟡 sandbox `sk_test_` | ✅ **200** (list banks) |
 | **Maplerad** | VA/DVA, cards, FX rails | finance va/cards, FX orch | REAL if key | 🟡 sandbox `mpr_sandbox_` | ✅ **200** (/countries) |
-| **Monnify** | bank payout/disbursement | transfers | REAL if creds, else mock | ⛔ absent in backend/.env (placeholder in example) | — (no key) |
 | **Eversend** | FX provider #2 | FX orchestration | REAL if creds, else synthetic-rate adapter | 🟡 present but **client_id == client_secret** (config smell → likely non-functional) | — |
 | **Dojah** | KYC (ID/liveness/doc/AML) | kycverify | REAL if creds, else PENDING (never fake-pass) | 🟡 test `test_sk_` | — (billable) |
 | **Smile ID** | KYC (facial/liveness/doc) | kycverify | REAL if creds | ⛔ **placeholder** (`your_…`) | n/a (not configured) |
@@ -82,7 +81,7 @@ flag — i.e. a prod misconfig silently serves a mock. Ordered by risk.
 ### MOCK-DEFAULT — real adapter exists, but mock is served when creds/URL unset
 | Seam | Prod-reachable when… | Effect |
 |---|---|---|
-| **bank disbursement** (`provider/disbursement/mock.go`) | Paystack & Monnify payout creds unset | `GetTransferStatus` **always `successful`** — payouts fake-succeed |
+| **bank disbursement** (`provider/disbursement/mock.go`) | Paystack payout creds unset | `GetTransferStatus` **always `successful`** — payouts fake-succeed |
 | **FX conversion/transfer** (`orchestration/adapters/{maplerad,eversend}.go`) | Maplerad/Eversend creds unset | `ExecuteConversion→settled`, `ExecuteTransfer→processing`, synthetic refs, no dispatch; webhook verify accepts any non-empty sig |
 | **card issuing** (`provider/maplerad/cards.go`) | Maplerad key unset | synthesizes fake card (masked PAN); live issuing `TODO` unverified |
 | **insurance bind** (`provider/{mycover,octamile}`) | base URLs unset | binds against **sandbox**/unverified endpoints while debiting the **real** wallet/ledger |
@@ -115,13 +114,12 @@ when unconfigured, so an unconfigured KYC provider cannot silently approve a use
 
 **Required when the gating feature is enabled:**
 - `PAYSTACK_SECRET_KEY` — if wallet or bank-transfers enabled; must start `sk_` (catches a `pk_` in the secret slot).
-- `MONNIFY_SECRET_KEY` — if bank-transfers enabled.
 - `MAPLERAD_SECRET_KEY` — if maplerad enabled; must start `mpr_`; **prod + `MAPLERAD_PROD=true` with a `sandbox` key = hard error**.
 - KYC (if kyc-verify enabled): at least one of Dojah / (SmileID partner+key) / Youverify token, **plus** `KYC_PII_ENC_KEY` (must be base64 32-byte AES-256).
 - Arena (if enabled): a valid base64 32-byte signing seed.
 - `MAPS_GOOGLE_KEY` (if maps enabled) — labeled "advisory" but still appended to problems ⇒ fatal in prod.
 
-**Not validated at all** (silent if missing/wrong): all Monnify fields except secret; every webhook
+**Not validated at all** (silent if missing/wrong): every webhook
 secret (Maplerad/Eversend/Dojah/etc.); Eversend creds; all insurance (MyCover/Octamile); CAC; R2;
 Resend; VideoSDK; Anthropic; the RAILS adapters; `PAYMAX_WEBHOOK_SECRET`; `ADMIN_API_KEY`; Alpaca;
 Elasticsearch. **Note:** `APP_ENV=staging` is treated as **non-prod** by `IsProd()` (only
@@ -136,7 +134,7 @@ Elasticsearch. **Note:** `APP_ENV=staging` is treated as **non-prod** by `IsProd
 - **Supplied (live, in root `.env`) — not tested (billable/side-effect):** Anthropic, Resend, Termii, R2, VideoSDK, Google Maps.
 - **Placeholder ⇒ validator treats as unset (NOT working):** Smile ID, Youverify, Octamile (backend/.env).
 - **Empty:** most webhook secrets (Maplerad/Eversend/MyCover/Dojah), CAC (all three).
-- **Absent from backend/.env** (values live in root `.env`/frontend instead): Monnify, Paystack webhook, R2, Resend, VideoSDK, Anthropic, RAILS/BILLING/BNPL/DISBURSE/PAYOUT/PAYMAX secrets, `ADMIN_API_KEY` (⇒ admin console open in dev — confirmed live earlier).
+- **Absent from backend/.env** (values live in root `.env`/frontend instead): Paystack webhook, R2, Resend, VideoSDK, Anthropic, RAILS/BILLING/BNPL/DISBURSE/PAYOUT/PAYMAX secrets, `ADMIN_API_KEY` (⇒ admin console open in dev — confirmed live earlier).
 - **Consistency issues:** (1) **two different Alpaca sandbox secrets** across `backend/.env` vs the trading backend .env → the trading Alpaca creds returned **401**; (2) Eversend `client_id == client_secret`; (3) Quidax pointed at the **live** host with opaque keys while everything else is sandbox; (4) Maplerad `/institutions` returned 401 while `/countries` returned 200 (endpoint scope, not a bad key).
 
 ---
@@ -157,7 +155,7 @@ Verified only **read-only, non-billable** endpoints; live/billable providers del
 
 **Not connectivity-tested (by choice):** Anthropic, Resend, Termii, Google Maps (billable);
 Dojah/SmileID/Youverify (KYC calls are billable/side-effectful); Octamile/MyCover (bind is
-side-effectful); Quidax (live host); Monnify (no key). Run a controlled sandbox smoke for these.
+side-effectful); Quidax (live host). Run a controlled sandbox smoke for these.
 
 ---
 
@@ -176,6 +174,6 @@ side-effectful); Quidax (live host); Monnify (no key). Run a controlled sandbox 
    Eversend id==secret, Quidax live-host-with-sandbox-everything-else.
 5. **Set `ADMIN_API_KEY`, `MAPLERAD_PROD`, and provider `*_PROD` flags** correctly per environment;
    confirm `FEATURE_INVEST_PIN_DEV_BYPASS=false` and `RAILS_MODE` points at real rails in prod.
-6. **Configure the KYC/insurance/CAC/Monnify providers** (currently placeholder/empty) before those
+6. **Configure the KYC/insurance/CAC providers** (currently placeholder/empty) before those
    verticals go live; wire the `TODO(live)` mappings (MyCover, Octamile, CAC, Maplerad issuing,
    SmileID webhook signature).

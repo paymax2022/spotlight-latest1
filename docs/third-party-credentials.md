@@ -27,7 +27,6 @@ Status legend: ✅ adapter live-ready (just add creds) · 🟡 sandbox-verified 
 | Service | Env vars | Test | Live | Modules | Status |
 |---|---|---|---|---|---|
 | **Paystack** | `PAYSTACK_SECRET_KEY` (`sk_test_`/`sk_live_`), `PAYSTACK_PUBLIC_KEY` (`pk_`), `PAYSTACK_WEBHOOK_SECRET` | sk_test_… | sk_live_… + register webhook | transfers, disbursement, registration payment, marketplace | ✅ real (HMAC-SHA512 webhook) |
-| **Monnify** | `MONNIFY_API_KEY` (`MK_TEST_`/`MK_PROD_`), `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE`, `MONNIFY_WEBHOOK_SECRET`, `MONNIFY_PROD` | MK_TEST_ | MK_PROD_ + contract code | transfers (2nd rail) | ✅ real |
 | **VertoFX** | `VERTOFX_CLIENT_ID`, `VERTOFX_API_KEY`, `VERTOFX_WEBHOOK_SECRET`, `VERTOFX_PROD`, `FEATURE_VERTOFX` | sandbox | live | FX, NGN virtual accounts (preferred VA provider) | per-provider status in FX_GO_LIVE.md; card issuing unavailable |
 | **Eversend** | `EVERSEND_CLIENT_ID`, `EVERSEND_CLIENT_SECRET`, `EVERSEND_WEBHOOK_SECRET`, `EVERSEND_PROD` | sandbox | live | FX (alt rail) | ✅ real |
 
@@ -80,7 +79,7 @@ Status legend: ✅ adapter live-ready (just add creds) · 🟡 sandbox-verified 
 ---
 
 ## Minimum set to launch the READ-heavy / already-real modules
-Supabase, Redis, R2, Resend, Termii, Paystack (+Monnify), VertoFX+Eversend (FX/VA),
+Supabase, Redis, R2, Resend, Termii, Paystack, VertoFX+Eversend (FX/VA),
 Dojah/SmileID/YouVerify (KYC), Anthropic, VideoSDK, Maps (Google), Infermedica, Stays
 supplier. The 🔴 items (virtual cards, crypto custody/price, invest broker, lab LIS)
 require procuring a provider before those specific verticals can go live — the code

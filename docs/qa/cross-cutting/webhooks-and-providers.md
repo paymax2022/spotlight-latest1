@@ -2,7 +2,7 @@
 
 **Risk tier: 0.** Webhooks apply money-affecting state changes from providers; a forged or
 replayed event that gets applied is an **S1** issue. Sources: `backend/internal/webhooks/`
-(`paystack.go`, `monnify.go`, `maplerad.go`), `backend/internal/provider/**` (adapters +
+(`paystack.go`, `va.go`, `wallet.go`), `backend/internal/provider/**` (adapters +
 `interfaces.go`/`ports.go`), FX orchestration adapters `backend/internal/orchestration/adapters/`,
 web `frontend-web/app/api/webhooks/paystack/route.ts` (+ `gateway-handler.ts`,
 `utility-handler.ts`) and `frontend-web/app/api/kyc/webhooks/[provider]/`.
@@ -11,9 +11,9 @@ web `frontend-web/app/api/webhooks/paystack/route.ts` (+ `gateway-handler.ts`,
 
 - **Three distinct webhook surfaces:** (a) web Paystack webhook with two sub-handlers
   (gateway = contest/vote payments; utility = bills), (b) Go backend provider receivers
-  (Paystack/Monnify/Maplerad), (c) the standalone trading backend `POST /crypto/webhooks/{provider}`.
+  (Paystack, plus the FX providers), (c) the standalone trading backend `POST /crypto/webhooks/{provider}`.
 - Verification: **HMAC-SHA512 for Paystack** (`PAYSTACK_WEBHOOK_SECRET`), provider-specific
-  signatures for the rest (`MONNIFY_WEBHOOK_SECRET`, `MAPLERAD_WEBHOOK_SECRET`,
+  signatures for the rest (`MAPLERAD_WEBHOOK_SECRET`,
   `EVERSEND_WEBHOOK_SECRET`, `DOJAH_WEBHOOK_SECRET`, `YOUVERIFY_WEBHOOK_SECRET`,
   `SMILEID_*`, plus `PAYMAX_/PAYOUT_/BILLING_/BNPL_/DISBURSE_/INVEST_BROKER_WEBHOOK_SECRET`).
 - Provider seams (`interfaces.go`): `PaymentProvider` (Initialize/Verify/Payout/VerifyWebhook),
