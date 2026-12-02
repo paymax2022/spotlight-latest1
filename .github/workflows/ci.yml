@@ -299,6 +299,19 @@ jobs:
       # rejection of brace patterns. Sub-second, so it shares this runner.
       - name: Test the module router
         run: python3 scripts/ci/test-changed-modules.py
+      # An npm `overrides` entry replaces every consumer's declared range for that
+      # name, so a flat pin can hand a package a version whose API it does not
+      # actually call. Two shipped instances: `tar: ^8.0.2` over @expo/cli's
+      # `^7.5.2` (PR #1223) and `@xmldom/xmldom: ^0.9.12` over @expo/plist's
+      # `^0.8.8`. Neither `npm ci`, `tsc`, nor any suite noticed; both were fatal
+      # to `expo prebuild`, which is how every native build is generated here.
+      - name: Check npm overrides stay inside their consumers' ranges
+        run: python3 scripts/ci/check-npm-override-contracts.py
+      # The guard parses semver itself, so its failure mode is a range dialect it
+      # skips and then passes on. This replays both real regressions from history
+      # and pins that an unreadable range fails instead of warning.
+      - name: Test the override-contract guard
+        run: python3 scripts/ci/test-npm-override-contracts.py
       # The live-DB scope step in the `changes` job below decides whether the only
       # job that executes the live-DB suites runs, and an unresolvable diff used to
       # kill it outright instead of failing open. Executed for real here, in a
