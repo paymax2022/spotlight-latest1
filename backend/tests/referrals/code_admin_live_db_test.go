@@ -148,6 +148,54 @@ func freshCode(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 	return ""
 }
 
+// freshLongCode is freshCode at the other end of the length rule: a random code of
+// exactly the custom ceiling (CodeMaxLen), for the cases that exist BECAUSE of it.
+func freshLongCode(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
+	t.Helper()
+	hex := strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", ""))
+	code := "Z" + hex[:referrals.CodeMaxLen-1]
+	var taken bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM public.referral_links WHERE UPPER(code)=$1
+			UNION ALL SELECT 1 FROM public.finance_referral_codes WHERE UPPER(code)=$1
+			UNION ALL SELECT 1 FROM public.platform_users WHERE UPPER(referral_code)=$1)`,
+		code).Scan(&taken); err != nil {
+		t.Fatalf("probe long code %s: %v", code, err)
+	}
+	if taken {
+		t.Fatalf("a random %d-character code is already taken — the code space is not what this test assumed", referrals.CodeMaxLen)
+	}
+	return code
+}
+
+// ghostAccount files the account shape the console complained about: a row in
+// platform_users — so "All users" lists it, and the user record offers to edit its
+// code — with no auth.users identity behind it. Both code tables declare an FK to
+// auth.users, so this account CANNOT hold a canonical row, and every mint or save
+// aimed at it used to die on that FK.
+//
+// It is inserted with no referral_code, which is the reported state. Cleanup deletes
+// the row: platform_users.id has no FK, so nothing cascades and a leak here is an
+// account with a code that no run owns.
+func ghostAccount(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
+	t.Helper()
+	id := uuid.NewString()
+	_, err := pool.Exec(ctx, `
+		INSERT INTO public.platform_users (id, first_name, last_name, referral_code)
+		VALUES ($1, 'Ghost', 'Account', NULL)`, id)
+	if err != nil {
+		t.Fatalf("seed platform_users-only account: %v", err)
+	}
+	t.Cleanup(func() {
+		c := context.WithoutCancel(t.Context())
+		_, _ = pool.Exec(c, `DELETE FROM public.referral_links WHERE referrer_id=$1`, id)
+		_, _ = pool.Exec(c, `DELETE FROM public.finance_referral_codes WHERE user_id=$1`, id)
+		_, _ = pool.Exec(c, `DELETE FROM public.platform_users WHERE id=$1`, id)
+	})
+	return id
+}
+
 // The headline requirement: issued codes are 5 characters, not 11.
 func TestLiveDB_ReferralCode_IssuedCodeIsFiveChars(t *testing.T) {
 	pool := poolOrSkip(t)
@@ -158,8 +206,8 @@ func TestLiveDB_ReferralCode_IssuedCodeIsFiveChars(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetOrCreateLink: %v", err)
 	}
-	if n := len([]rune(link.Code)); n != referrals.CodeMaxLen {
-		t.Errorf("issued code %q is %d chars, want %d", link.Code, n, referrals.CodeMaxLen)
+	if n := len([]rune(link.Code)); n != referrals.GeneratedCodeLen {
+		t.Errorf("issued code %q is %d chars, want %d", link.Code, n, referrals.GeneratedCodeLen)
 	}
 	if err := referrals.ValidateCode(link.Code); err != nil {
 		t.Errorf("issued code %q fails validation: %v", link.Code, err)
@@ -279,12 +327,59 @@ func TestLiveDB_ReferralCode_RejectsBadShapesBeforeTouchingTheDatabase(t *testin
 	s := svc(pool)
 	user := newUser(t, ctx, pool)
 
-	for _, bad := range []string{"", "AB", "TOOLONG", "R3F9A2B1C4D", "AB CD", "AB-CD"} {
+	// Nothing here is 3-15 plain letters and digits. "TOOLONG" and the old 11-character
+	// shape used to be on this list: the custom ceiling moved to 15, so they are
+	// legitimate codes now and belong in the accepted case below, not here.
+	for _, bad := range []string{"", "AB", "LIFECHANGER2026X", "AB CD", "AB-CD", "ABCDE.F", "abc_def"} {
 		if _, err := s.SetLinkCode(ctx, user, bad, codeAdmin); err == nil {
 			t.Errorf("SetLinkCode accepted %q", bad)
 		} else if errors.Is(err, referrals.ErrCodeTaken) {
 			t.Errorf("SetLinkCode(%q) reported a duplicate; want a validation error", bad)
 		}
+	}
+}
+
+// The other half of the requirement, and the half a 5-character ceiling hid: a code
+// an admin TYPES may be up to fifteen characters, which is what makes a word or a
+// campaign name usable. Asserted against the database rather than only the validator
+// because the columns are plain text with no length CHECK — the code is only really
+// fifteen characters wide if it is stored, read back, and resolved that way.
+func TestLiveDB_ReferralCode_AFifteenCharCustomCodeRoundTrips(t *testing.T) {
+	pool := poolOrSkip(t)
+	ctx := t.Context()
+	s := svc(pool)
+	user := newUser(t, ctx, pool)
+	code := freshLongCode(t, ctx, pool)
+
+	if len(code) != referrals.CodeMaxLen {
+		t.Fatalf("fixture %q is %d chars, want the ceiling %d", code, len(code), referrals.CodeMaxLen)
+	}
+	link, err := s.SetLinkCode(ctx, user, strings.ToLower(code), codeAdmin)
+	if err != nil {
+		t.Fatalf("SetLinkCode(%d chars): %v", len(code), err)
+	}
+	if link.Code != code {
+		t.Errorf("stored code = %q, want the normalised %s", link.Code, code)
+	}
+
+	// The console's read agrees, so the admin is not looking at a truncated value.
+	got, source, err := referrals.NewService(pool, nil).LookupCode(ctx, user)
+	if err != nil {
+		t.Fatalf("LookupCode: %v", err)
+	}
+	if got != code {
+		t.Errorf("LookupCode = %q (source %s), want %q", got, source, code)
+	}
+
+	// And the generator is unaffected by the wider ceiling: a freshly minted code is
+	// still the short, read-aloud shape.
+	fresh, err := s.GetOrCreateLink(ctx, newUser(t, ctx, pool))
+	if err != nil {
+		t.Fatalf("GetOrCreateLink: %v", err)
+	}
+	if len([]rune(fresh.Code)) != referrals.GeneratedCodeLen {
+		t.Errorf("generated code %q is %d chars, want %d — the custom ceiling must not lengthen the generator",
+			fresh.Code, len([]rune(fresh.Code)), referrals.GeneratedCodeLen)
 	}
 }
 
@@ -504,5 +599,107 @@ func TestLiveDB_ReferralCode_ReassigningYourOwnPlatformUsersCodeSucceeds(t *test
 	}
 	if link.Code != "OWNCO" {
 		t.Errorf("code = %q, want OWNCO", link.Code)
+	}
+}
+
+// THE REPORTED BUG. An account the console lists under "All users" that has no
+// auth.users row used to be un-mintable: the sweep's roster read user_profiles, and
+// both code tables refuse a row without an auth identity. Now the roster is the union
+// the console is built on, and the mint asks the database which namespace can hold the
+// result — so a targeted pass over exactly this account gives it a code.
+func TestLiveDB_ReferralCode_SweepMintsForAnAccountWithNoAuthRow(t *testing.T) {
+	pool := poolOrSkip(t)
+	ctx := t.Context()
+	s := svc(pool)
+	ghost := ghostAccount(t, ctx, pool)
+
+	// OnlyUserIDs: this is a shared development database, and a pass without the
+	// filter would mint codes for every other person's account that predates the
+	// feature. MinAge 0 because the floor exists to dodge an in-flight signup, and
+	// this fixture is not one.
+	minted, err := s.EnsureMissingCodes(ctx, referrals.CodeSweepOpts{
+		MinAge:      0,
+		Limit:       10,
+		OnlyUserIDs: []string{ghost},
+	})
+	if err != nil {
+		t.Fatalf("EnsureMissingCodes: %v (minted %d before failing)", err, minted)
+	}
+	if minted != 1 {
+		t.Fatalf("minted %d, want 1 — the roster still does not see a platform_users-only account", minted)
+	}
+
+	code, source, err := referrals.NewService(pool, nil).LookupCode(ctx, ghost)
+	if err != nil {
+		t.Fatalf("LookupCode after the sweep: %v — the console would still say \"No referral code yet\"", err)
+	}
+	if source != "platform_users" {
+		t.Errorf("source = %q, want platform_users: an account with no auth.users row cannot hold a canonical code", source)
+	}
+	if n := len([]rune(code)); n != referrals.GeneratedCodeLen {
+		t.Errorf("minted code %q is %d chars, want %d", code, n, referrals.GeneratedCodeLen)
+	}
+	// Exactly one claim, in the one namespace this account can write.
+	if claims := codeClaims(t, ctx, pool, code); len(claims) != 1 || claims[0] != "platform_users:"+ghost {
+		t.Errorf("claims on %q = %v, want only the platform_users row of %s", code, claims, ghost)
+	}
+
+	// Idempotent, because the sweep runs on a ticker: a second pass must leave the
+	// code the user was just given exactly where it is.
+	again, err := s.EnsureMissingCodes(ctx, referrals.CodeSweepOpts{MinAge: 0, Limit: 10, OnlyUserIDs: []string{ghost}})
+	if err != nil {
+		t.Fatalf("second pass: %v", err)
+	}
+	if again != 0 {
+		t.Errorf("second pass minted %d more codes for one account — it would re-roll a code someone is sharing", again)
+	}
+	var links, legacy int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.referral_links WHERE referrer_id=$1`, ghost).Scan(&links); err != nil {
+		t.Fatalf("count link rows: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.finance_referral_codes WHERE user_id=$1`, ghost).Scan(&legacy); err != nil {
+		t.Fatalf("count legacy rows: %v", err)
+	}
+	if links+legacy != 0 {
+		t.Errorf("a code row was written to a table whose FK to auth.users this account fails: %d link, %d legacy", links, legacy)
+	}
+}
+
+// The other surface of the same account: the admin edits its code. Before the fallback
+// this returned the raw FK error, which the console showed as a failed save — the
+// feature looked broken rather than unsupported.
+func TestLiveDB_ReferralCode_AdminCanSetACustomCodeOnAnAccountWithNoAuthRow(t *testing.T) {
+	pool := poolOrSkip(t)
+	ctx := t.Context()
+	s := svc(pool)
+	ghost := ghostAccount(t, ctx, pool)
+	code := freshLongCode(t, ctx, pool)
+
+	link, err := s.SetLinkCode(ctx, ghost, code, codeAdmin)
+	if err != nil {
+		t.Fatalf("SetLinkCode on a platform_users-only account: %v", err)
+	}
+	if link.Code != code {
+		t.Errorf("returned code = %q, want %q", link.Code, code)
+	}
+
+	got, source, err := referrals.NewService(pool, nil).LookupCode(ctx, ghost)
+	if err != nil || got != code || source != "platform_users" {
+		t.Fatalf("LookupCode = %q (source %q, err %v), want %q from platform_users", got, source, err, code)
+	}
+	if claims := codeClaims(t, ctx, pool, code); len(claims) != 1 || claims[0] != "platform_users:"+ghost {
+		t.Errorf("claims on %q = %v, want exactly one platform_users row", code, claims)
+	}
+
+	// Double-clicking save stays a no-op success on this path too.
+	if _, err := s.SetLinkCode(ctx, ghost, code, codeAdmin); err != nil {
+		t.Errorf("re-submitting the account's own code errored: %v", err)
+	}
+
+	// And the uniqueness rule is unchanged by the fallback: a second account may not
+	// be given a code this one holds.
+	other := ghostAccount(t, ctx, pool)
+	if _, err := s.SetLinkCode(ctx, other, code, codeAdmin); !errors.Is(err, referrals.ErrCodeTaken) {
+		t.Errorf("second account got %v, want ErrCodeTaken — the console would show one code on two user records", err)
 	}
 }

@@ -297,19 +297,32 @@ func (h *Handler) GetMe(c *gin.Context) {
 
 // Referral code shape — generation, normalisation and validation.
 // A referral code is READ ALOUD and TYPED IN by hand ("use my code 7KQ4M"), so
-// length and legibility are the whole design. The engine used to issue
-// "R" + hex(5 bytes) = 11 characters, which is unusable in that setting.
-// Codes are now 5 characters from a 27-symbol alphabet: A-Z and 0-9 minus every
-// character in a confusable pair — the letters O, I, L, S, Z and the digits 0,
-// 1, 5, 2. BOTH halves of each pair go: keeping the digit and dropping only the
-// letter still leaves a caller unsure which they heard. That is 27^5 ≈ 14.3
-// million codes. Short codes collide far more readily than 11-character ones
-// did, so every issuing path must retry on the unique index rather than assume
-// success.
+// length and legibility are the whole design — of a code the SYSTEM DRAWS. The
+// engine used to issue "R" + hex(5 bytes) = 11 characters, which is unusable in
+// that setting. Generated codes are 5 characters from a 27-symbol alphabet: A-Z
+// and 0-9 minus every character in a confusable pair — the letters O, I, L, S, Z
+// and the digits 0, 1, 5, 2. BOTH halves of each pair go: keeping the digit and
+// dropping only the letter still leaves a caller unsure which they heard. That is
+// 27^5 ≈ 14.3 million codes. Short codes collide far more readily than
+// 11-character ones did, so every issuing path must retry on the unique index
+// rather than assume success.
+//
+// An ADMIN-CHOSEN code is a different object and is measured differently. It is
+// typed once by the person picking it, and its whole value is that it can say
+// something — a campaign ("LIFECHANGER2026"), a flyer handle, a shop name — so
+// the custom ceiling is 15 characters over the full A-Z0-9 set. The generator
+// keeps the short, legible, read-aloud form. The two lengths are deliberately
+// SEPARATE constants: widening what an admin may enter must not silently widen
+// what every new account is issued, because the shared ceiling used to be the
+// only knob and one number served both jobs.
 
 const (
-	// CodeMaxLen is the ceiling for BOTH generated and admin-chosen codes.
-	CodeMaxLen = 5
+	// GeneratedCodeLen is the length of a code the system draws for an account.
+	// Shorter than CodeMaxLen on purpose: a random string has to be read aloud,
+	// a chosen one is remembered by the person who chose it.
+	GeneratedCodeLen = 5
+	// CodeMaxLen is the ceiling for an ADMIN-CHOSEN code.
+	CodeMaxLen = 15
 	// CodeMinLen keeps a custom code from being trivially guessable or blank.
 	CodeMinLen = 3
 
@@ -330,16 +343,16 @@ const (
 	codeAllowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
 
-// GenerateCode returns a random code of CodeMaxLen characters.
+// GenerateCode returns a random code of GeneratedCodeLen characters.
 // It uses crypto/rand with rejection-free modular selection via rand.Int, so the
 // distribution is uniform over the alphabet — a modulo of raw bytes would bias
 // toward the first 256%31 symbols, which for a guessable identifier is a real
 // (if small) weakness.
 func GenerateCode() (string, error) {
 	var b strings.Builder
-	b.Grow(CodeMaxLen)
+	b.Grow(GeneratedCodeLen)
 	max := big.NewInt(int64(len(codeAlphabet)))
-	for range CodeMaxLen {
+	for range GeneratedCodeLen {
 		n, err := rand.Int(rand.Reader, max)
 		if err != nil {
 			return "", fmt.Errorf("referrals: generate code: %w", err)
@@ -357,9 +370,10 @@ func NormalizeCode(raw string) string {
 	return strings.ToUpper(strings.TrimSpace(raw))
 }
 
-// ValidateCode checks an admin-supplied code's shape: 3-5 characters of A-Z0-9,
+// ValidateCode checks an admin-supplied code's shape: 3-15 characters of A-Z0-9,
 // already normalised. It accepts the FULL alphanumeric set, not the narrower one
-// the generator draws from — see codeAllowed for why.
+// the generator draws from, and it is wider than the generator's LENGTH too —
+// see GeneratedCodeLen and codeAllowed for why the two differ.
 // It does NOT check uniqueness; that needs the database and lives in the service.
 func ValidateCode(code string) error {
 	if code == "" {
@@ -477,6 +491,15 @@ func (s *RewardService) SetLinkCode(ctx context.Context, referrerID, rawCode, ac
 	// the one being replaced, which is the value the audit event has to carry.
 	prev, err := s.GetOrCreateLink(ctx, referrerID)
 	if err != nil {
+		// referral_links.referrer_id is a FK to auth.users, so an account with no
+		// auth row — an import, a seeded fixture, a signup that wrote its
+		// platform_users row and nothing else — cannot hold a canonical code at all.
+		// The admin still sees that account under "All users" and asked to set its
+		// code, so write it where it can live rather than failing the save; same
+		// uniqueness rule, same audit event, so the two paths cannot drift.
+		if isForeignKeyViolation(err) {
+			return s.setCodeOnAccountRecord(ctx, referrerID, code, actorID)
+		}
 		return nil, err
 	}
 
@@ -541,4 +564,65 @@ func (s *RewardService) SetLinkCode(ctx context.Context, referrerID, rawCode, ac
 		})
 	}
 	return &l, nil
+}
+
+// setCodeOnAccountRecord is SetLinkCode for an account that cannot hold a
+// referral_links row, i.e. one with no auth.users identity behind it. It keeps the
+// two rules that make the canonical path safe — the code is claimed by at most one
+// account in ANY namespace, and the value it replaced stays readable in the audit
+// stream — and changes only where the new value is stored.
+//
+// The write is unconditional for this account because an admin asked for it: unlike
+// the sweep, which must not move a code a user may be sharing, this is the rename.
+// It returns the same *Link the handler already serialises (code + referrerId); the
+// zero ID and timestamp are honest — there is no link row — and no caller reads them
+// on this path.
+func (s *RewardService) setCodeOnAccountRecord(ctx context.Context, referrerID, code, actorID string) (*Link, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("referrals: set account-record code: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // no-op once committed
+
+	owner, err := codeOwnerIn(ctx, tx, code)
+	if err != nil {
+		return nil, err
+	}
+	if owner != "" && owner != referrerID {
+		return nil, ErrCodeTaken
+	}
+
+	var before string
+	if e := tx.QueryRow(ctx,
+		`SELECT COALESCE(referral_code, '') FROM public.platform_users WHERE id = $1`,
+		referrerID).Scan(&before); e != nil {
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("referrals: set account-record code: read: %w", e)
+		}
+		before = ""
+	}
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE public.platform_users SET referral_code = $2, updated_at = now()
+		WHERE id = $1`,
+		referrerID, code)
+	if err != nil {
+		return nil, setCodeError(err, "set account-record code")
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, fmt.Errorf("referrals: set account-record code: no such account %s", referrerID)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("referrals: set account-record code: commit: %w", err)
+	}
+
+	if before != code {
+		s.emit(ctx, "referral.code.changed", map[string]any{
+			"referrer_id": referrerID,
+			"from":        before,
+			"to":          code,
+			"changed_by":  actorID,
+		})
+	}
+	return &Link{ReferrerID: referrerID, Code: code}, nil
 }

@@ -411,7 +411,8 @@ func (h *RewardHandler) AdminSetCode(c *gin.Context) {
 		return
 	case err != nil:
 		// Validation messages name the offending character on purpose — "invalid
-		// code" would leave an admin guessing which of five characters is wrong.
+		// code" would leave an admin guessing which of up to fifteen is wrong, or
+		// whether the length or the alphabet was the problem.
 		c.JSON(http.StatusBadRequest, gin.H{keyError: httperr.Msg(c, http.StatusBadRequest, err)})
 		return
 	}
