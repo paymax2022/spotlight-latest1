@@ -10,19 +10,29 @@ possible for the flagship money path (paid voting) because it is switched off at
 configuration layer. Grade: gateway **A**, collection **C** — see the scorecard.
 
 Short answer **at 12:25Z, after the fixes below**: paid voting is now switched ON at the
-configuration layer and has three priced packages, so the only thing between a customer and a
-live ₦ charge is that the contest has **zero contestants enrolled** — a business step, not a
-config one. The two Paystack card-checkout rails are mounted on the Go plane and on the Railway
+configuration layer and has three priced packages, so on the **web** plane the only thing between a
+customer and a live ₦ charge is that the contest has **zero contestants enrolled** — a business step,
+not a config one. The two Paystack card-checkout rails are mounted on the Go plane and on the Railway
 BFF; **www.spotlightng.com (cPanel) still refuses them with 503** until the flag file in this
 branch deploys. Monnify is removed, which also deletes the mock-as-payout-failover defect (D8).
 One new production gap found: the Railway BFF — the host the shipped mobile build points at —
 **has no `PAYSTACK_SECRET_KEY`** (D7). Row-by-row re-check is in §7; unverified claims stay in §5.
 
+Short answer **at 13:19Z, after reading the deployed variables (§7.2; the clock is the build
+endpoint's own arithmetic — `started_at 12:23:55Z` + `uptime_seconds 3323`, same commit
+`f3b5b4142`, no restart)**: the Go plane's key is **live-class and present** (`sk_live_***`), so
+collection was never blocked by the backend's credential. Three claims above needed correcting —
+app users are **two** steps from a charge, not one, because paid voting exists only in the BFF and
+that BFF has no secret; production utility billing is configured for the VTPASS **sandbox**, not
+merely "unprovable"; and the two production hosts carry **different live public keys** (D9), which
+the Paystack API could not adjudicate from here.
+
 **Where the work lives.** PR **#1222** `fix(payments): open the card rails in production and pin the
 Paystack origin` carries D1, D4, D5, the two estate proxy routes, the flag-file promotion, this
 report and `scripts/prod-payment-recheck.sh`. PR **#1224** `fix(finance): remove Monnify…` carries
 D8. Neither is merged as of writing, which is why the cPanel plane still answers 503 (§6.5) and why
-D2's remaining blocker is still open (§6.2).
+D2's remaining blocker is still open (§6.2). D6's sandbox finding and D9 are configuration and
+dashboard facts — no branch can carry them; they are §6.1–§6.8.
 
 ## 0. What was and was not done
 
@@ -33,6 +43,9 @@ D2's remaining blocker is still open (§6.2).
 | Live build identity + ancestry check | No Paystack dashboard access |
 | Source read of every gate on the money paths | No service-role key used, no DB writes |
 | Served-bundle crawl (16 chunks, 993,433 bytes) | No card tokenized, no refund issued |
+| Masked read of deployed Railway variables, 3 environments × 2 services (`railway variable list --json` piped straight into a projector that prints name/length/prefix-class only) | No raw variable value printed, redirected, or written to a file — including the failure branches |
+| Two outbound authenticated reads of the gateway (`GET api.paystack.co/integration`, `/balance`) with the deployed Go secret, plus a bogus-key control | No Paystack account data returned — both answered 403 for the real key **and** the bogus one, which is why §4 D9 stays open |
+| | No Railway variable written, rotated or deleted by me; §6.8's deletes are owner-run |
 
 Every probe used `{}` or a nil UUID body, so nothing was chargeable. The one initiate that
 reached business logic (`/api/v2/votes/paid/initiate`) failed at the config gate **before**
@@ -40,7 +53,9 @@ the `vote_transactions` insert and before any Paystack call, so no abandoned tra
 was created. (Re-check at 12:20Z: that same probe now stops at *Contestant not found*, which is
 also before the insert — see §7.)
 
-Observation windows: 2026-12-02 ~08:15–08:35 UTC (original), ~11:45–12:25 UTC (re-verification).
+Observation windows: 2026-12-02 ~08:15–08:35 UTC (original), ~11:45–12:25 UTC (re-verification),
+and two later single sweeps whose clocks come from the build endpoint itself rather than this
+machine — 12:59:35Z (§7.1) and 13:19:18Z (§7.2).
 
 ## 1. Build identity (what the probes actually ran against)
 
@@ -60,7 +75,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | # | Layer | Verdict | Evidence |
 |---|---|---|---|
 | 1 | Paystack reachable from prod | ✅ green | `api.paystack.co` → `401 No Authorization Header was found` (positive control) |
-| 2 | Go plane has a usable secret key | ✅ green | `/api/finance/mobility/rides/paystack/initiate` → **401**, and that route is registered only `if paystackClient != nil && cfg.FeatureTransportPaystackCheckoutEnabled` (`finance_routes.go:2563`); `paystackClient` is set only `if cfg.PaystackSecretKey != ""` (`finance_routes.go:261-265`) |
+| 2 | Go plane has a usable secret key | ✅ green | **Direct read (§7.2): `sk_live_***`, len 48.** Behavioural corroboration unchanged: `/api/finance/mobility/rides/paystack/initiate` → **401**, and that route is registered only `if paystackClient != nil && cfg.FeatureTransportPaystackCheckoutEnabled` (`finance_routes.go:2563`); `paystackClient` is set only `if cfg.PaystackSecretKey != ""` (`finance_routes.go:261-265`) |
 | 3 | Next plane has a usable secret key | ✅ green | `POST /api/webhooks/paystack` with a bogus signature → **401 `invalid signature`**, not 500 `signature verification unavailable`; the 500 branch is the code path taken when the key is absent |
 | 4 | Key is well-formed (`sk_`) | ✅ green (indirect) | `config.go:1445` `prefix(...,"sk_",...)` appends to `problems`, and `Validate()` returns an error for any problem when `IsProd()` (`config.go:1610`), which `cmd/server/main.go:26` turns into `log.Fatalf` — prod is up, so the value is not a placeholder and starts with `sk_` |
 | 5 | Webhook receivers live on both planes | ✅ green | Go `POST /api/webhooks/paystack/go` → **401**; Next `/api/webhooks/paystack` → **401** |
@@ -76,8 +91,9 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed** | `POST /api/webhooks/monnify/go` → 404 (was already absent: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by PR (D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
 | 17 | A real ₦ charge credited | ⛔ **not proven** | needs one authenticated live charge + refund, or the Paystack dashboard |
-| 18 | Railway BFF holds a Paystack secret | ❌ **no** (new, D7) | `POST /api/webhooks/paystack` → **500 `signature verification unavailable`** on `frontend-web-production-9259`, **401 `invalid signature`** on www. Same code, different environment — and `eas.json:65` bakes the Railway host into the shipped app |
-| 19 | VTPASS (utility bills) live-vs-sandbox | ⚠️ unprovable from outside (new, D6) | `GET /api/v1/utility/categories` → 401 on both planes; the only VTPASS pairing visible from this machine is `VTPASS_ENVIRONMENT=SANDBOX` in `mobile-app/reactnative/.env.production:158` and `.env:156` |
+| 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
+| 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
+| 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -99,8 +115,15 @@ Those were four independent blockers in series, matching
 `frontend-web/src/server/voting/paid-vote.service.ts:48-79`:
 `assertVotingOpen` → `paidVotingEnabled` → package lookup (`getPackageById` 404s on an empty
 table; `getBaseVoteRate` 400s `No vote packages configured`) → contestant 404 (zero
-contestants). Three are cleared. **Enrolling contestants is the only step left, and it is a
-product action, not a configuration one** — no flag in this repository can create a contestant.
+contestants). Three are cleared. **Enrolling contestants is the only step left on the web plane,
+and it is a product action, not a configuration one** — no flag in this repository can create a
+contestant. One caveat that §3's own table cannot show: paid voting has no Go implementation at
+all (`grep -rn "votes/paid" backend/internal` → no match; the routes exist only as
+`frontend-web/app/api/v2/votes/paid/{initiate,verify}`), so on the Railway BFF the same initiate
+would still stop at `payment/paystack.ts:11-14` → `ApiError('Paystack is not configured', 500)`
+because that service has no secret key (D7, confirmed by direct read in §7.2). For **app** users,
+whose build is pinned to that host by `eas.json:65`, enrolment is therefore *not* the last gate —
+§6.3 is co-equal with it.
 
 `pkg.amount` is naira-major (`paid-vote.service.ts:125` sends `Math.round(amountExpected * 100)`
 to Paystack), so Starter Pack is a real **₦1,000 for 10 votes (₦100/vote)** — the figure the
@@ -207,6 +230,11 @@ reaches the app and someone reading those files will assume they do; (b) if prod
 SANDBOX, every airtime/data/electricity purchase is a fabricated fulfilment against real money.
 Not fixed here — it needs the deployed variable class read (`railway variable list` masked, §6.1)
 and a product decision. The three names should move out of the mobile app repo entirely.
+**Update after §7.2: that read has now been done, and consequence (b) is the deployed state on both
+Railway production services** — `VTPASS_ENVIRONMENT` is `sandbox` on `backend` and `SANDBOX` on
+`frontend-web`, which `vtpass.ts:65-68` treats identically. Only the cPanel value and the product
+decision stay open; the consequence (a) reading is unchanged (no `EXPO_PUBLIC_` prefix, so those
+mobile-repo names never reach the app).
 
 **D7 — the Railway `frontend-web` production service has no `PAYSTACK_SECRET_KEY`, and it is the
 host the shipped mobile build talks to.** Same route, same build, two answers:
@@ -241,6 +269,24 @@ applied migration's `CHECK (provider IN ('paystack','monnify'))` stays (checksum
 row already persisted as `provider='monnify'` now fails closed with "provider not registered"
 while still holding funds — that needs a data reconciliation, not a merge.
 
+**D9 — the two production Railway services hold *different* live Paystack public keys.** Read
+masked from the deployed variables (§7.2): `backend` and `frontend-web` each carry a
+`PAYSTACK_PUBLIC_KEY` of length 48 with the `pk_live_` class, and **the two values are not equal**.
+On staging the same two services carry the *same* `pk_test_…` value, so this is not how the pair is
+normally configured. If they belong to two different Paystack integrations, the failure mode is
+silent and money-shaped: a checkout opened with the other integration's public key cannot be
+verified with this one's secret (verification answers "record does not exist"), settlement webhooks
+arrive for whichever account owns the transaction, and revenue splits across two dashboards with no
+error in any log line. This report cannot decide which case it is. `GET https://api.paystack.co/integration`
+and `/balance` with the deployed secret both return **HTTP 403** — and a deliberately bogus
+`sk_live_000…` returns the *same* 403 with the same empty body, so the control shows the endpoint
+tells us nothing and no key-validity claim may be built on it. Close it in the Paystack dashboard
+(Settings → API Keys, per integration) or from a browser session inside the account: confirm both
+public keys resolve to one integration, and if they do not, decide which one is canonical and set
+the other service to it. Ordering matters: fix this **before** the ₦1,000 authorization charge
+(§6.6), because a charge that succeeds against the wrong integration looks like a success here and
+only shows up as an unverifiable transaction later.
+
 **One thing the CI gates caught that this report did not.** #1222's first head went red on the
 required `frontend-web (regression + money + contract + tsc + lint)` lane and on
 `Visitor & Election CI / contract-check`, both for the same reason: `contract-check.mjs` walks
@@ -253,14 +299,18 @@ is two commands: `node scripts/contract-check.mjs` from `frontend-web/`, and
 
 ## 5. What remains unprovable from here
 
-1. **Live vs test key mode.** Both `sk_live_…` and `sk_test_…` satisfy every observable above.
-   Production values live only in Railway (Go) and the cPanel app's env (Next); all local
-   `.env` files are test-class. The only ways to close this: read the Railway variables, or
-   the Paystack dashboard's live/test toggle, or one real charge.
+1. **Whether the live key is *valid*, and what class the cPanel host holds.** Narrowed by §7.2: the
+   mode question is closed for the Railway plane — Go is `sk_live_***`, the BFF has none. What is
+   still unprovable is that a `sk_live_***` is enabled, unpaused and belongs to the same integration
+   as the public keys (D9): Paystack's own `/integration` and `/balance` answered 403 for the
+   deployed key *and* for a deliberately bogus one, so they gave no signal at all. The cPanel env is
+   readable only over SSH (§6.1). Remaining closes: the dashboard, or one real charge (§6.6).
 2. **End-to-end credit.** No successful `verifyAndCreditPaidVote` has been observed today. At
    08:35Z the reason was structural (`totalVotes: 0`, zero packages, nothing to buy); at 12:25Z the
-   packages exist and the reason is `contestantCount: 0` — still no customer-reachable path, but
-   one business action away instead of three.
+   packages exist and the reason is `contestantCount: 0`. For a **web** visitor that is one business
+   action from a completed charge; for an **app** user it is two — enrolment (§6.2) plus the BFF
+   secret (§6.3), because paid voting is implemented only in the BFF and `eas.json:65` pins the app
+   to the host with no secret.
 3. **Ledger integrity under real load**, refund rails (`PAYSTACK_REFUND…`,
    `ADMIN_REVERSAL_PAYSTACK_REFUND`), and the reconcile/recover cron actually draining.
 
@@ -289,11 +339,15 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    take real money and every "payment failed" report since then is explained. Do not run this with
    `-k/--kv`, and never redirect the raw `--json` to a file. Repeat with
    `--service frontend-web-production-9259`: D7 predicts it returns `NOT SET`.
+   **Done — results in §7.2.** D7's prediction held (`NOT SET` on `frontend-web`, `sk_live` on
+   `backend`), and the same read surfaced D9 and the sandbox `VTPASS_ENVIRONMENT`. The command is
+   kept here because it is the only way to re-check after a rotation.
 
-2. **Enrol contestants for Open Mic (`d0067d41-6d28-4295-841b-b2ba79b0a21b`).** This is the only
-   remaining blocker on the flagship path: the config gate passes, three priced packages are
+2. **Enrol contestants for Open Mic (`d0067d41-6d28-4295-841b-b2ba79b0a21b`).** This is the last
+   blocker on the web plane: the config gate passes, three priced packages are
    active, and the initiate now dies at *Contestant not found*. No flag or migration can do this —
    it is the admin "add applicant/contestant" action, or approving the Open Mic applications.
+   App users are gated by step 3 as well, because paid voting has no Go implementation (§3).
    While there are zero contestants, also decide whether `freeVotingEnabled: false` is intended:
    with `contestantCount: 0` the contest page currently offers a visitor nothing to do (D2).
 
@@ -333,6 +387,35 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    needs no contest data at all. Then verify the credit landed (`GET /api/finance/wallet/balance`,
    or a `vote_transactions` row reaching `payment_status=successful` + `vote_credit_status=credited`),
    confirm the row in the Paystack dashboard against the reference prefix, and refund it.
+
+7. **Decide which Paystack integration is canonical (D9) — before step 6, not after.** Both
+   production services hold a 48-character `pk_live_***` value and they are not the same value. In
+   the Paystack dashboard (each integration → Settings → API keys) compare both against the
+   `sk_live_***` that `backend` uses. If the two public keys belong to one integration, nothing to
+   do; if not, set the odd service to the canonical pair and redeploy that service. A charge
+   authorized against the wrong integration looks like a success in this report's probes and only
+   shows up later as a transaction nobody can verify.
+
+8. **Delete the Monnify variables once #1224 lands.** `MONNIFY_API_KEY` (`MK_TEST_***`),
+   `MONNIFY_SECCRET_KEY`, `MONNIFY_BASE_URL` (`https://sandbox.monnify.com`) and
+   `MONNIFY_WALLET_ACCOUNT_NUMBER` are set on production **and** staging, on both services — a
+   test-class payout credential parked in production. #1224 removes the reader, not the value:
+
+   ```bash
+   for k in MONNIFY_API_KEY MONNIFY_SECCRET_KEY MONNIFY_BASE_URL MONNIFY_WALLET_ACCOUNT_NUMBER; do
+     railway variable delete "$k" \
+       --project e7dca861-3667-4d9a-8090-6d2f4d179ec2 \
+       --environment production --service backend
+   done
+   ```
+
+   Repeat the loop for `--service frontend-web`, and for `--environment staging` on both services.
+   The verb takes **one positional key per invocation** (`railway variable delete <KEY>`; there is
+   no `--key` flag, verified against 5.71.0's `--help`), so the loop is the shape, not a convenience.
+   Delete the same names from the cPanel env too. Verify with the masked reader from step 1 that all
+   four report `NOT SET`.
+   Separately, the rows any past Monnify payout wrote still carry `provider='monnify'` and now fail
+   closed (§4 D8) — that is a data reconciliation with the funds position in hand, not a merge.
 
 Reproduce any row of the scorecard, or the whole §7 re-check, with:
 
@@ -417,5 +500,63 @@ The blast radius is those two calls only. Every other probe passes its body expl
 which is valid JSON before the fix and after it, and the raw-curl real-package block at the end
 never went through `probe()`. The bug could corrupt only a caller-supplied body, and the script
 supplies one in exactly two places — so no other row of §5 or §7 is in doubt.
+
+### 7.2 §6.1's masked variable read, executed here — four things it settles and two it opens
+
+`railway` 5.71.0, authenticated as the account owner, project `spotlight-platform`
+(`e7dca861-3667-4d9a-8090-6d2f4d179ec2`), services `backend 70de07d8…`, `frontend-web dda6372c…`,
+`frontend-admin c4f1086e…` — the same three ids the release matrix pins (`Spotlight-Latest` is a
+Redis-only project and was ruled out first). `variable list --json` was piped straight into a
+projector that prints only key name, length and prefix class; nothing raw was echoed, written to a
+file, or redirected. The projector itself was exercised on synthetic payloads first, and the
+failure branch prints a byte count rather than the body.
+
+| environment | service | `PAYSTACK_SECRET_KEY` | `PAYSTACK_PUBLIC_KEY` | restaurant flag | estate flag | `VTPASS_ENVIRONMENT` |
+|---|---|---|---|---|---|---|
+| production | backend | `sk_live_***` len 48 | `pk_live_***` len 48 | `true` | `true` | `sandbox` |
+| production | frontend-web | **NOT SET** | `pk_live_***` len 48 — **a different value** | `true` | `true` | `SANDBOX` |
+| staging | backend | `sk_test_***` len 48 | `pk_test_***` len 48 | `true` | NOT SET | (not probed) |
+| staging | frontend-web | `sk_test_***` len 48 | `pk_test_***` len 48 — **same value as its backend** | NOT SET | NOT SET | (not probed) |
+| development | backend, frontend-web | NOT SET | NOT SET | NOT SET | NOT SET | (not probed) |
+
+**Settled 1 — D7 is now a direct read, not an inference.** The production Railway BFF has no
+`PAYSTACK_SECRET_KEY` variable at all, while it does carry a live-class public key. The 500 on
+`/api/webhooks/paystack` was a correct symptom of that absence, so §6.3 is not a hardening step:
+it is the gate.
+
+**Settled 2 — the card rails this PR ships are genuinely chargeable, and estate needs no flag
+write on the Go plane.** Both new routes are pure proxies (`proxyToGoBackend` at
+`…/paystack/initiate/route.ts:16` for restaurant and `:29` for estate), and the deployed Go service
+already has `sk_live_***` plus `FEATURE_RESTAURANT_PAYSTACK_CHECKOUT_ENABLED=true` and
+`FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED=true`. The BFF's missing secret therefore does not
+block these two rails — it blocks only the rails implemented *inside* the BFF (§4 D7's list).
+
+**Settled 3 — D6 closes for the Railway plane: production utility billing is pointed at the VTPASS
+sandbox.** `VTPASS_ENVIRONMENT` is exactly 7 characters on both production services — `sandbox` on
+backend, `SANDBOX` on frontend-web — and `src/server/utility/adapters/vtpass.ts:65-68` reads it
+case-insensitively, so both mean sandbox. What §4 D6 could only warn about is now the deployed
+configuration: on that plane an airtime/data/electricity purchase that reached VTPASS would receive
+a sandbox fulfilment. Whether money was ever taken for one is a separate question — the Railway BFF
+cannot even initialize the charge without its secret (§4 D7), so the reachable combinations are
+"500 before charging" on Railway and "sandbox fulfilment against a live charge" on any host that
+does have a secret. The cPanel host's value is still unreadable from here, so §6.1's SSH half and
+the ledger question in §5 stay open.
+
+**Settled 4 — staging's deployed flags are not in parity with the repo, and no CI gate can see it.**
+`FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED` is unset on *both* staging services and restaurant
+is unset on staging `frontend-web`, while the repo's flag file declares both. `check-prod-flag-parity.sh`
+compares committed files against each other, never against Railway, so it is green over this gap by
+design. A staging run of the estate rail would answer 503 for a reason no gate reports.
+
+**Opened 1 — D9 (§4): the two production services carry different live public keys**, while the two
+staging services share one. The automated tie-break is unavailable: `GET /integration` and
+`GET /balance` with the deployed secret both answer HTTP 403, and a deliberately bogus
+`sk_live_000…` answers the identical 403 with an identical empty body — a control that proves the
+endpoint carries no signal, so no key-validity or account-identity claim may be built on it.
+
+**Opened 2 — a test-class Monnify credential was deployed to production.** `MONNIFY_API_KEY` is
+`MK_TEST_***` (len 18) with `MONNIFY_BASE_URL=https://sandbox.monnify.com` on both production
+services, next to the misspelt `MONNIFY_SECCRET_KEY`. #1224 deletes the code that reads them; the
+variables themselves are an owner delete (§6.8).
 
 
