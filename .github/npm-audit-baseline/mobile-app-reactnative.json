@@ -1,7 +1,7 @@
 {
   "workspace": "mobile-app/reactnative",
-  "reviewed": "2026-11-18",
-  "why": "follow-redirects (resolved 2026-10-23): axios's follow-redirects@^1.16.0 range now resolves to 1.16.1, which patches GHSA-q3jh-wrc6-jgq8 and GHSA-8r9p-f939-6h3c (also trivy CVE-2026-111755/111756); the lockfile was bumped and the two entries removed. image-size is only fixable by a framework major upgrade — expo@57 + react-native@0.72 — which is a migration, not a patch. It's BUILD-TIME tooling reached through metro/expo (image-size parser DoS), not a runtime path an external caller reaches. Tracked for the framework-upgrade work; the gate fails on anything NOT listed here. postcss/decode-uri-component/@xmldom/xmldom/uuid were previously accepted here too, but are now forced to patched versions via package.json overrides (trivy findings #83-88) and removed from this list — a baselined entry that has disappeared fails the gate on purpose, so don't re-add them without re-verifying the override still resolves. node-forge (RESOLVED 2026-11-02): the 2026-10-02 entry recorded 'No patched release exists (1.4.0 is latest; package unmaintained)' and was correct then, but 1.4.1 and 1.4.2 have since been published, so that reasoning no longer holds and the entry was dropped. GHSA-86w9-cpqp-85rv and the HIGH set that landed since — GHSA-7wch-p9px-956x, GHSA-jc66-7q78-782g, GHSA-8hrf-8g6f-7xwp, GHSA-hqq3-7jhf-c5jx, GHSA-5x38-2vff-x55p — all affect <=1.4.0 and are patched at 1.4.2, which package.json now forces via overrides (node-forge reached only through @expo/cli and @expo/code-signing-certificates, i.e. build/publish-time tooling). Same override mechanism raised decode-uri-component 0.5.0 -> 0.5.1 (GHSA-qr28-fpjm-wq7f, DoS via quadratic percent-decoding) and follow-redirects 1.16.1 -> 1.16.2 (GHSA-mrwp-f3q8-3g9p, cross-origin header leak on redirect); these three were the 7 remaining trivy HIGH findings in the lockfile, which is why the trivy-fs job and this one had the same root cause. braces (removed 2026-10-23): GHSA-vfj7-8cjw-p6xm was withdrawn by GitHub on 2026-10-23, so npm audit no longer reports it and the gate would fail on the stale entry. picomatch (added 2026-11-17, removed 2026-11-18): GHSA-fc5q-39xc-vjpf / CVE-2026-112366 (ReDoS through single-branch repeated extglobs, published 2026-10-19) was withdrawn by GitHub on 2026-11-18 (advisory updated 15:38:58Z, title now reads 'Withdrawn Advisory: …') — npm audit stopped reporting it while the lockfile still resolves picomatch@4.0.7 under @expo/cli, @expo/metro-config and tinyglobby plus 2.3.2 at top level, so the stale-entry check failed on every pull_request merge ref until the entry was deleted, exactly like braces above. At acceptance time the reasoning was: no patch existed for <= 4.0.7 (then npm's latest) and nothing under app/ or src/ imports picomatch directly; if GitHub re-publishes the advisory, this red returns with that reasoning attached.",
+  "reviewed": "2026-12-02",
+  "why": "follow-redirects (resolved 2026-10-23): axios's follow-redirects@^1.16.0 range now resolves to 1.16.1, which patches GHSA-q3jh-wrc6-jgq8 and GHSA-8r9p-f939-6h3c (also trivy CVE-2026-111755/111756); the lockfile was bumped and the two entries removed. image-size is only fixable by a framework major upgrade \u2014 expo@57 + react-native@0.72 \u2014 which is a migration, not a patch. It's BUILD-TIME tooling reached through metro/expo (image-size parser DoS), not a runtime path an external caller reaches. Tracked for the framework-upgrade work; the gate fails on anything NOT listed here. postcss/decode-uri-component/@xmldom/xmldom/uuid were previously accepted here too, but are now forced to patched versions via package.json overrides (trivy findings #83-88) and removed from this list \u2014 a baselined entry that has disappeared fails the gate on purpose, so don't re-add them without re-verifying the override still resolves. node-forge (RESOLVED 2026-11-02): the 2026-10-02 entry recorded 'No patched release exists (1.4.0 is latest; package unmaintained)' and was correct then, but 1.4.1 and 1.4.2 have since been published, so that reasoning no longer holds and the entry was dropped. GHSA-86w9-cpqp-85rv and the HIGH set that landed since \u2014 GHSA-7wch-p9px-956x, GHSA-jc66-7q78-782g, GHSA-8hrf-8g6f-7xwp, GHSA-hqq3-7jhf-c5jx, GHSA-5x38-2vff-x55p \u2014 all affect <=1.4.0 and are patched at 1.4.2, which package.json now forces via overrides (node-forge reached only through @expo/cli and @expo/code-signing-certificates, i.e. build/publish-time tooling). Same override mechanism raised decode-uri-component 0.5.0 -> 0.5.1 (GHSA-qr28-fpjm-wq7f, DoS via quadratic percent-decoding) and follow-redirects 1.16.1 -> 1.16.2 (GHSA-mrwp-f3q8-3g9p, cross-origin header leak on redirect); these three were the 7 remaining trivy HIGH findings in the lockfile, which is why the trivy-fs job and this one had the same root cause. braces (removed 2026-10-23): GHSA-vfj7-8cjw-p6xm was withdrawn by GitHub on 2026-10-23, so npm audit no longer reports it and the gate would fail on the stale entry. picomatch (added 2026-11-17, removed 2026-11-18): GHSA-fc5q-39xc-vjpf / CVE-2026-112366 (ReDoS through single-branch repeated extglobs, published 2026-10-19) was withdrawn by GitHub on 2026-11-18 (advisory updated 15:38:58Z, title now reads 'Withdrawn Advisory: \u2026') \u2014 npm audit stopped reporting it while the lockfile still resolves picomatch@4.0.7 under @expo/cli, @expo/metro-config and tinyglobby plus 2.3.2 at top level, so the stale-entry check failed on every pull_request merge ref until the entry was deleted, exactly like braces above. At acceptance time the reasoning was: no patch existed for <= 4.0.7 (then npm's latest) and nothing under app/ or src/ imports picomatch directly; if GitHub re-publishes the advisory, this red returns with that reasoning attached.tar (reviewed 2026-12-02, 18 entries): GHSA-37g9-w4hg-h9qr (ws memory-exhaustion DoS) is FIXED, not baselined \u2014 package-lock.json now resolves ws 6.2.6->6.2.7, 7.5.13->7.5.14 and 8.22.2->8.23.1 via `npm update --package-lock-only ws`; all three are in-range bumps of the declared ^6.2.3 / ^7.5.10 / ^8.12.1 and every one is past the advisory's fixed event (6.2.7, 7.5.14, 8.23.0), so nothing here accepts ws risk. tar is the residual and it is framework-gated, not patch-gated. The only tar version satisfying every range above is >= 8.0.2: 7.5.24 exists but stays inside '>=7.5.22 <8.0.0' (GHSA-25mm, GHSA-6wwr, GHSA-72fp, GHSA-98v3) and inside every '<8.0.0' range, and a downgrade to 7.5.21 re-opens GHSA-ph3c (>=7.0.0 <7.5.24). tar@8.0.5 sets engines node>=22 while this workspace's toolchain is pinned to Node 20 \u2014 security.yml:162 (the audit job itself), mobile-eas.yml:51 (eas update / eas build) and visitor-election-ci.yml:73 (npx expo export) \u2014 and forcing a MAJOR through `overrides` is outside what this file has ever accepted: the existing overrides (node-forge 1.4.2, decode-uri-component 0.5.1, follow-redirects 1.16.2) are all in-range patch/minor bumps. The single consumer is @expo/cli@54.0.28 \u2014 pinned EXACTLY by expo@54.0.38, which is the newest stable 54.0.x, so no in-range SDK-54 bump helps (verified: @expo/cli@54.0.30 is a 404) \u2014 and it declares tar@^7.5.2. @expo/cli dropped the tar dependency entirely by 55.0.37, so the real fix is the same Expo SDK major already tracked above for image-size. Reachability: @expo/cli uses tar at two call sites only, both `tar.extract({cwd,filter,onentry,strip}, fileList)` in build/src/utils/npm.js and build/src/utils/tar.js \u2014 npm-tarball/template extraction at build time, on archives fetched from the registry over HTTPS; no app runtime path imports tar. One carried entry, GHSA-p96f-8xj2-g85p, is moderate at the advisory level but is reported by a high-severity parent node, and the gate keys on package|GHSA from the parent, so it must be listed or the lane stays red. This is accepted as unfixable-without-the-SDK-major, NOT as harmless; when expo moves to 55+ the stale-entry check will fire on all 18 and they must be deleted, not carried forward.",
   "accepted": [
     {
       "package": "image-size",
@@ -14,6 +14,114 @@
       "ghsa": "GHSA-w3rx-r6r6-pgpr",
       "severity": "high",
       "title": "image-size: ICNS parser allows denial of service through an infinite loop"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-25mm-r35j-6hgm",
+      "severity": "high",
+      "title": "node-tar UnpackSync never completes sync-stream extraction after any failing entry (PEND/UNPEND imbalance)"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-3wwj-8j6r-q339",
+      "severity": "high",
+      "title": "node-tar: Symlink containment bypass via chained symlinks lets tar.x() create links that resolve outside the extraction directory (regression since 7.5.5)"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-4pf9-5fpx-xmr6",
+      "severity": "high",
+      "title": "node-tar: Symlink target escapes the extraction directory through an in-archive symlink chain"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-6wwr-g865-f46r",
+      "severity": "high",
+      "title": "node-tar: Nested symlink target can escape node-tar extraction root"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-72fp-85cc-g945",
+      "severity": "high",
+      "title": "node-tar crashes the process with an uncaught exception on a 4-byte zstd magic header when the Node runtime lacks native zstd"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-7c32-79xj-j3jp",
+      "severity": "high",
+      "title": "node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-98v3-7xjr-fg83",
+      "severity": "high",
+      "title": "node-tar async extraction deadlocks permanently when an entry's linkpath is a hierarchical relative of its own path"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-ffhw-4r4q-5cwv",
+      "severity": "high",
+      "title": "node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-gvrf-jx37-rjv5",
+      "severity": "high",
+      "title": "node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-hqgx-p3r3-2cfg",
+      "severity": "high",
+      "title": "node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-jmj2-9c5q-vw73",
+      "severity": "high",
+      "title": "node-tar: Symlink linkpath containment bypass via entry paths ending in '/.'"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-mhqm-9wj8-w7r4",
+      "severity": "high",
+      "title": "node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check)"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-mpg7-vg3p-wc3m",
+      "severity": "high",
+      "title": "node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite \u2192 npm postinstall RCE on Windows)"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-p96f-8xj2-g85p",
+      "severity": "moderate",
+      "title": "node-tar: ReadEntry pending PAX size reapplication permits metadata-body file smuggling "
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-ph3c-p786-j4rp",
+      "severity": "high",
+      "title": "node-tar: Non-finite PAX size (Infinity) bypasses validation, causing extraction entry loss and an uncaught exception when re-packing"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-qv2w-fc3h-pm27",
+      "severity": "high",
+      "title": "node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-rgjp-p5j7-w36x",
+      "severity": "high",
+      "title": "node-tar parses PAX extended headers by newline-splitting instead of length-delimiting, causing record dropping and forged-field injection"
+    },
+    {
+      "package": "tar",
+      "ghsa": "GHSA-wpwg-r92p-fjjh",
+      "severity": "high",
+      "title": "node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes"
     }
   ]
 }
