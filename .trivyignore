@@ -62,3 +62,72 @@ CVE-2025-71330
 GHSA-q3jh-wrc6-jgq8
 GHSA-8r9p-f939-6h3c
 CVE-2024-28849
+
+# node-tar (reviewed 2026-12-02, 17 advisories) — HIGH symlink-escape / DoS / framing
+#   families in `tar`, reached ONLY through `@expo/cli@54.0.28` in
+#   mobile-app/reactnative/package-lock.json (resolved tar 7.5.24; measured: `tar` is
+#   declared by @expo/cli alone — `tar: ^7.5.2` — and appears in exactly ONE lockfile of
+#   the four this scan walks: root, frontend-web and frontend-admin have no `tar` entry at
+#   all, so nothing outside mobile is being silenced here).
+# Every one of them is fixed only in 8.0.0 (GHSA-7c32-79xj-j3jp needs 8.0.2), so there is
+#   no in-range 7.x release that clears any of it — 7.5.24 was taken (from 7.5.22) because
+#   it does clear GHSA-ph3c-p786-j4rp, and it is the newest 7.x that installs under the
+#   Node-20 toolchain this lane and mobile-eas.yml pin.
+# Forcing 8.x through `overrides` was tried and reverted: PR #1223 landed
+#   `"tar": "^8.0.2"`, cleared all 16 findings, and broke the product — @expo/cli's
+#   extractNpmTarballAsync calls tar 7's callback API, so `expo prebuild` dies with
+#   `TypeError: extract needs input or file` at @expo/cli/build/src/utils/npm.js:187 and
+#   never generates ios/ (mobile-app/reactnative gitignores ios/ and android/, so CNG runs
+#   on every native build). Reverted by #1227; `mobile (expo prebuild smoke)` (landed in
+#   #1231) is the lane that now catches that class of override before it reaches main.
+# Reachability: @expo/cli requires tar at two call sites only, both `tar.extract(...)` —
+#   build/src/utils/npm.js:77 and build/src/utils/tar.js:19 (grep-verified against the
+#   installed 54.0.28) — i.e. build-time extraction of npm/template tarballs fetched from
+#   the registry over HTTPS. No app runtime path imports tar.
+# Accepted as unfixable-without-the-SDK-major, NOT as harmless. Removal trigger: Expo SDK 55
+#   (`@expo/cli` >= 55.0.37 drops the tar dependency entirely), the same upgrade already
+#   tracked for image-size in .github/npm-audit-baseline/mobile-app-reactnative.json. When it
+#   lands, delete this block: the npm-audit gate already fails on a stale entry, and stale
+#   .trivyignore lines fail silently, which is worse.
+# Mirror of the 17 `tar` identities baselined for the required `npm audit
+#   (mobile-app/reactnative)` lane (reviewed 2026-12-02). GHSA-p96f-8xj2-g85p is moderate at
+#   the advisory level and therefore does not affect this job's exit code under
+#   `severity: HIGH,CRITICAL`; it is listed so the two mechanisms stay one-to-one and so the
+#   set still matches if the severity filter widens.
+# Scoping caveat, same as DS-0002/DS-0026 above: .trivyignore cannot bind an id to a path, so
+#   if a future lockfile pulls a vulnerable node-tar these ids silence it too — re-check
+#   `git grep -l '"node_modules/tar"' -- '*package-lock.json'` before trusting the set.
+GHSA-25mm-r35j-6hgm
+CVE-2026-140252
+GHSA-3wwj-8j6r-q339
+CVE-2026-140250
+GHSA-4pf9-5fpx-xmr6
+CVE-2026-140249
+GHSA-6wwr-g865-f46r
+CVE-2026-140248
+GHSA-72fp-85cc-g945
+CVE-2026-140241
+GHSA-7c32-79xj-j3jp
+CVE-2026-140240
+GHSA-98v3-7xjr-fg83
+CVE-2026-140251
+GHSA-ffhw-4r4q-5cwv
+CVE-2026-140239
+GHSA-gvrf-jx37-rjv5
+CVE-2026-140247
+GHSA-hqgx-p3r3-2cfg
+CVE-2026-140246
+GHSA-jmj2-9c5q-vw73
+CVE-2026-140245
+GHSA-mhqm-9wj8-w7r4
+CVE-2026-140244
+GHSA-mpg7-vg3p-wc3m
+CVE-2026-140238
+GHSA-p96f-8xj2-g85p
+CVE-2026-140237
+GHSA-qv2w-fc3h-pm27
+CVE-2026-140236
+GHSA-rgjp-p5j7-w36x
+CVE-2026-140235
+GHSA-wpwg-r92p-fjjh
+CVE-2026-140234
