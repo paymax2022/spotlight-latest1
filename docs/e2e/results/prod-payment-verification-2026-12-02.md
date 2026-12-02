@@ -18,6 +18,12 @@ branch deploys. Monnify is removed, which also deletes the mock-as-payout-failov
 One new production gap found: the Railway BFF — the host the shipped mobile build points at —
 **has no `PAYSTACK_SECRET_KEY`** (D7). Row-by-row re-check is in §7; unverified claims stay in §5.
 
+**Where the work lives.** PR **#1222** `fix(payments): open the card rails in production and pin the
+Paystack origin` carries D1, D4, D5, the two estate proxy routes, the flag-file promotion, this
+report and `scripts/prod-payment-recheck.sh`. PR **#1224** `fix(finance): remove Monnify…` carries
+D8. Neither is merged as of writing, which is why the cPanel plane still answers 503 (§6.5) and why
+D2's remaining blocker is still open (§6.2).
+
 ## 0. What was and was not done
 
 | Done | Not done |
@@ -228,12 +234,22 @@ passed, and the live registry held a **fake provider named "monnify"** — with
 failed over to a mock whose `InitiatePayout` always returns a synthetic pending transfer code,
 recording a payout that never happened. The `/api/webhooks/monnify/go` mount guard (`if
 monnifyDisb != nil`) hid it: the route was absent, so nothing looked at the registry entry.
-Removed in the companion PR (adapter package, registry entry, webhook, name-enquiry slot, KYC
+Removed in PR **#1224** (adapter package, registry entry, webhook, name-enquiry slot, KYC
 registration, five config fields, contract enums), with the reasoning written into
 `docs/adr/ADR-011-bank-transfers-multiprovider.md`. Two things a code delete cannot do: the
 applied migration's `CHECK (provider IN ('paystack','monnify'))` stays (checksum-guarded), and any
 row already persisted as `provider='monnify'` now fails closed with "provider not registered"
 while still holding funds — that needs a data reconciliation, not a merge.
+
+**One thing the CI gates caught that this report did not.** #1222's first head went red on the
+required `frontend-web (regression + money + contract + tsc + lint)` lane and on
+`Visitor & Election CI / contract-check`, both for the same reason: `contract-check.mjs` walks
+`app/api/v1/estate/**` and asserts **both** directions of the implementation ↔
+`contracts/estate.openapi.yaml` mapping, so adding two proxy routes without declaring them is a
+red lane, not a review comment. Every suite in that lane was green (344 / 64 / 878 / 100 tests), so
+the local `tsc` + vitest runs proved nothing about it. Fixed in `fa644fd8e`, and the reproduction
+is two commands: `node scripts/contract-check.mjs` from `frontend-web/`, and
+`npx @redocly/cli@1 lint contracts/estate.openapi.yaml --config redocly.yaml` for the six-file set.
 
 ## 5. What remains unprovable from here
 
