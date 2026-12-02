@@ -33,7 +33,10 @@ unwrapped, and report bodies used field names the Go handler does not bind.
   (13 for SDK 54), or prebuild breaks.
 - Until someone runs the checklist in `docs/runbooks/livekit.md` on real devices, none of the media path is proven.
 - iOS prebuild is broken in this repo independently of this change (`plist` vs `@xmldom/xmldom`); the iOS permission
-  strings could not be inspected. Needs its own fix.
+  strings could not be inspected. Needs its own fix. **RESOLVED 2026-12-02 (PR #1228):** the cause was a flat
+  `@xmldom/xmldom` npm override that moved `@expo/plist` outside its own declared range. The override is now scoped
+  per consumer, `scripts/ci/check-npm-override-contracts.py` rejects that class of pin in a required lane, and
+  `mobile (expo prebuild smoke)` runs the prebuild itself. The iOS permission strings are inspectable again.
 - Moderators cannot read reported messages. If minors use live classes, store chat server-side (or via a LiveKit
   webhook/egress path) before launch; this is a safeguarding decision, not a technical afterthought.
 

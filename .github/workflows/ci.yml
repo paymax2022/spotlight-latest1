@@ -162,6 +162,25 @@ jobs:
       node-version: '22'
       typecheck-command: npm run test:voting
 
+  # `mobile-app/reactnative/.gitignore` excludes ios/ and android/, so EVERY
+  # native build — local `expo run:*` and the EAS pipeline — regenerates the
+  # projects with `expo prebuild`. Nothing in CI ran that command: the only
+  # `expo prebuild` string in .github/workflows/ was the one added with this job.
+  # Both npm-override regressions died there and nowhere else — `tar: ^8.0.2`
+  # (PR #1223) and `@xmldom/xmldom: ^0.9.12` (PR #1228) — because `npm ci`,
+  # `tsc --noEmit` (skipLibCheck) and every suite here pass while it is broken.
+  # The check-name suffix is `typecheck` (that is the reusable workflow's job id);
+  # the step is the prebuild. Non-required, like the two lanes above it: a red
+  # means the native project cannot be generated, which blocks a store build, not
+  # a web/backend merge. Measured on main a3f958631: the prebuild itself is 7 s
+  # after install, so the lane costs an npm ci, same as its neighbours.
+  mobile-prebuild-smoke:
+    name: mobile (expo prebuild smoke)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: mobile-app/reactnative
+      typecheck-command: npx expo prebuild --no-install --clean
+
   backend:
     name: backend (go build + vet)
     uses: ./.github/workflows/_reusable-go-verify.yml
