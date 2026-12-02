@@ -221,6 +221,18 @@ if ! node scripts/check-env-plane.mjs "$ENV_FILE"; then
   exit 1
 fi
 
+# The Paystack mode interlock (same shape, same reason): Expo bakes
+# EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY from $ENV_FILE at build time, so the account a
+# release build charges is decided by a gitignored file nobody reviews. A pk_test_
+# key there means the shipped app cannot charge the LIVE transactions its server
+# initializes — every customer sees "payment failed" — and a pk_live_ key in a
+# staging artifact means QA purchases move real money. Found 2026-12-02 while
+# verifying production payment collection (no profile injected the key at all).
+if ! node scripts/check-paystack-key.mjs "$ENV_FILE"; then
+  echo "❌ $ENV_FILE has the wrong Paystack publishable-key mode for a $NODE_ENV build." >&2
+  exit 1
+fi
+
 # Every *_USE_MOCK flag referenced anywhere in source must be "false" in
 # $ENV_FILE — a flag left unset defaults to MOCK (see client.ts per module), so
 # a missed one ships fixture data (or, for a module whose screen has no error

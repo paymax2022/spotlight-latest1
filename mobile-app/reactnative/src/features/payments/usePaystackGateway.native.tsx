@@ -14,6 +14,7 @@ import { Spacing } from '@/constants/tokens';
 import {
   PAYSTACK_PUBLIC_KEY,
   buildPaystackMetadata,
+  paystackKeyMismatch,
   type PaystackChargeArgs,
   type PaystackGatewayController,
 } from './paystackGateway';
@@ -83,6 +84,23 @@ export function usePaystackGateway(): PaystackGatewayController {
     if (!args.accessCode && !PAYSTACK_PUBLIC_KEY) {
       args.onError?.('Paystack key missing — set EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY.');
       return;
+    }
+    // Runtime half of the Paystack mode interlock (build half:
+    // scripts/check-paystack-key.mjs, called by build-apk/build-aab). An OTA
+    // update ships this JS to already-installed binaries with no build script in
+    // the loop, so a key baked for the wrong plane still reaches users — and a
+    // test key cannot charge the LIVE transaction the server just initialized.
+    // Only the client-initialized path is checked: with a server-issued access
+    // code the server owns the transaction and this key is never sent.
+    if (!args.accessCode) {
+      const keyProblem = paystackKeyMismatch(
+        PAYSTACK_PUBLIC_KEY,
+        process.env.EXPO_PUBLIC_APP_ENV,
+      );
+      if (keyProblem) {
+        args.onError?.(keyProblem);
+        return;
+      }
     }
     if (!WebView) {
       args.onError?.('Paystack WebView unavailable — run: npx expo install react-native-webview');

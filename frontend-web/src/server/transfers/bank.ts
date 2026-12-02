@@ -21,8 +21,8 @@ import { getOrCreateAccount } from '@/src/server/wallet/service';
 import { enforceWalletLimit } from '@/src/server/tiers/service';
 import { autoSaveBeneficiary, touchLastUsed } from '@/src/server/transfers/beneficiaries';
 import { requireTransactionPin } from '@/src/server/transfers/pin-guard';
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
 
-const PAYSTACK_API = 'https://api.paystack.co';
 const MIN_BANK_TRANSFER_KOBO = 100_000; // ₦1,000 minimum
 
 // Fee schedule (PRD §18.2)
@@ -42,7 +42,7 @@ async function paystackRequest<T>(
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
   if (!secretKey) throw new ApiError('Paystack is not configured', 500);
 
-  const res = await fetch(`${PAYSTACK_API}${path}`, {
+  const res = await fetch(`${paystackApiBase()}${path}`, {
     ...options,
     headers: {
       Authorization: `Bearer ${secretKey}`,

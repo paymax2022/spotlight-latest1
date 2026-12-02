@@ -1,5 +1,7 @@
 
 
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
+
 const cache = new Map<string, string>();
 
 const publicEnvMap: Record<string, string | undefined> = {
@@ -49,6 +51,18 @@ export function getOptionalEnv(name: string, fallback?: string): string | undefi
  * anywhere, so the gap was silent until a real purchase attempt 500'd.
  */
 export function validateEnv() {
+  // Paystack base-URL audit. PAYSTACK_BASE_URL reroutes EVERY Paystack call on
+  // this plane — initialize, verify, DVA listing, transfer status. The Go plane
+  // refuses to boot on a non-paystack value (backend/internal/config/config.go:1545);
+  // this plane pins the host back to the real API and shouts, for the same
+  // blast-radius reason this function itself never throws
+  // (src/server/payments/paystack-base.ts). Resolving the base HERE puts that
+  // shout in the deploy's boot log on every boot instead of only on a customer's
+  // first payment, and leaves a greppable line naming what the process talks to.
+  // Placed before the missing-var return, so a deployment that is ALSO missing
+  // PAYSTACK_SECRET_KEY still reports both problems instead of one.
+  console.log(`ℹ️ Paystack API base in use: ${paystackApiBase()}`);
+
   const requiredVars = [
     'NEXT_PUBLIC_SUPABASE_URL',
     'NEXT_PUBLIC_SUPABASE_ANON_KEY',

@@ -6,7 +6,11 @@ import { useRouter } from 'next/navigation';
 import { getRestaurant, initiatePaystackOrder, placeOrder, quoteDelivery, RestaurantApiError, cartTotalKobo, loadLocalCart, saveLocalCart, formatNaira } from '@/src/lib/restaurant';
 import type { Cart, DeliveryQuote, Restaurant } from '@/src/types/restaurant';
 
-export default function RestaurantCheckoutClient() {
+// `cardEnabled` is decided by the server component that renders this (it reads
+// the same FEATURE_RESTAURANT_PAYSTACK_CHECKOUT_ENABLED that makes
+// app/api/v1/restaurant/[id]/orders/paystack/initiate answer 503), so the rail
+// can never be offered in the UI and refused by the API underneath it.
+export default function RestaurantCheckoutClient({ cardEnabled }: { cardEnabled: boolean }) {
   const router = useRouter();
   const [cart, setCart] = useState<Cart | null>(null);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
@@ -208,15 +212,17 @@ export default function RestaurantCheckoutClient() {
           >
             {busy === 'wallet' ? 'Processing…' : '🏦 Pay From Wallet'}
           </button>
-          <button
-            type="button"
-            className="btn-outline py-3 px-4 text-[12px]"
-            style={{ width: '100%', marginTop: 10 }}
-            disabled={busy !== null}
-            onClick={() => void submit('card')}
-          >
-            {busy === 'card' ? 'Processing…' : '💳 Pay With Card'}
-          </button>
+          {cardEnabled && (
+            <button
+              type="button"
+              className="btn-outline py-3 px-4 text-[12px]"
+              style={{ width: '100%', marginTop: 10 }}
+              disabled={busy !== null}
+              onClick={() => void submit('card')}
+            >
+              {busy === 'card' ? 'Processing…' : '💳 Pay With Card'}
+            </button>
+          )}
         </div>
       </aside>
     </div>

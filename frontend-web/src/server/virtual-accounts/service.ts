@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { ApiError } from '@/src/lib/api/responses';
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
 
 export interface VirtualAccountRow {
   id: string;
@@ -164,7 +165,7 @@ function getPaystackSecretKey(): string {
 }
 
 async function paystackPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`https://api.paystack.co${path}`, {
+  const res = await fetch(`${paystackApiBase()}${path}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${getPaystackSecretKey()}`,

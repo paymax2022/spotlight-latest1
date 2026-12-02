@@ -177,6 +177,16 @@ export const featureFlags = {
    * (and the Go routes are not mounted). */
   estateDualControl: () => envFlag('FEATURE_ESTATE_DUAL_CONTROL_ENABLED'),
 
+  /** Paystack-funded (card/bank-transfer) estate dues checkout — the card
+   * sibling of the wallet-only /api/v1/estate/dues/[id]/pay. Mirrors the Go
+   * backend's FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED
+   * (backend/internal/config/config.go), which does not merely disable the
+   * handler: finance_routes.go registers those two routes inside
+   * `if paystackClient != nil && cfg.Feature…`, so with the flag off the paths
+   * are absent from the gin tree and answer 404. The BFF gate is therefore a
+   * shape guarantee (a clean 503 instead of a proxied 404), not the only gate. */
+  estateDuesPaystackCheckout: () => envFlag('FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED'),
+
   /** P3 Lane E — Crowdfunding campaigns with escrow and goal tracking */
   crowdfunding: () => envFlag('FEATURE_CROWDFUNDING_ENABLED'),
 

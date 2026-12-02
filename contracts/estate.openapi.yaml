@@ -101,6 +101,24 @@ components:
             createdAt: { type: string, format: date-time }
         invoice: { $ref: '#/components/schemas/DuesInvoice' }
 
+    # Card-checkout payloads (backend/internal/estate/paystackcheckout/model.go:
+    # CheckoutIntent, ConfirmResult). Field names are the Go json tags verbatim —
+    # a contract that renames them is a contract nobody can integrate against.
+    DuesCheckoutIntent:
+      type: object
+      properties:
+        reference: { type: string, description: 'Opaque Paystack reference, "duespay:" prefixed.' }
+        authorizationUrl: { type: string, description: 'Paystack checkout page to redirect the payer to.' }
+        accessCode: { type: string, description: 'Present only when the provider requires an authenticated card.' }
+        amountKobo: { type: integer, format: int64 }
+    DuesCheckoutStatus:
+      type: object
+      properties:
+        reference: { type: string }
+        status: { type: string, enum: [pending, processing, confirmed, amount_mismatch, order_failed, refunded] }
+        paymentId: { type: string, nullable: true, description: 'Provider transaction id once verified.' }
+        amountKobo: { type: integer, format: int64 }
+
     # ── Meetings (Block 30) ──
     Meeting:
       type: object
@@ -642,6 +660,84 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Invoice already paid or waived }
         '422': { description: Invoice amount invalid }
+
+  # ── Dues by card (Paystack) — money-path. The card sibling of the wallet rail
+  # above: Go owns the intent row (public.estate_dues_paystack_intents) and reads
+  # the same estate_dues_invoices table, so a card payment and a wallet payment
+  # cannot disagree about what is owed. Both routes are gated twice — the BFF
+  # answers 503 when FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED is off, and the
+  # Go handler is not even mounted without it — which is why 503 is documented on
+  # each rather than left to the reader.
+  /estate/{id}/dues/invoices/{invoiceId}/pay/paystack/initiate:
+    post:
+      operationId: initiateEstateDuesPaystackCheckout
+      summary: Start a Paystack card checkout for one dues invoice
+      description: >
+        Creates the pending intent and returns the provider URL to redirect the payer
+        to. Idempotency-Key is required: a replayed key returns the same intent instead
+        of opening a second charge. Both body fields are optional — the payer email
+        defaults to the authenticated user's, and callback_url defaults to the
+        return path the module uses. Confirmation is NOT done here: the shared Paystack
+        webhook (charge.success on a "duespay:"-prefixed reference) settles the
+        invoice, and GET /estate/{id}/dues/paystack/{reference}/status is what a
+        "waiting for your payment" screen polls.
+      tags: [Dues]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          description: Estate id. A malformed value is refused as 400, not proxied.
+        - name: invoiceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+                callback_url: { type: string, description: Where Paystack returns the payer after the checkout. }
+      responses:
+        '201': { description: 'Intent created: redirect the payer to data.authorizationUrl', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DuesCheckoutIntent' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Tier limit reached / not a resident }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Invoice already paid, waived, or an intent for it is already settled' }
+        '422': { description: Invoice amount invalid }
+        '503': { description: 'Estate module or the dues card-checkout rail is switched off' }
+  /estate/{id}/dues/paystack/{reference}/status:
+    get:
+      operationId: getEstateDuesPaystackCheckoutStatus
+      summary: Poll a card dues checkout, and settle it if the webhook has not arrived
+      description: >
+        Verifies the charge at the provider and self-heals: a confirmed charge the
+        webhook missed settles the invoice on this read. A reference the caller does
+        not own answers 404, not 403, so the endpoint cannot be used to probe other
+        people's payment state.
+      tags: [Dues]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120, pattern: '^[A-Za-z0-9_-]+$' }
+          description: 'The duespay:-prefixed reference returned by the initiate call.'
+      responses:
+        '200': { description: 'Current state of the intent', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DuesCheckoutStatus' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'Unknown reference, or the reference belongs to another account' }
+        '409': { description: 'The provider reports the charge is not successful' }
+        '503': { description: 'Estate module or the dues card-checkout rail is switched off' }
 
   # ── Meetings (Block 30) ──
   /estate/meetings:
