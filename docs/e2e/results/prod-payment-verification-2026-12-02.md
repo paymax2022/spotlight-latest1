@@ -413,4 +413,9 @@ Two well-labelled 404s in a defined order — package gate, then contestant gate
 reaches the insert or the gateway. The API was never wrong; the probe was. Anyone reusing this
 script should treat `Invalid JSON body` from it as a harness bug first.
 
+The blast radius is those two calls only. Every other probe passes its body explicitly as `'{}'`,
+which is valid JSON before the fix and after it, and the raw-curl real-package block at the end
+never went through `probe()`. The bug could corrupt only a caller-supplied body, and the script
+supplies one in exactly two places — so no other row of §5 or §7 is in doubt.
+
 
