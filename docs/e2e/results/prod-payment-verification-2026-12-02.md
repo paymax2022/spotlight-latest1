@@ -89,7 +89,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 12 | Restaurant card checkout | ✅ **green on all three planes** | Go → **401** (mounted); Railway BFF → **401**; www/cPanel → **503 → 401** at 14:10:34Z, after mirror deploy 117 shipped this branch's `production-module-flags.env` (§7.3) |
 | 13 | Estate-dues card checkout | ⚠️ **rails live; no caller uses them yet** | Go initiate + status → 401, and www now answers **401** on `…/dues/invoices/<id>/pay/paystack/initiate` and **401** on `GET …/dues/paystack/<ref>/status` (was 404) at 14:10:56Z (§7.3). There is no web dues screen at all, and the mobile sheet's card rail reaches the invoice by **top-up-then-spend**, not through these two proxies — so the rails are chargeable but no user path exercises them yet (§7.3) |
 | 14 | Academy application fee | ⚠️ configured-paid, zero price | fee is `0` → the initiate self-errors before Paystack |
-| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed** | `POST /api/webhooks/monnify/go` → 404 (was already absent: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums |
+| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed** | `POST /api/webhooks/monnify/go` → 404 (was already absent: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums. Codebase-level only so far — train `46897339485` shipped development and stopped before `deploy Production (backend)` (§7.3), so the production binary still registers the provider |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
 | 17 | A real ₦ charge credited | ⛔ **not proven** | needs one authenticated live charge + refund, or the Paystack dashboard |
 | 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
@@ -560,7 +560,7 @@ endpoint carries no signal, so no key-validity or account-identity claim may be 
 services, next to the misspelt `MONNIFY_SECCRET_KEY`. #1224 deletes the code that reads them; the
 variables themselves are an owner delete (§6.8).
 
-### 7.3 Landed, synced, deployed, re-probed — the acceptance test §6.5 predicted (13:59–14:11Z)
+### 7.3 Landed, synced, deployed, re-probed — the acceptance test §6.5 predicted (13:59–14:52Z)
 
 **Both PRs are on `main`.**
 
@@ -667,11 +667,66 @@ and names the structural fix as Expo SDK 55, where `@expo/cli >= 55.0.37` stops 
 at all. #1228 itself scopes the *xmldom* override and adds `scripts/ci/check-npm-override-contracts.py`
 so the next flat `overrides` entry fails a required lane instead of a phone build.
 
+**The train went red at 14:51:46Z, and the reason is a connection limit, not this code.** Train
+`46897339485` (main tip `0fa789ca1`) settled `completed/failure`. Its canonical record is the
+`release outcome (per environment)` job, which printed `REPORT: verdict proceed` and then the
+annotation:
+
+```
+0fa789ca1 verdict=proceed development=shipped staging=not-shipped production=not-attempted
+```
+
+So the gate approved a production release, development took it, and staging never finished. Leg by
+leg (job `143550526295`, 14:47:08Z → 14:47:47Z):
+
+| leg | outcome |
+|---|---|
+| `release gate (CI green for this commit)` | success |
+| `deploy Development` ×3 (frontend-web, frontend-admin, backend) | success |
+| `smoke Development` ×3 | success |
+| **`migrate staging database / supabase db push (staging)`** | **failure — step `Apply migrations (db push)`** |
+| `deploy Staging`, `migrate production database`, `deploy Production`, `smoke Staging`, `smoke Production` | skipped |
+
+The failing step's whole output is two identical connection refusals 1.6 s apart — first from
+`supabase migration list --linked || true`, which tolerates it, then from
+`supabase db push --linked`, which does not. (`***` is GitHub's own masking of the project ref.)
+The step table is worth reading with that in mind: `Link project` = success, and
+`Show pending migrations (informational)` = **success while printing the same refusal**, because
+`|| true` swallows it — so that step proves nothing about what was queued. It is the next step,
+`Apply migrations (db push)`, that carries the real answer.
+
+```
+Connecting to remote database...
+failed to connect to postgres: failed to connect to
+`host=aws-1-eu-west-1.pooler.supabase.com user=postgres.*** database=postgres`:
+server error (FATAL: (EMAXCONNSESSION) max clients reached in session mode -
+max clients are limited to pool_size: 15 (SQLSTATE XX000))
+##[error]Process completed with exit code 1.
+```
+
+This is a new failure mode for the staging leg, distinct from the two already recorded here — the
+silent `set -e` death of #1164 and the Railway F2 upload fault — and like them it is **infra**, not
+schema: the CLI
+resolves `--linked` through the staging project's session-mode Supavisor pool, and all fifteen
+session slots were already held at 14:47Z. Nothing in either squash could have caused it —
+`git show --name-only` gives `c6cc15ed6` = 43 files (16 of them `backend/**/*.go`), `0fa789ca1` =
+28 files (0 under `backend/`), and **0 paths under any `migrations/` directory in either**, so no
+schema change was even queued. The run never reached the point of asking.
+
+What that costs, precisely: **ask 3's Go half is on the development backend only.** Monnify's removal
+touches 16 backend files, and `deploy Production (backend)` was skipped, so
+`backend/internal/provider/monnify/` is gone from dev and still present in the production binary.
+Asks 1 and 2 needed no Railway leg — both live in `frontend-web` (`config/production-module-flags.env`,
+`src/lib/feature-flags.ts`, the two estate proxies, the guarded checkout rail), and cPanel deploy 117
+already put them on `www.spotlightng.com`, which is what the 503→401 and 404→401 flips above prove.
+Because the connection limit is transient, the retry is automatic: the peer merge of #1228 at
+15:47:59Z moved `main` to `a3f958631` and fired train `46919011753`, which re-runs the whole chain
+including `migrate staging`. The manual equivalent — `gh run rerun 46897339485 --job 143550526295` —
+is a production-deploying action and stays owner-fired.
+
 **Still open, untouched by the deploy:** row 17 (a ₦ charge credited end to end), D2's
-`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, §6.8, and the Railway
-backend legs of #1222/#1224, which run in train `46897339485` — at 14:12Z still inside
-`release gate`, behind integration-verify. Read that train's `release outcome (per environment)`
-job for what actually shipped; the web-plane answer is already settled above.
+`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, §6.8, and the production
+backend leg described above.
 
 **One scope finding that changes what row 13 can mean.** A census of `frontend-web/app/` (excluding
 `app/api/`) finds **no estate dues page at all** — dues exist on the web plane only as API routes, so
