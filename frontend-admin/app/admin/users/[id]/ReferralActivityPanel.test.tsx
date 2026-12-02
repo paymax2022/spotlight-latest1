@@ -222,8 +222,28 @@ describe('ReferralActivityPanel', () => {
     render(<ReferralActivityPanel userId="u1" />);
     fireEvent.change(await panel().findByLabelText(/new code/i), { target: { value: 'AB' } });
     fireEvent.click(panel().getByRole('button', { name: /save code/i }));
-    expect(await panel().findByText(/3-5 characters/i)).toBeTruthy();
+    expect(await panel().findByText(/3-15 characters/i)).toBeTruthy();
     expect(mockSetCode).not.toHaveBeenCalled();
+  });
+
+  // The requirement this panel exists for: a custom code may be up to fifteen
+  // characters, so an admin can file a word or a campaign name. The old five-character
+  // ceiling stopped that, and it did so in the browser before the server ever saw the
+  // request — hence asserting the call reaches the service, not just that no error
+  // appears.
+  it('sends a fifteen-character custom code, the length the limit used to reject', async () => {
+    render(<ReferralActivityPanel userId="u1" />);
+    fireEvent.change(await panel().findByLabelText(/new code/i), { target: { value: 'lifechanger2026' } });
+    fireEvent.click(panel().getByRole('button', { name: /save code/i }));
+    await waitFor(() => expect(mockSetCode).toHaveBeenCalledWith('u1', 'LIFECHANGER2026'));
+  });
+
+  // The hint text is built from the same constants as the validator, so it is the
+  // cheapest place to catch the two halves drifting apart.
+  it('tells the admin the real limit', async () => {
+    render(<ReferralActivityPanel userId="u1" />);
+    expect(await panel().findByText(/3–15 letters or numbers/i)).toBeTruthy();
+    expect(panel().getByLabelText(/new code/i).getAttribute('maxlength')).toBe('15');
   });
 
   it('a server error other than a clash says what the server said', async () => {

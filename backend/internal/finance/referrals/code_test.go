@@ -13,8 +13,8 @@ func TestGenerateCode_IsFiveCharactersFromTheSafeAlphabet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("generate: %v", err)
 		}
-		if len([]rune(code)) != CodeMaxLen {
-			t.Fatalf("code %q is %d characters, want %d", code, len([]rune(code)), CodeMaxLen)
+		if len([]rune(code)) != GeneratedCodeLen {
+			t.Fatalf("code %q is %d characters, want %d", code, len([]rune(code)), GeneratedCodeLen)
 		}
 		if err := ValidateCode(code); err != nil {
 			t.Fatalf("generated code %q fails its own validator: %v", code, err)
@@ -78,10 +78,14 @@ func TestValidateCode(t *testing.T) {
 	}{
 		{"five chars ok", "7KQ4M", false},
 		{"three chars ok (minimum)", "ABC", false},
+		{"two chars rejected", "AB", true},
 		{"empty rejected", "", true},
-		{"too short", "AB", true},
-		{"six chars rejected — the whole point", "ABCDEF", true},
-		{"the old 11-char shape rejected", "R3F9A2B1C4D", true},
+		// The custom-code window is 3-15: long enough for a campaign or a shop
+		// name, short enough to still fit a flyer and an input box.
+		{"fifteen chars ok (maximum)", "LIFECHANGER2026", false},
+		{"sixteen chars rejected", "LIFECHANGER2026X", true},
+		{"a six-char campaign word is now legal", "SALES1", false},
+		{"the old 11-char generated shape is still accepted", "R3F9A2B1C4D", false},
 		{"lowercase rejected (normalise first)", "abcde", true},
 		// A CHOSEN code may use the full alphanumeric set — SALES, GOLD and most
 		// names would otherwise be unusable. Only GENERATED codes avoid these.
@@ -108,5 +112,23 @@ func TestValidateCode(t *testing.T) {
 func TestValidateCode_CountsRunesNotBytes(t *testing.T) {
 	if err := ValidateCode("ABCDÉ"); err == nil {
 		t.Error("accepted a non-alphabet multi-byte character")
+	}
+}
+
+// The custom ceiling and the generated length are different numbers on purpose,
+// and they used to be the SAME constant: widening what an admin may type must not
+// quietly widen what every new account is issued, because a 15-character random
+// code is exactly the read-aloud failure this module was rewritten to fix. Pinned
+// as a test so the next person who touches one constant is told about the other.
+func TestCodeLengths_CustomCeilingDoesNotMoveTheGenerator(t *testing.T) {
+	if GeneratedCodeLen >= CodeMaxLen {
+		t.Errorf("GeneratedCodeLen %d must stay below the custom ceiling %d", GeneratedCodeLen, CodeMaxLen)
+	}
+	code, err := GenerateCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(code)); n != GeneratedCodeLen || n > CodeMaxLen {
+		t.Errorf("generated %q is %d characters, want %d", code, n, GeneratedCodeLen)
 	}
 }

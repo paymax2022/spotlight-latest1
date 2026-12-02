@@ -195,10 +195,16 @@ export async function adjustReferrerCase(referrerId: string, input: CaseAdjustme
   });
 }
 
-/** 3-5 chars of A-Z0-9; the server normalises to uppercase and enforces this too. */
-export const REFERRAL_CODE_MAX = 5;
+/**
+ * An admin-chosen code is 3-15 chars of A-Z0-9; the server normalises to uppercase
+ * and enforces this too. The ceiling is wider than the 5 characters a GENERATED code
+ * has: a generated one is read aloud, so it stays short, while a custom one is often
+ * a word or a campaign name. Both bounds come from here so the two admin screens that
+ * edit a code cannot drift from each other or from the contract.
+ */
+export const REFERRAL_CODE_MAX = 15;
 export const REFERRAL_CODE_MIN = 3;
-export const REFERRAL_CODE_PATTERN = /^[A-Z0-9]{3,5}$/;
+export const REFERRAL_CODE_PATTERN = /^[A-Z0-9]{3,15}$/;
 
 /** Thrown when the chosen code already belongs to someone (HTTP 409). */
 export class ReferralCodeTakenError extends Error {

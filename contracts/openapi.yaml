@@ -19014,8 +19014,10 @@ paths:
       operationId: setReferralReferrerCode
       summary: Set a referrer's referral code (admin-chosen, must be unique)
       description: >-
-        Replaces a referrer's generated code with a chosen one, 3-5 characters of
-        A-Z0-9 (normalised to uppercase). Returns 409 when the code already
+        Replaces a referrer's generated code with a chosen one, 3-15 characters of
+        A-Z0-9 (normalised to uppercase). Generated codes stay 5 characters; the
+        custom ceiling is deliberately wider so a real word or campaign name fits.
+        Returns 409 when the code already
         belongs to another registered user. Uniqueness is checked case-
         insensitively across all three places a registered user's code can live —
         referral_links (canonical), the legacy finance_referral_codes, and
@@ -19026,6 +19028,10 @@ paths:
         raises no error anywhere. A successful save converges all three rows for
         that user in one transaction, so the customer's own referral screen and the
         console both show the new code and the replaced code is released for reuse.
+        An account that has no auth.users identity cannot hold a referral_links row
+        at all; for one of those the save files the code in
+        platform_users.referral_code instead, so every account the console lists can
+        be given a custom code.
         Re-submitting a code the user already holds is a no-op success, not a
         conflict.
       tags: [Referral Admin]
@@ -19043,8 +19049,8 @@ paths:
                 code:
                   type: string
                   minLength: 3
-                  maxLength: 5
-                  pattern: '^[A-Za-z0-9]{3,5}$'
+                  maxLength: 15
+                  pattern: '^[A-Za-z0-9]{3,15}$'
                   example: SALES
       responses:
         '200':

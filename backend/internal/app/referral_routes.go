@@ -74,9 +74,9 @@ func NewSignupAttributor(pool *pgxpool.Pool) handlers.ReferralAttributor {
 		// After attribution, never before it: the code issued here is the new user's
 		// own, and attribution resolves the typed code to whoever holds it — minting
 		// first would put a second code in the namespace the same signup is being
-		// resolved against (and if the two ever matched, the account would refer
-		// itself).
-		if _, mErr := rewards.GetOrCreateLink(ctx, userID); mErr != nil {
+		// resolved against. MintCodeFor, not GetOrCreateLink: an account whose
+		// auth.users row did not land cannot hold a canonical row, so ask which can.
+		if mErr := rewards.MintCodeFor(ctx, userID); mErr != nil {
 			log.Printf("[auth] register: referral code mint failed for %s: %v", userID, mErr)
 		}
 		return err
@@ -393,7 +393,7 @@ func startReferralHouseSweep(ctx context.Context, pool *pgxpool.Pool, svc *refer
 }
 
 // startReferralCodeSweep issues a referral code for every registered account that
-// has none, five minutes at a time.
+// has none, in bounded passes: a catch-up loop at boot, then one pass every `every`.
 //
 // New signups get their code from NewSignupAttributor; this covers the accounts that
 // predate that and the signup paths that never ran it. Without it the admin user
@@ -401,30 +401,52 @@ func startReferralHouseSweep(ctx context.Context, pool *pgxpool.Pool, svc *refer
 // profile screen has nothing to share — which reads as a broken feature rather than
 // as an unissued code.
 //
+// The boot catch-up is what makes the promise true for an existing roster. Tick-only
+// would drain 2,000 accounts per 5 minutes, so a deployment where nobody had a code
+// would take hours to say so, and an admin checking the console right after startup
+// would still see "No referral code yet". Each pass asks for at most
+// codeSweepPassLimit accounts and the loop stops at the first short pass, so a
+// healthy deployment costs one extra query at boot rather than a backlog scan.
+//
 // Same shape as the house sweep on purpose: bounded pass, age floor so it cannot
-// beat an in-flight registration, no first tick at boot. Kill switch:
-// REFERRAL_CODE_SWEEP_ENABLED=false.
+// beat an in-flight registration. Kill switch: REFERRAL_CODE_SWEEP_ENABLED=false.
 func startReferralCodeSweep(ctx context.Context, svc *referrals.RewardService, every time.Duration) {
 	if strings.EqualFold(os.Getenv("REFERRAL_CODE_SWEEP_ENABLED"), "false") {
 		log.Println("[referral-rewards] code sweep disabled by REFERRAL_CODE_SWEEP_ENABLED=false")
 		return
 	}
-	run := func() {
+	// Returns the accounts this pass completed, so callers can tell "drained" from
+	// "still working"; a failing pass reports 0 and the ticker retries it later.
+	run := func() int {
 		n, err := svc.EnsureMissingCodes(ctx, referrals.CodeSweepOpts{
 			MinAge: 15 * time.Minute,
-			Limit:  2000,
+			Limit:  codeSweepPassLimit,
 		})
 		if err != nil {
 			// The pass continues past a single account, so report the count it did
 			// manage rather than pretending nothing happened.
 			log.Printf("[referral-rewards] code sweep: minted %d before failing: %v", n, err)
-			return
+			return 0
 		}
 		if n > 0 {
 			log.Printf("[referral-rewards] code sweep issued referral codes to %d accounts", n)
 		}
+		return n
 	}
 	go func() {
+		// codeSweepCatchUpPasses caps the loop: an account that can never be minted
+		// (a row the database refuses) is filtered out of the roster by the
+		// NOT EXISTS clauses only once it HAS a code, so a pass of exactly
+		// codeSweepPassLimit failures would otherwise spin here forever.
+		for pass := 1; pass <= codeSweepCatchUpPasses; pass++ {
+			if ctx.Err() != nil {
+				return
+			}
+			if run() < codeSweepPassLimit {
+				break
+			}
+			log.Printf("[referral-rewards] code sweep: backlog pass %d full, continuing", pass)
+		}
 		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
@@ -437,6 +459,16 @@ func startReferralCodeSweep(ctx context.Context, svc *referrals.RewardService, e
 		}
 	}()
 }
+
+const (
+	// Accounts minted per pass. Large enough that the catch-up is a handful of
+	// queries, small enough that one statement never holds the code tables while a
+	// signup is waiting on them.
+	codeSweepPassLimit = 2000
+	// Upper bound on boot catch-up passes — codeSweepPassLimit × this is the roster
+	// size the catch-up is designed to clear in one start (80,000 accounts).
+	codeSweepCatchUpPasses = 40
+)
 
 // RegisterReferralEcon wires the Referral ECONOMY half (RB1) onto the same finance
 // member group and referral admin group RB0 uses. The orchestrator calls this —
