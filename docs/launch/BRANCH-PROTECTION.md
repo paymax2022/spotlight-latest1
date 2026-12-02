@@ -2,19 +2,26 @@
 
 Requires repo admin. Branch protection cannot be set from a normal Actions run.
 
-## Status, measured 2026-11-17
+## Status, measured 2026-11-29
 
 | Branch | Live protection | Can it ever be satisfied? |
 |---|---|---|
-| `main` | five contexts: `backend`, `frontend-admin`, `frontend-web`, `migrations`, `secrets-scan` | Yes — all five are `ci-optimized.yml` jobs, and that workflow triggers on `push`/`pull_request` to `[main]` |
-| `develop` | nine `ci.yml` check-run names (the original flat `required-checks.txt` list) | **No** — `ci.yml` now triggers on `[main]` for both `push` and `pull_request` ("develop/staging/prod are gone from both lists"), so a PR into `develop` never starts it and those contexts sit on *"Expected — waiting for status"* forever |
+| `main` | **all 14 contexts** in `.github/required-checks.txt` — applied 2026-11-29 with `scripts/ci/apply-branch-protection.sh main`, and read back as set-equal by `scripts/ci/check-branch-protection.py` | Yes — `test-changed-modules.py` asserts each name is still emitted by a workflow that starts on `main` |
+| `develop` | none — `develop` is deliberately **undeclared** in `required-checks.txt`, so nothing here aims at it | n/a |
 
-So `main` is **under**-gated — it does not require `ci.yml`'s nine, which means a
-mobile-only change can merge with `mobile (whole-app tsc) / typecheck` red — while
-`develop` is **over**-gated with names that can no longer report. Both columns above are
-GitHub-side state: the repo carries the lists, an admin token applies them. Clearing or
-re-scoping `develop` is an operator action, and until someone takes it `develop` is not
-declared in `required-checks.txt` at all.
+Before that apply, `main` enforced only five contexts (`backend`, `frontend-admin`,
+`frontend-web`, `migrations`, `secrets-scan` — the state recorded here on 2026-11-17),
+while the file declared fourteen. **That gap is the failure mode this page keeps
+documenting, now caught by a lane instead of by an audit** — see "Reading the enforcement
+back" below. The 2026-11-17 analysis is worth keeping, because it is why the file lists
+two candidate sets at all:
+
+So `main` was **under**-gated — it did not require `ci.yml`'s nine, which means a
+mobile-only change could merge with `mobile (whole-app tsc) / typecheck` red — while
+`develop` was **over**-gated with names that can no longer report. Both columns in that
+table were GitHub-side state: the repo carries the lists, an admin token applies them, and
+until 2026-11-29 nobody could see the difference from CI. Clearing or re-scoping `develop`
+remains an operator action.
 
 Apply or change a gated branch's set with:
 
@@ -43,11 +50,11 @@ If `develop` is ever needed again, either drop its required-checks to a set some
 actually emits on it, or add `develop` back to `ci.yml`'s triggers — do not re-apply
 `apply-branch-protection.sh develop` as it stands.
 
-Separately, `main`'s live required checks are **not** these nine. `main` protection
-requires five bare contexts (`backend`, `frontend-admin`, `frontend-web`, `migrations`,
-`secrets-scan`) emitted by `ci-optimized.yml`'s inline jobs. Two branch protections that
-name different workflows is a real inconsistency, not a typo in this file; resolving it
-means picking which lane `main` is gated on, and that has not been decided here.
+The inconsistency this page used to record — `main` protected by five `ci-optimized.yml`
+contexts while `ci.yml`'s nine were required nowhere — was resolved on 2026-11-29 by
+requiring **both sets** on `main`, which is what `@main` in `required-checks.txt` declares.
+Two branch protections naming different workflows was the symptom; the disease was that
+nothing compared the declared list with the enforced one, and that is now a CI step.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -77,12 +84,70 @@ means picking which lane `main` is gated on, and that has not been decided here.
 > reusable-workflow calls, and just the job's `name:` for inline jobs. You cannot
 > require a *workflow* — only its checks.
 
+## Reading the enforcement back: `scripts/ci/check-branch-protection.py`
+
+The apply script WRITEs the declared set; nothing used to read it back. That asymmetry is
+why `main`'s enforced set and its declaration disagreed until the 2026-11-29 apply — the
+file has carried 14 `@main` contexts since #1063 (2026-11-18) and GitHub required five of
+them (AUD-TEST-003's "main merges previously ran with no required gate at all" is the same
+failure at an earlier point). Nothing here asked, which is the point:
+`test-changed-modules.py` proves a declared name *can* report, and `release-gates.py` proves
+the required names *did* go green — neither asks GitHub which contexts it actually requires.
+So a merge that "passed all checks" could have been decided by five lanes while the other
+nine were decoration.
+
+`python3 scripts/ci/check-branch-protection.py` asks, for every `@<branch>` section in
+`.github/required-checks.txt`, for `required_status_checks.contexts` on that branch, and
+treats these as separate findings:
+
+| GitHub's answer | Report | Exit |
+|---|---|---|
+| set equals the declared set | `status=ok` | 0 |
+| declared but not enforced | `status=DRIFT` + each context named | 1 |
+| enforced but not declared | `status=DRIFT` + each context named | 1 |
+| an empty list | `status=UNPROTECTED` — GitHub answered, the branch has no gate | 1 |
+| refused, and this token has no repo admin | `status=NOT_AUTHORISED`, a plain note | 0, or 1 with `--strict` |
+| refused, and this token claims repo admin | `status=unreadable` + `::warning::` | 0, or 1 with `--strict` |
+
+Three deliberate choices:
+
+- **Order is not drift.** The file's order is the apply script's business; GitHub compares
+  membership. `compare()` diffs sets, so tidying the list cannot redden the lane. The
+  converse is pinned in the harness: an empty enforced set stays `readable`, because
+  collapsing it into "could not read" is how an unprotected branch gets reported as merely
+  unchecked and the gate disappears twice.
+- **The two refusals are different news, so they print differently.** Who is asking is settled
+  by `GET /repos/{repo}` → `.permissions.admin`, the same predicate GitHub applies to the
+  protection endpoint, and it is asked once per run rather than once per branch. Without repo
+  admin the read is unavailable *by design*, so it is a note: an always-amber required lane is
+  an always-ignored lane. With repo admin a refusal IS news, and it stays amber even off
+  `--strict`, because drift could be hiding behind it.
+- **`administration` is not a permission scope, so no CI token can read this.** Granting it is
+  not unavailable — it does not exist. Writing `administration: read` in a job's `permissions:`
+  does not fail that step: GitHub refuses the whole *file*, the run comes up with zero jobs, no
+  check-run and no annotation, and every required context from that workflow stops reporting.
+  Measured 2026-11-29 on the commit that first added this read-back; the accepted scope list and
+  the audit are in `scripts/ci/workflow-schema.py`. So the step reads
+  `GH_TOKEN: ${{ secrets.BRANCH_PROTECTION_READ_TOKEN || github.token }}` — the same
+  optional-privileged-token idiom as `adr-assign.yml`'s `ADR_ASSIGN_TOKEN`. With no such secret
+  the lane states NOT_AUTHORISED; add a read-only maintainer secret and the read-back becomes
+  real without touching the workflow. Until then the authoritative read is a human one:
+  `python3 scripts/ci/check-branch-protection.py` from a shell whose `gh` is a repo admin.
+
+`scripts/ci/test-branch-protection-check.py` pins all of the above against stubbed reads and
+asserts the wiring **structurally** — it parses `ci.yml` with `yaml.safe_load` and checks the
+job's `permissions` map against GitHub's accepted scopes, that the job is one of the enforced
+contexts, that the step really runs the script, and that the read step carries a token and does
+*not* carry `--strict`. Substring greps were the first draft and were mutation-proven to pass
+with the grant deleted, because the job's own comment contains the phrase. Both I/O seams
+(`fetch` and the admin `probe`) are injected, so the harness makes no network calls.
+
 ## Still-proposed extras for `main` (never applied)
 
-`main` is protected today — the five `ci-optimized.yml` contexts in the table at the top —
-so this is no longer a proposal for an unprotected branch, it is the list of *additional*
-rules that were never applied. One caveat before using any name below: several of them do
-not exist as check-runs anymore (`secrets (no client-exposed secrets)`, `CodeQL (go)`,
+`main` is protected today — the 14 contexts in the table at the top, all of them
+`ci.yml`/`ci-optimized.yml` jobs — so this is no longer a proposal for an unprotected
+branch, it is the list of *additional* rules that were never applied. One caveat before
+using any name below: several of them do not exist as check-runs anymore (`secrets (no client-exposed secrets)`, `CodeQL (go)`,
 `gitleaks (secret scan)`, `trivy (filesystem — deps + IaC misconfig)`). That ground is now
 covered by the live `secrets-scan` context, `hygiene (client secrets + live-DB test gate +
 migration versions)` and `workflows (actionlint)`. Re-derive any check name from a real
@@ -187,7 +252,7 @@ Deploy workflows **skip** (grey, not red) until you opt in with a repository/Env
 | `release.yml` (Railway, all three environments) | `RAILWAY_DEPLOY_ENABLED=true` — the ONLY brake. Set it to anything else and the chain stops at its first job. Nothing else has to be typed, dispatched, or approved. | `RAILWAY_TOKEN_DEVELOPMENT`, `RAILWAY_TOKEN_STAGING`, `RAILWAY_TOKEN_PRODUCTION` |
 | `db-migrate.yml` + `release.yml` (Supabase apply) | `DB_MIGRATE_ENABLED=true` (production), `DB_MIGRATE_STAGING_ENABLED=true` (staging) — each environment's apply is gated on its own variable, so one can be disabled without touching the other | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_STAGING_PROJECT_ID`, and `SUPABASE_DB_PASSWORD` / `SUPABASE_STAGING_DB_PASSWORD` |
 | `deploy-cpanel.yml` (Namecheap cPanel) | `CPANEL_DEPLOY_ENABLED=true` | see the workflow header |
-| `mobile-eas.yml` (EAS) | `EAS_ENABLED=true` | `EXPO_TOKEN` |
+| `mobile-eas.yml` (EAS) | `EAS_ENABLED=true` — never set on this repo; activation is `docs/devops/mobile-eas-release.md` | `EXPO_TOKEN` |
 
 > **Retired 2026-08-13:** `deploy-web.yml` (Vercel) was deleted — see
 > [ADR-027](../adr/ADR-027-deploy-target-cloud-run.md). It had never produced a successful run:

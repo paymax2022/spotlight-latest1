@@ -29,6 +29,38 @@ if [[ ! -s "$tmp_refs" ]]; then
   exit 0
 fi
 
+# ---- snapshot paths: check the ANCESTRY of each ref being pushed ----
+# This cannot ride on the object scan below. That scan deliberately skips objects "the remote
+# already has" (`--not --remotes=origin`), and right after the 2026-11-30 rewrite a stale clone
+# believes the server still has the purged blobs - so a real pre-rewrite branch push slips
+# through it. Measured: feeding the hook the tip of a 7-leak-commit branch while the remote was
+# assumed to have the old objects produced exit 0. The invariant has to be asked of the pushed
+# commits themselves, which is what scripts/ci/check-history-paths.sh layer 3 does.
+if [[ "${SKIP_HISTORY_GUARD:-0}" != "1" ]]; then
+  guard="$(git rev-parse --show-toplevel)/scripts/ci/check-history-paths.sh"
+  if [[ -f "$guard" ]]; then
+    while read -r local_ref local_sha remote_ref remote_sha; do
+      [[ "$local_sha" == "0000000000000000000000000000000000000000" ]] && continue
+      git cat-file -e "${local_sha}^{commit}" 2>/dev/null || continue
+      if ! CHECK_REV="$local_sha" bash "$guard" >/tmp/qoder-guard.$$ 2>&1; then
+        echo "pre-push check failed: $local_ref would publish history that touches .history/ or .agentwork/."
+        sed 's/^/  /' /tmp/qoder-guard.$$
+        rm -f /tmp/qoder-guard.$$
+        echo
+        echo "Fix: rebase onto the rewritten main -"
+        echo "  git fetch --prune origin && git rebase --onto origin/main <old-base> <branch>"
+        echo "Escape hatch (no audit trail - use only for a ref you have proven leak-free):"
+        echo "  SKIP_HISTORY_GUARD=1 git push"
+        exit 1
+      fi
+      rm -f /tmp/qoder-guard.$$
+    done <"$tmp_refs"
+    echo "pre-push: history-path guard clean for the refs being pushed."
+  else
+    echo "note: $guard is missing from this checkout, so the snapshot-path ancestry check did not run." >&2
+  fi
+fi
+
 zero_sha="0000000000000000000000000000000000000000"
 
 # For new-branch pushes, only scan objects the remote does not already have.
@@ -50,6 +82,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     # New branch: only enumerate objects the remote does not already have.
     # Without the negation this walks the full history (20k+ objects) on
     # every new branch.
+    git rev-list --objects "$local_sha" "${exclude_known[@]}" >>"$tmp_objects"
+  elif ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+    # The server's tip for this ref is not an object in this clone. That is the normal state
+    # right after a history rewrite (runbook Step 2, 2026-11-30): 106 of this machine's local
+    # heads were left on pre-rewrite commits while the server holds the rewritten ones. Without
+    # this branch the hook dies with `fatal: Invalid revision range <sha>..<sha>` and exit 128 -
+    # a crash that reads as a broken hook rather than as the finding it is. Enumerate the
+    # objects the remote does not have instead, which is the same set the new-branch path uses
+    # and is the honest question to ask of a stale clone: "would this push publish anything the
+    # server has never seen?" - including the purged snapshots.
+    echo "note: ${remote_name}'s tip for $local_ref is not in this clone (stale after a history rewrite); scanning the objects this push would newly publish." >&2
     git rev-list --objects "$local_sha" "${exclude_known[@]}" >>"$tmp_objects"
   else
     git rev-list --objects "${remote_sha}..${local_sha}" >>"$tmp_objects"
@@ -112,4 +155,67 @@ if (( violations )); then
   echo "Tip: override size threshold with MAX_PUSH_FILE_MB, e.g."
   echo "  MAX_PUSH_FILE_MB=75 git push"
   exit 1
+fi
+
+# ---- workflow schema: GitHub must be able to LOAD the files this push uploads ----
+# Why a workflow check lives in a hook and not only in CI: the lane that lints
+# workflows — `workflows (actionlint)` — is a job of ci.yml, so a file ci.yml cannot
+# load takes its own detector down with it. Measured 2026-11-29: adding
+# `permissions: {administration: read}` to a ci.yml job (a scope GitHub does not know)
+# produced a run named ".github/workflows/ci.yml" with ZERO jobs, no check-run and no
+# annotation. Nothing went red; nine required contexts simply never appeared, which is
+# indistinguishable from "still running", and the PR sat blocked with nothing to read.
+# The only place that mistake can be caught before it lands is the machine pushing it.
+# Same command and same pinned version as the CI lane, so the two cannot disagree:
+#   go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+workflows_touched=0
+if grep -qE '[[:space:]]\.github/workflows/[^[:space:]]+\.ya?ml$' "${tmp_objects}.check"; then
+  workflows_touched=1
+fi
+
+if (( workflows_touched )); then
+  if command -v actionlint >/dev/null 2>&1; then
+    # Lint what the push SENDS, not the working tree: `git push` uploads commits, so an
+    # uncommitted local fix would read as a green here while GitHub still refuses the
+    # committed file — the exact failure this block exists to prevent. Each pushed SHA's
+    # own .github/workflows tree is extracted and linted.
+    lint_failed=0
+    for sha in $(awk '{print $2}' "$tmp_refs" | grep -v "^${zero_sha}$" | sort -u); do
+      dir="$(mktemp -d)"
+      if ! git archive "$sha" .github/workflows | tar -x -C "$dir"; then
+        # Our own extraction failed, not the caller's YAML: say so and keep pushing, the
+        # same way the missing-binary note below does. Silent would be the wrong choice.
+        echo "note: could not extract .github/workflows from $sha — that ref was not linted."
+        rm -rf "$dir"
+        continue
+      fi
+      if ! lint_out="$(cd "$dir" && actionlint -no-color -oneline -shellcheck= \
+                                       -pyflakes= .github/workflows/*.yml 2>&1)"; then
+        # Explicit file arguments, not the bare form: with no arguments actionlint refuses
+        # to run outside a directory it recognises as a project ("no project was found in
+        # any parent directories"), which the extracted tree is not — it has no .git.
+        echo "pre-push check failed: GitHub will not load a workflow file actionlint rejects."
+        echo "  ref: $sha"
+        printf '%s\n' "$lint_out" | sed 's/^/  /'
+        lint_failed=1
+      fi
+      rm -rf "$dir"
+    done
+    if (( lint_failed )); then
+      echo
+      echo "Fix:"
+      echo "  correct the named key. An unknown permissions: scope is the expensive one:"
+      echo "  GitHub refuses the whole file, so every required context from that workflow"
+      echo "  stops reporting and PRs hang on \"Expected\". The accepted scopes are listed"
+      echo "  in scripts/ci/workflow-schema.py, which audits every workflow file on CI too."
+      exit 1
+    fi
+    echo "pre-push: actionlint clean for the workflows being pushed."
+  else
+    # Never block a push for a tool this machine has no way to get, but do not be silent
+    # about it either: the alternative is discovering the breakage as a missing check.
+    echo "note: this push changes .github/workflows/ but actionlint is not installed, so"
+    echo "      the schema check ran only in scripts/ci/workflow-schema.py form (on CI)."
+    echo "      Install the version CI pins: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
+  fi
 fi

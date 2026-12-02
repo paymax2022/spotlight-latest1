@@ -536,11 +536,6 @@ path,method,source,coverage_class,evidence
 /api/finance/admin/fx/markup,GET,backend,exercised-by-live-e2e,e2e:frontend-web/tests/e2e/money-tail/mtl-005-flagged.spec.ts|e2e-via-bff(app/api/finance/[...path]/route.ts):frontend-web/tests/e2e/money-tail/mtl-005-flagged.spec.ts
 /api/finance/admin/fx/markup,PUT,backend,exercised-by-live-e2e,e2e:frontend-web/tests/e2e/money-tail/mtl-005-flagged.spec.ts|e2e-via-bff(app/api/finance/[...path]/route.ts):frontend-web/tests/e2e/money-tail/mtl-005-flagged.spec.ts
 /api/finance/admin/fx/markup/audit,GET,backend,uncovered,
-/api/finance/admin/kyc/cases/:id,GET,backend,uncovered,
-/api/finance/admin/kyc/cases/:id/approve,POST,backend,uncovered,
-/api/finance/admin/kyc/cases/:id/reject,POST,backend,uncovered,
-/api/finance/admin/kyc/events,GET,backend,uncovered,
-/api/finance/admin/kyc/review-queue,GET,backend,uncovered,
 /api/finance/admin/kyc/routing-rules,GET,backend,uncovered,
 /api/finance/admin/kyc/routing-rules/:check_type,PUT,backend,uncovered,
 /api/finance/admin/transactions,GET,backend,exercised-by-unit-or-integration-test,unit:backend/internal/finance/ledger/admin_transactions_live_db_test.go

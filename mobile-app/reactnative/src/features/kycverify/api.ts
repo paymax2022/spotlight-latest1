@@ -6,18 +6,22 @@
 import { api } from '@/api/client';
 import { USE_MOCK } from './constants';
 import { idNumberRequestBody, type IdNumberCheckInput } from './idNumberRequest';
+import { mapCheck, mapSession } from './sessionResponse';
 import type {
   VerificationSession,
   VerificationCheck,
   SdkToken,
-  CheckStatus,
-  SessionStatus,
   CheckType,
+  ConsentScope,
+  KycTier,
   IdType,
   DocType,
-  KycTier,
-  ConsentScope,
 } from './types';
+
+// Terminal-status rules live in a client-free module so the node --test lane can
+// import them without axios; re-exported here for existing api-surface callers.
+export { CHECK_TERMINAL, SESSION_TERMINAL, isSessionSettled, isSessionReview } from './statusRules';
+
 
 const BASE = '/api/finance/kyc';
 
@@ -42,34 +46,6 @@ function mockPassedCheck(type: CheckType, opts?: { name?: string; dob?: string }
 const unwrap = <T>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;
 
 /**
- * Map the Go backend's snake_case Check to our camelCase VerificationCheck.
- * The id-number data-match echoes the provider-verified name/DOB as
- * matched_name/matched_dob so the UI can DISPLAY them and the user's Continue
- * affirms the returned value.
- */
-function toVerificationCheck(raw: any, fallbackType: CheckType): VerificationCheck {
-  // The backend enum is "ID_NUMBER"/"ID_FACIAL"/…; the mobile CheckType is
-  // route-slug style. Map, falling back to the caller's expectation.
-  const typeMap: Record<string, CheckType> = {
-    ID_NUMBER: 'id-number',
-    ID_FACIAL: 'facial',
-    LIVENESS: 'liveness',
-    DOCUMENT: 'document',
-    AML: 'aml',
-  };
-  return {
-    id: raw?.id ?? '',
-    type: typeMap[raw?.type] ?? fallbackType,
-    status: raw?.status as CheckStatus,
-    reason: raw?.reason ?? null,
-    matchedName: raw?.matched_name ?? null,
-    matchedDob: raw?.matched_dob ?? null,
-    provider: raw?.provider ?? null,
-    createdAt: raw?.created_at ?? null,
-  };
-}
-
-/**
  * Fresh Idempotency-Key per check attempt. Uses crypto.randomUUID where
  * available (RN 0.71+ / Hermes), falling back to a timestamp+random uuid-v4-ish
  * string so the header is always present even on older runtimes.
@@ -87,14 +63,18 @@ export function newIdempotencyKey(): string {
 
 const idem = () => ({ headers: { 'Idempotency-Key': newIdempotencyKey() } });
 
-/** POST /session — start a step-up session for a target tier. */
+/**
+ * POST /session — start a step-up session for a target tier. Bare object on the
+ * wire (unlike GET /session/{id}), mapped through the same module so both shapes
+ * reach the UI as one VerificationSession.
+ */
 export async function createSession(targetTier: KycTier): Promise<VerificationSession> {
   if (USE_MOCK) {
     await mockDelay(400);
     return { id: `vs_${Date.now()}`, status: 'TIER_PENDING', targetTier };
   }
-  return unwrap<VerificationSession>(
-    await api.post(`${BASE}/session`, { target_tier: targetTier }),
+  return mapSession(
+    unwrap<unknown>(await api.post(`${BASE}/session`, { target_tier: targetTier })),
   );
 }
 
@@ -116,7 +96,12 @@ export async function getSession(id: string): Promise<VerificationSession> {
     await mockDelay(400);
     return { id, status: 'TIER_VERIFIED', targetTier: 1, checks: [] };
   }
-  return unwrap<VerificationSession>(await api.get(`${BASE}/session/${id}`));
+  // THIS ROUTE IS NOT BARE. handler.go answers
+  // gin.H{"session": sess, "checks": checks}, so a plain `unwrap` hands the
+  // envelope to the caller and `session.status` is undefined — which is what made
+  // K11 poll a already-settled session forever ("Checking for updates…" with no
+  // way out). mapSession reads the session out of the named envelope.
+  return mapSession(unwrap<unknown>(await api.get(`${BASE}/session/${id}`)));
 }
 
 /** POST /consent — record explicit NDPA/CBN consent for a scope + version. */
@@ -149,7 +134,7 @@ export async function checkIdNumber(input: IdNumberCheckInput): Promise<Verifica
     // affirms by continuing.
     return mockPassedCheck('id-number', { name: 'Amara Okonkwo', dob: '1992-07-14' });
   }
-  return toVerificationCheck(
+  return mapCheck(
     unwrap<any>(await api.post(`${BASE}/checks/id-number`, idNumberRequestBody(input), idem())),
     'id-number',
   );
@@ -166,7 +151,7 @@ export async function checkFacial(input: {
     await mockDelay();
     return mockPassedCheck('facial');
   }
-  return toVerificationCheck(
+  return mapCheck(
     unwrap<any>(
       await api.post(
         `${BASE}/checks/facial`,
@@ -192,7 +177,7 @@ export async function checkLiveness(input: {
     await mockDelay();
     return mockPassedCheck('liveness');
   }
-  return toVerificationCheck(
+  return mapCheck(
     unwrap<any>(
       await api.post(
         `${BASE}/checks/liveness`,
@@ -215,7 +200,7 @@ export async function checkDocument(input: {
     await mockDelay();
     return mockPassedCheck('document');
   }
-  return toVerificationCheck(
+  return mapCheck(
     unwrap<any>(
       await api.post(
         `${BASE}/checks/document`,
@@ -238,7 +223,7 @@ export async function checkAml(sessionId: string): Promise<VerificationCheck> {
     await mockDelay();
     return mockPassedCheck('aml');
   }
-  return toVerificationCheck(
+  return mapCheck(
     unwrap<any>(await api.post(`${BASE}/checks/aml`, { session_id: sessionId }, idem())),
     'aml',
   );
@@ -256,18 +241,4 @@ export async function getSdkToken(provider: string): Promise<SdkToken> {
   return { token: raw.token, expiresAt: raw.expires_at, provider };
 }
 
-export const CHECK_TERMINAL: CheckStatus[] = ['PASSED', 'FAILED', 'REVIEW'];
-export const SESSION_TERMINAL: SessionStatus[] = [
-  'TIER_VERIFIED',
-  'APPROVED',
-  'TIER_FAILED',
-  'REJECTED',
-];
 
-export function isSessionSettled(status: SessionStatus): boolean {
-  return SESSION_TERMINAL.includes(status);
-}
-
-export function isSessionReview(status: SessionStatus): boolean {
-  return status === 'NEEDS_REVIEW' || status === 'TIER_PENDING';
-}

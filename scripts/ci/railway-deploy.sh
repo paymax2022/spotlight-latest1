@@ -388,24 +388,28 @@ DOC_ROW='query($s:String!,$e:String!){ serviceInstance(serviceId:$s, environment
 latest_row_api() {
   # $1 = which read this is (`baseline` or `lookup`), so a refusal in the job log
   # says WHICH read failed instead of making a reader guess from the timestamp.
-  # $2 = command shape: `inherited` (the CLI as the release job exports it) or
-  # `stripped` (the same binary with release.yml's two CLI-visible env vars
-  # removed). Written 2026-11-24 against the belief that those vars were the last
-  # difference a leg controls between these two measured answers — refused here,
-  # 45315222075's staging legs at 03:24:32Z with HTTP 503 `unconditional drop
-  # overload` three times a leg, and answered forty seconds later by run
-  # 45319901941's probe job, 03:31:15Z, `baseline=ok row=2df11e51`, same token,
-  # same pinned CLI 5.40.1, same document, same ids, same runner image.
+  # There used to be a second argument here, a "command shape": the same read
+  # asked once under the release job's env and once with `RAILWAY_PROJECT` and
+  # `RAILWAY_HTTP_TIMEOUT` stripped, because that pair was the last difference a
+  # leg controlled between train 45315222075's refusal at 03:24:32Z and run
+  # 45319901941's answer at 03:31:15Z — same token, same pinned CLI 5.40.1, same
+  # document, same ids, same runner image.
   #
-  # Episode 25 of docs/devops/railway-upload-fault-report.md falsified that: the
-  # difference was `RAILWAY_ENV: staging`, which the Railway CLI reads as its OWN
-  # internal API-stage selector and routes to
-  # backboard.railway-staging.com (non-JSON HTTP 503). The vars never mattered —
-  # train 45328377363 asked in both shapes, alone, and both refused — and the
-  # redirect is gone because this script takes the name as RAILWAY_ENV_NAME and
-  # unsets RAILWAY_ENV above. The alternation stays as a cheap fallback: it costs
-  # one extra read on a refusal and it is what the leg's tests were written
-  # against. Do not read `shape=` in the log as evidence about a fault again.
+  # Episode 25 of docs/devops/railway-upload-fault-report.md falsified that
+  # reading: the separator was the variable NAME `RAILWAY_ENV`, which the CLI
+  # reads as its own internal API-stage selector and routes to
+  # backboard.railway-staging.com (non-JSON HTTP 503). Train 45328377363 had
+  # already asked in both shapes, alone, and both refused. The redirect is gone
+  # because this script takes the name as RAILWAY_ENV_NAME and unsets RAILWAY_ENV
+  # above. Train 46300481353 on 2026-11-29 is what makes the removal safe rather
+  # than hopeful: all three staging legs read `row reads run under command shape:
+  # inherited` once, mutated, and watched a SUCCESS row naming the commit, with
+  # zero `shape=stripped` lines in any log — the second shape had already stopped
+  # firing on its own. So the alternation is removed rather than left as a
+  # fallback: a second code path whose hypothesis is dead is a path nobody owns
+  # and nobody tests against the fault it was written for. What answers a
+  # transient refusal now is the bounded retry ladder in baseline_row_id, which
+  # is the same transport in both cases.
   #
   # Prints a JSON ARRAY of zero or one row, shaped exactly like the elements of
   # `railway deployment list --json`, so one decision rule (and one set of
@@ -416,15 +420,11 @@ latest_row_api() {
   # 3 = the read REFUSED. Conflating them is what forced the old leg to die on
   # an unreadable read: it could not tell a blank environment from a wall, and
   # guessing wrong in either direction is a verdict nobody can defend.
-  local kind="${1:-row}" shape="${2:-inherited}" out body rest row rc=0
-  local cmd=(railway)
-  if [ "$shape" = stripped ]; then
-    cmd=(env -u RAILWAY_PROJECT -u RAILWAY_HTTP_TIMEOUT railway)
-  fi
+  local kind="${1:-row}" out body rest row rc=0
   # `railway api` prints the body on line 1 and its own commentary after it, and
   # appends that sentence on a non-200 — so line 1 is the only thing parsed and
   # the remainder is kept as the diagnosis (see scripts/ci/f2-token-probe.sh).
-  out="$("${cmd[@]}" api "$DOC_ROW" --compact --allow-errors \
+  out="$(railway api "$DOC_ROW" --compact --allow-errors \
           --var "s=$SERVICE_ID" --var "e=$RAILWAY_ENVIRONMENT_ID" 2>&1)" || rc=$?
   body="$(printf '%s\n' "$out" | sed -n '1p')"
   rest="$(printf '%s\n' "$out" | tail -n +2 | tr '\n' ' ')"
@@ -450,11 +450,10 @@ latest_row_api() {
     # death wearing a different number. The job log still gets it, because a
     # leg runs with stderr merged.
     #
-    # `shape=` is in the line because the refusal is now a measurement: two
-    # attempts in different shapes that print the same sentence are two data
-    # points about WHICH env the endpoint objects to, and a log that cannot tell
-    # them apart cannot answer that question afterwards.
-    echo "  $kind row read failed (rc=$rc) shape=$shape service=$SERVICE_ID env=$RAILWAY_ENVIRONMENT_ID :: $(printf '%s' "${body:-<empty>} ${rest}" | cut -c1-300)" | redact >&2
+    # The ids are printed because the read is a measurement, not a shrug: a
+    # refusal that says what it was aimed at can be compared with the probe that
+    # answered, and one that does not can only be re-run and hoped over.
+    echo "  $kind row read failed (rc=$rc) service=$SERVICE_ID env=$RAILWAY_ENVIRONMENT_ID :: $(printf '%s' "${body:-<empty>} ${rest}" | cut -c1-300)" | redact >&2
     # `[]` on stdout keeps every existing caller's `jq` read of the page valid —
     # nothing parses this output before checking the status — and the status is
     # what separates it from a real empty page.
@@ -465,23 +464,25 @@ latest_row_api() {
 }
 
 baseline_row_id() {
-  # The row that exists BEFORE the mutation, plus the shape it was read in.
-  # Everything the watch learns comes from comparing against this id, so the
-  # read is asked three times in two command shapes: the release job's own env
-  # first (attempt 1), then the probe job's (attempts 2-3). Those two shapes were
-  # written as the only settings this leg controls that separate the measured
-  # refusal at 03:24:32Z from the measured answer at 03:31:15Z; Episode 25 showed
-  # the real separator was `RAILWAY_ENV`, which this script no longer passes to
-  # the CLI at all, so the second shape is a fallback and not a hypothesis.
+  # The row that exists BEFORE the mutation. Everything the watch learns comes
+  # from comparing against this id, so the read is asked up to three times, 15 s
+  # apart, all through the same command the mutation is aimed with. It used to ask
+  # twice more with `RAILWAY_PROJECT` and `RAILWAY_HTTP_TIMEOUT` stripped, on the
+  # belief that those vars separated train 45315222075's refusal at 03:24:32Z from
+  # run 45319901941's answer at 03:31:15Z; Episode 25 showed the real separator was
+  # the variable NAME `RAILWAY_ENV`, which this script no longer passes to the CLI
+  # at all. A time ladder is kept because the measured failure modes are a transient
+  # edge drop and a permanent refusal, and only one of them rewards asking again.
   #
-  # Prints three space-separated fields and never aborts:
+  # Prints two space-separated fields and never aborts:
   #
-  #   <row id | NONE>  <shape>  <answered | refused>
+  #   <row id | NONE>  <answered | refused>
   #
   # `answered` means Railway replied, whether or not there was a row — an
   # environment with no deployments has no baseline, which is a fact, not a
-  # blindness. `refused` means no read replied at all. Both arrive with the shape
-  # the last attempt used, so the caller can keep asking that way.
+  # blindness. `refused` means no read replied at all, and the caller then says so
+  # and deploys anyway, because the STARTED_AT cutoff and the commit the row names
+  # carry the judgement without it.
   #
   # Bounded, because the pre-mutation read is the one call that can end a
   # release without deploying anything: the measured failures were a
@@ -489,36 +490,35 @@ baseline_row_id() {
   # job's env is set. None of them says anything about the next attempt, and a
   # permanent refusal must reach the log while the job is still interesting.
   # `ROW_RETRY_*` exist for the suite, not for operators.
-  local attempt shape row id out_rc
+  local attempt row id out_rc
   for attempt in $(seq 1 "${ROW_RETRY_ATTEMPTS:-3}"); do
     if [ "$attempt" -gt 1 ]; then
       sleep "${ROW_RETRY_BASE_DELAY_S:-15}"
     fi
-    # Attempt 1 keeps the job's own env; every later attempt drops the two vars.
-    shape=inherited
-    [ "$attempt" -eq 1 ] || shape=stripped
-    row="$(latest_row_api baseline "$shape")" && out_rc=0 || out_rc=$?
+    row="$(latest_row_api baseline)" && out_rc=0 || out_rc=$?
     if [ "$out_rc" -eq 0 ]; then
       # An ANSWER ends the ladder, empty page included: retrying a reply that
       # said "no rows" buys nothing, and in a real blank environment it would
       # turn one honest read into three.
       id="$(printf '%s' "$row" | jq -r 'if type=="array" then (.[0].id // empty) else empty end')"
-      printf '%s %s answered' "${id:-NONE}" "$shape"
+      printf '%s answered' "${id:-NONE}"
       return 0
     fi
   done
   # No answer after the ladder. `latest_row_api` has already said what failed,
   # three times, with the CLI's own sentence and the ids it was aimed at.
-  printf 'NONE %s refused' "$shape"
+  printf 'NONE refused'
 }
 
 mutate_deploy() {
-  # $1 = command shape, same meaning and same measurement as in latest_row_api:
-  # `inherited` asks as the release job exports the env, `stripped` asks without
-  # release.yml's two CLI-visible vars. The caller tries inherited once and
-  # stripped once, because the write cell has never been measured at all — no
-  # staging mutation has ever been sent from a release job, since every leg died
-  # at the read in front of it.
+  # Ask for the deploy with the command this leg already has: the write goes
+  # through the same `railway api` invocation the reads use, and the reads are now
+  # measured rather than assumed to answer — train 46300481353's three staging
+  # legs each read a baseline, mutated and watched a SUCCESS row naming the commit,
+  # all under the release job's own env. The `stripped` variant of this call used to
+  # be the second attempt, written when the two env vars looked like the last
+  # difference between a refusal and an answer; Episode 25 retired that hypothesis
+  # and this PR retires the code that carried it.
   #
   # The retry ladder here is NOT the 900 s upload budget: that exists to ride
   # out F2 on the upload-initiate endpoint, and a leg that retries a GraphQL
@@ -531,37 +531,32 @@ mutate_deploy() {
   # `--allow-errors` keeps a GraphQL errors[] envelope on stdout instead of the
   # CLI exiting before printing it: `Not Authorized` arrives as HTTP 200 with an
   # errors[] body, and a leg that keys on the exit code reads that as success.
-  local shape="${1:-inherited}" cmd=(railway)
-  if [ "$shape" = stripped ]; then
-    cmd=(env -u RAILWAY_PROJECT -u RAILWAY_HTTP_TIMEOUT railway)
-  fi
   export RETRY_ATTEMPTS="${MUT_RETRY_ATTEMPTS:-3}"
   export RETRY_BASE_DELAY_S="${MUT_RETRY_BASE_DELAY_S:-15}"
-  bash "$SCRIPT_DIR/with-retry.sh" "${cmd[@]}" api "$DOC_DEPLOY_SHA" --compact --allow-errors \
+  bash "$SCRIPT_DIR/with-retry.sh" railway api "$DOC_DEPLOY_SHA" --compact --allow-errors \
     --var "s=$SERVICE_ID" --var "e=$RAILWAY_ENVIRONMENT_ID" --var "sha=$SHA"
 }
 
 if [ "$DEPLOY_METHOD" = mutation ]; then
   # The baseline read is EVIDENCE, not a gate. It used to be a gate — "refuse to
-  # guess at 'new row'" — and that is why the write cell of this story has never
-  # been measured: every staging leg in every train died at the read in front of
-  # the mutation, so Railway was never asked. Since the decision rule already
-  # excludes a row by id AND by the STARTED_AT cutoff AND requires the row to
-  # name this commit, a leg with no baseline id is not blind: the cutoff and the
-  # commit do the judging, which is exactly what the `stale-green` scenario
-  # already pins. So a read that answers, or one that finally refuses after both
-  # shapes, lets the leg go on and deploy.
+  # guess at 'new row'" — and that is why the write cell of this story went
+  # unmeasured for as long as it did: every staging leg in every train died at the
+  # read in front of the mutation, so Railway was never asked. Since the decision
+  # rule already excludes a row by id AND by the STARTED_AT cutoff AND requires the
+  # row to name this commit, a leg with no baseline id is not blind: the cutoff and
+  # the commit do the judging, which is exactly what the `stale-green` scenario
+  # already pins. So a read that answers, or one that finally refuses after its
+  # ladder, lets the leg go on and deploy.
   BASELINE_LINE="$(baseline_row_id)"
   BASELINE_ROW=""
-  ROW_SHAPE=inherited
   BASELINE_READ=refused
   # `|| { … }` because a `read` that gets nothing returns non-zero, and under
   # `set -e` that would end the leg at the very call written to stop the leg
   # ending — the silent death this file already documents twice.
-  read -r BASELINE_ROW ROW_SHAPE BASELINE_READ <<< "$BASELINE_LINE" ||
-    { BASELINE_ROW=""; ROW_SHAPE=inherited; BASELINE_READ=refused; }
+  read -r BASELINE_ROW BASELINE_READ <<< "$BASELINE_LINE" ||
+    { BASELINE_ROW=""; BASELINE_READ=refused; }
   if [ "$BASELINE_READ" != answered ]; then
-    echo "  pre-mutation row read refused under both command shapes;"
+    echo "  pre-mutation row read refused after ${ROW_RETRY_ATTEMPTS:-3} attempts;"
     echo "  continuing without a baseline id — the row must name $SHA and postdate the cutoff below"
     BASELINE_ROW=""
   elif [ "$BASELINE_ROW" = NONE ]; then
@@ -570,12 +565,6 @@ if [ "$DEPLOY_METHOD" = mutation ]; then
   else
     echo "baseline row before the mutation: $BASELINE_ROW"
   fi
-  # The shape is the leg's address book for every later read: the poll must ask
-  # the same way the baseline got an answer, or a leg that found the working
-  # shape on attempt 2 goes back to the refusing one 15 seconds later and reads
-  # three refusals as "no new row".
-  echo "row reads run under command shape: ${ROW_SHAPE:-inherited}"
-  ROW_SHAPE="${ROW_SHAPE:-inherited}"
   # The cutoff is taken AFTER the baseline read and BEFORE the mutation, so it
   # sits inside the window this leg owns: a row Railway minted for us is not
   # older than it, and anything from an earlier second — another train on the
@@ -586,43 +575,30 @@ if [ "$DEPLOY_METHOD" = mutation ]; then
   # reading that as a no-op would blame Railway for our own clock.
   STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "mutation fired at: $STARTED_AT"
-  # Two shapes of the same write, in the same order as the reads. The second is
-  # reached only when the first is refused, and it is the point of this leg's
-  # rewrite: the write cell is the last part of the staging story nobody has an
-  # answer for, and a leg that dies on its first refusal keeps it unmeasured.
-  MUT_VERDICT=not-run
-  for MUT_SHAPE in inherited stripped; do
-    MUTATE_OUT=""
-    MUTATE_RC=0
-    if [ "$MUT_SHAPE" = inherited ]; then
-      MUTATE_OUT="$(mutate_deploy inherited 2>&1)" || MUTATE_RC=$?
-    else
-      # `if … break`, not `[ … ] && break`: a failing test as the last command of
-      # a line is a non-zero status, and `set -e` would end the leg on the exact
-      # path where the first shape was refused and the second has not been asked.
-      if [ "$MUT_VERDICT" = accepted ]; then
-        break
-      fi
-      echo "  mutation not accepted under the job's own env ($MUT_VERDICT);"
-      echo "  re-asking the same document with RAILWAY_PROJECT and RAILWAY_HTTP_TIMEOUT removed"
-      MUTATE_OUT="$(mutate_deploy stripped 2>&1)" || MUTATE_RC=$?
-    fi
-    # Line 1 is the answer; the CLI's own commentary follows it. The verdict
-    # helper is the one the probe uses, so a leg and a probe describe the same
-    # refusal with the same word, and the sentinel http value is theirs too:
-    # `railway api` hides the edge status, so this cell reads the BODY and nothing
-    # keys on a status code here.
-    printf '%s\n' "$MUTATE_OUT" | sed -n '1p' | cut -c1-400
-    MUT_VERDICT="$(python3 "$SCRIPT_DIR/f2-probe-verdict.py" mutation \
-      "$(printf '%s\n' "$MUTATE_OUT" | sed -n '1p')" cli-transport)"
-    echo "mutation verdict: $MUT_VERDICT (exit $MUTATE_RC) under command shape: $MUT_SHAPE"
-  done
+  # One write, asked through the ladder inside mutate_deploy (three asks, 15 s
+  # apart). It used to be asked a second time with the release job's
+  # RAILWAY_PROJECT and RAILWAY_HTTP_TIMEOUT removed, so a first refusal could not
+  # leave the write cell unmeasured — that job is done: trains 45339054031 and
+  # 46300481353 both printed `mutation verdict: accepted` and a row naming the
+  # commit from the job's own env, so there is no second shape to reach.
+  MUTATE_OUT=""
+  MUTATE_RC=0
+  MUTATE_OUT="$(mutate_deploy 2>&1)" || MUTATE_RC=$?
+  # Line 1 is the answer; the CLI's own commentary follows it. The verdict
+  # helper is the one the probe uses, so a leg and a probe describe the same
+  # refusal with the same word, and the sentinel http value is theirs too:
+  # `railway api` hides the edge status, so this cell reads the BODY and nothing
+  # keys on a status code here.
+  printf '%s\n' "$MUTATE_OUT" | sed -n '1p' | cut -c1-400
+  MUT_VERDICT="$(python3 "$SCRIPT_DIR/f2-probe-verdict.py" mutation \
+    "$(printf '%s\n' "$MUTATE_OUT" | sed -n '1p')" cli-transport)"
+  echo "mutation verdict: $MUT_VERDICT (exit $MUTATE_RC)"
   # A refused or unparseable mutation is a red leg NOW, not a poll timeout 10
   # minutes from now: the poll would report `no-new-row` and blame Railway for
-  # our own 401. Both shapes had their answer printed above, so this line is
-  # about which one to try next, not about hiding the first.
+  # our own 401. The answer is printed above, so this line is about who owns the
+  # refusal, not about hiding it.
   [ "$MUT_VERDICT" = accepted ] || {
-    echo "::error::$SERVICE/$RAILWAY_ENV_NAME mutation was not accepted ($MUT_VERDICT) under either command shape"
+    echo "::error::$SERVICE/$RAILWAY_ENV_NAME mutation was not accepted ($MUT_VERDICT)"
     exit 1
   }
 elif [ -n "$ARCHIVE_TMP" ]; then
@@ -680,7 +656,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
     # address as the mutation: a watch that reads through a different transport
     # than the deploy it is judging is a second way for the verdict and the
     # evidence to disagree, and this leg has now had two such disagreements.
-    rows_page="$(latest_row_api lookup "$ROW_SHAPE")" && lookup_rc=0 || lookup_rc=$?
+    rows_page="$(latest_row_api lookup)" && lookup_rc=0 || lookup_rc=$?
     if [ "$lookup_rc" -ne 0 ]; then
       # A refused read is not an empty page. Feeding the fallback `[]` to the
       # classifier would print `no-new-row`, which `final()` spells
@@ -688,7 +664,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
       # when the truth is that this leg cannot see the rows. Say the true thing
       # and stop judging.
       watch_verdict=read-refused
-      echo "  waiting for $SERVICE/$RAILWAY_ENV_NAME (attempt $attempt/$ATTEMPTS; row read refused under command shape: $ROW_SHAPE)"
+      echo "  waiting for $SERVICE/$RAILWAY_ENV_NAME (attempt $attempt/$ATTEMPTS; row read refused)"
       sleep 15
       continue
     fi
@@ -748,7 +724,7 @@ if [ "$DEPLOY_METHOD" = mutation ]; then
     # deploy). Saying `mutation-is-noop` here would blame Railway for making no
     # row when the truth is that this leg cannot see the rows, and the last
     # thing a reader needs is a verdict that points at the wrong component.
-    echo "::error::$SERVICE/$RAILWAY_ENV_NAME could not read the deployment row after the mutation (command shape: $ROW_SHAPE); the mutation was accepted and this leg cannot say what it did"
+    echo "::error::$SERVICE/$RAILWAY_ENV_NAME could not read the deployment row after the mutation; the mutation was accepted and this leg cannot say what it did"
     exit 1
   fi
   # The one line that says what the leg concluded, from BOTH cells: the

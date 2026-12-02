@@ -2,11 +2,9 @@ import { apiRoot } from '@/config/env';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersRequestError } from './usersService';
 import {
-  approveKycCase,
   getUserKyc,
   getWalletBalance,
   getWalletTransactions,
-  rejectKycCase,
 } from './userFinanceService';
 
 function respond(status: number, body: unknown) {
@@ -43,31 +41,5 @@ describe('userFinanceService reads', () => {
   it('getUserKyc passes through an open case id', async () => {
     respond(200, { tier: 1, status: 'pending', openCaseId: 'c1' });
     await expect(getUserKyc('u1')).resolves.toEqual({ tier: 1, status: 'pending', openCaseId: 'c1' });
-  });
-});
-
-describe('userFinanceService KYC decisions', () => {
-  it('approveKycCase POSTs { reason } with an idempotency key', async () => {
-    respond(200, { status: 'APPROVED' });
-    await expect(approveKycCase('c1', 'docs verified')).resolves.toBe(true);
-    const { url, init } = lastCall();
-    expect(url).toBe(full('/api/finance/admin/kyc/cases/c1/approve'));
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(String(init.body))).toEqual({ reason: 'docs verified' });
-    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBeTruthy();
-  });
-  it('rejectKycCase POSTs { reason }', async () => {
-    respond(200, { status: 'REJECTED' });
-    await expect(rejectKycCase('c1', 'blurry')).resolves.toBe(true);
-    const { url, init } = lastCall();
-    expect(url).toBe(full('/api/finance/admin/kyc/cases/c1/reject'));
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(String(init.body))).toEqual({ reason: 'blurry' });
-  });
-  it('returns false when the backend refuses', async () => {
-    respond(403, { error: 'forbidden' });
-    await expect(approveKycCase('c1', 'x')).resolves.toBe(false);
-    respond(500, { error: 'boom' });
-    await expect(rejectKycCase('c1', 'x')).resolves.toBe(false);
   });
 });

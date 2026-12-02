@@ -168,6 +168,45 @@ describe('provisionVirtualAccount', () => {
     ).rejects.toThrow(ApiError);
   });
 
+  /**
+   * Paystack answers 403 `feature_unavailable` — "Dedicated NUBAN is not
+   * available for your business" — for an integration that has not been
+   * activated for the DVA product. Verified live against the test key
+   * 2026-11-29: `/customer` returns 200 with the same secret while every
+   * `/dedicated_account*` call, in every `preferred_bank` variant and even the
+   * read-only `/dedicated_account/banks`, returns this one body.
+   *
+   * It must not be reported as a partner outage. Retrying cannot change an
+   * account setting, and the clients render a 502 as a transient failure with a
+   * Retry button — so the user is invited to reload a screen that can only ever
+   * answer the same way. This is the difference between "try again in a moment"
+   * and "this is not switched on yet".
+   */
+  it('reports Paystack DVA-not-activated as unavailable, not as a retryable partner outage', async () => {
+    const { maybySingle } = setupMock();
+    maybySingle.mockResolvedValueOnce({ data: null, error: null });
+
+    global.fetch = vi.fn()
+      .mockResolvedValueOnce(mockPaystackCustomer())
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        statusText: 'Forbidden',
+        text: async () =>
+          '{"status":false,"message":"Dedicated NUBAN is not available for your business",' +
+          '"meta":{"nextStep":"You can send us an email at support@paystack.com to make a request for the service"},' +
+          '"type":"api_error","code":"feature_unavailable"}',
+      } as Response);
+
+    const { ApiError } = await import('@/src/lib/api/responses');
+    const err = await provisionVirtualAccount(USER_ID, 'u@example.com', 'John', 'Doe').catch((e) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(503);
+    expect((err as InstanceType<typeof ApiError>).code).toBe('virtual_accounts_unavailable');
+    expect(err.message).not.toMatch(/try again in a moment/i);
+  });
+
   it('handles concurrent provisioning race (23505 error) by re-fetching', async () => {
     // First getVirtualAccount → null, then INSERT → 23505, then re-fetch → existing row
     const { maybySingle, insertFn } = setupMock();

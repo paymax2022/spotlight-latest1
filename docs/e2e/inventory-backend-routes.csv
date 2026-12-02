@@ -537,11 +537,6 @@ internal/app/finance_routes.go,POST,/api/finance/admin/disputes/:id/resolve,/api
 internal/app/finance_routes.go,GET,/api/finance/admin/fx/markup,/api/finance/admin/fx
 internal/app/finance_routes.go,PUT,/api/finance/admin/fx/markup,/api/finance/admin/fx
 internal/app/finance_routes.go,GET,/api/finance/admin/fx/markup/audit,/api/finance/admin/fx
-internal/app/finance_routes.go,GET,/api/finance/admin/kyc/cases/:id,/api/finance/admin/kyc
-internal/app/finance_routes.go,POST,/api/finance/admin/kyc/cases/:id/approve,/api/finance/admin/kyc
-internal/app/finance_routes.go,POST,/api/finance/admin/kyc/cases/:id/reject,/api/finance/admin/kyc
-internal/app/finance_routes.go,GET,/api/finance/admin/kyc/events,/api/finance/admin/kyc
-internal/app/finance_routes.go,GET,/api/finance/admin/kyc/review-queue,/api/finance/admin/kyc
 internal/app/finance_routes.go,GET,/api/finance/admin/kyc/routing-rules,/api/finance/admin/kyc
 internal/app/finance_routes.go,PUT,/api/finance/admin/kyc/routing-rules/:check_type,/api/finance/admin/kyc
 internal/app/finance_routes.go,GET,/api/finance/admin/transactions,/api/finance/admin/transactions

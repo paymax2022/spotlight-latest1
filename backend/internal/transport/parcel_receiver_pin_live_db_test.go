@@ -15,8 +15,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -204,7 +206,10 @@ func TestLiveDB_ReceiverPin_NeverLogsOrAuditsThePin(t *testing.T) {
 		t.Fatalf("the failed send was not logged at all:\n%s", buf.String())
 	}
 
-	if strings.Contains(buf.String(), dropoffPin) || strings.Contains(buf.String(), "2348000000000") {
+	// Not a bare substring test: a correct line still contains 4-digit runs (the
+	// masked phone's tail, the timestamp's year, the parcel UUID), so a raw
+	// Contains trips for unlucky PINs rather than leaks. See logsCarryReceiverPinSecret.
+	if logsCarryReceiverPinSecret(buf.String(), dropoffPin) {
 		t.Fatalf("logs carry the PIN or the full receiver phone:\n%s", buf.String())
 	}
 	var leaked int
@@ -300,5 +305,77 @@ func TestReceiverPhoneNormalisation(t *testing.T) {
 		if got := normaliseReceiverPhone(in); got != want {
 			t.Errorf("normaliseReceiverPhone(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// receiverPinTestPhone is the fixture receiver's number as the SMS channel sees
+// it, after normaliseReceiverPhone has expanded the local form.
+const receiverPinTestPhone = "2348000000000"
+
+// structuralLogDigitsRe matches the digit runs that a CORRECT transport log line
+// is required to hold: the "2026-11-30 15:11:43" timestamp, any UUID, and the tail
+// that maskReceiverPhone leaves visible ("*********0000").
+var structuralLogDigitsRe = regexp.MustCompile(
+	`\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}` +
+		`|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}` +
+		`|\*+\d+`)
+
+// logsCarryReceiverPinSecret is pin 5 of the header list expressed as a decision
+// instead of a substring match: strip what a correct line must contain, then look
+// for the secret. Stripping cannot hide a leak — a leak is the plaintext PIN or the
+// plaintext number inside the message body, and neither is a timestamp, a UUID or a
+// mask tail.
+func logsCarryReceiverPinSecret(logs, pin string) bool {
+	hay := structuralLogDigitsRe.ReplaceAllString(logs, " ")
+	return strings.Contains(hay, pin) || strings.Contains(hay, receiverPinTestPhone)
+}
+
+// TestReceiverPinLogLeakCheckIsNotALuckyDraw pins why the live-DB check is not a
+// plain Contains. Run 46442723048 attempt 1 (main, 2026-11-30) reddened
+// TestLiveDB_ReceiverPin_NeverLogsOrAuditsThePin on a build that leaked NOTHING, and
+// attempt 2 of the byte-identical tree passed. A rerun proves unreliability, not the
+// mechanism, so the mechanism lives here: the two lines below are that failure's
+// captured buffer, verbatim, and that parcel's PIN merely collided with digits the
+// line is allowed to carry.
+func TestReceiverPinLogLeakCheckIsNotALuckyDraw(t *testing.T) {
+	const correct = "2026-11-30 15:11:43 [transport] parcel 98cf39a9-9244-4332-beba-555052408f3f: receiver PIN SMS to *********0000 failed: termii: provider returned 400: {\"to\":\"[redacted]\",\"sms\":\"Paymax: a parcel is on its way to you. When the courier hands it over, give them this delivery PIN: [redacted]. Do not share it before you have the parcel.\"}\n" +
+		"2026-11-30 15:11:43 [transport] parcel 98cf39a9-9244-4332-beba-555052408f3f: receiver PIN notice: no channel reached the receiver \u2014 the sender must pass the PIN on\n"
+
+	// Which PINs the old substring test called a leak. Neither zero nor the whole
+	// space: 0000 (the mask tail), 2026 (this year) and the windows of the parcel
+	// UUID. If a refactor stops stripping a structural token, this changes and the
+	// test says so instead of going quietly vacuous.
+	var colliding []string
+	stripped := structuralLogDigitsRe.ReplaceAllString(correct, " ")
+	for i := 0; i < 10000; i++ {
+		if p := fmt.Sprintf("%04d", i); strings.Contains(correct, p) {
+			colliding = append(colliding, p)
+		}
+	}
+	if len(colliding) == 0 {
+		t.Fatal("this fixture no longer holds a 4-digit run, so it proves nothing")
+	}
+	t.Logf("a raw substring test false-positives on %d of the 10,000 PINs generatePin can emit: %v", len(colliding), colliding)
+	for _, p := range colliding {
+		if strings.Contains(stripped, p) {
+			t.Errorf("PIN %q: a correct masked line is still being read as a leak", p)
+		}
+	}
+
+	// The other direction: every leak shape must still be caught. This is the line
+	// that echoingReceiverSMS would produce if redact() stopped redacting, because
+	// that fake fails with the request echoed back.
+	leaked := strings.ReplaceAll(correct, `"to":"[redacted]"`, `"to":"`+receiverPinTestPhone+`"`)
+	leaked = strings.ReplaceAll(leaked, `delivery PIN: [redacted].`, `delivery PIN: 4821.`)
+	if !logsCarryReceiverPinSecret(leaked, "4821") {
+		t.Error("an unredacted provider echo is no longer caught")
+	}
+	pinOnly := strings.ReplaceAll(correct, `delivery PIN: [redacted].`, `delivery PIN: 9042.`)
+	if !logsCarryReceiverPinSecret(pinOnly, "9042") {
+		t.Error("a leaked PIN whose phone is still redacted is no longer caught")
+	}
+	phoneOnly := strings.ReplaceAll(correct, `"to":"[redacted]"`, `"to":"`+receiverPinTestPhone+`"`)
+	if !logsCarryReceiverPinSecret(phoneOnly, "1111") {
+		t.Error("a leaked full receiver phone is no longer caught")
 	}
 }

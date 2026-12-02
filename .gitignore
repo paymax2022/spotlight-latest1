@@ -36,6 +36,11 @@ coverage/
 
 # Compiled Go binaries (build artifacts — never track). Anchored to the repo-root
 # backend binaries so they never match the backend/cmd/* source packages.
+# This block is GENERATED, so a rule added here is the only durable place for one:
+# `8886475f5` hand-edited /backend/server.exe into .gitignore without saying so here,
+# and the tree sat in drift for a month — which the pre-push hook reported by quietly
+# REWRITING .gitignore without that line (see the --check fix below). Anything inside
+# the AUTO-MANAGED markers that is not in the heredoc is deleted on the next --write.
 /backend/server
 /backend/server.exe
 /backend/marketplace-cron

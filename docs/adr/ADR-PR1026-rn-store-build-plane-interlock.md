@@ -8,7 +8,7 @@
 
 The product requirement is that an admin marks each service module ready/available, and until they do it stays invisible on the **production APK / AAB** so live users cannot use it. The backend and the app both honour it: `GET /api/v1/modules/visibility` answers per tier (production: 31 modules served from 36 published-and-ready rows), and `mobile-app/reactnative` consumes that response to filter the services grid, home, the property hub and every deep link (`src/features/modules/visibility.ts`, `rules.ts`, `routeModuleKeys.ts`).
 
-What was unverified was *which backend a store build asks*. `build-aab.sh` and `build-apk.sh` run local Gradle (`expo prebuild` → `gradlew bundleRelease`), not `eas build`. Expo selects its env file from `NODE_ENV`, so the plane of a store artifact is decided entirely by `mobile-app/reactnative/.env.production` — a file that is **gitignored** (`.gitignore:12` covers `.env.*`), so nothing tracked could ever contradict it. The `production` profile in the tracked `eas.json` sets `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_APP_ENV` too, but on this build path it is never read; `mobile-eas.yml` documents the same split for the OTA path and says so at its line 61-65.
+What was unverified was *which backend a store build asks*. `build-aab.sh` and `build-apk.sh` run local Gradle (`expo prebuild` → `gradlew bundleRelease`), not `eas build`. Expo selects its env file from `NODE_ENV`, so the plane of a store artifact is decided entirely by `mobile-app/reactnative/.env.production` — a file that is **gitignored** (`.gitignore:12` covers `.env.*`), so nothing tracked could ever contradict it. The `production` profile in the tracked `eas.json` sets `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_APP_ENV` too, but on this build path it is never read; `mobile-eas.yml` documents the same split for the OTA path and says so in its OTA env-export step.
 
 The file on disk was a copy of the staging config:
 
@@ -58,9 +58,18 @@ Two consequences, neither of which fails a build. The app would read the **stagi
 | Diff every shared `EXPO_PUBLIC_*` key | Noisy and pulls credential values into a log path for no additional signal. |
 | Put the test in `tests/unit/lib/envPlane.spec.ts` | No CI lane runs RN specs, so the guard would be unenforced — the exact condition that let this sit. |
 
+## Amendment (2026-11-30) — the OTA half of the same interlock
+
+`eas update` bundles JS on whichever machine runs it and reads no build profile's `env`, so `mobile-eas.yml` pipes `scripts/export-eas-profile-env.mjs` into `$GITHUB_ENV` before it. That script read `build[profile].env` and stopped there, so the three profiles that only declare `extends` — `preview`, `staging-aab`, `production-apk` — died with "no build profile with an env block", including `preview`, one of the dispatch form's two choices. It now walks the chain (parents first, child keys win) and fails aloud on a cycle or a missing parent: an unresolvable profile must not read as an empty one, which is point 5 above applied to the other side of the pipeline.
+
+Resolving `extends` also moves the `EXPO_PUBLIC_LOCAL_*` ban, because a key added to `production` now reaches `production-apk`; the guard tests the merged env, and `scripts/ci/check-rn-env-plane.mjs` pins both directions.
+
+Two facts this made visible and deliberately did not change, both open for the release owner: `app.json` sets no `version` while `runtimeVersion.policy` is `appVersion`, and `@expo/config-plugins` falls back to `'1.0.0'` in that case — so every build shares one runtime version and an update published on the `production` branch is also offered to installs whose native build predates it. And `autoIncrement: false` on `production` and `staging` means a rebuilt store artifact reuses its build number. Commands for both are in `docs/devops/mobile-eas-release.md`.
+
 ## Related
 
 - `mobile-app/reactnative/scripts/check-env-plane.mjs`, `scripts/ci/check-rn-env-plane.mjs`
+- `mobile-app/reactnative/scripts/export-eas-profile-env.mjs`, `.github/workflows/mobile-eas.yml`, `docs/devops/mobile-eas-release.md`
 - `mobile-app/reactnative/src/lib/serverProfile.ts` (`SWITCH_ENVIRONMENTS`, the reason `APP_ENV` matters)
 - `mobile-app/reactnative/src/features/modules/{visibility,rules,routeModuleKeys}.ts` (what consumes the plane)
 - ADR-PR996 (module readiness and publication), ADR-PR1019 (the production `FEATURE_*` ops lane)

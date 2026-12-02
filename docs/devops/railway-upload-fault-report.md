@@ -2711,7 +2711,8 @@ mutation from Episode 24 stay in `railway-deploy.sh`. The alternation is now a c
 fallback rather than the experiment, and the mutation-fires-anyway plus
 `read-refused` are what let the next train say something true about staging either way.
 `deploy-staging` stays `max-parallel: 1` until one train proves the landing, then it can
-go back to three at a time.
+go back to three at a time. That train ran on 2026-11-29 and both halves of this
+"scaffolding" sentence were retired by it: see Episode 27.
 
 **Verification.** The gate was red first — 12/17 checks failing on main `85f91969b5`,
 including both inheritance cells — and 17/17 green after. Four mutants, each restored
@@ -2846,4 +2847,160 @@ byte-identical app code.
 **Scaffolding still standing, deliberately.** `deploy-staging.strategy.max-parallel: 1`
 and the shape-alternating fallback reader in `scripts/ci/railway-deploy.sh` are both
 provably unnecessary now, and neither is harmful. They ride the next code-bearing PR
-instead of costing a production deploy on their own.
+instead of costing a production deploy on their own. That PR arrived on 2026-11-29; it is
+the section below.
+
+## Episode 27 — 2026-11-29: the two pieces of scaffolding come off, on the train that no longer needs them
+
+Episode 26 deferred the removal to "the next code-bearing PR" because deleting a
+`release.yml` line is never docs-only: `release.yml` has no `paths-ignore`, so any push to
+`main` launches a real train and, with staging now unblocked, that train reaches
+production. This PR is code-bearing for exactly that reason. It changes four files, none
+of them application source, and the app tree it deploys is byte-for-byte the tree already
+in production; what the train proves is the leg mechanics themselves.
+
+**What came off.**
+
+1. `deploy-staging.strategy.max-parallel: 1`. Added in Episode 24 to remove the
+   concurrency confound from an experiment. Episode 25 moved the explanation to the
+   `RAILWAY_ENV` redirect, and the concurrency question had in fact been answered earlier:
+   run `44329801870` refused 4-for-4 with the whole matrix serialized, so serialising was
+   never a protection. The cost is measured, not guessed, in the train below.
+2. The shape-alternating row reader. `latest_row_api` used to be asked under the release
+   job's own environment first (`inherited`) and then, from attempt 2, with
+   `env -u RAILWAY_PROJECT -u RAILWAY_HTTP_TIMEOUT` (`stripped`), and the leg printed
+   `row reads run under command shape: X` to record which shape answered. Both shapes are
+   now one plain `railway api` call, and the printing is gone. Since Episode 25 neither
+   shape carries information, so what was left was a second code path that the release
+   depended on and no scenario owned.
+
+**The train that made the call.** `46300481353`, head `6dc3727a5`, 22 jobs, every one
+`success`, verdict `proceed development=shipped staging=shipped production=shipped`, read
+again from the run's job table while this section was written (`started_at` /
+`completed_at`, not the camelCase fields `gh run view --json` prints, which return empty
+from the jobs endpoint):
+
+| legs | started | finished | shape of execution |
+| --- | --- | --- | --- |
+| deploy Development x3 | 19:57:59, 19:58:00, 19:58:00 | last at 20:01:10 | concurrent, ~3.2 min total |
+| deploy Staging x3 | 19:58:59, 20:02:11, 20:03:20 | 20:02:09, 20:03:16, 20:05:36 | **serialized, 6 min 37 s span** |
+| deploy Production x3 | 20:06:42 all three | last at 20:09:36 | concurrent, ~2.9 min total |
+
+Three staging legs that never overlapped took 397 s; the same three durations run
+concurrently would take about 190 s, the longest leg. That is the ~3.5 minutes the control
+was buying nothing, and it is the only behaviour this PR changes for the release.
+
+The same train says the second reader shape was already dead code. Each of the three
+staging job logs (jobs `141474739010`, `141474739017`, `141474739025`) prints
+`row reads run under command shape: inherited` exactly once, then
+`mutation verdict: accepted`, and contains zero `shape=stripped` lines: the first ask
+answered, so on this train the stripped re-ask never fired at all. Since Episode 25
+removed the redirect it has had no hypothesis to test, and deleting it removes a path, not
+a behaviour. Whether any leg between 2026-11-24 and this train fell back to the stripped
+shape is a log census nobody has run; it does not affect the removal, because the shape it
+would have used is the one the reads are aimed with now.
+
+**What is deliberately unchanged.** The mutation is still the deploy mechanism; the leg is
+still judged by `scripts/ci/staging-deploy-watch.py` on the Deployment row that names the
+full 40-hex commit, never on the mutation's `true`; the `STARTED_AT` cutoff is still taken
+after the baseline read and before the mutation; a baseline read that fails is still
+evidence, not a gate, so the mutation fires anyway; a leg that cannot read the rows after
+the mutation still ends red under its own name `read-refused` rather than borrowing
+`mutation-is-noop`; the retry ladders and `unset RAILWAY_ENV` stay; and the staging
+environment id, the three service ids and the `staging-Old` decoy guard are untouched.
+
+**Verification.** `scripts/ci/test-staging-deploy-watch.sh` is the durable statement: 172
+checks, exit 0 (171 before this PR; the scenario formerly called `env-shape` is now
+`env-refused`, which pins the same red outcome without the second path), 16 leg scenarios
+with 7 exiting 0 and 9 exiting 1. Three mutants, each restored byte-identical by sha256,
+each reddening exactly the pin it targets: re-adding `max-parallel: 1` as a real setting
+fails 1 check, re-adding an `env -u` strip fails 1, and re-adding a second
+`mutate_deploy 2>&1` call site fails 2 (the call-site count and the cutoff-ordering pin
+that reads the same branch). The max-parallel pin ignores comment lines on purpose, since
+the note that justifies removing it names the key it forbids. All ten `scripts/ci/test-*.sh`
+suites pass, and `release.yml` still parses with `fail-fast: false`, the three
+`service_id` entries, `DEPLOY_METHOD: mutation` and the staging environment id present.
+
+**Reproduction clause.** Falsifiable from the next train's log in two lines: the three
+`deploy Staging (…)` legs must start inside the same minute, and neither
+`command shape` nor `row reads run under command shape` may appear anywhere in them. If
+they serialize again, the setting came back; if the phrase comes back, so did the second
+reader path.
+
+## Episode 28 — 2026-11-29 23:08Z: the train that carries Episode 27 satisfies its clause, 22 jobs green to production
+
+PR #1203 merged at 22:23:52Z as squash `5a4e75b69f28b6688163e60765060426616b80d1`, and its
+train `46317557844` closed at 23:08:07Z `completed / success` with **22 jobs and 22
+`success`**. Both halves of the clause above hold, and nothing else in the release chain
+behaved differently.
+
+**Clause 1 — concurrency.** The three staging legs started 1 second apart and the whole
+staging block took 98 s of wall clock:
+
+| leg | job | started | finished | baseline row | row that names the commit |
+| --- | --- | --- | --- | --- | --- |
+| frontend-web | `141528962548` | 23:02:04Z | 23:03:36Z | `81e31c73` | `6bde5b0c` |
+| backend | `141528962531` | 23:02:05Z | 23:02:52Z | `d2d41992` | `1a364532` |
+| frontend-admin | `141528962543` | 23:02:05Z | 23:03:42Z | `cae66468` | `bc2e274f` |
+
+The same three legs on train `46300481353` occupied a 397 s span without ever overlapping —
+391 s of leg work in line for a 98 s block. Episode 27 predicted about 3.5 min saved from the
+leg durations alone, and the measured saving is the same thing: the two legs that used to
+wait for their turn.
+
+**Clause 2 — no shape vocabulary.** Each leg's full log (15.8–16.6 KB, pulled only after its
+`status` flipped to `completed`) contains zero `command shape`, zero
+`row reads run under` and zero `shape=stripped` lines. One plain `railway api` call is what
+ran. The same is true of the three `deploy Production (…)` logs (`deployed
+5a4e75b69f28b668…` in each, zero shape lines), so the phrase is gone from the whole chain,
+not just from staging.
+
+**F2 did not come back with concurrency.** Across all three legs: 0 `Failed to fetch`, 0
+`error decoding response body`, 0 `Retrying in`. Each leg printed `mutation verdict:
+accepted` and then a watch row `SUCCESS 5a4e75b69f28b6688163e60765060426616b80d1 mine`, and
+each named the baseline row it deliberately excluded. The fear that the parallelism itself
+was a confound (Episode 24's reason for `max-parallel: 1`) is now closed by a positive
+result: three simultaneous mutation legs, every row read answered, zero refusals.
+
+**The cascade the blast-radius model predicts.** `migrate staging database` green
+23:01:31→23:02:01Z; three `smoke Staging` green 23:03:45→23:03:57Z; `migrate production
+database` green 23:04:02→23:04:32Z answering `Remote database is up to date.`; three `deploy
+Production (…)` created together at 23:04:37Z and finished 23:05:28 / 23:07:29 / 23:07:40Z;
+three `smoke Production` green 23:07:42→23:07:55Z, printing `serving
+5a4e75b69f28b668…` for the backend and `PASS: frontend-web/production` and
+`PASS: frontend-admin/production`. `release outcome (per environment)` (job `141530751039`)
+then printed the one line that is the record: `5a4e75b69 verdict=proceed
+development=shipped staging=shipped production=shipped`.
+
+**Independent read-back at 23:08:42Z**, `/api/v1/public/build`:
+
+| host | commit | source | container started |
+| --- | --- | --- | --- |
+| backend-development-502c | `5a4e75b69f28b668…` | ldflags | 23:04:21Z |
+| backend-staging-new | `5a4e75b69f28b668…` | env | 23:02:41Z |
+| backend-production-1b33d | `5a4e75b69f28b668…` | ldflags | 23:07:21Z |
+| www.spotlightng.com | `5a4e75b69f28b668…` | ldflags | 23:07:21Z |
+
+**Cost of a merge, measured.** 44 m 15 s from merge (22:23:52Z) to the outcome line
+(23:08:07Z), of which 37 m 36 s was the gate — the `release gate` job ran 22:24:41Z to
+23:01:28Z waiting on `integration-verify` run `46317557818`, itself 37 m 10 s
+(22:23:55Z → `success` 23:01:05Z). The whole deploy chain after the handover took 6 m 39 s.
+So when a release feels slow, the gate is the only variable worth optimizing — the deploys
+themselves are now under 7 minutes.
+
+**Supersession corollary.** `da4ce0006` (#1202, the wallet DVA fix) is `5a4e75b69`'s parent
+and its own train read `verdict=superseded`, so its code reached all three environments on
+*this* train. Answering "was X deployed?" from X's own train is therefore wrong twice over:
+a superseded train pauses the rollout without cancelling the content, and the successor tip
+carries it.
+
+**Method trap worth keeping.** Fetching a job log while that job is `in_progress` can return
+a 215-byte body with no error at all, and an absence grep over it prints `0` — which is
+exactly how a passing acceptance test is invented. Gate on `status == completed`, and print
+`wc -c` next to every absence count: a real staging leg log is ~16 KB.
+
+**Still not censused.** Whether any leg between 2026-11-24 and this train fell back to the
+`stripped` shape remains unread; the census would only date the death of a path that no
+train since Episode 25 has needed. With this section the F2 arc has no open item: root cause
+(Episode 25), fix (Episode 25), first green production train (Episode 26), scaffolding
+removed (Episode 27), scaffolding's removal confirmed live end to end (this episode).
