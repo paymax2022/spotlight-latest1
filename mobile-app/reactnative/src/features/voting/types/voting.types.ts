@@ -84,6 +84,18 @@ export interface Contestant {
   lga?: string;
   village?: string;
   photo?: string;
+  /**
+   * The contestant's optional uploaded video profile, resolved by the API to
+   * frontend-web's reader address (`/api/v1/contestants/<id>/video`) exactly the
+   * way `photo` is the photo reader — the plane that holds the bytes decides, and
+   * that reader is the only surface that answers a player's Range requests.
+   *
+   * Empty on the wire when the applicant skipped the upload, and also when the
+   * stored value is one this app cannot serve, so an absent `videoUrl` means
+   * "no player", never "broken player". Render on this URL alone, as with
+   * `songUrl` below.
+   */
+  videoUrl?: string;
   mediaUrl?: string;
   /**
    * The Open Mic track this artist handed in, when the server considers it

@@ -30,6 +30,8 @@ import { formatVoteCount } from '@/features/voting/utils/voteFormatters';
 import { localityLine } from '@/features/voting/utils/rosterLocality';
 import { contestantPhotoUri } from '@/features/voting/utils/contestantPhoto';
 import SongPlayer from '@/features/openmic/components/SongPlayer';
+import ContestantVideo from '@/features/voting/components/ContestantVideo';
+import { contestantVideoSource, resolveReaderAddress } from '@/features/voting/utils/contestantVideo';
 import { isPlayableHttpUrl } from '@/features/openmic/absolute-url';
 import { appOrigin, mediaUrl } from '@/features/openmic/media';
 import type { VotePackage } from '@/features/voting/types/voting.types';
@@ -104,6 +106,20 @@ export default function ContestantProfileScreen() {
   // can reach — a phone's `localhost` is the phone.
   const rawSongUrl = mediaUrl(contestant?.songUrl);
   const songUrl = rawSongUrl && isPlayableHttpUrl(rawSongUrl) ? rawSongUrl : null;
+  /**
+   * The uploaded video profile, in the form a player can be aimed at.
+   *
+   * Same arrangement as the song above: the Go roster has already decided whether the
+   * stored value is loadable and left it empty when it is not, so an absent source
+   * here means "this contestant has no clip", and the section below renders nothing
+   * rather than a player pointed at a 404. `appOrigin()` is needed because the reader
+   * address arrives root-relative on a deployment with no media base configured, and
+   * this device's origin is the only thing that can complete it.
+   */
+  const videoSource = contestantVideoSource(contestant?.videoUrl, appOrigin());
+  // The still under the play button is the picture the hero above already draws, so
+  // it goes through the same check and a key that would not load is left out.
+  const videoPoster = resolveReaderAddress(contestant?.photo, appOrigin());
   const openSample = async () => {
     if (!sampleUrl) return;
     const ok = await Linking.canOpenURL(sampleUrl).catch(() => false);
@@ -293,6 +309,21 @@ export default function ContestantProfileScreen() {
               <FreeVoteBadge remaining={freeVotes.remaining} total={freeVotes.total} />
             )}
           </View>
+
+          {/* The video profile the applicant could hand in with their entry, played
+              where the voter already is. Above the bio on purpose: it is the reason a
+              contest asks for one, and "Performance sample" below is still only a link
+              that leaves the app. */}
+          {videoSource && (
+            <View style={[styles.section, shadow1]}>
+              <Text style={styles.sectionTitle}>Video profile</Text>
+              <ContestantVideo
+                source={videoSource}
+                poster={videoPoster}
+                label={`${contestant.stageName ?? contestant.name} — uploaded with their entry`}
+              />
+            </View>
+          )}
 
           {/* Bio */}
           {contestant.bio && (

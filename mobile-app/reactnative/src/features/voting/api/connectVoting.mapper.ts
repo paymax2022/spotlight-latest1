@@ -46,6 +46,14 @@ export interface BackendRosterEntry {
    * `<Image>`, the same way `song_url` below goes through `mediaUrl()`.
    */
   photo_url: string;
+  /**
+   * The uploaded video profile, resolved at the service read boundary to
+   * frontend-web's video reader (backend/internal/connect/voting/contestant_video.go),
+   * which is the shape `photo_url` arrives in. Optional here because a backend
+   * deployed before migration 20272100000000 has no such column and emits neither
+   * key — the same reason `lga` and `village` above stay optional.
+   */
+  video_url?: string;
   media_url: string;
   status: string;
   is_active: boolean;
@@ -217,6 +225,11 @@ export function mapContestant(raw: BackendRosterEntry, contestId: string): Conte
     lga: raw.lga || undefined,
     village: raw.village || undefined,
     photo: raw.photo_url || undefined,
+    // The video profile is the same arrangement as the picture: the API has
+    // already decided whether the stored value is loadable, so an empty wire value
+    // maps to `undefined` and the profile screen draws no player rather than one
+    // pointed at a 404.
+    videoUrl: raw.video_url || undefined,
     mediaUrl: raw.media_url || undefined,
     bio: raw.bio || undefined,
     songUrl: raw.song_url || undefined,
