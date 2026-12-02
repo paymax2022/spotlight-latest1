@@ -75,14 +75,26 @@ func (s *RewardService) EnsureMissingCodes(ctx context.Context, o CodeSweepOpts)
 	if o.Limit <= 0 {
 		o.Limit = 500
 	}
+	// Collapsed to one row PER ACCOUNT, not one row per table hit. An account
+	// normally has a row in both tables, and their created_at columns are written
+	// independently — platform_users is filed by the auth trigger at signup time,
+	// user_profiles by the signup handler — so a plain UNION over (id, created_at)
+	// is NOT a set of accounts: two different timestamps are two distinct rows and
+	// the same id comes back twice. EnsureMissingCodes counts what it was handed, so
+	// that duplicate inflates the reported mint count (this is what
+	// TestLiveDB_EnsureMissingCodes_MintsOnlyForAccountsWithoutACode pins: 5 ids in,
+	// 2 mints out). GROUP BY id with MIN(created_at) both dedupes and picks the
+	// earlier of the two, which is the honest account age for the MinAge floor.
 	const roster = `
-		WITH r AS (
+		WITH both_arms AS (
 			SELECT id, COALESCE(created_at, 'epoch'::timestamptz) AS created_at
 			FROM public.platform_users
 			WHERE status <> 'deleted'
-			UNION
+			UNION ALL
 			SELECT id, COALESCE(created_at, 'epoch'::timestamptz)
 			FROM public.user_profiles
+		), r AS (
+			SELECT id, min(created_at) AS created_at FROM both_arms GROUP BY id
 		)
 		SELECT r.id::text
 		FROM r
