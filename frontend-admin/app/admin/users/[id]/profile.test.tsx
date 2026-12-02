@@ -62,8 +62,6 @@ vi.mock('@/services/userFinanceService', () => ({
   getWalletTransactions: (...args: unknown[]) => mockGetWalletTransactions(...args),
   getUserKyc: (...args: unknown[]) => mockGetUserKyc(...args),
   getUserTier: (...args: unknown[]) => mockGetUserTier(...args),
-  approveKycCase: (...args: unknown[]) => mockApproveKycCase(...args),
-  rejectKycCase: (...args: unknown[]) => mockRejectKycCase(...args),
 }))
 const mockGetUserKyc = vi.fn()
 const mockGetUserTier = vi.fn()
@@ -80,8 +78,6 @@ vi.mock('@/services/userReferralActivityService', () => ({
   getReferral360: vi.fn().mockResolvedValue({ referrer_id: null, referred_count: 0, total_earned_kobo: 0, paid_kobo: 0, clawed_back_kobo: 0, fraud_standing: 'clear' }),
   getReferralLedger: vi.fn().mockResolvedValue([]),
 }))
-const mockApproveKycCase = vi.fn()
-const mockRejectKycCase = vi.fn()
 
 import AdminUserProfilePage from './page'
 import RolesPanel from './RolesPanel'

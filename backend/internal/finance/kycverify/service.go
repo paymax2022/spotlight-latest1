@@ -486,12 +486,6 @@ var (
 	ErrInvalidRequest = errors.New("kycverify: invalid request")
 )
 
-// ReviewCase is the admin review-queue projection: a session plus its checks.
-type ReviewCase struct {
-	Session Session `json:"session"`
-	Checks  []Check `json:"checks"`
-}
-
 // SessionStatus is the verification-session lifecycle (matches DB CHECK).
 type SessionStatus string
 
