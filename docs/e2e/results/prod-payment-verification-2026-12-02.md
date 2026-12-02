@@ -599,6 +599,13 @@ flag and the checkout flag guards return, so the rail is mounted *and* open, and
 token is the last gate (§7's differential — 503 means the guard refused, 404 means the route does
 not exist, 401 means it does and it is on).
 
+**The second hop of the food-order flow is open too**, which is what makes an initiate useful:
+`GET /api/v1/restaurant/orders/<ref>/status` → **401** `Unauthorized`. That path is served by the
+`app/api/v1/restaurant/orders/[...path]/route.ts` catch-all, whose only guard is
+`featureFlags.restaurant()` (:13, :27) — the module flag, already on — so a customer returning from
+Paystack's `authorization_url` can be confirmed rather than stranded. `RestaurantPaystackStatusClient`
+polls exactly that helper (`src/lib/restaurant/index.ts:245-248`).
+
 *One probe path I got wrong, recorded so a 404 here is not read as a regression:* the first
 re-probe used `…/dues/invoices/<uuid>/paystack/initiate` (the landed route has a `pay/` segment)
 and `…/dues/paystack/REF/<uuid>/status` (the UUID belongs in the first segment, the reference in
