@@ -6,6 +6,7 @@ import { useCallback } from 'react';
 import {
   PAYSTACK_PUBLIC_KEY,
   buildPaystackMetadata,
+  paystackKeyMismatch,
   type PaystackChargeArgs,
   type PaystackGatewayController,
 } from './paystackGateway';
@@ -52,6 +53,20 @@ export function usePaystackGateway(): PaystackGatewayController {
     if (!args.accessCode && !PAYSTACK_PUBLIC_KEY) {
       args.onError?.('Paystack key missing — set EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY.');
       return;
+    }
+    // Same runtime interlock as the native hook: Expo bakes this key at build
+    // time, so a web export built against the wrong .env.<mode> would open a test
+    // checkout for a server-initialized LIVE transaction. Client-initialized path
+    // only — with a server access code this key is never sent.
+    if (!args.accessCode) {
+      const keyProblem = paystackKeyMismatch(
+        PAYSTACK_PUBLIC_KEY,
+        process.env.EXPO_PUBLIC_APP_ENV,
+      );
+      if (keyProblem) {
+        args.onError?.(keyProblem);
+        return;
+      }
     }
     loadPaystack()
       .then((PaystackPop) => {
