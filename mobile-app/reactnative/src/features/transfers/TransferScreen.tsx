@@ -19,6 +19,7 @@ import SegmentedControl from '@/components/SegmentedControl';
 import TextInputField from '@/components/TextInputField';
 import PrimaryButton from '@/components/PrimaryButton';
 import StateView from '@/components/StateView';
+import TopUpWalletButton from '@/components/TopUpWalletButton';
 import { HomeMenuButton } from '@/components/HomeMenu';
 
 import {
@@ -477,8 +478,14 @@ export default function TransferScreen() {
       {/* Sticky CTA */}
       {step !== 'success' && (
         <View style={styles.footer}>
+          {/* The same guard disables Continue, so the sentence alone is a dead end.
+              /wallet/add funds the wallet both wallet segments debit, and the shared
+              pill keeps the wording identical to every other shortfall surface. */}
           {step === 'form' && walletGuard.reason ? (
-            <Text style={styles.guardError}>{walletGuard.reason}</Text>
+            <>
+              <Text style={styles.guardError}>{walletGuard.reason}</Text>
+              <TopUpWalletButton style={styles.guardTopUp} />
+            </>
           ) : null}
           {step === 'form' ? (
             <PrimaryButton
@@ -983,6 +990,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     lineHeight: 18,
   },
+  // The pill is `alignSelf: 'flex-start'` by default (it sits under a left-aligned
+  // sentence on the other surfaces); this footer centres its content.
+  guardTopUp: { alignSelf: 'center', marginBottom: Spacing.sm },
   pinNotSetNote: {
     ...Typography.labelSm,
     color: Colors.onSurfaceVariant,

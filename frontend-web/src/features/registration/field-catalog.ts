@@ -41,6 +41,11 @@ export const FIELD_CATALOG: CatalogField[] = [
   { key: 'personal.gender', label: 'Gender', type: 'select', step: 'personal_information', group: 'Personal details', options: ['Female', 'Male'], defaultRequired: true },
   { key: 'personal.nationality', label: 'Nationality', type: 'select', step: 'personal_information', group: 'Personal details', options: ['Nigerian'], defaultRequired: true },
   { key: 'personal.stateOfOrigin', label: 'State of origin', type: 'select', step: 'personal_information', group: 'Personal details', options: [...NIGERIA_STATES] },
+  // Locality tier, for local contests. Both stay OPTIONAL on purpose: the
+  // enforcement decision for locality is display + filter, so an applicant who
+  // cannot answer one of them is never boxed out of entering.
+  { key: 'personal.localGovernment', label: 'Local government (LGA)', type: 'select', step: 'personal_information', group: 'Personal details', options: [], helpText: 'Populated from the selected state of origin.' },
+  { key: 'personal.village', label: 'Village / quarter', type: 'text', step: 'personal_information', group: 'Personal details', helpText: 'Pick from the published list where your LGA has one, otherwise type it.' },
   { key: 'personal.stateOfResidence', label: 'State of residence', type: 'select', step: 'personal_information', group: 'Personal details', options: [...NIGERIA_STATES], defaultRequired: true },
   { key: 'personal.city', label: 'City / town', type: 'select', step: 'personal_information', group: 'Personal details', options: [], defaultRequired: true, helpText: 'Populated from the selected state of residence.' },
   { key: 'personal.address', label: 'Residential address', type: 'textarea', step: 'personal_information', group: 'Personal details' },
@@ -176,6 +181,11 @@ export const FIELD_CATALOG: CatalogField[] = [
   { key: 'audition.onlineLink', label: 'Online audition / showreel link', type: 'url', step: 'category_specific', group: 'Audition' },
 
   { key: 'publicProfile.profilePhoto', label: 'Public profile photo', type: 'file', step: 'category_specific', group: 'Public voting profile', accept: '.jpg,.jpeg,.png,.webp' },
+  // Optional on purpose: no defaultRequired, so the applicant may skip it and the
+  // roster simply shows no player. Contestants who do upload get the video on
+  // every voter surface (vote page, roster API) via contestants.video_url, and
+  // schema-driven forms always render it — see PROFILE_VIDEO_KEY below.
+  { key: 'publicProfile.profileVideo', label: 'Video profile', type: 'file', step: 'category_specific', group: 'Public voting profile', accept: '.mp4,.mov', helpText: 'Optional — voters can watch it on your profile.' },
   { key: 'publicProfile.talentSummary', label: 'Public talent summary', type: 'textarea', step: 'category_specific', group: 'Public voting profile' },
   // SEC-010: same reasoning as media.rightsConfirmed above — always-required
   // photo/likeness public-use consent, gated via defaultRequired.
@@ -186,6 +196,15 @@ const CATALOG_BY_KEY: Record<string, CatalogField> = FIELD_CATALOG.reduce((acc, 
   acc[field.key] = field;
   return acc;
 }, {} as Record<string, CatalogField>);
+
+/**
+ * The optional video profile the voter-facing pages play. Every contest offers
+ * it: new ones because each preset seeds it, older ones because the schema-driven
+ * builder adds it to `includedFields` even when the admin's saved list predates
+ * this field (forms/from-schema.ts). Kept optional at every layer — a contestant
+ * who skips it just has no player on their profile.
+ */
+export const PROFILE_VIDEO_KEY = 'publicProfile.profileVideo';
 
 export function getCatalogField(key: string): CatalogField | undefined {
   return CATALOG_BY_KEY[key];
@@ -233,7 +252,7 @@ export const CATEGORY_FIELD_PRESETS: Record<string, string[]> = {
     'emergency.fullName', 'emergency.phone', 'emergency.state', 'emergency.city',
     'compliance.codeOfConductAgreement',
     'payment.feeAmount', 'payment.method',
-    'audition.format', 'publicProfile.publicVotingConsent',
+    'audition.format', 'publicProfile.profileVideo', 'publicProfile.publicVotingConsent',
   ],
   stem_innovation: [
     'personal.firstName', 'personal.lastName', 'personal.dateOfBirth', 'personal.gender', 'personal.stateOfResidence', 'personal.city', 'personal.primaryPhone', 'personal.educationLevel',
@@ -242,7 +261,7 @@ export const CATEGORY_FIELD_PRESETS: Record<string, string[]> = {
     'category.innovationCategory', 'category.projectTitle', 'category.problemStatement', 'category.solutionSummary', 'category.currentStage', 'category.pitchDeckUpload', 'category.prototypeVideo', 'category.projectRepoLink', 'category.openToInvestorReview',
     'social.linkedin', 'social.website',
     'compliance.ownWork', 'compliance.codeOfConductAgreement',
-    'media.rightsConfirmed', 'publicProfile.publicVotingConsent',
+    'media.rightsConfirmed', 'publicProfile.profileVideo', 'publicProfile.publicVotingConsent',
   ],
   sme_pitch: [
     'personal.firstName', 'personal.lastName', 'personal.dateOfBirth', 'personal.gender', 'personal.stateOfResidence', 'personal.city', 'personal.primaryPhone',
@@ -251,7 +270,7 @@ export const CATEGORY_FIELD_PRESETS: Record<string, string[]> = {
     'category.businessName', 'category.businessSector', 'category.businessStage', 'category.productDescription', 'category.problemSolved', 'category.revenueModel', 'category.tractionMetrics', 'category.fundingNeeded', 'category.pitchDeck',
     'social.website', 'social.instagram', 'social.linkedin',
     'compliance.registeredBusiness', 'compliance.ownWork', 'compliance.codeOfConductAgreement',
-    'audition.format', 'media.rightsConfirmed', 'publicProfile.publicVotingConsent',
+    'audition.format', 'media.rightsConfirmed', 'publicProfile.profileVideo', 'publicProfile.publicVotingConsent',
   ],
   open_mic: [
     'personal.firstName', 'personal.lastName', 'personal.stageName', 'personal.dateOfBirth', 'personal.gender', 'personal.stateOfResidence', 'personal.city', 'personal.primaryPhone',
@@ -261,7 +280,7 @@ export const CATEGORY_FIELD_PRESETS: Record<string, string[]> = {
     'social.instagram', 'social.tiktok', 'social.willingToInviteVoting',
     'compliance.codeOfConductAgreement',
     'payment.feeAmount', 'payment.method',
-    'audition.format', 'publicProfile.publicVotingConsent',
+    'audition.format', 'publicProfile.profileVideo', 'publicProfile.publicVotingConsent',
   ],
   // SEC-010: publicProfile.publicVotingConsent was missing here (the only
   // category preset missing it) — fixed. This preset seeds a NEW
@@ -285,13 +304,14 @@ export const CATEGORY_FIELD_PRESETS: Record<string, string[]> = {
     'emergency.fullName', 'emergency.phone', 'emergency.state', 'emergency.city',
     'compliance.codeOfConductAgreement', 'compliance.backgroundCheckAgreement',
     'payment.feeAmount', 'payment.method',
-    'audition.format', 'publicProfile.publicVotingConsent',
+    'audition.format', 'publicProfile.profileVideo', 'publicProfile.publicVotingConsent',
   ],
 };
 
 const GENERAL_PRESET: string[] = [
   'personal.firstName', 'personal.lastName', 'personal.dateOfBirth', 'personal.gender', 'personal.stateOfResidence', 'personal.city', 'personal.primaryPhone',
   'media.profilePhoto', 'media.rightsConfirmed',
+  'publicProfile.profileVideo',
   'social.instagram',
   'compliance.codeOfConductAgreement',
   'publicProfile.publicVotingConsent',

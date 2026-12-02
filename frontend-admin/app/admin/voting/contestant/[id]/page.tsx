@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Card, Button, Badge, Input, colors } from '@/components/ui/vuexy';
 import { getContestant, castAdminVote } from '@/services/competitionsService';
@@ -25,11 +26,16 @@ export default function ContestantProfilePage() {
   const [votesInput, setVotesInput] = useState('1');
   const [voting, setVoting] = useState(false);
   const [toast, setToast] = useState('');
+  // Set when the photo request comes back unusable, so the profile shows the
+  // same initials-free placeholder an empty photo_url gets instead of the
+  // browser's broken-image icon.
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const load = useCallback(async () => {
     if (!contestantId) return;
     setLoading(true);
     setError(null);
+    setPhotoFailed(false);
     try {
       setContestant(await getContestant(contestantId));
     } catch (e) {
@@ -81,6 +87,19 @@ export default function ContestantProfilePage() {
       )}
 
       <div style={{ marginBottom: 24 }}>
+        {/* The way back into the contest this record belongs to. contest_id comes
+            from this page's own GET /api/v1/connect/contestants/:id — the roster
+            payload the leaderboard renders does not carry it — so a contestant
+            with no linked contest has no leaderboard to return to and the link
+            offers the contest list instead. */}
+        <Link
+          href={contestant.contest_id
+            ? `/admin/competitions/results?contestId=${contestant.contest_id}`
+            : '/admin/competitions/list'}
+          style={{ fontSize: 13, color: colors.primary, textDecoration: 'none' }}
+        >
+          &larr; {contestant.contest_id ? 'Back to leaderboard' : 'All contests'}
+        </Link>
         <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800 }}>{contestant.name}</h1>
         {contestant.stage_name ? (
           <p style={{ margin: '4px 0 0', color: colors.muted, fontSize: 14 }}>&ldquo;{contestant.stage_name}&rdquo;</p>
@@ -94,11 +113,47 @@ export default function ContestantProfilePage() {
         <Card style={{ padding: 16 }}>
           <h2 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 700 }}>📋 Profile</h2>
 
-          {contestant.photo_url ? (
+          {contestant.photo_url && !photoFailed ? (
+            // Asked of the web app, not read off `contestant.photo_url`: the Go
+            // roster returns a presigned GET for THIS deployment's bucket, and a
+            // registration upload made where the web app has no R2 credentials
+            // went to its local fallback store instead — so the signature is
+            // valid, the object is absent, and the tag rendered as a broken
+            // image (measured: naturalWidth 0, R2 answering 404 NoSuchKey).
+            // /api/admin/voting/contestants/:id/photo reads the same column and
+            // answers with local bytes, a confirmed bucket redirect, or a 404.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={contestant.photo_url} alt={contestant.name} style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: 8, marginBottom: 16 }} />
+            <img
+              src={`/api/web-proxy/api/admin/voting/contestants/${contestant.contestant_id || contestantId}/photo`}
+              alt={contestant.name}
+              onError={() => setPhotoFailed(true)}
+              data-testid="contestant-photo"
+              // Portrait 3:4 with `contain`, so the headshot is shown entire.
+              // This slot was card-wide by 180 tall with `cover`, which scales
+              // the source until the box is filled and cuts what overflows — so
+              // a 3:4 headshot lost the top of the frame, the part holding the
+              // face, on the very screen used to confirm who a contestant is.
+              // `contain` letterboxes a wide source, so the frame carries a
+              // surface and a border and reads as a frame, not a broken image.
+              // Same numbers as the placeholder below. Landed on main as PR #1139.
+              style={{
+                width: 240,
+                height: 320,
+                objectFit: 'contain',
+                background: colors.bg,
+                border: `1px solid ${colors.border}`,
+                borderRadius: 8,
+                display: 'block',
+                margin: '0 auto 16px',
+              }}
+            />
           ) : (
-            <div style={{ width: '100%', height: 180, background: `linear-gradient(135deg, ${colors.primary}40, ${colors.secondary}40)`, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16, fontSize: 56 }}>
+            // The same 240×320 frame, so the card does not jump between the
+            // two states.
+            <div
+              data-testid="contestant-photo-empty"
+              style={{ width: 240, height: 320, background: `linear-gradient(135deg, ${colors.primary}40, ${colors.secondary}40)`, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: 56 }}
+            >
               📸
             </div>
           )}

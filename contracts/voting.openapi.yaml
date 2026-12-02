@@ -245,6 +245,18 @@ components:
             photo pasted as an external URL is returned as stored, and a key that
             cannot be signed comes back empty so the client shows its placeholder
             instead of a broken image.
+        video_url:
+          type: string
+          description: >
+            The contestant's optional uploaded video profile, ready to hand a
+            player. Resolved by the same rule as `photo_url`: an upload the web app
+            stored is named through its reader
+            (`/api/v1/contestants/{contestant_id}/video`), which holds the bytes
+            and answers the player's Range requests with byte slices; an external
+            URL the applicant pasted is returned as stored; a value that cannot be
+            resolved comes back empty so the client hides the player instead of
+            rendering a broken one. Empty when the applicant skipped the optional
+            upload — every contest offers the field, no contest requires it.
         media_url: { type: string }
         status: { type: string }
         is_active: { type: boolean }

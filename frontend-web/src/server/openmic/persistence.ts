@@ -5,6 +5,7 @@ import { buildSongObjectKey, songContestRef, songReaderUrl } from '@/src/feature
 import { getSongSubmissionEligibility } from './submission-eligibility';
 import { projectReview } from './review-rules';
 import { isOpenMicContestRow } from './edition-identity';
+import { planSubmissionReplacement, SUPERSEDED_STATUS } from './submission-replacement';
 import { randomUUID } from 'node:crypto';
 import { recordVoteFraudSignals, recordVoteAudit } from '@/src/server/voting/core';
 import type {
@@ -144,6 +145,7 @@ function mapContestRow(row: any): OpenMicContest {
     year: Number(assets.year || new Date().getFullYear()),
     season: String(assets.season || 'Season'),
     description: row.description || '',
+    bannerImageUrl: String(row.banner_image_url || ''),
     objective: assets.objective || undefined,
     theme: assets.theme || undefined,
     hashtag: assets.hashtag || undefined,
@@ -290,6 +292,9 @@ function mapSubmissionRow(row: any): OpenMicSubmission {
     noUnauthorizedSamplesConfirmed: meta.noUnauthorizedSamplesConfirmed === true,
     finaleAvailabilityConfirmed: meta.finaleAvailabilityConfirmed === true,
     status: String(row.status || 'draft').toLowerCase() as OpenMicSubmission['status'],
+    // Only present on a take the artist replaced; see `OpenMicSubmission`.
+    replacedByEntryId: meta.replacedByEntryId || undefined,
+    replacedAt: meta.replacedAt || undefined,
     reviewNote: row.moderation_feedback || undefined,
     voteCount: Number(row.public_vote_count || 0),
     leaderboardScore: Number(row.leaderboard_score || 0),
@@ -476,10 +481,10 @@ export async function listFraudAlerts(contestId?: string): Promise<OpenMicFraudA
 }
 
 /**
- * Record a payment event (entry fee, vote payment, refund). Nothing in this
- * codebase calls this yet — the real Open Mic entry-fee/vote-payment flow
- * does not post here — but the table and mapping are real and tested, ready
- * for that wiring rather than another silently-broken placeholder.
+ * Record a payment event (entry fee, vote payment, refund). Called by
+ * `reviewApplication` when an application reaches `paid`/`waived` (an `entry_fee`
+ * row) and by `castVote` for a paid vote (a `vote_payment` row sized from the
+ * contest's own vote price) — which is what the console's Payments tab lists.
  */
 export async function createPaymentEvent(input: {
   contestId: string;
@@ -512,7 +517,12 @@ export async function createPaymentEvent(input: {
   return mapPaymentEventRow(data);
 }
 
-/** Record a notification. Nothing in this codebase calls this yet — see createPaymentEvent. */
+/**
+ * Record a notification. Called by the three places an artist is owed one:
+ * `createApplication` (receipt), `reviewApplication` (approved/rejected) and
+ * `reviewSubmission` (the review note, best-effort so a notice that cannot be
+ * queued never turns a landed decision into a 500).
+ */
 export async function createNotification(input: {
   contestId?: string;
   applicationId?: string;
@@ -542,7 +552,11 @@ export async function createNotification(input: {
   return mapNotificationRow(data);
 }
 
-/** Record a fraud alert. Nothing in this codebase calls this yet — see createPaymentEvent. */
+/**
+ * Record a fraud alert. Called by `castVote` when one transaction reaches the
+ * contest's `suspiciousVoteThreshold`, which is what feeds the console's Fraud
+ * Alerts tab.
+ */
 export async function createFraudAlert(input: {
   contestId: string;
   submissionId: string;
@@ -664,6 +678,7 @@ export async function createContest(input: Partial<OpenMicContest>, actorId?: st
       contest_type: OPEN_MIC_CONTEST_TYPE,
       status: contest.status === 'published' || contest.status === 'registration_open' ? 'active' : 'draft',
       visibility: contest.visibility,
+      banner_image_url: String(contest.bannerImageUrl || '').trim(),
       start_date: contest.registrationStartAt || null,
       end_date: contest.registrationEndAt || null,
       entry_fee_ngn: contest.registrationFeeNgn,
@@ -723,6 +738,9 @@ export async function updateContest(contestId: string, patch: Partial<OpenMicCon
         finalePlaylistLocked: current?.finalePlaylistLocked === true,
         selectionModel: current?.selectionModel || 'hybrid',
         finalistsTarget: current?.finalistsTarget ?? 10,
+        submissionStartAt: current?.submissionStartAt,
+        submissionEndAt: current?.submissionEndAt,
+        reviewEndAt: current?.reviewEndAt,
       });
       const { data, error } = await supabase
         .from('contests')
@@ -784,12 +802,16 @@ export async function updateContest(contestId: string, patch: Partial<OpenMicCon
       finalePlaylistLocked: updated.finalePlaylistLocked === true,
       selectionModel: updated.selectionModel,
       finalistsTarget: updated.finalistsTarget,
+      submissionStartAt: updated.submissionStartAt,
+      submissionEndAt: updated.submissionEndAt,
+      reviewEndAt: updated.reviewEndAt,
     });
 
     const dbPatch: Record<string, unknown> = {};
     if (patch.title !== undefined) dbPatch.name = updated.title;
     if (patch.slug !== undefined) dbPatch.slug = updated.slug;
     if (patch.description !== undefined) dbPatch.description = updated.description;
+    if (patch.bannerImageUrl !== undefined) dbPatch.banner_image_url = String(patch.bannerImageUrl || '').trim();
     if (patch.visibility !== undefined) dbPatch.visibility = updated.visibility;
     if (patch.status !== undefined) {
       dbPatch.status = updated.status === 'published' || updated.status === 'registration_open' ? 'active' : 'draft';
@@ -939,6 +961,48 @@ export async function logBeatDownload(input: Parameters<typeof logBeatDownloadMe
   return logged;
 }
 
+/**
+ * An enrichment read that the listing can do without.
+ *
+ * `beat_download_logs` is the row that exists; the artist's name is a join, and this
+ * module's own writer treats the log table as best-effort ("beat access should not
+ * fail because the analytics table is unavailable"). A console listing follows the
+ * same rule in the other direction: a profile read that fails must not turn the
+ * Beat Downloads tab into an error page, because the downloads themselves — and the
+ * timestamp an operator is investigating — are already in hand. It degrades to
+ * "identity unknown", which the console renders as a dash.
+ */
+async function optionalRead(
+  label: string,
+  // PromiseLike, not Promise: a PostgrestFilterBuilder is thenable but is not a
+  // Promise, so a `Promise` parameter made every call site below fail `tsc`
+  // ("missing the following properties: catch, finally"). `await` accepts either.
+  run: () => PromiseLike<{ data: unknown; error: unknown }>
+): Promise<any[]> {
+  try {
+    const { data, error } = await run();
+    if (error) throw error;
+    return safeArray<any>(data);
+  } catch (error) {
+    console.warn(
+      `[open-mic] ${label} unavailable:`,
+      error instanceof Error ? error.message : error
+    );
+    return [];
+  }
+}
+
+/**
+ * The beat hand-offs recorded for one edition, with the artist the database knows.
+ *
+ * The log table stores who downloaded, not who they are: `artist_name` and
+ * `artist_email` are arguments of `logBeatDownload` that the insert has nowhere to
+ * put, so the identity has to come back from the profile and enrollment rows.
+ * Terms and paid access are the other half: a download is only possible when the
+ * caller has accepted the usage agreement, but that agreement is not recorded per
+ * download, so the honest value is `null` unless an enrollment row carries one —
+ * the console shows "Not recorded" rather than asserting a consent nobody stored.
+ */
 export async function listBeatDownloads(contestId?: string) {
   if (!shouldUseDb()) return [];
   try {
@@ -947,16 +1011,49 @@ export async function listBeatDownloads(contestId?: string) {
     if (contestId) query = query.eq('competition_id', contestId);
     const { data, error } = await query;
     if (error) throw error;
-    return safeArray<any>(data).map((row) => ({
-      id: row.id,
-      beatId: row.beat_id,
-      contestId: row.competition_id,
-      userId: row.user_id || undefined,
-      artistName: 'Artist',
-      termsAccepted: true,
-      paidAccessConfirmed: true,
-      downloadedAt: row.downloaded_at,
-    }));
+    const rows = safeArray<any>(data);
+
+    const userIds = Array.from(
+      new Set(rows.map((row) => String(row.user_id || '')).filter(Boolean))
+    );
+    const [profileRows, enrollmentRows] = userIds.length
+      ? await Promise.all([
+          optionalRead('beat download profiles', () =>
+            supabase.from('user_profiles').select('id, full_name, display_name, email').in('id', userIds)
+          ),
+          contestId
+            ? optionalRead('beat download enrollments', () =>
+                supabase
+                  .from('competition_enrollments')
+                  .select('user_id, stage_name, email, terms_accepted, payment_status')
+                  .eq('competition_id', contestId)
+                  .in('user_id', userIds)
+              )
+            : Promise.resolve([] as any[]),
+        ])
+      : ([] as any[][]);
+
+    const profiles = new Map(profileRows.map((row) => [String(row.id), row]));
+    const enrollments = new Map(enrollmentRows.map((row) => [String(row.user_id), row]));
+
+    return rows.map((row) => {
+      const userId = String(row.user_id || '');
+      const profile = profiles.get(userId);
+      const enrollment = enrollments.get(userId);
+      return {
+        id: row.id,
+        beatId: row.beat_id,
+        contestId: row.competition_id,
+        userId: userId || undefined,
+        artistName: enrollment?.stage_name || profile?.display_name || profile?.full_name || '',
+        artistEmail: profile?.email || enrollment?.email || '',
+        termsAccepted: enrollment ? enrollment.terms_accepted === true : null,
+        paidAccessConfirmed: enrollment
+          ? ['paid', 'waived'].includes(String(enrollment.payment_status || ''))
+          : null,
+        downloadedAt: row.downloaded_at,
+      };
+    });
   } catch (error) {
     if (!shouldFallback(error)) throw error;
     return listBeatDownloadsMemory(contestId);
@@ -1000,6 +1097,42 @@ export async function latestBeatDownloadAt(input: {
       error instanceof Error ? error.message : error,
     );
     return null;
+  }
+}
+
+/**
+ * Every artist the beat log records for one edition, as user ids.
+ *
+ * The Applications tab has a "Beat Download" column, and the only way it could fill
+ * it was `metadata.beatDownloadStatus` — a value `createApplication` stamps once when
+ * the row is inserted and `logBeatDownload` never updates (the download route writes
+ * the log table and nothing else). So the tab reported "not available" for artists the
+ * log shows downloading, contradicting the Beat Downloads tab on the same page.
+ *
+ * This is the log read for that question: one column, no profile join, and — the same
+ * posture as `latestBeatDownloadAt` above — an unreadable table answers "nobody is
+ * recorded" rather than failing the list, because the column is a convenience and the
+ * applicants are the point of the tab.
+ */
+export async function listBeatDownloadUserIds(contestId: string): Promise<string[]> {
+  if (!shouldUseDb()) return [];
+  const id = String(contestId || '').trim();
+  if (!id) return [];
+  try {
+    const { data, error } = await createAdminClient()
+      .from('beat_download_logs')
+      .select('user_id')
+      .eq('competition_id', id);
+    if (error) throw error;
+    return Array.from(
+      new Set(safeArray<any>(data).map((row) => String(row?.user_id || '')).filter(Boolean))
+    );
+  } catch (error) {
+    console.warn(
+      '[open-mic] beat download ids unavailable:',
+      error instanceof Error ? error.message : error,
+    );
+    return [];
   }
 }
 
@@ -1343,31 +1476,9 @@ export async function createSubmission(input: Parameters<typeof createSubmission
 
     const supabase = createAdminClient();
     const submissionId = input.submissionId || randomUUID();
-    const stageNameKey = String(input.stageName || '').trim().toLowerCase();
-    const emailKey = String(input.email || '').trim().toLowerCase();
-    const existingRows = await supabase
-      .from('competition_entries')
-      .select('id, status, entry_title, lyrical_concept_summary')
-      .eq('competition_id', contest.id);
-    if (existingRows.error) throw existingRows.error;
-    const duplicate = safeArray<any>(existingRows.data).find((row) => {
-      if (String(row.id) === submissionId) return false;
-      const rowStatus = String(row.status || '').toLowerCase();
-      if (['rejected', 'disqualified'].includes(rowStatus)) return false;
-      let summary: Record<string, unknown> = {};
-      try {
-        summary = row.lyrical_concept_summary ? (JSON.parse(String(row.lyrical_concept_summary)) as Record<string, unknown>) : {};
-      } catch {
-        summary = {};
-      }
-      const existingStage = String(summary.stageName || '').trim().toLowerCase();
-      const existingEmail = String(summary.email || '').trim().toLowerCase();
-      return (stageNameKey && existingStage === stageNameKey) || (emailKey && existingEmail === emailKey);
-    });
-    if (duplicate) {
-      return { success: false as const, errors: { duplicateApplication: 'You already have an active submission for this contest.' } };
-    }
-
+    // Resolved before the duplicate scan, because ownership is what the scan
+    // needs: the same artist's earlier rows are theirs to replace, and a row on
+    // another account is not.
     const submissionUserId =
       input.artistUserId ||
       linkedApplication?.userId ||
@@ -1376,6 +1487,40 @@ export async function createSubmission(input: Parameters<typeof createSubmission
       return { success: false as const, errors: { user: 'Unable to resolve applicant account for submission.' } };
     }
 
+    const existingRows = await supabase
+      .from('competition_entries')
+      .select('id, status, user_id, entry_title, lyrical_concept_summary')
+      .eq('competition_id', contest.id);
+    if (existingRows.error) throw existingRows.error;
+    const replacement = planSubmissionReplacement({
+      submissionId,
+      artistUserId: submissionUserId,
+      stageName: input.stageName,
+      email: input.email,
+      rows: safeArray<any>(existingRows.data).map((row) => {
+        let summary: Record<string, unknown> = {};
+        try {
+          summary = row.lyrical_concept_summary ? (JSON.parse(String(row.lyrical_concept_summary)) as Record<string, unknown>) : {};
+        } catch {
+          summary = {};
+        }
+        return {
+          id: String(row.id),
+          userId: row.user_id == null ? null : String(row.user_id),
+          status: row.status == null ? null : String(row.status),
+          // `lyrical_concept_summary` is an untyped JSON blob, so each field is
+          // read as the string it is meant to be before the rule sees it: a
+          // summary written by an older build can hold anything in these keys.
+          stageName: typeof summary.stageName === 'string' ? summary.stageName : null,
+          email: typeof summary.email === 'string' ? summary.email : null,
+        };
+      }),
+    });
+    // A matching row this account cannot prove is ours still stops the hand-in —
+    // that is the collision the rule exists for.
+    if (replacement.conflict) {
+      return { success: false as const, errors: { duplicateApplication: 'You already have an active submission for this contest.' } };
+    }
     const now = new Date().toISOString();
     const expectedObjectKey = input.songObjectKey
       ? buildSongObjectKey({
@@ -1492,10 +1637,75 @@ export async function createSubmission(input: Parameters<typeof createSubmission
       live_at: submission.submittedAt || null,
     });
     if (error) throw error;
+    // The new take is live, so the artist's own earlier rows can leave the
+    // active set. After the write, deliberately: a retirement that fails leaves
+    // two visible rows an admin can see and fix, while one that runs before a
+    // failed write would leave the artist with no entry at all.
+    await retireSupersededEntries(supabase, replacement.supersede, submissionId, now);
     return { success: true as const, submission };
   } catch (error) {
     if (!shouldFallback(error)) throw error;
     return createSubmissionMemory(input);
+  }
+}
+
+/**
+ * File the rows a hand-in replaced as drafts of the artist's own song.
+ *
+ * `draft` is the value, not a new word: it is what `uploads/complete` already
+ * writes for a song whose hand-in has not landed, the review console and the
+ * leaderboard read it as "not in this contest", and the Go attention counter
+ * that asks an admin to look at something excludes it. Retirement keeps the row
+ * — `user_id`, `entry_title` and the bytes behind it all survive — and only
+ * removes its claim on the entry slot, so an admin can still see that there was
+ * an earlier take.
+ *
+ * One row at a time, and the summary is read before it is written: the blob also
+ * holds that take's own metadata, and replacing it wholesale would destroy the
+ * audit trail the retirement exists to keep.
+ */
+async function retireSupersededEntries(
+  supabase: ReturnType<typeof createAdminClient>,
+  previousIds: string[],
+  replacedByEntryId: string,
+  replacedAt: string,
+) {
+  for (const previousId of previousIds) {
+    try {
+      const current = await supabase
+        .from('competition_entries')
+        .select('lyrical_concept_summary')
+        .eq('id', previousId)
+        .maybeSingle();
+      if (current.error) throw current.error;
+      let summary: Record<string, unknown> = {};
+      try {
+        summary = current.data?.lyrical_concept_summary
+          ? (JSON.parse(String(current.data.lyrical_concept_summary)) as Record<string, unknown>)
+          : {};
+      } catch {
+        summary = {};
+      }
+      const { error } = await supabase
+        .from('competition_entries')
+        .update({
+          status: SUPERSEDED_STATUS,
+          submitted_at: null,
+          // Cleared with the hand-in it stood for, so a retired row is exactly
+          // the state the upload route books before a song is handed in —
+          // `draft`, nothing submitted, nothing live. A reader keyed on
+          // `live_at` instead of status must not resurrect a replaced take.
+          live_at: null,
+          updated_at: replacedAt,
+          lyrical_concept_summary: JSON.stringify({ ...summary, replacedByEntryId, replacedAt }),
+        })
+        .eq('id', previousId);
+      if (error) throw error;
+    } catch (retireError) {
+      // Loud, but it does not turn a song that is now live into a failed
+      // hand-in: the artist already has their entry in the contest.
+      console.warn('[openmic] superseded entry could not be retired', { previousId, replacedByEntryId, retireError });
+    }
   }
 }
 
@@ -1570,9 +1780,25 @@ export async function listSubmissions(input?: { contestId?: string; userId?: str
     if (input?.status) query = query.eq('status', input.status);
     const { data, error } = await query;
     if (error) throw error;
-    return safeArray<any>(data)
+    const mapped = safeArray<any>(data)
       .map(mapSubmissionRow)
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    // The announced award, for the rows that have one. `announceWinner` writes a
+    // `winner_records` row next to flipping the entry's status, and the console's
+    // Winners tab shows that award — so the read happens only once a winner row is
+    // in the page, never for an artist's own dashboard list.
+    const winnerIds = mapped.filter((row) => row.isWinner).map((row) => row.id);
+    if (!winnerIds.length || !input?.contestId) return mapped;
+    const awards = await optionalRead('winner awards', () =>
+      createAdminClient()
+        .from('winner_records')
+        .select('entry_id, award_title, winner_tier')
+        .eq('competition_id', input.contestId)
+        .in('entry_id', winnerIds)
+    );
+    const byEntry = new Map(awards.map((row) => [String(row.entry_id), row]));
+    return mapped.map((row) => (byEntry.has(row.id) ? { ...row, awardTitle: byEntry.get(row.id)?.award_title || null } : row));
   } catch (error) {
     if (!shouldFallback(error)) throw error;
     return listSubmissionsMemory(input);

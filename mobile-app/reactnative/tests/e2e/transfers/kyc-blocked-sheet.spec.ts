@@ -23,6 +23,7 @@
  */
 import { expect, Page, test } from '@playwright/test';
 import { mockAuth, mockPinStatus, seedSession } from '../helpers/auth';
+import { mockAmbientRequests, mockBankList } from '../helpers/common';
 import { mockWallet } from '../helpers/wallet';
 
 const WALLET_DISABLED =
@@ -61,11 +62,26 @@ async function mockTransferFailure(page: Page, status: number, body: Record<stri
   });
 }
 
-/** Walk the real Wallet 2 Wallet form to the PIN sheet and enter the PIN. */
+/**
+ * Walk the real Wallet 2 Wallet form to the PIN sheet and enter the PIN.
+ *
+ * The ambient push bridges and the bank list MUST be stubbed before mockWallet: this
+ * Metro serves a mockless build (src/config/mockPolicy.ts short-circuits the *_USE_MOCK
+ * flags on EXPO_PUBLIC_APP_ENV), so an unstubbed GET /api/v1/elections/active,
+ * /api/v1/visitor/notifications or /api/v1/transfers/banks answers 401 with the seeded
+ * fake token, the axios interceptor in src/api/client.ts signs the session out, and the
+ * walk bounces to /login — the traces of the failing runs show 'Continue' never becoming
+ * clickable because the form had already been replaced by the sign-in screen
+ * (401 → POST /auth/v1/logout?scope=local). mockAmbientRequests also stubs
+ * /wallet/balance with 0, so it is registered first and Playwright's reverse-order
+ * matching lets the fixture balance below win.
+ */
 async function openPinSheet(page: Page) {
   await mockAuth(page);
   await mockPinStatus(page, true);
   await seedSession(page);
+  await mockAmbientRequests(page);
+  await mockBankList(page);
   await mockWallet(page);
   await mockRecipientResolve(page);
 

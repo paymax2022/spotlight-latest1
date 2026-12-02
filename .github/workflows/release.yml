@@ -23,7 +23,10 @@ name: Release (main → development, staging, production)
 # any given commit, so requiring green development would halt every release on them.
 # Development failures are reported loudly and DO fail this workflow's overall
 # conclusion — but the staging→production leg runs concurrently and completes on its
-# own merits. READ THE RUN PAGE, NOT JUST ITS COLOUR.
+# own merits. READ THE RUN PAGE, NOT JUST ITS COLOUR — and the last job of the run,
+# `release outcome`, prints the answer to "what did each environment actually get?"
+# whatever the colour, because the colour has been wrong on record in BOTH directions:
+# run 45096552628 skipped every leg and still reported success.
 #
 # notification-worker appears in no matrix below, on purpose (Decision H).
 # Production's asynq consumer is Render's spotlight-notification-worker
@@ -209,7 +212,7 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_DEVELOPMENT }}
           SERVICE: ${{ matrix.service }}
-          RAILWAY_ENV: development
+          RAILWAY_ENV_NAME: development
           SHA: ${{ needs.gates.outputs.sha }}
           UPLOAD_PATH: ${{ matrix.upload_path }}
           ROOT_FLAG: ${{ matrix.root_flag }}
@@ -241,11 +244,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gates.outputs.sha }}
+          # REQUIRED by the guard below; checkout's own default is 1. A one-commit
+          # shallow clone has no parent, so `rev-parse <sha>~1` failed on EVERY run
+          # and the step fell through to touched=true. That made every
+          # "still serves the SAME chunks" warning in every release log since this
+          # step was written a false alarm, including on commits that changed
+          # nothing of the service being probed.
+          # scripts/ci/test-release-summary.sh runs THIS step's extracted text
+          # inside a real depth-1 and a real depth-2 clone, so the comment and the
+          # number cannot drift apart again.
+          fetch-depth: 2
       - name: Did this commit touch ${{ matrix.service }}?
         id: touched
+        env:
+          SHA: ${{ needs.gates.outputs.sha }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          case "${{ matrix.service }}" in
+          case "$SERVICE" in
             backend) dir=backend ;;
             frontend-web) dir=frontend-web ;;
             frontend-admin) dir=frontend-admin ;;
@@ -258,8 +274,8 @@ jobs:
           # does not exist and `git diff` would abort under set -e. An unresolvable
           # parent reads as touched, which is the safe direction — it only decides
           # whether to warn.
-          if git rev-parse -q --verify "${{ needs.gates.outputs.sha }}~1" >/dev/null \
-             && git diff --quiet "${{ needs.gates.outputs.sha }}~1" "${{ needs.gates.outputs.sha }}" -- "$dir"; then
+          if git rev-parse -q --verify "${SHA}~1" >/dev/null \
+             && git diff --quiet "${SHA}~1" "$SHA" -- "$dir"; then
             echo "touched=false" >> "$GITHUB_OUTPUT"
           else
             echo "touched=true" >> "$GITHUB_OUTPUT"
@@ -267,7 +283,7 @@ jobs:
       - name: Probe ${{ matrix.service }}
         env:
           SERVICE: ${{ matrix.service }}
-          RAILWAY_ENV: development
+          RAILWAY_ENV_NAME: development
           SHA: ${{ needs.gates.outputs.sha }}
           REQUIRE_READYZ: ${{ matrix.require_readyz }}
           EXPECT_FINGERPRINT: ${{ matrix.fingerprint }}
@@ -327,33 +343,71 @@ jobs:
     if: needs.gates.outputs.verdict == 'proceed'
     runs-on: ubuntu-latest
     environment: staging
+    # NO `railway up` on this job any more — 2026-11-23.
+    #
+    # Staging's upload-initiate request has refused every leg of every train
+    # since 2026-11-16 with `Failed to fetch: error decoding response body`,
+    # 9-for-9 against the full 900 s ladder, with zero `Indexing`/`Uploading`
+    # lines (it dies before the archive is packed). Trains 45179479514 and
+    # 45194518587 on 2026-11-23 are the counter-evidence to the two readings
+    # that were left standing: the legs spanned 1,052-1,137 s — longer than the
+    # window the ladder was sized to — and staging still refused every time.
+    # See docs/devops/railway-upload-fault-report.md, Episodes 20 and 21; F2
+    # stays OPEN upstream and this job is not the fix, it is the way around.
+    #
+    # What replaces it is the call the same afternoon MEASURED as working with
+    # the credential this job already holds: ci-railway-token-class.yml's write
+    # cell (run 45194092365) sent `serviceInstanceDeploy(commitSha:)` with
+    # RAILWAY_TOKEN_STAGING and got `mutation=accepted`, then a NEW SUCCESS row
+    # `d1fb169d` 30 s later — zero bytes uploaded. Verdict on the lane:
+    # `project-token-can-deploy`.
+    #
+    # It works here and is a silent no-op on production's `frontend-admin`
+    # because these three staging instances are git-connected: the mutation
+    # asks Railway to build `commitSha` from the project's repo, which is why
+    # the SHA must be full 40-hex (a short one mints a FAILED row for a commit
+    # that does not exist) and why nothing in this job packs an archive.
+    #
+    # The leg is NOT judged on `true`. `railway-deploy.sh`'s mutation mode
+    # watches for a new Deployment row that names this commit and refuses
+    # `mutation-is-noop` if none appears — scripts/ci/staging-deploy-watch.py,
+    # pinned by scripts/ci/test-staging-deploy-watch.sh in secret-hygiene.
+    #
+    # Development and production legs keep uploading, unchanged: they succeed,
+    # and they are what an owner re-measures F2 with.
     strategy:
+      # Three at a time again, 2026-11-29. `max-parallel: 1` was added on
+      # 2026-11-24 as a diagnostic control, not a protection: three legs had asked
+      # the same staging endpoint three times inside ~30 s from three runners and
+      # all three were refused, while the identical read made serially in a probe
+      # job answered six minutes later (train 45315222075 at 03:24:32Z vs run
+      # 45319901941 at 03:31:15Z), and concurrency was one of the two variables a
+      # leg still controlled. Episode 25 closed the fault on the other one — the
+      # variable NAME `RAILWAY_ENV` redirecting the CLI to
+      # backboard.railway-staging.com — and the fault report had already measured
+      # that serialising uploads changed nothing (run 44329801870, 4-for-4 refused
+      # with the whole matrix at max-parallel: 1). Train 46300481353 on
+      # `6dc3727a5` is the landing this note asked for: all three staging legs read
+      # a baseline, were accepted, and watched a SUCCESS row naming the commit,
+      # running strictly in series and taking 19:58:59Z -> 20:05:36Z for it while
+      # the three concurrent development legs of the same train took ~3.2 minutes.
+      # The control has nothing left to protect and it costs the release ~3 minutes.
       # Unlike development, fail-fast is acceptable here — but it is still set false
       # so one red service produces a complete picture instead of two cancelled
       # legs and a guess about which one actually broke.
       fail-fast: false
       matrix:
         include:
+          # Railway Service.id values, re-read with `railway api` on 2026-11-23.
+          # Ids are not secrets; naming them here is the house rule, because an
+          # id silently changes when a service is recreated and a guessed one at
+          # the call site is undiagnosable.
           - service: backend
-            upload_path: backend
-            root_flag: --path-as-root
-            build_dir: backend
-          # Frontends: NO positional path, NO --path-as-root — the only
-          # environment where that is correct. staging's two frontend instances
-          # carry `rootDirectory: frontend-web` / `frontend-admin` (measured
-          # 2026-11-16), which the services' own git-source builds need, so Railway
-          # strips that prefix and the archive must be the whole repo. Uploading an
-          # app folder here would make it look for `frontend-*/` inside an archive
-          # that already IS that folder. development and production have
-          # `rootDirectory: None` and take the opposite shape.
+            service_id: 70de07d8-c058-4221-b645-61c4f1ac7aa5
           - service: frontend-web
-            upload_path: ''
-            root_flag: ''
-            build_dir: ''
+            service_id: dda6372c-0bb7-4014-a2b1-aa646c11a281
           - service: frontend-admin
-            upload_path: ''
-            root_flag: ''
-            build_dir: ''
+            service_id: c4f1086e-0a2d-4367-b503-209c14a2ce6f
     steps:
       - uses: actions/checkout@v4
         with:
@@ -365,13 +419,18 @@ jobs:
         run: npm install --global @railway/cli@5.40.1
       - name: Deploy ${{ matrix.service }}
         env:
+          DEPLOY_METHOD: mutation
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
           SERVICE: ${{ matrix.service }}
-          RAILWAY_ENV: staging
+          RAILWAY_ENV_NAME: staging
           SHA: ${{ needs.gates.outputs.sha }}
-          UPLOAD_PATH: ${{ matrix.upload_path }}
-          ROOT_FLAG: ${{ matrix.root_flag }}
-          BUILD_DIR: ${{ matrix.build_dir }}
+          SERVICE_ID: ${{ matrix.service_id }}
+          # staging's Environment.id, re-read with `railway api` on 2026-11-23.
+          # Hardcoded, like the service ids: the mutation takes ids, and a leg
+          # that aimed at the wrong environment would deploy the reviewed commit
+          # to production. scripts/ci/test-staging-deploy-watch.sh pins that this
+          # job carries the staging id and not the production one.
+          RAILWAY_ENVIRONMENT_ID: 6b5f27a3-a290-4574-a977-363eb21d43ad
         run: bash scripts/ci/railway-deploy.sh
 
   smoke-staging:
@@ -396,17 +455,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gates.outputs.sha }}
+          # Same reason as smoke-development: without the parent commit this guard
+          # cannot say "unchanged", and this is the probe whose verdict decides
+          # whether production is attempted at all.
+          fetch-depth: 2
       - name: Did this commit touch ${{ matrix.service }}?
         id: touched
+        env:
+          SHA: ${{ needs.gates.outputs.sha }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          case "${{ matrix.service }}" in
+          case "$SERVICE" in
             backend) dir=backend ;;
             frontend-web) dir=frontend-web ;;
             frontend-admin) dir=frontend-admin ;;
           esac
-          if git rev-parse -q --verify "${{ needs.gates.outputs.sha }}~1" >/dev/null \
-             && git diff --quiet "${{ needs.gates.outputs.sha }}~1" "${{ needs.gates.outputs.sha }}" -- "$dir"; then
+          if git rev-parse -q --verify "${SHA}~1" >/dev/null \
+             && git diff --quiet "${SHA}~1" "$SHA" -- "$dir"; then
             echo "touched=false" >> "$GITHUB_OUTPUT"
           else
             echo "touched=true" >> "$GITHUB_OUTPUT"
@@ -418,7 +484,7 @@ jobs:
       - name: Probe ${{ matrix.service }}
         env:
           SERVICE: ${{ matrix.service }}
-          RAILWAY_ENV: staging
+          RAILWAY_ENV_NAME: staging
           SHA: ${{ needs.gates.outputs.sha }}
           REQUIRE_READYZ: ${{ matrix.require_readyz }}
           EXPECT_FINGERPRINT: ${{ matrix.fingerprint }}
@@ -495,7 +561,7 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_PRODUCTION }}
           SERVICE: ${{ matrix.service }}
-          RAILWAY_ENV: production
+          RAILWAY_ENV_NAME: production
           SHA: ${{ needs.gates.outputs.sha }}
           UPLOAD_PATH: ${{ matrix.upload_path }}
           ROOT_FLAG: ${{ matrix.root_flag }}
@@ -524,17 +590,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.gates.outputs.sha }}
+          # Same guard, same requirement as the two probes above.
+          fetch-depth: 2
       - name: Did this commit touch ${{ matrix.service }}?
         id: touched
+        env:
+          SHA: ${{ needs.gates.outputs.sha }}
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          case "${{ matrix.service }}" in
+          case "$SERVICE" in
             backend) dir=backend ;;
             frontend-web) dir=frontend-web ;;
             frontend-admin) dir=frontend-admin ;;
           esac
-          if git rev-parse -q --verify "${{ needs.gates.outputs.sha }}~1" >/dev/null \
-             && git diff --quiet "${{ needs.gates.outputs.sha }}~1" "${{ needs.gates.outputs.sha }}" -- "$dir"; then
+          if git rev-parse -q --verify "${SHA}~1" >/dev/null \
+             && git diff --quiet "${SHA}~1" "$SHA" -- "$dir"; then
             echo "touched=false" >> "$GITHUB_OUTPUT"
           else
             echo "touched=true" >> "$GITHUB_OUTPUT"
@@ -542,9 +613,68 @@ jobs:
       - name: Probe ${{ matrix.service }}
         env:
           SERVICE: ${{ matrix.service }}
-          RAILWAY_ENV: production
+          RAILWAY_ENV_NAME: production
           SHA: ${{ needs.gates.outputs.sha }}
           REQUIRE_READYZ: ${{ matrix.require_readyz }}
           EXPECT_FINGERPRINT: ${{ matrix.fingerprint }}
           TOUCHED: ${{ steps.touched.outputs.touched }}
         run: bash scripts/ci/railway-smoke.sh
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # WHAT EACH ENVIRONMENT ACTUALLY GOT.
+  #
+  # This job exists because the run's colour answers the wrong question, in BOTH
+  # directions, and both misreadings are on record:
+  #   * run 45096552628 skipped every leg (verdict=superseded) and reported SUCCESS.
+  #     Green, and no environment received the commit — which is why the fix that
+  #     train carried was still missing from production a week later.
+  #   * development runs with `!cancelled()` (Decision F), so a train that fully
+  #     shipped production can still be red.
+  #
+  # `if: always()` is the whole design: a report that prints only when the chain
+  # succeeded is a press release, not a report. This job holds no secrets, reaches no
+  # network — the leg results come from `needs`, which GitHub already computed — and
+  # deliberately sets no `environment:`, because an approval gate standing between a
+  # human and "did we just ship it" is self-defeating.
+  #
+  # It goes red only when its OWN input is unusable: an empty `needs.<id>.result`
+  # means this file drifted (a job was renamed or dropped from `needs:`), and a
+  # summary that guessed in that case would be the third kind of lie.
+  release-summary:
+    name: release outcome (per environment)
+    needs:
+      - gates
+      - deploy-development
+      - smoke-development
+      - migrate-staging
+      - deploy-staging
+      - smoke-staging
+      - migrate-production
+      - deploy-production
+      - smoke-production
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      # No `ref:` here on purpose. The summary describes the run it is in, and the
+      # triggering commit IS that run's tree; `needs.gates.outputs.sha` is empty
+      # exactly when the gate job never ran, which is one of the cases reported.
+      - uses: actions/checkout@v4
+
+      - name: Report what each environment got
+        env:
+          # Line-per-record rather than JSON: every value is a string GitHub computed,
+          # and a misspelled `needs.<id>` has to read as "missing" (which fails this
+          # step) rather than as a parse error nobody would notice.
+          REPORT: |
+            verdict ${{ needs.gates.outputs.verdict }}
+            sha ${{ needs.gates.outputs.sha }}
+            deploy-development ${{ needs.deploy-development.result }}
+            smoke-development ${{ needs.smoke-development.result }}
+            migrate-staging ${{ needs.migrate-staging.result }}
+            deploy-staging ${{ needs.deploy-staging.result }}
+            smoke-staging ${{ needs.smoke-staging.result }}
+            migrate-production ${{ needs.migrate-production.result }}
+            deploy-production ${{ needs.deploy-production.result }}
+            smoke-production ${{ needs.smoke-production.result }}
+        run: |
+          printf '%s\n' "$REPORT" | bash scripts/ci/release-summary.sh

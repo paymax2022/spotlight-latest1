@@ -8,6 +8,7 @@ instead of being discovered during a release. Sub-second, no network.
 
 import contextlib
 import importlib.util
+import inspect
 import io
 import os
 import pathlib
@@ -20,6 +21,10 @@ rg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rg)
 
 failures = []
+# Distinguishes "the caller did not supply this fact" from "the fact is None/empty",
+# which is the whole difference between an unreadable successor and a successor with
+# no files at all. release-gates.py keeps its own private sentinel for the same reason.
+_UNSET = object()
 CI = rg.CI_WORKFLOW
 INTEG = rg.INTEG_WORKFLOW
 REQ = rg.required_names()
@@ -34,9 +39,16 @@ def cr(name, conclusion="success", status="completed", id=1):
     return {"name": name, "conclusion": conclusion, "status": status, "id": id}
 
 
-def run(path, conclusion="success", status="completed", event="push", id=1):
-    return {"path": path, "conclusion": conclusion, "status": status,
-            "event": event, "id": id}
+def run(path, conclusion="success", status="completed", event="push", id=1,
+        head_sha=None):
+    row = {"path": path, "conclusion": conclusion, "status": status,
+           "event": event, "id": id}
+    # `head_sha` is what the tree-keyed reuse path resolves to a TREE, so it stays
+    # optional here and the pre-existing fixtures keep the shape they were written
+    # against.
+    if head_sha:
+        row["head_sha"] = head_sha
+    return row
 
 
 # The commit this gate is judging, and the two facts the quiet verdicts now have
@@ -54,9 +66,16 @@ def green_set():
 
 
 def decide(check_runs, runs, event="push", absence_settled=True,
-           paths=None, tip=None, sha=SHA):
+           paths=None, tip=None, sha=SHA, tip_paths=_UNSET,
+           reusable_integ=_UNSET):
+    # Passed only when supplied, so the pre-existing cases keep driving the
+    # signature they were written against and a new failure names the NEW behaviour
+    # instead of aborting the whole suite on the first line.
+    extra = {} if tip_paths is _UNSET else {"main_tip_paths": tip_paths}
+    if reusable_integ is not _UNSET:
+        extra["reusable_integ"] = reusable_integ
     return rg.classify(check_runs, runs, REQ, event, absence_settled,
-                       changed_paths=paths, main_tip=tip, sha=sha)
+                       changed_paths=paths, main_tip=tip, sha=sha, **extra)
 
 
 class _Clock:
@@ -138,6 +157,47 @@ check("cancelled with an unreadable tip -> failed",
 check("superseded names the successor",
       OTHER[:9] in decide([cr(REQ[0], conclusion="cancelled")] + crs[1:], runs,
                           tip=OTHER).reason, True)
+
+# --- THE THIRD SILENCE: a green train whose tree main has already moved past ---
+# Cancellation was the only path to `superseded`, so a stale-but-green train was
+# allowed to deploy. That is not hypothetical: `gh run rerun <old failed train>`
+# re-queues a commit two behind main, its gates then read green (they are the OLD
+# attempt's green rows), and the gate returns `proceed` — shipping a stale tree and
+# overwriting whatever the newer train put there. So the tip is compared on the
+# proceed path too. Would break if classify() still reached `proceed` on a moved tip.
+check("green but main moved on -> superseded",
+      decide(*green_set(), tip=OTHER, tip_paths=CODE).decision, "superseded")
+check("stale-tree supersession names the successor",
+      OTHER[:9] in decide(*green_set(), tip=OTHER, tip_paths=CODE).reason, True)
+# `superseded` is only honest if the newer commit really will ship this content. A
+# DOCS-only successor produces its own train, whose gate answers `noop_docs_only`
+# and deploys nothing — so refusing here would strand the code forever, which is a
+# worse silence than the one being fixed. Would break if the rule ignored the
+# successor's diff.
+check("successor is docs-only -> still proceed",
+      decide(*green_set(), tip=OTHER, tip_paths=DOCS).decision, "proceed")
+check("proceed says the successor was docs-only",
+      "docs-only" in decide(*green_set(), tip=OTHER, tip_paths=DOCS).reason, True)
+# Same two guards the other quiet verdicts already carry: an unreadable fact and an
+# empty one are not evidence, and neither may decide a deploy silently.
+check("successor diff unreadable -> failed",
+      decide(*green_set(), tip=OTHER, tip_paths=None).decision, "failed")
+check("successor diff empty -> failed",
+      decide(*green_set(), tip=OTHER, tip_paths=[]).decision, "failed")
+# Still main's tip -> nothing superseded it, so the normal release is untouched.
+check("green with tip equal to this sha -> proceed",
+      decide(*green_set(), tip=SHA, tip_paths=[]).decision, "proceed")
+# A rollback dispatches an OLD sha on purpose: main's tip is different by
+# definition, so the drift rule must be push-only or it would refuse every rollback.
+# Would break if the rule read the tip without reading `event`.
+check("dispatch of an old sha is not called stale",
+      decide(*green_set(), event="workflow_dispatch", tip=OTHER,
+             tip_paths=CODE).decision, "proceed")
+# Red stays red: a stale tree that ALSO failed a required check must page a human
+# about the failure, not bury it under a benign supersession.
+check("stale + red -> failed, not superseded",
+      decide([cr(REQ[0], conclusion="failure")] + crs[1:], runs, tip=OTHER,
+             tip_paths=CODE).decision, "failed")
 
 # --- a non-required lane going red must NOT stop a release -------------------
 # `security` (CodeQL/gitleaks/trivy) and ci-optimized.yml both fire on a main push
@@ -324,6 +384,336 @@ got = rg.wait(SHA, REQ, "push", 2400, 300,
 check("a cancelled check with no tip fetcher is not silently superseded",
       got.decision, "failed")
 
+# And the tip must be re-read EVERY poll, not cached from the first one: the whole
+# point is that main moves WHILE this train's CI runs. A commit fetched once at t=0
+# still equals the sha, so a cached read would approve the stale deploy the rule
+# exists to refuse. CI is therefore unsettled on poll 1 (the gate is still waiting)
+# and fully green on poll 2 — which is when the tip has already moved.
+class _Polls:
+    def __init__(self, crs, runs, after, tip):
+        self.crs, self.runs, self.after, self.tip = crs, runs, after, tip
+        self.n = 0
+        self.tip_calls = 0
+
+    def check_runs(self, _sha):
+        self.n += 1
+        if self.n < self.after:
+            return ([cr(REQ[0], status="in_progress", conclusion=None, id=1)] +
+                    self.crs[1:])
+        return self.crs
+
+    def runs_for(self, _sha):
+        return self.runs
+
+    def main_tip(self):
+        self.tip_calls += 1
+        return SHA if self.n < self.after else self.tip
+
+
+crs, runs = green_set()
+p = _Polls(crs, runs, 2, OTHER)
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              p.check_runs, p.runs_for,
+              fetch_commit_files=lambda sha: CODE,
+              fetch_main_tip=p.main_tip,
+              sleep=_Clock(30).sleep, clock=_Clock(30), log=lambda *_: None)
+check("wait re-reads main's tip every poll and supersedes a stale green train",
+      got.decision, "superseded")
+check("tip was read once per poll", p.tip_calls > 1, True)
+# The successor's OWN diff has to be fetched by id, or the docs-only escape hatch is
+# unreachable in production and every mid-flight merge strands a release.
+seen = []
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: crs, lambda sha: runs,
+              fetch_commit_files=lambda sha: seen.append(sha) or
+              (DOCS if sha == OTHER else CODE),
+              fetch_main_tip=lambda: OTHER,
+              sleep=_Clock(30).sleep, clock=_Clock(30), log=lambda *_: None)
+check("wait reads the successor's files, not just its sha", OTHER in seen, True)
+check("docs-only successor does not strand the release", got.decision, "proceed")
+
+# --- the 42 minutes are spent TWICE on one tree ------------------------------
+# Measured on run `46557704876` (`8b19f8cd1`, pushed 02:00:05Z): every one of the 14
+# required contexts had reported success by 02:19:50Z, and the gate still polled to
+# 02:42:42Z — waiting for `.github/workflows/integration-verify.yml` to re-run on
+# `main` a tree that that same workflow's `pull_request` run had already passed.
+# Six trains died that way on 2026-12-01, because a merge lands roughly every 24
+# minutes and the second verification takes 42.
+#
+# Reuse is keyed on the TREE, not on the PR number or the commit message: a squash
+# merge whose base drifted after the PR was verified is a DIFFERENT tree and gets no
+# discount. And it is one-directional on purpose — a green PR run may RELEASE a train,
+# a red or in-flight one may never BLOCK one, because the push run can still go
+# green. Would break if reuse widened to a push-event run, to a non-success
+# conclusion, to a tree that was never read, or to anything other than the newest
+# PR attempt for that path.
+HAS_REUSE = (
+    hasattr(rg, "pick_reusable_integ")
+    and "reusable_integ" in inspect.signature(rg.classify).parameters
+    and {"fetch_tree", "fetch_pr_head"} <= set(inspect.signature(rg.wait).parameters)
+)
+REUSE_SEEN = []
+
+
+def rcheck(name, got, want):
+    REUSE_SEEN.append(name)
+    check(name, got, want)
+
+
+if not HAS_REUSE:
+    failures.append(
+        "tree-keyed reuse is missing: need pick_reusable_integ(runs, push_tree, "
+        "trees), classify(reusable_integ=...), wait(fetch_tree=..., fetch_pr_head=...)")
+else:
+    PR_HEAD = "c" * 40
+    SAME_TREE = "1" * 40
+    OTHER_TREE = "2" * 40
+    TREES = {SHA: SAME_TREE, PR_HEAD: SAME_TREE, "d" * 40: OTHER_TREE}
+
+    def pid(rows, push_tree=SAME_TREE, trees=TREES):
+        got = rg.pick_reusable_integ(rows, push_tree, trees)
+        return None if got is None else got.get("id")
+
+    green_pr = run(INTEG, event="pull_request", id=70, head_sha=PR_HEAD)
+
+    # --- what the filter accepts, and what it must refuse ----------------------
+    rcheck("green pull_request run of the same tree -> reusable", pid([green_pr]), 70)
+    rcheck("different tree -> not reusable",
+           pid([run(INTEG, event="pull_request", id=71, head_sha="d" * 40)]), None)
+    # An unreadable tree is not evidence of anything, which is the same rule the two
+    # silent verdicts already follow. Would break if a missing mapping fell through.
+    rcheck("tree unknown -> not reusable",
+           pid([run(INTEG, event="pull_request", id=72, head_sha="e" * 40)]), None)
+    rcheck("push-event run is not reuse (it is the ordinary path)",
+           pid([run(INTEG, id=73, head_sha=SHA)]), None)
+    for concl, tag in [("failure", 74), ("cancelled", 75), ("skipped", 76),
+                       ("timed_out", 77), (None, 78)]:
+        rcheck(f"pull_request run {concl} -> not reusable",
+               pid([run(INTEG, event="pull_request", conclusion=concl, id=tag,
+                        status="completed" if concl else "in_progress",
+                        head_sha=PR_HEAD)]), None)
+    # The NEWEST attempt decides, in both directions, exactly like latest_by_name.
+    rcheck("older red + newer green -> green wins",
+           pid([run(INTEG, event="pull_request", conclusion="failure", id=69,
+                    head_sha=PR_HEAD), green_pr]), 70)
+    rcheck("older green + newer red -> nothing reusable",
+           pid([green_pr, run(INTEG, event="pull_request", conclusion="failure",
+                              id=81, head_sha=PR_HEAD)]), None)
+    rcheck("greatest id wins among two greens",
+           pid([green_pr, run(INTEG, event="pull_request", id=79, head_sha=PR_HEAD)]), 79)
+    # The push commit's own tree must be known, or there is nothing to compare.
+    rcheck("push tree unknown -> not reusable", pid([green_pr], push_tree=None), None)
+
+    # --- classify(): reuse turns a 22-minute wait into a verdict ---------------
+    # Today the same fixtures answer `waiting` (no push integ run) and, for the
+    # cancelled shape, `failed` when this commit is still main's tip. Would break if
+    # classify() ignored reusable_integ.
+    crs, _ = green_set()
+    got = decide(crs, [run(CI, id=900)], tip=SHA, tip_paths=[],
+                 reusable_integ=green_pr)
+    rcheck("no push integ run + reusable green -> proceed", got.decision, "proceed")
+    rcheck("proceed says the verification was reused", "reus" in got.reason.lower(),
+           True)
+    rcheck("proceed names the run it reused", str(green_pr["id"]) in got.reason, True)
+    # The cancellation case that closed six trains on 2026-12-01. Tip is still this
+    # commit, so `superseded` is a lie and today's answer is `failed`; a green run of
+    # the identical tree is the proof that lets it release anyway.
+    got = decide(crs, [run(CI, id=900), run(INTEG, conclusion="cancelled", id=901)],
+                 tip=SHA, tip_paths=[], reusable_integ=green_pr)
+    rcheck("cancelled push integ + tip is this commit + reusable -> proceed",
+           got.decision, "proceed")
+    # THE SAFETY PROPERTY THAT MUST SURVIVE: reuse shortens the wait, it does not
+    # license deploying a tree main has moved past. Would break if reuse returned
+    # before the tip-drift rule.
+    got = decide(*green_set(), tip=OTHER, tip_paths=CODE, reusable_integ=green_pr)
+    rcheck("reusable but main moved to code -> still superseded", got.decision,
+           "superseded")
+    rcheck("docs-only successor still proceeds",
+           decide(*green_set(), tip=OTHER, tip_paths=DOCS,
+                  reusable_integ=green_pr).decision, "proceed")
+    # Both proceed returns must tell the truth about where the green came from — the
+    # docs-only one is the easier of the two to forget, and a reader of the summary is
+    # the only audience that can tell a borrowed verification from a local one. With a
+    # green PUSH run in the fixture there is nothing to reuse, so this fixture has to
+    # drop it, or the assertion would pass for the wrong reason.
+    rcheck("docs-only successor names the reused run too",
+           "reus" in decide(crs, [run(CI, id=900)], tip=OTHER, tip_paths=DOCS,
+                            reusable_integ=green_pr).reason.lower(), True)
+    # The other half of the same honesty: a run that earned its own green must not be
+    # described as borrowed, or the summary stops being evidence.
+    rcheck("a locally green push run is not reported as reuse",
+           "reus" in decide(*green_set(), tip=SHA, tip_paths=[],
+                            reusable_integ=green_pr).reason.lower(), False)
+    # A red push lane stays red: reuse is not an override for a real failure.
+    rcheck("required red + reusable -> still failed",
+           decide([cr(REQ[0], conclusion="failure")] + crs[1:], [run(CI, id=900)],
+                  tip=SHA, tip_paths=[], reusable_integ=green_pr).decision, "failed")
+    rcheck("push integ run red + reusable green -> still failed",
+           decide(crs, [run(CI, id=900), run(INTEG, conclusion="failure", id=901)],
+                  tip=SHA, tip_paths=[], reusable_integ=green_pr).decision, "failed")
+    # --- and with nothing reusable, NOTHING may change ------------------------
+    # This is the regression guard for the whole feature: every fixture above without
+    # `reusable_integ` must answer exactly as the pre-existing suite says. Would
+    # break if reuse leaked a proceed into the ordinary path.
+    rcheck("absent reuse, no push integ run -> waiting",
+           decide(crs, [run(CI, id=900)], tip=SHA, tip_paths=[]).decision, "waiting")
+    rcheck("absent reuse, cancelled integ, tip is this sha -> failed",
+           decide(crs, [run(CI, id=900), run(INTEG, conclusion="cancelled", id=901)],
+                  tip=SHA, tip_paths=[]).decision, "failed")
+    rcheck("absent reuse, green push integ -> proceed",
+           decide(*green_set(), tip=SHA, tip_paths=[]).decision, "proceed")
+    rcheck("reuse does not invent a silent verdict", rg.SILENT,
+           ("proceed", "noop_docs_only", "superseded"))
+
+    # --- wait() must FETCH the trees, or the feature is dead code -------------
+    # The pure filter is worthless if the polling loop never resolves a tree, which is
+    # the mistake this file already guards twice above. Would break if wait() dropped
+    # fetch_tree. Both cases run on an ADVANCING clock: a fixture that only terminates
+    # when reuse works would hang forever instead of failing if reuse were removed.
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, lambda sha: [run(CI, id=900), green_pr],
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  fetch_tree=lambda sha: SAME_TREE,
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("wait reuses a same-tree PR verification", got.decision, "proceed")
+    asked = []
+
+    def tree_of(sha):
+        asked.append(sha)
+        return SAME_TREE
+
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, lambda sha: [run(CI, id=900), green_pr],
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  fetch_tree=tree_of,
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("wait read the PR head's tree, not just the push sha", PR_HEAD in asked,
+           True)
+    # Every "nothing was reused" case below has to run the loop to the end of its
+    # budget, because `waiting` is not a verdict wait() ever returns: it returns
+    # `timeout` with the unsettled names carried through. Asserting on the unsettled
+    # list is what proves it was still stuck on predicate #2 and not on a lane.
+    def waits_on_integ(got):
+        return (got.decision == "timeout"
+                and any(INTEG in u for u in got.unsettled))
+
+    # No tree fetcher at all must NOT become a free pass: without evidence the gate
+    # keeps waiting exactly as it does today. Would break if a missing fetcher made
+    # the push commit's tree default to anything.
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, lambda sha: [run(CI, id=900), green_pr],
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("no fetch_tree -> keeps waiting, never a borrowed proceed",
+           waits_on_integ(got), True)
+
+    # --- the PR's run is filed under a DIFFERENT head_sha ----------------------
+    # `actions/runs?head_sha=<merge commit>` cannot see the pull_request verification:
+    # a squash merge commits new bytes, so the PR head is another commit entirely.
+    # Without `fetch_pr_head` the filter above would only ever fire for a merge commit
+    # that GitHub happens to list under both shas, i.e. never. Would break if wait()
+    # stopped asking for the PR head, or reused a tree it was never shown.
+    def runs_by_sha(commit):
+        if commit == SHA:
+            return [run(CI, id=900)]
+        return [green_pr]
+
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, runs_by_sha,
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  fetch_tree=lambda c: SAME_TREE,
+                  fetch_pr_head=lambda c: [PR_HEAD],
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("PR head discovered via fetch_pr_head -> reuse works", got.decision,
+           "proceed")
+    rcheck("a different tree under that head is not reuse",
+           waits_on_integ(rg.wait(SHA, REQ, "push", 2400, 300,
+                                  lambda sha: crs, runs_by_sha,
+                                  fetch_commit_files=lambda sha: CODE,
+                                  fetch_main_tip=lambda: SHA,
+                                  fetch_tree=lambda c: (SAME_TREE if c == SHA
+                                                        else OTHER_TREE),
+                                  fetch_pr_head=lambda c: [PR_HEAD],
+                                  sleep=_Clock(600).sleep, clock=_Clock(600),
+                                  log=lambda *_: None)), True)
+    # A failed reuse lookup must never be fatal: the ordinary wait is still correct,
+    # and killing a release because an extra evidence call 500'd would turn an
+    # optimisation into a new outage. Would break if find_reusable let it raise.
+    def boom(_commit):
+        raise RuntimeError("gh api repos/x/commits/y/pulls failed (500)")
+
+    rcheck("reuse lookup that raises degrades to the ordinary wait",
+           waits_on_integ(rg.wait(SHA, REQ, "push", 2400, 300,
+                                  lambda sha: crs, runs_by_sha,
+                                  fetch_commit_files=lambda sha: CODE,
+                                  fetch_main_tip=lambda: SHA,
+                                  fetch_tree=lambda c: SAME_TREE,
+                                  fetch_pr_head=boom,
+                                  sleep=_Clock(600).sleep, clock=_Clock(600),
+                                  log=lambda *_: None)), True)
+
+    # --- an in-flight PR verification buys nothing, and costs nothing twice ----
+    # Trees and PR heads are immutable facts of a commit, so re-reading them on every
+    # 30 s poll of a 40-minute wait would be pure API burn. Would break if the cache
+    # were dropped, or if a run that has not finished could satisfy the predicate.
+    seen = []
+
+    def counted(commit):
+        seen.append(commit)
+        return SAME_TREE
+
+    pending = run(INTEG, event="pull_request", status="in_progress",
+                  conclusion=None, id=71, head_sha=PR_HEAD)
+
+    def pr_runs(commit):
+        return [run(CI, id=900)] if commit == SHA else [pending]
+
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, pr_runs,
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  fetch_tree=counted,
+                  fetch_pr_head=lambda c: [PR_HEAD],
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("in-flight PR verification -> keeps waiting", waits_on_integ(got), True)
+    rcheck("each commit's tree is read at most once across the whole budget",
+           (seen.count(SHA), seen.count(PR_HEAD)), (1, 1))
+
+    # --- the PR run may go green WHILE this train is still waiting -------------
+    # Measured on train `46674958984` (squash `90f174b4a`, merged 15:05:34Z): the
+    # PR-side integration-verify run `46671268822` reached completed/success at
+    # 15:27:20Z, yet the gate kept printing ".github/workflows/integration-verify.yml
+    # run" as unsettled until 15:38:04Z and its reason line read "…integration-verify.yml
+    # green", NOT "reused". Cause: `find_reusable` cached the PR head's RUNS LIST on the
+    # first poll, when that run was still in_progress, and never re-read it. Trees and PR
+    # heads are constants of a commit, so caching them is free; a RUN RESULT is not, and a
+    # cached negative freezes the exact case reuse exists to serve — merging while the
+    # PR-side verify is still running, which is the normal case. Would break if the runs
+    # cache came back, or if a mid-wait green still could not satisfy the predicate.
+    integ_asks = []
+
+    def pr_runs_moving(commit):
+        if commit != PR_HEAD:
+            return [run(CI, id=900)]
+        integ_asks.append(commit)
+        return [pending] if len(integ_asks) == 1 else [green_pr]
+
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: crs, pr_runs_moving,
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  fetch_tree=lambda c: SAME_TREE,
+                  fetch_pr_head=lambda c: [PR_HEAD],
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    rcheck("PR verification that closes mid-wait is reused", got.decision, "proceed")
+    rcheck("the mid-wait reuse says so in the reason", "reus" in got.reason.lower(),
+           True)
+    rcheck("the PR head's runs are re-read, not cached once", len(integ_asks) > 1, True)
+
 # --- which verdicts are allowed to exit 0 without deploying ------------------
 # The two quiet verdicts are only safe because each now proves itself. A third
 # silent verdict would be a new way for a release to stop without anyone being
@@ -341,9 +731,14 @@ check("skip-gates on a dispatch proceeds",
 check("missing --repo is a usage error",
       quiet(["--sha", "a" * 40, "--event", "push", "--repo", ""]), 2)
 
+# A section that silently skips looks identical to a section that passes. Would break
+# if the reuse block were guarded by a condition that can never become true.
+check("tree-keyed reuse cases actually ran", len(REUSE_SEEN) > 0, True)
+
 if failures:
     print("FAIL")
     for line in failures:
         print("  " + line)
     sys.exit(1)
-print(f"ok — release-gates verdict logic pinned ({len(REQ)} required checks)")
+print(f"ok — release-gates verdict logic pinned ({len(REQ)} required checks, "
+      f"{len(REUSE_SEEN)} tree-reuse cases)")

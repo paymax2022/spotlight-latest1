@@ -13,6 +13,13 @@ The gate waits on two things by the mechanism that actually reports them
   2. the integration-verify WORKFLOW RUN for that SHA reaches
      completed/success — GET actions/runs?head_sha={sha}, filtered to that
      path and event == "push". It has no single check-run name to wait on.
+     A train whose push run is absent, in flight, or CANCELLED may instead be
+     satisfied by that same workflow's `pull_request` run, but only when the PR
+     head's TREE is byte-identical to the merge commit's (see
+     `pick_reusable_integ`) — the merge cadence here is ~24 min and the push run
+     takes ~42, and its group has cancel-in-progress: true, so waiting for the
+     second copy is what superseded six trains on 2026-12-01. A green run can
+     satisfy; a red, skipped or in-flight one can never BLOCK anything.
 
 Verdicts, all real on this repo:
   proceed         every required name green + integration-verify green
@@ -20,7 +27,10 @@ Verdicts, all real on this repo:
                   changed sits inside ci.yml's paths-ignore
                   ['**.md','docs/**'] — so there was nothing to build
   superseded      a required check reported cancelled AND main's tip is a
-                  different commit, so that newer push owns this release
+                  different commit, so that newer push owns this release — OR
+                  every gate is green but main's tip is a different commit that
+                  changes deployable paths, so this train is about to deploy a
+                  tree main has already moved past
   failed          something reported failure/timed_out/action_required, or a
                   quiet verdict could not prove itself
   timeout         the budget ran out with gates still unsettled
@@ -184,14 +194,118 @@ def latest_run(runs, path):
     return max(match, key=lambda r: int(r.get("id") or 0))
 
 
+def pick_reusable_integ(runs, push_tree, trees):
+    """The newest completed/success `pull_request` verification of THIS EXACT TREE.
+
+    Why this exists, measured on run `46557704876` (`8b19f8cd1`, pushed 02:00:05Z):
+    all 14 required contexts were green by 02:19:50Z, and the gate still polled to
+    02:42:42Z waiting for `.github/workflows/integration-verify.yml` to re-verify on
+    `main` a tree that the same workflow's `pull_request` run had already passed.
+    Six trains died that way on 2026-12-01: a merge lands roughly every 24 minutes and
+    the second verification takes 42, because integration-verify's group is
+    `integ-${{ github.ref }}` with `cancel-in-progress: true`
+    (.github/workflows/integration-verify.yml) — the next main push cancels this one.
+
+    The key is the TREE, not the commit or the PR number. A squash merge that carried
+    base drift is different content, and different content is not what was verified.
+
+    One-directional by construction: a green run here can satisfy predicate #2, but a
+    red or in-flight one never blocks anything — the `push` run stays authoritative, so
+    a train that would have gone red still goes red. The latest attempt per head commit
+    decides, mirroring `latest_by_name`: a re-run must not be able to hide the failure
+    that prompted it. A `skipped` PR run proves nothing and is refused, even though a
+    skipped PUSH run satisfies (that one is ci.yml's own router saying "no such module").
+    """
+    if not push_tree:
+        return None
+    latest = {}
+    for row in runs or ():
+        if row.get("path") != INTEG_WORKFLOW or row.get("event") != "pull_request":
+            continue
+        head = row.get("head_sha")
+        if not head:
+            continue
+        prev = latest.get(head)
+        if prev is None or int(row.get("id") or 0) > int(prev.get("id") or 0):
+            latest[head] = row
+    known = trees or {}
+    match = [r for r in latest.values()
+             if r.get("status") == "completed"
+             and r.get("conclusion") == "success"
+             and known.get(r.get("head_sha")) == push_tree]
+    if not match:
+        return None
+    return max(match, key=lambda r: int(r.get("id") or 0))
+
+
+def _cached(cache, key, fn):
+    """Read an immutable fact at most once per train."""
+    if key not in cache:
+        cache[key] = fn(key)
+    return cache[key]
+
+
+def find_reusable(sha, runs, fetch_tree, fetch_pr_head, fetch_runs, state,
+                  log=lambda *_: None):
+    """Gather the facts `pick_reusable_integ` needs and answer it, or return None.
+
+    Separate from the filter because getting here means spending API calls, and two of
+    the three are per-commit constants: a squash-merged commit and its PR head are
+    different SHAs, so the verification lives under a head this train's own
+    `fetch_runs(sha)` cannot see. `commits/{sha}/pulls` is how it is found.
+
+    Every failure is swallowed into None. This is an optimisation of a wait that is
+    already correct, so a 500 on an extra evidence call must lengthen the wait and not
+    stop the release — while a None here can never grant anything, which is why
+    swallowing is safe in this direction and would not be inside `classify`.
+    """
+    try:
+        push_tree = _cached(state["trees"], sha, fetch_tree)
+        if not push_tree:
+            return None
+        rows = list(runs)
+        # Cached by hand rather than through _cached so a raise leaves nothing stored:
+        # the next poll gets to retry a transient 500 instead of inheriting a failure.
+        if fetch_pr_head is not None and sha not in state["heads"]:
+            state["heads"][sha] = fetch_pr_head(sha) or ()
+        for head in state["heads"].get(sha, ()):
+            if head:
+                # Deliberately NOT cached, unlike the tree and the PR head: a run list is
+                # the one fact here that changes while this loop is running, and the
+                # entire point of reuse is the poll on which a `pull_request` verification
+                # turns green. Caching it froze train `46674958984` (`90f174b4a`,
+                # 2026-12-01): the PR run closed/success at 15:27:20Z, the first read had
+                # already stored it as in_progress, and the gate then waited a further
+                # 10m44s for a push run it no longer needed. One extra request per head
+                # per 30s poll, only while the ordinary answer is missing.
+                rows.extend(fetch_runs(head) or ())
+        heads = {r.get("head_sha") for r in rows
+                 if r.get("path") == INTEG_WORKFLOW
+                 and r.get("event") == "pull_request" and r.get("head_sha")}
+        trees = dict(state["trees"])
+        for head in heads:
+            trees[head] = _cached(state["trees"], head, fetch_tree)
+        return pick_reusable_integ(rows, push_tree, trees)
+    except Exception as err:  # noqa: BLE001 - see the docstring: never fatal here.
+        log(f"  reuse lookup unavailable ({type(err).__name__}: "
+            f"{str(err)[:160]}); waiting for the push run instead")
+        return None
+
+
 def classify(check_runs, runs, required, event, absence_settled,
-             changed_paths=None, main_tip=None, sha=""):
+             changed_paths=None, main_tip=None, sha="", main_tip_paths=None,
+             reusable_integ=None):
     """Pure verdict logic. No I/O, no clock — the test drives it with fixtures.
 
     `changed_paths` (this commit's files) and `main_tip` (the commit at the head
     of main) are what the two silent verdicts are granted on, so they arrive
     optional and are only demanded on the branches that need them. Either being
     None there is a failure, never a fallback: the silence is the bug.
+
+    `main_tip_paths` is the successor commit's own file list, and it is what keeps
+    `superseded` honest in the other direction: refusing to ship because main moved
+    is only safe if the newer commit really does carry this content. It is required
+    on the proceed path of a push and ignored everywhere else.
     """
     latest = latest_by_name(check_runs)
     ci_run = latest_run(runs, CI_WORKFLOW)
@@ -245,21 +359,84 @@ def classify(check_runs, runs, required, event, absence_settled,
             unsettled.append(f"{name} ({row.get('conclusion')})")
 
     integ = latest_run(runs, INTEG_WORKFLOW)
+    reused = False
     if integ is None or integ.get("status") != "completed":
-        unsettled.append(f"{INTEG_WORKFLOW} run")
+        # A `pull_request` verification of this exact tree satisfies predicate #2
+        # without waiting out a second 42-minute run that the next merge will cancel.
+        if reusable_integ is not None:
+            reused = True
+        else:
+            unsettled.append(f"{INTEG_WORKFLOW} run")
     elif integ.get("conclusion") == "cancelled":
-        return superseded(f"{INTEG_WORKFLOW} was cancelled", main_tip, sha)
+        if reusable_integ is not None:
+            reused = True
+        else:
+            return superseded(f"{INTEG_WORKFLOW} was cancelled", main_tip, sha)
     elif integ.get("conclusion") in BAD:
         bad.append(f"{INTEG_WORKFLOW} ({integ.get('conclusion')})")
     elif integ.get("conclusion") not in GREEN:
         unsettled.append(f"{INTEG_WORKFLOW} ({integ.get('conclusion')})")
 
+    # The reason line is the only record of WHY predicate #2 was satisfied, and a
+    # borrowed green must never read like a locally-earned one: the reader has to be
+    # able to tell "this tree was verified on main" from "this tree was verified as
+    # PR #<n>'s head, and the merge carried it unchanged".
+    integ_note = (
+        f"{INTEG_WORKFLOW} green"
+        if not reused
+        else f"{INTEG_WORKFLOW} reused: pull_request run "
+             f"#{reusable_integ.get('id')} verified this exact tree"
+    )
+
     if bad:
         return Verdict("failed", "red: " + ", ".join(bad), tuple(unsettled))
     if unsettled:
         return Verdict("waiting", f"{len(unsettled)} gate(s) unsettled", tuple(unsettled))
+
+    # A GREEN VERDICT IS ALSO A CLAIM ABOUT WHICH TREE GETS DEPLOYED.
+    #
+    # Every rule above proves this commit was verified; none of them proved this
+    # commit is still the newest thing on main. It can stop being true while CI runs
+    # — a merge lands, `ci.yml`'s concurrency group (`cancel-in-progress: true`)
+    # kills this commit's lanes, and a re-run of an older failed train re-queues a
+    # tree that is two commits behind, whose green rows are the OLD attempt's. Then
+    # this gate used to answer `proceed` and deploy it, and the deploy it overwrote
+    # was the newer train's work. So the tip is checked on the `proceed` path too.
+    #
+    # `push` only. A `workflow_dispatch` rollback deliberately names an old sha, so
+    # main's tip differs by definition and this rule would refuse every rollback.
+    if event == "push" and main_tip and not same_sha(main_tip, sha):
+        if main_tip_paths is None:
+            return Verdict("failed",
+                           f"this commit is green but is no longer main's tip "
+                           f"({main_tip[:9]}), and the successor commit's changed files "
+                           "could not be read — so it cannot be shown that a newer push "
+                           "will ship this content. Nothing deploys; re-dispatch with "
+                           "skip_gates to release this SHA on purpose.", ())
+        if not main_tip_paths:
+            return Verdict("failed",
+                           f"this commit is green but is no longer main's tip "
+                           f"({main_tip[:9]}), and that successor reported no changed "
+                           "files at all, which says nothing about whether it will ship "
+                           "this tree.", ())
+        if all_docs(main_tip_paths):
+            # The one case where deploying is still right: main moved, but only
+            # documentation moved. The successor's own train answers
+            # `noop_docs_only` and deploys NOTHING, so refusing here would strand
+            # this tree until some later code commit happened to carry it — a
+            # longer silence than the one this rule exists to close.
+            return Verdict("proceed",
+                           f"{len(required)} required checks green + {integ_note}; "
+                           f"main's tip {main_tip[:9]} is newer but docs-only "
+                           f"({listing(main_tip_paths)}), so no later push would ship "
+                           "this tree", ())
+        return superseded(
+            "all gates are green for this commit, but main has moved on to a commit "
+            "that changes deployable paths: " + listing(main_tip_paths, 3),
+            main_tip, sha)
+
     return Verdict("proceed",
-                   f"{len(required)} required checks green + {INTEG_WORKFLOW} green", ())
+                   f"{len(required)} required checks green + {integ_note}", ())
 
 
 def pages(blob):
@@ -318,29 +495,54 @@ def make_fetchers(repo):
                 return page["sha"]
         return None
 
-    return fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip
+    def fetch_tree(commit):
+        """The TREE of a commit — the bytes a verification actually ran against.
 
+        This, not the commit SHA, is what makes a green run transferable: a squash
+        merge re-commits the same content under a new SHA, and `commit.tree.sha` is
+        the only field that says so. One object per page, so the first page that
+        carries it answers.
+        """
+        for page in pages(gh(f"repos/{repo}/commits/{commit}")):
+            tree = (page.get("commit") or {}).get("tree") or {}
+            if tree.get("sha"):
+                return tree["sha"]
+        return None
 
-def maybe_cancelled(check_runs, runs):
-    """Conservative pre-check for fetching main's tip: ANY cancelled row or run
-    for these two workflows, not only the latest attempt classify() will settle
-    on. Over-fetching costs one API call; under-fetching would hand classify() a
-    None tip and turn a legitimate superseded into a failure.
-    """
-    if any(row.get("conclusion") == "cancelled" for row in check_runs):
-        return True
-    return any(row.get("conclusion") == "cancelled" for row in runs
-               if row.get("path") in (CI_WORKFLOW, INTEG_WORKFLOW)
-               and row.get("event") == "push")
+    def fetch_pr_head(commit):
+        """Head SHAs of the pull requests GitHub files this commit under.
+
+        For a squash merge the commit is NOT the PR head, but GitHub still associates
+        them (verified live on `45bbee5d1` -> #1211 head `279b56a71`), which is what
+        lets the gate find the `pull_request` verification run at all. Returns a LIST:
+        a commit can be carried by more than one PR, and a re-opened PR by more than
+        one head. `commits/{sha}/pulls` answers with a JSON array, which — unlike the
+        object-valued endpoints — arrives already merged into one page by --paginate.
+        """
+        heads = []
+        for page in pages(gh(f"repos/{repo}/commits/{commit}/pulls")):
+            for pr in (page if isinstance(page, list) else [page]):
+                head = ((pr or {}).get("head") or {}).get("sha")
+                if head:
+                    heads.append(head)
+        return heads
+
+    return (fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip,
+            fetch_tree, fetch_pr_head)
 
 
 def wait(sha, required, event, budget_s, absence_budget_s,
          fetch_check_runs, fetch_runs,
          fetch_commit_files=None, fetch_main_tip=None,
+         fetch_tree=None, fetch_pr_head=None,
          sleep=time.sleep, clock=time.monotonic, log=print):
     start = clock()
     absence_deadline = start + absence_budget_s
-    paths = tip = _UNSET
+    paths = tip = tip_paths = _UNSET
+    # Cache for the reuse evidence that IS a per-commit constant: a commit's tree and the
+    # PR heads filed against it never change. Its run RESULTS are not cached — see
+    # `find_reusable`, where a frozen in-flight row cost train `46674958984` ten minutes.
+    state = {"trees": {}, "heads": {}}
     while True:
         now = clock()
         settled = now >= absence_deadline
@@ -354,13 +556,39 @@ def wait(sha, required, event, budget_s, absence_budget_s,
         if paths is _UNSET and settled and event == "push" \
                 and latest_run(runs, CI_WORKFLOW) is None:
             paths = fetch_commit_files(sha) if fetch_commit_files else None
-        if tip is _UNSET and fetch_main_tip is not None \
-                and maybe_cancelled(check_runs, runs):
-            tip = fetch_main_tip()
+        # Main's tip is the exception to "once": the drift it detects happens WHILE
+        # this train's CI runs, so a tip read on the first poll is exactly the value
+        # that proves nothing. One extra API call per 30s poll for a whole release is
+        # what it costs to know which tree is newest. This replaces the old lazy read
+        # that fetched the tip only when something reported `cancelled`: over-fetching
+        # costs a request, under-fetching hands classify() a None and lets a quiet
+        # verdict rest on a guess.
+        tip = fetch_main_tip() if fetch_main_tip is not None else None
+        # The successor's file list is only interesting while it IS a successor, and
+        # is re-read whenever the tip changes so a later merge cannot inherit an
+        # earlier successor's diff.
+        if tip and event == "push" and not same_sha(tip, sha) \
+                and fetch_commit_files is not None:
+            tip_paths = fetch_commit_files(tip)
+        else:
+            tip_paths = None
+        # Reuse is the LAST RESORT of an unsatisfied predicate #2, and it is only
+        # paid for when the ordinary answer is missing. The three conditions mirror
+        # the branches in classify() that cannot answer on their own; if they ever
+        # drift, classify() simply gets None and waits as it does today, so the
+        # mismatch costs a slower release and never a borrowed green.
+        reusable = None
+        if fetch_tree is not None:
+            push_integ = latest_run(runs, INTEG_WORKFLOW)
+            if (push_integ is None or push_integ.get("status") != "completed"
+                    or push_integ.get("conclusion") == "cancelled"):
+                reusable = find_reusable(sha, runs, fetch_tree, fetch_pr_head,
+                                         fetch_runs, state, log)
         verdict = classify(check_runs, runs, required, event, settled,
                            changed_paths=None if paths is _UNSET else paths,
-                           main_tip=None if tip is _UNSET else tip,
-                           sha=sha)
+                           main_tip=tip, sha=sha,
+                           main_tip_paths=None if tip_paths is _UNSET else tip_paths,
+                           reusable_integ=reusable)
         if verdict.decision != "waiting":
             return verdict
         elapsed = int(now - start)
@@ -409,12 +637,13 @@ def main(argv=None):
         if not args.repo:
             print("::error::--repo or GITHUB_REPOSITORY is required", file=sys.stderr)
             return 2
-        fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip = \
-            make_fetchers(args.repo)
+        (fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip,
+         fetch_tree, fetch_pr_head) = make_fetchers(args.repo)
         verdict = wait(args.sha, required_names(), args.event,
                        args.budget_minutes * 60, args.absence_budget_minutes * 60,
                        fetch_check_runs, fetch_runs,
-                       fetch_commit_files, fetch_main_tip)
+                       fetch_commit_files, fetch_main_tip,
+                       fetch_tree, fetch_pr_head)
 
     out = os.environ.get("GITHUB_OUTPUT")
     if out:

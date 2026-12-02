@@ -14,7 +14,9 @@ name: CI — CLAUDE.md gates
 #
 # Gates enforced (see CLAUDE.md "Commands you should know"):
 #   - frontend-web: golden-path regression (test:regression), money invariants
-#     (test:money), contract:check, tsc --noEmit, ESLint
+#     (test:money), contest + voting guards (tests/unit/contests and the whole
+#     tests/unit/voting directory, bridge included), contract:check,
+#     tsc --noEmit, ESLint
 #   - frontend-admin: type-check (tsc --noEmit, strict)
 #   - backend (Go 1.25): go build ./... && go vet ./...
 #   - OpenAPI: YAML validity for every contract in contracts/
@@ -141,6 +143,25 @@ jobs:
       node-version: '22'
       typecheck-command: npm run test:modules
 
+  # `test:voting` existed and was referenced by nothing, same as test:modules
+  # above: it is the suite that locks the contest prize ladder the phone shows
+  # (order, amount joining, blank handling, the headline fallback in
+  # connectVoting.mapper.ts). The backend half of that contract IS gated — the
+  # live-DB job runs `go test ./...` with TEST_DATABASE_URL — but the mapper half
+  # was laptop-only, which is the half that decides whether "₦500,000" prints
+  # twice or the winner's gold dot lands on the wrong row.
+  #
+  # Its own job for the same reason as the lane above: the required
+  # whole-app tsc lane must not have its Node raised for an extra suite. Measured
+  # 2026-11-21 on main: 8 files, 76 tests, exit 0.
+  mobile-voting-tests:
+    name: mobile (contest voting tests)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: mobile-app/reactnative
+      node-version: '22'
+      typecheck-command: npm run test:voting
+
   backend:
     name: backend (go build + vet)
     uses: ./.github/workflows/_reusable-go-verify.yml
@@ -185,10 +206,41 @@ jobs:
   secret-hygiene:
     name: hygiene (client secrets + live-DB test gate + migration versions)
     runs-on: ubuntu-latest
+    # `contents: read` only, and that is deliberate. There is no `administration` scope:
+    # GitHub's accepted list is pinned by the `permissions audit` in
+    # test-changed-modules.py, and naming a key outside it does not fail one step — the
+    # whole file is refused, the run comes up with ZERO jobs and no check-run, and all
+    # nine ci.yml contexts stop reporting, which is what happened on 2026-11-29. The
+    # branch-protection read-back below therefore does not ask for a grant it cannot have;
+    # it asks for a token that already has repo admin.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Check for secrets in client bundles
         run: bash scripts/check-client-secrets.sh
+      # The guard's own gate. Its tree-wide rules (live provider tokens anywhere in
+      # tracked content; no tracked .env snapshot) exist because two Railway project
+      # tokens sat in the tracked root template .env.dev.example and neither this lane
+      # nor .githooks/pre-commit said so. Each rule is asserted in both directions
+      # against a throwaway git repo, so a rule that stops biting reddens the PR.
+      - name: Gate the secret-hygiene guard itself (mutation-checked)
+        run: bash scripts/ci/test-check-client-secrets.sh
+      # Runbook Step 2 (2026-11-30) removed `.history/` and `.agentwork/` from every published ref.
+      # Deleting them once does not keep them gone: an editor re-tracks a snapshot in one save, and a branch
+      # cut from a pre-rewrite commit re-publishes the entire purge through the ordinary merge path - which
+      # is exactly what the 2026-11-30 census found (7 commits, and 121 local heads still carrying them).
+      # This instance runs layer 1 only: the lane's checkout is the default depth, so the script reports
+      # layers 2 and 3 as SKIPPED here rather than passing on history it cannot see. Layer 1 is still the
+      # highest-value layer for this lane, because it asks only "would this tree publish a snapshot path".
+      # The strong version - net-diff and full `--full-history` ancestry - runs in `which modules changed`,
+      # the only required lane whose checkout already pays for `fetch-depth: 0` (the pack is ~470 MiB, so
+      # fetching it twice for the same commit buys nothing). Mutation proof for the split, in
+      # scripts/ci/check-history-paths.sh: an add-then-untrack branch is green here and red there.
+      - name: Snapshot-path guard (post-purge)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/ci/check-history-paths.sh
       # No Go test may read DATABASE_URL — it is the production pooler, and the
       # live-DB suites insert fixtures and move money.
       - name: Check live-DB tests gate on TEST_DATABASE_URL only
@@ -211,17 +263,61 @@ jobs:
         run: python3 scripts/ci/check-simulated-writes.py
 
       - name: Check migration versions are unique
+        # schema_migrations is keyed on the leading 14 digits ALONE, so two files that
+        # differ only after the timestamp are one migration: a fresh replay aborts with
+        # schema_migrations_pkey, and `supabase db push` against an environment that
+        # already recorded that version skips the newcomer silently (see the header of
+        # _reusable-migration-guard.yml). A `pull_request` checkout is the merge result,
+        # so this step CAN see a collision — but it only votes when the HEAD moves. It
+        # missed #1180: its guard and hygiene jobs went green 2026-11-27T00:21Z, main's
+        # 20272100000000_contestant_video_profile.sql landed 2026-11-29T14:52Z, and the
+        # PR still reads mergeable=MERGEABLE / mergeStateStatus=CLEAN because textual
+        # merges cannot see a version clash. So before landing a PR that carries a
+        # migration, run the guard against the merge result yourself:
+        #   T=$(git merge-tree --write-tree origin/main HEAD | head -1)
+        #   C=$(git commit-tree "$T" -p HEAD -p origin/main)
+        #   git worktree add --detach /tmp/merge-check "$C"
+        #   bash /tmp/merge-check/scripts/ci/check-migration-versions.sh
+        # 20272100000001_contest_photo_assets_and_jobs.sql is on its second renumber by
+        # exactly that route: first against main's 20272000000000_locality_villages.sql
+        # before its PR could open, then against the video-profile file above. The
+        # script's convention decides the winner — the newcomer moves.
         run: bash scripts/ci/check-migration-versions.sh
+
+      - name: Check SQL parameter order in the migration chain
+        # Postgres rejects `CREATE FUNCTION` when a required parameter follows one
+        # with a DEFAULT, and the only place that surfaces is the apply — so a
+        # migration can sit unapplied-looking until a fresh replay, which the
+        # staging legs run days after the merge. It cost the first draft of
+        # 20272100000001_contest_photo_assets_and_jobs.sql exactly that, and a
+        # duplicate-version collision with main's 20272000000000_locality_villages.sql
+        # cost the same file a renumber before its PR could open. Silent
+        # and sub-second across all 760 files; names the file, function and
+        # parameter when a file is wrong.
+        run: python3 scripts/ci/check-sql-param-order.py supabase/migrations
       # Pins the module router's glob semantics, its fail-open behaviour, and its
       # rejection of brace patterns. Sub-second, so it shares this runner.
       - name: Test the module router
         run: python3 scripts/ci/test-changed-modules.py
+      # The live-DB scope step in the `changes` job below decides whether the only
+      # job that executes the live-DB suites runs, and an unresolvable diff used to
+      # kill it outright instead of failing open. Executed for real here, in a
+      # throwaway repo.
+      - name: Test the live-DB scope step fail-open
+        run: python3 scripts/ci/test-dbscope-orphan-before.py
       # The release gate is the only thing between a push to main and a
       # production deploy, and it decides by polling an API — so its verdict
       # logic is extracted where fixtures can drive it. Sub-second, no network,
       # so it shares this runner rather than getting a lane of its own.
       - name: Test the release gate
         run: python3 scripts/ci/test-release-gates.py
+      # The gate can only report what happened to a train that already exists. The
+      # merge-time question — "if I merge now, does this train reuse the PR's own
+      # integration-verify, or strand it?" — is answered by the same tree key, from
+      # `git merge-tree`, before the merge. Pinned here against a real throwaway
+      # remote so the predictor itself is on trial, not a stand-in for it.
+      - name: Test the merge-window predictor
+        run: python3 scripts/ci/test-merge-window.py
       # The release chain's upload step. Railway's upload-initiate request answered
       # a non-JSON body on 2026-11-16 and halted all three staging legs of run
       # 43886555996 — a blip on their side that reads as a broken chain on ours, and
@@ -231,6 +327,106 @@ jobs:
       # the stub is on PATH.
       - name: Test the deploy upload retry
         run: bash scripts/ci/test-railway-deploy-retry.sh
+      # Staging frontends have a Railway rootDirectory, so their archive must keep
+      # the app folder at the archive root while avoiding a full-monorepo upload.
+      # The test also proves dirty working-tree bytes cannot leak into a release.
+      - name: Test the deploy archive shape
+        run: bash scripts/ci/test-railway-deploy-archive.sh
+      # The staging legs' replacement for that upload, since 2026-11-23:
+      # release.yml now calls serviceInstanceDeploy(commitSha:) instead of
+      # `railway up`, because the upload-initiate endpoint has refused every
+      # staging leg since 2026-11-16 — trains 45179479514 and 45194518587 each
+      # exhausted the full 900 s ladder, 9-for-9, with zero Indexing/Uploading
+      # lines. What this pins is the part that cannot be eyeballed from a runner
+      # log: the leg is decided by a NEW deployment row that NAMES the commit,
+      # because `true` on its own is the silent no-op measured on production's
+      # git-less frontend-admin, and "a row appeared" is satisfied by someone
+      # else's deploy. Stub-driven, no network, and it counts which CLI
+      # subcommands the leg reached — so a mutation leg that quietly went back
+      # to uploading would go red here rather than on a release.
+      - name: Test the staging mutation deploy leg
+        run: bash scripts/ci/test-staging-deploy-watch.sh
+      # The release train's own colour has been wrong on record in both directions:
+      # run 45096552628 skipped every leg (verdict=superseded) and reported SUCCESS,
+      # while development's `!cancelled()` legs can turn a fully shipped release red.
+      # The `release outcome` job is what replaces that colour, and this pins it: the
+      # reporter's per-environment verdicts, the wiring that feeds it every leg result,
+      # and — separately — the `fetch-depth: 2` that makes smoke-*/touched able to
+      # resolve `<sha>~1` at all. That guard has been answering "touched=true" on every
+      # commit since it was written, which is why every `SAME chunks` warning in every
+      # release log was a false alarm; this test RUNS the extracted step inside real
+      # depth-1 and depth-2 clones rather than grepping for the number. Local git and
+      # recorded Actions payloads only, no network.
+      - name: Test the release outcome report
+        run: bash scripts/ci/test-release-summary.sh
+      # .github/required-checks.txt is a DECLARATION: it lists the contexts the release
+      # gate waits on and the set the apply script PUTs. `main`'s section has carried 14
+      # since #1063 (2026-11-18) while GitHub enforced five of them — the `ci-optimized.yml`
+      # set — until 2026-11-29, so this job, `workflows (actionlint)` and
+      # `openapi (validate all contracts) / validate` were decoration: a merge could land with
+      # them red, which is the class of accident that shipped a contract that fails lint.
+      # This pins the checker that reads the difference back — stub-driven, so both drift
+      # directions, an unprotected branch, and a refused read assert in both directions.
+      # Local only, no network.
+      - name: Test the branch-protection drift check
+        run: python3 scripts/ci/test-branch-protection-check.py
+      # Then the real read: GitHub's enforced contexts for every branch the file declares.
+      # DRIFT (either direction) is red. The read itself answers only to a token with repo
+      # admin — `GET /branches/<b>/protection` is an admin endpoint, and the runner's
+      # GITHUB_TOKEN is never one (there is no permission scope that makes it one, which is
+      # why the step takes BRANCH_PROTECTION_READ_TOKEN and falls back to github.token,
+      # exactly like adr-assign.yml's ADR_ASSIGN_TOKEN). With no such secret the checker
+      # prints `status=NOT_AUTHORISED` and exits 0: the read is unavailable, not failed.
+      # Making it red — or amber on every push to main — would train people to ignore the
+      # one lane that means something; `--strict` is for a run that does hold the token.
+      - name: Check branch protection matches required-checks.txt
+        env:
+          GH_TOKEN: ${{ secrets.BRANCH_PROTECTION_READ_TOKEN || github.token }}
+        run: python3 scripts/ci/check-branch-protection.py
+      # The manual single-service lane (ops-railway-upload.yml) has no release.yml
+      # matrix to copy, so it DERIVES the upload shape from the instance's live
+      # rootDirectory. Wrong here is the bug class that cost 40 minutes on 2026-11-16:
+      # a repo-root archive where rootDirectory is unset builds the MONOREPO, every
+      # route then 404s, and the upload still reports SUCCESS. Stub-driven — a phantom
+      # rootDirectory and a missing instance must both refuse to yield a shape.
+      - name: Test the upload shape resolver
+        run: bash scripts/ci/test-railway-root-shape.sh
+      # THE VARIABLE THAT WAS F2. `RAILWAY_ENV` is not this repo's variable to
+      # reuse: the Railway CLI reads it as an internal API-STAGE selector and, for
+      # `staging`, sends every request to backboard.railway-staging.com, whose
+      # non-JSON HTTP 503 is exactly the `Failed to fetch: error decoding response
+      # body` that killed every `deploy Staging` leg since 2026-11-16 — see Episode
+      # 25 of docs/devops/railway-upload-fault-report.md. The legs now carry the
+      # name in `RAILWAY_ENV_NAME`, address the environment by `--environment`,
+      # and `unset RAILWAY_ENV`; this gate goes red if any of those three regress,
+      # including a workflow that re-exports the poisoned key. Stub-driven, no
+      # network.
+      - name: Test that no railway call inherits RAILWAY_ENV
+        run: bash scripts/ci/test-railway-env-name.sh
+      # The ops lane's other Railway call. Dispatch 45179114945 died on a single-shot
+      # `railway status --json` at ~12:53Z with Railway's decode body and never packed an
+      # archive, while the same command/secret/CLI decoded 52 KB at 13:01:27Z in run
+      # 45179580758 — a window, not a credential. This pins that the pre-flight rides the
+      # window out AND still refuses a token aimed at another environment or service, so
+      # the retry cannot quietly become "keep asking until anything answers". Stub-driven,
+      # no network.
+      - name: Test the ops status pre-flight
+        run: bash scripts/ci/test-railway-status-guard.sh
+      # The same fault's probe. F2 kills every `deploy Staging` leg, and the one
+      # lane that works — serviceInstanceDeploy(commitSha:"<full sha>"); the
+      # latestCommit spelling has been refused owner-side three of three — has
+      # never been tried with the token CI holds, which exists only inside a
+      # runner. So its verdict function is driven here against recorded payloads
+      # and a local stub edge: 200 checks, including the measured HTTP-200 "Not
+      # Authorized" body, a red control that must NOT read as deployable, three
+      # commit-sha shapes that must send nothing at all, and a structural read of
+      # the opt-in write step in ci-railway-token-class.yml.
+      # No network to Railway. NOT sub-second: measured 37 s on a laptop as of
+      # 2026-11-23 — each stub scenario binds a local server and polls it, and
+      # the sha-refusal loop added three more runs. The label was written at 55
+      # checks and never updated.
+      - name: Test the F2 token probe
+        run: bash scripts/ci/test-f2-token-probe.sh
       # RN-PLANE-001: a store build bakes mobile-app/reactnative/.env.production,
       # which is gitignored and which eas.json cannot correct — the build scripts run
       # local Gradle, so the profile's env never applies. Found with that file naming
@@ -282,6 +478,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The purge guard, run where the history is: all three layers execute here. See `secret-hygiene`'s
+      # copy of this step for the why;
+      # this instance is the one that can actually see grafted pre-rewrite commits, because layer 3 walks
+      # `--full-history` ancestry and this job's checkout has fetch-depth: 0. A branch rebased onto the
+      # rewritten main is green; a branch that merely deletes the snapshot paths and keeps old commits is
+      # not, and it would otherwise merge quietly because the tree and the net diff both look clean.
+      - name: Snapshot-path guard, full ancestry (post-purge)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/ci/check-history-paths.sh
       - name: Route
         id: route
         env:
@@ -301,6 +507,15 @@ jobs:
       # changed-modules.py's range logic INCLUDING its fail-open behaviour — if
       # the diff cannot be established we run the job rather than silently skip
       # the only thing that executes the live-DB suites.
+      #
+      # The existence test must be `git cat-file -e`, not `git rev-parse --verify`:
+      # rev-parse answers 0 for any well-formed 40-hex whether or not the object is
+      # in the store, so it guards nothing here, and the next line's `git diff` then
+      # exits 128 and kills the job under `bash -e`. That is how `which modules
+      # changed` went permanently red on 5ead43ed4 after main's history was rewritten
+      # (github.event.before named an orphaned commit). Same idiom as
+      # _reusable-migration-guard.yml and ci-optimized.yml. Pinned in both directions
+      # by scripts/ci/test-dbscope-orphan-before.py, which executes this body.
       - name: Does this push touch Go, migrations or CI itself?
         id: dbscope
         env:
@@ -314,7 +529,7 @@ jobs:
              && git rev-parse --verify "origin/$BASE" >/dev/null 2>&1; then
             FILES=$(git diff --name-only "origin/$BASE...HEAD")
           elif [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "$ZERO" ] \
-             && git rev-parse --verify "$BEFORE" >/dev/null 2>&1; then
+             && git cat-file -e "$BEFORE^{commit}" >/dev/null 2>&1; then
             FILES=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
           else
             echo "::warning::could not determine changed files; running the live-DB job"

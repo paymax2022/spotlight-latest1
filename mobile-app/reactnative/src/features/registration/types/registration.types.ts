@@ -106,6 +106,11 @@ export interface RegistrationField {
   type: FieldType;
   required?: boolean;
   readOnly?: boolean;
+  // Client-side only: the server never sends it. A select whose option list is derived
+  // from another field (the LGA list from the state of origin) sets this while its
+  // prerequisite is still blank, so the applicant sees an inert box naming what it waits
+  // for instead of a sheet with no rows. See utils/localityOptions.ts.
+  disabled?: boolean;
   placeholder?: string;
   helpText?: string;
   options?: string[];
@@ -193,6 +198,12 @@ export interface RegistrationVotingContest {
   closesAt: string | null;
 }
 
+export interface RegistrationContestBanner {
+  title: string;
+  description: string | null;
+  bannerImageUrl: string | null;
+}
+
 export interface RegistrationVotingContestant {
   id: string;
   name: string;
@@ -209,10 +220,18 @@ export interface RegistrationVotingContestant {
 
 export interface RegistrationVoting {
   votable: boolean;
+  /**
+   * The applicant can already campaign for votes. Weaker than `votable`: it
+   * ignores the contest window, because reaching out to contacts before
+   * `opens_at` is the only time canvassing helps. Never true without a playable
+   * song and an active roster entry — see `votingCta`.
+   */
+  shareable: boolean;
   /** Why voting is unavailable, so the screen can say something specific. */
   reason: RegistrationVotingReason | null;
   applicationStatus: string;
   contest: RegistrationVotingContest | null;
+  contestBanner?: RegistrationContestBanner | null;
   contestant: RegistrationVotingContestant | null;
   /** Relative in-app path; the screen resolves it against the share origin. */
   sharePath: string | null;

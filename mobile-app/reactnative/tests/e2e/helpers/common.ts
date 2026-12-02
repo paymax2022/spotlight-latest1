@@ -72,6 +72,29 @@ export async function mockAmbientRequests(page: Page) {
 }
 
 /**
+ * Stub the bank list that the transfers screens and PaymentActionScreen fetch.
+ *
+ * Send Money asks for it even on the wallet→wallet segment, so it belongs with the
+ * other ambient calls: a build whose mocks are off (src/config/mockPolicy.ts returns
+ * false from `mockAllowed` once EXPO_PUBLIC_APP_ENV is staging/production, which is how
+ * the local Metro can be configured) really sends it, and the fake seeded token comes
+ * back 401 — which the axios interceptor turns into a sign-out
+ * (`401 → POST /auth/v1/logout?scope=local → /login`). Two transfer specs died on
+ * exactly that, proven from their traces: the walk stalled waiting for 'Continue'
+ * because the screen had already been replaced by the sign-in form.
+ */
+export async function mockBankList(page: Page) {
+  await page.route('**/api/v1/transfers/banks**', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { banks: [] } }),
+    });
+  });
+}
+
+/**
  * Pin the published-module registry for gated surfaces.
  *
  * The root-layout guard (app/_layout.tsx → moduleKeyForSegments) reads

@@ -234,6 +234,32 @@ reusables = set(re.findall(r"uses:\s*(\./\.github/workflows/[\w.-]+)", ci))
 if len(reusables) > 20:
     failures.append(f"ci.yml calls {len(reusables)} reusable workflows; GitHub's limit is 20")
 
+# --- every `permissions:` key must be a scope GitHub actually accepts ---------
+# An unrecognised scope is not ignored and does not fail one step: GitHub refuses the
+# WHOLE file, creates a run named by the file path with ZERO jobs, and emits no check-run
+# and no annotation, so every required context that workflow reports simply never
+# appears. Measured 2026-11-29: `administration: read` added to ci.yml's hygiene job
+# silenced all nine ci.yml contexts — including `workflows (actionlint)`, the lane that
+# would have named it, because that lane lives in the file it lints. The scope list and
+# the audit are in scripts/ci/workflow-schema.py (one home, two readers); the honest
+# limit is stated there — an audit that runs inside ci.yml cannot report ci.yml's own load
+# failure, which is why .githooks/pre-push now runs actionlint on changed workflows.
+ws_spec = importlib.util.spec_from_file_location("ws", ROOT / "scripts/ci/workflow-schema.py")
+ws = importlib.util.module_from_spec(ws_spec)
+ws_spec.loader.exec_module(ws)
+
+ws_files, ws_keys, ws_findings = ws.audit(ROOT)
+for finding in ws_findings:
+    failures.append(finding)
+# A guard that audited nothing passes vacuously, and "no matches" prints exactly like a
+# green. Both counts are asserted, then printed, so an empty walk cannot hide.
+check("the permissions audit read the workflow files", ws_files > 0, True)
+check("the permissions audit saw the scope keys", ws_keys > 0, True)
+check("the audit covers every file in the directory",
+      ws_files, len(list((ROOT / ".github/workflows").glob("*.yml"))))
+print(f"permissions audit: {ws_files} workflow files, {ws_keys} scope keys, "
+      f"{len(ws_findings)} findings")
+
 # --- fail-open when the diff cannot be established ---------------------------
 class _Args:
     files_from = None

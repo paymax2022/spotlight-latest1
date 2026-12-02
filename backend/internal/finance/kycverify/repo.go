@@ -211,36 +211,6 @@ func (r *Repository) StatusByType(ctx context.Context, sessionID string) (map[pr
 	return out, rows.Err()
 }
 
-// ListReviewQueue returns sessions currently awaiting human review, most recent
-// first. A session is in the queue when its status is NEEDS_REVIEW.
-func (r *Repository) ListReviewQueue(ctx context.Context, limit, offset int) ([]Session, error) {
-	if limit <= 0 {
-		limit = 100
-	}
-	const q = `
-		SELECT id, user_id::text, target_tier, status, created_at, updated_at
-		FROM verification_session
-		WHERE status = 'NEEDS_REVIEW'
-		ORDER BY updated_at ASC
-		LIMIT $1 OFFSET $2`
-	rows, err := r.db.Query(ctx, q, limit, offset)
-	if err != nil {
-		return nil, fmt.Errorf("kycverify repo: list review queue: %w", err)
-	}
-	defer rows.Close()
-	var out []Session
-	for rows.Next() {
-		var s Session
-		var status string
-		if err := rows.Scan(&s.ID, &s.UserID, &s.TargetTier, &status, &s.CreatedAt, &s.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("kycverify repo: scan review session: %w", err)
-		}
-		s.Status = SessionStatus(status)
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
 // LoadRoutingTable reads all enabled routing rules into a RoutingTable, falling
 // back to the ADR default for any check type with no row.
 func (r *Repository) LoadRoutingTable(ctx context.Context) (RoutingTable, error) {
@@ -527,21 +497,4 @@ func (c *ConsentStore) List(ctx context.Context, userID string) ([]Consent, erro
 		out = append(out, k)
 	}
 	return out, rows.Err()
-}
-
-// LatestReviewSessionID returns the user's most recent verification session
-// awaiting manual review (status NEEDS_REVIEW). found=false when none exists.
-func (r *Repository) LatestReviewSessionID(ctx context.Context, userID string) (string, bool, error) {
-	var id string
-	err := r.db.QueryRow(ctx,
-		`SELECT id::text FROM verification_session
-		  WHERE user_id = $1::uuid AND status = 'NEEDS_REVIEW'
-		  ORDER BY created_at DESC LIMIT 1`, userID).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	return id, true, nil
 }

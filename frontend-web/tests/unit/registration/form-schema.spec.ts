@@ -57,10 +57,13 @@ describe('schema-driven registration form', () => {
     // Personal step: only the two selected personal fields, nothing else (no talent.*)
     expect(stepFieldKeys(steps, 'personal_information')).toEqual(['personal.firstName', 'personal.lastName']);
 
-    // Requirements step: selected catalog fields + the custom question, in order
+    // Requirements step: selected catalog fields + the custom question, in order.
+    // The optional video profile appears even though this schema never listed it —
+    // every contest offers that upload (forms/from-schema.ts).
     expect(stepFieldKeys(steps, 'category_specific')).toEqual([
       'media.profilePhoto',
       'media.introVideo',
+      'publicProfile.profileVideo',
       'custom.instrument',
     ]);
 

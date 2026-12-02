@@ -40,7 +40,9 @@ export PGDATABASE="${PGDATABASE:-postgres}"
 # Protected route that runs RequireAuthContext (Bearer/Supabase gate).
 AUTH_ROUTE="/api/v1/connect/onboarding/status"
 # Route that runs RequireAuthContext + RequirePermission("finance.admin.kyc").
-PERM_ROUTE="/api/finance/admin/kyc/review-queue"
+# review-queue is gone (ADR-PR808 removed the manual-review endpoints); routing-rules
+# is mounted in its place and is gated by the same permission slug.
+PERM_ROUTE="/api/finance/admin/kyc/routing-rules"
 PERM_SLUG="finance.admin.kyc"
 PERM_ROLE="system-admin"           # a seeded role that holds PERM_SLUG
 # Public STEM write (brownfield exposure check).

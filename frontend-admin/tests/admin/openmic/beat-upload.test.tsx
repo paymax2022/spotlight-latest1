@@ -9,9 +9,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const uploadOpenMicBeat = vi.fn();
 const createOpenMicContest = vi.fn();
+const fileOpenMicBeat = vi.fn();
+const uploadContestBanner = vi.fn();
 vi.mock('@/services/openMicAdminService', () => ({
   uploadOpenMicBeat: (...a: unknown[]) => uploadOpenMicBeat(...a),
   createOpenMicContest: (...a: unknown[]) => createOpenMicContest(...a),
+  fileOpenMicBeat: (...a: unknown[]) => fileOpenMicBeat(...a),
+}));
+vi.mock('@/services/contestsAdminService', () => ({
+  uploadContestBanner: (...a: unknown[]) => uploadContestBanner(...a),
+  adminMediaUrl: (url: string) => `http://localhost:3001${url}`,
 }));
 
 // Vite does not resolve a Next route *directory*, so the page must be imported by
@@ -36,6 +43,11 @@ const READER = '/api/open-mic/beats/b3Blbm1pYy1iZWF0cy91bmFzc2lnbmVkL2EubXAz';
 beforeEach(() => {
   uploadOpenMicBeat.mockReset();
   createOpenMicContest.mockReset();
+  fileOpenMicBeat.mockReset();
+  uploadContestBanner.mockReset();
+  // The filing cases pin "did the operator get sent away before reading the
+  // warning", so a redirect left recorded by an earlier case would fake a pass.
+  push.mockReset();
 });
 afterEach(() => cleanup());
 
@@ -51,8 +63,8 @@ function set(container: HTMLElement, id: string, value: string) {
 }
 
 /**
- * `errors` (page.tsx:69-86) gates title, slug, description, month, year, the two
- * weights, state, city, venue name and beat title. A submit-path case must satisfy
+ * `errors` gates title, slug, description, month, year, the two weights and beat title.
+ * A submit-path case must satisfy
  * all of them except the beat, or it proves nothing: `createOpenMicContest` would go
  * uncalled for an unrelated empty field and the blocked case would pass for the wrong
  * reason. The weights default to 30/70 (`:55`) and already sum to 100. Fields are
@@ -66,9 +78,6 @@ function fillRequiredExceptBeat(container: HTMLElement) {
   set(container, 'open-mic-month', '11');
   set(container, 'open-mic-year', '2026');
   set(container, 'open-mic-beat-title', 'Spotlight Beat');
-  set(container, 'open-mic-venue-name', 'The Bridge');
-  set(container, 'open-mic-state', 'Lagos');
-  set(container, 'open-mic-city', 'Ikeja');
 }
 
 // Every case below renders the whole contest form (~0.4s per render in jsdom, 2s per
@@ -156,5 +165,109 @@ describe('Open Mic beat upload in the admin console', () => {
     const sent = createOpenMicContest.mock.calls[0][0] as { beat: { downloadUrl: string; previewUrl: string } };
     expect(sent.beat.downloadUrl).toBe(`${READER}?download=1`);
     expect(sent.beat.previewUrl).toBe(READER);
+    expect('finale' in sent).toBe(false);
+  }, 20_000);
+
+  it('creates without a finale venue and includes an uploaded banner', async () => {
+    uploadContestBanner.mockResolvedValue('/api/admin/contests/banner/YmFubmVyLWtleQ');
+    createOpenMicContest.mockResolvedValue({ success: true });
+    const { container } = render(<NewOpenMicContestPage />);
+    expect(screen.queryByText('Finale Venue')).toBeNull();
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'banner.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Contest banner image'), { target: { files: [file] } });
+    await waitFor(() => expect(uploadContestBanner).toHaveBeenCalledWith(file));
+    expect(await screen.findByRole('img', { name: 'Contest banner preview' })).toHaveAttribute(
+      'src',
+      'http://localhost:3001/api/admin/contests/banner/YmFubmVyLWtleQ',
+    );
+
+    fillRequiredExceptBeat(container);
+    set(container, 'open-mic-beat-download-url', READER);
+    fireEvent.click(screen.getByRole('button', { name: /Create Monthly Contest/i }));
+    await waitFor(() => expect(createOpenMicContest).toHaveBeenCalledTimes(1));
+    const sent = createOpenMicContest.mock.calls[0][0] as { bannerImageUrl: string; finale?: unknown };
+    expect(sent.bannerImageUrl).toBe('/api/admin/contests/banner/YmFubmVyLWtleQ');
+    expect('finale' in sent).toBe(false);
+  }, 20_000);
+});
+
+// Filing is a SECOND write, and this page was doing only the first. Storing bytes
+// does not make a beat downloadable: the public reader resolves the edition's
+// active `competition_beats` row and answers "Beat is not available for this
+// contest" when there is none, while `createContest` inserts only the `contests`
+// row (frontend-web/src/server/openmic/persistence.ts:673) — a beat carried in the
+// create body lands in the memory store and dies there. So after the create
+// returns, the console must file the paths it uploaded against the id the server
+// minted, exactly as the edition editor now does.
+describe('filing the uploaded beat for the edition just created', () => {
+  /** Reach the only state that matters: a valid form with a picked-and-uploaded mp3,
+   *  submit clicked, create POSTed. The caller seeds createOpenMicContest first. */
+  async function createEditionWithUploadedBeat() {
+    uploadOpenMicBeat.mockResolvedValue({ previewUrl: READER, downloadUrl: `${READER}?download=1` });
+    const { container } = render(<NewOpenMicContestPage />);
+    fireEvent.change(screen.getByLabelText(/Upload beat file/i), {
+      target: { files: [new File([new Uint8Array([1])], 'beat.mp3', { type: 'audio/mp3' })] },
+    });
+    await waitFor(() => expect(downloadField().value).toBe(`${READER}?download=1`));
+    fillRequiredExceptBeat(container);
+    fireEvent.click(screen.getByRole('button', { name: /Create Monthly Contest/i }));
+    await waitFor(() => expect(createOpenMicContest).toHaveBeenCalledTimes(1));
+  }
+
+  /** The page defers its redirect 700 ms so the confirmation is readable; waiting
+   *  past it is what separates "sent to the list" from "kept here to read a warning". */
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 800));
+
+  it('files the uploaded beat against the id the server created, then leaves', async () => {
+    createOpenMicContest.mockResolvedValue({ success: true, contest: { id: 'c-new' } });
+    fileOpenMicBeat.mockResolvedValue(undefined);
+    await createEditionWithUploadedBeat();
+
+    await waitFor(() => expect(fileOpenMicBeat).toHaveBeenCalledTimes(1));
+    // Ordered, not just both-called: filing needs the id, so a create that had not
+    // returned yet would file against nothing.
+    expect(createOpenMicContest.mock.invocationCallOrder[0])
+      .toBeLessThan(fileOpenMicBeat.mock.invocationCallOrder[0]);
+    const [contestId, beat] = fileOpenMicBeat.mock.calls[0] as [string, Record<string, unknown>];
+    expect(contestId).toBe('c-new');
+    expect(beat).toMatchObject({
+      beatTitle: 'Spotlight Beat',
+      downloadUrl: `${READER}?download=1`,
+      previewUrl: READER,
+    });
+    expect(await screen.findByText(/beat filed/i)).toBeInTheDocument();
+    await settled();
+    expect(push).toHaveBeenCalledWith('/admin/open-mic');
+  }, 20_000);
+
+  it('says the beat was not filed and keeps the operator on the page', async () => {
+    createOpenMicContest.mockResolvedValue({ success: true, contest: { id: 'c-new' } });
+    fileOpenMicBeat.mockRejectedValue(new Error('Beat save failed: 403 — this account cannot edit Open Mic contests.'));
+    await createEditionWithUploadedBeat();
+
+    const note = await screen.findByText(/the beat was not filed/i);
+    expect(note).toHaveTextContent(/403/);
+    // The recovery has to be named: the mp3 is already stored, and the edition
+    // editor's beat section files it on Save Changes. Without that sentence the
+    // operator creates the edition believing the beat is live.
+    expect(note).toHaveTextContent(/Save Changes/i);
+    expect(screen.queryByText(/beat filed/i)).toBeNull();
+    await settled();
+    expect(push).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it('will not claim success when the response carries no edition id', async () => {
+    // A create that echoes no contest cannot be filed. Reporting "created
+    // successfully" here is the original bug with better grammar, so the case
+    // asserts the loud branch: no filing call, no redirect, warning on screen.
+    createOpenMicContest.mockResolvedValue({ success: true });
+    await createEditionWithUploadedBeat();
+
+    expect(fileOpenMicBeat).not.toHaveBeenCalled();
+    expect(await screen.findByText(/beat could not be filed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/beat filed/i)).toBeNull();
+    await settled();
+    expect(push).not.toHaveBeenCalled();
   }, 20_000);
 });
