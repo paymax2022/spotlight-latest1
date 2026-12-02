@@ -1,4 +1,5 @@
 import { getRequiredEnv } from '@/lib/config';
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
 
 export interface PaystackVerificationResult {
   reference: string;
@@ -29,7 +30,7 @@ export async function verifyPaystackTransaction(
 ): Promise<PaystackVerificationResult> {
   const secretKey = getRequiredEnv('PAYSTACK_SECRET_KEY');
 
-  const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+  const response = await fetch(`${paystackApiBase()}/transaction/verify/${encodeURIComponent(reference)}`, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${secretKey}`,

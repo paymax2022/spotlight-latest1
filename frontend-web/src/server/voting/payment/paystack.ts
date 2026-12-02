@@ -1,7 +1,12 @@
 import { ApiError } from '@/src/lib/api/responses';
 import { verifyHmacSha512Hex } from '@/src/lib/crypto/hmac';
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
 
-const PAYSTACK_BASE = 'https://api.paystack.co';
+// Every Paystack call in this app now resolves through paystackApiBase(): this
+// file used to hardcode 'https://api.paystack.co', which put the flagship
+// paid-vote rail OUTSIDE the PAYSTACK_BASE_URL seam the wallet rail uses
+// (src/server/wallet/service.ts, verify.ts) — one plane, two base-URL policies,
+// and the money path on the one the fake rail could not reach.
 
 function getSecretKey(): string {
   const key = process.env.PAYSTACK_SECRET_KEY;
@@ -38,7 +43,7 @@ export async function initializePaystackPayment(input: InitializePaymentInput): 
     body.callback_url = input.callbackUrl;
   }
 
-  const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
+  const res = await fetch(`${paystackApiBase()}/transaction/initialize`, {
     method: 'POST',
     headers: paystackHeaders(),
     body: JSON.stringify(body),
@@ -70,7 +75,7 @@ export interface PaystackVerificationResult {
 }
 
 export async function verifyPaystackPayment(reference: string): Promise<PaystackVerificationResult> {
-  const res = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(reference)}`, {
+  const res = await fetch(`${paystackApiBase()}/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: paystackHeaders(),
   });
 

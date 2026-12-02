@@ -18,6 +18,7 @@
  */
 
 import { creditWallet } from '@/src/server/wallet/service';
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
 import { buildIdempotencyKey } from '@/src/server/wallet/ledger';
 import type { VirtualAccountRow } from './service';
 
@@ -89,7 +90,7 @@ export async function reconcileDvaInboundTransfers(
   let payload: { status?: boolean; data?: PaystackTransactionListItem[] | null };
   try {
     const url =
-      `https://api.paystack.co/transaction?status=success&perPage=25` +
+      `${paystackApiBase()}/transaction?status=success&perPage=25` +
       `&customer=${encodeURIComponent(account.customer_code)}`;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${secretKey}` },

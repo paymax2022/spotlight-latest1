@@ -17,6 +17,7 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { buildJournalLegs, getOrCreateStandingAccount } from '@/src/server/wallet/journal';
 import { WALLET_ACCOUNT_TYPE } from '@/src/server/wallet/account-type';
+import { paystackApiBase } from '@/src/server/payments/paystack-base';
 
 export type BankTransferTerminalOutcome = 'success' | 'failed' | 'reversed';
 
@@ -165,7 +166,7 @@ export async function fetchPaystackTransferOutcome(
   };
   try {
     const res = await fetch(
-      `https://api.paystack.co/transfer/${encodeURIComponent(transferIdOrCode)}`,
+      `${paystackApiBase()}/transfer/${encodeURIComponent(transferIdOrCode)}`,
       {
         headers: { Authorization: `Bearer ${secretKey}` },
         cache: 'no-store',
