@@ -33,6 +33,10 @@ export type ContestType =
   | 'physical_audition'
   | 'hybrid_contest'
   | 'public_voting_contest'
+  /** The Open Mic engine type. An Open Mic edition is created and voted through
+   *  `src/server/openmic`, which keys on this value, so the catalog declares it
+   *  rather than the generic `public_voting_contest` it used to borrow. */
+  | 'one_beat_one_verse'
   | 'bootcamp_reality_show'
   | 'housemate_reality_show'
   | 'pitch_competition'
@@ -152,7 +156,27 @@ export interface ContestRegistrationDefinition {
   contestCategory: ContestCategory;
   contestType: ContestType;
   seasonOrEdition: string;
-  regionScope: 'state' | 'regional' | 'national' | 'international';
+  /**
+   * Where the contest is scoped. 'lga' and 'village' are the local tiers added
+   * by 20272000000000 and land on public.contests.location_scope, which has no
+   * CHECK — the vocabulary is enforced at the write boundary
+   * (src/server/registration-v2/contest-locality.ts, used by both admin contest
+   * routes), because a constraint would make that migration refuse to replay on
+   * any environment holding an older value.
+   */
+  regionScope: 'state' | 'regional' | 'national' | 'international' | 'lga' | 'village';
+  /**
+   * The locality a local contest belongs to, and the reason the contestant's
+   * state-of-origin -> LGA -> village cascade exists. Optional, and '' when the
+   * scope is not local: most contests never had a locality and every stored
+   * definition predates these keys, so requiring them would force a migration of
+   * in-memory snapshots for no behaviour change.
+   *
+   * Display + filter only. No applicant or voter is blocked by these values.
+   */
+  localityState?: string;
+  localityLga?: string;
+  localityVillage?: string;
   isPaid: boolean;
   registrationFeeNgn?: number;
   requiresGuardianConsentForMinors: boolean;
@@ -173,6 +197,23 @@ export interface ContestRegistrationDefinition {
   bannerImageUrl?: string;
   /** Contest logo, shown on the contest card and header (mobile + web). */
   logoUrl?: string;
+  /**
+   * When the contest runs, as an ISO instant (the admin form's date field is
+   * expanded by src/server/contests/schedule.ts: the end date becomes the last
+   * instant of the chosen day so the day itself stays open). public.contests
+   * .start_date/end_date, mirrored by 20261223000000 into
+   * connect_contests.opens_at/closes_at — the window mobile's getVotingWindow
+   * refuses votes outside. Absent means unbounded, which is what every contest
+   * created before the form had these fields was.
+   */
+  startDate?: string;
+  endDate?: string;
+  /**
+   * "Price to be won", free text (prize_pool is TEXT so a prize can read
+   * "₦500,000 + a management deal"). Served to the web detail screen by
+   * /api/v1/contests/:id as `prizePool`.
+   */
+  prizePool?: string;
   // Optional admin-defined form mapping. When present the contestant form is
   // code template (forms/<slug>.ts) or the capability-driven default.
   formSchema?: ContestFormSchema;

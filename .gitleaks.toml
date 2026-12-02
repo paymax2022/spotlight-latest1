@@ -15,6 +15,17 @@
 #     Fix the file instead; only suppress what is provably fake or history-only.
 #   - Prefer the narrowest matcher: exact path > secret regex > commit sha.
 #   - Note the triage rationale in a comment next to every entry.
+#
+# A COMMIT ENTRY IS AN EXPIRY DATE WAITING TO HAPPEN. It stops suppressing the moment the
+#   sha stops being reachable, and the finding reappears as if it were newly leaked. Two ways
+#   that happens without anyone touching this file: a history rewrite (runbook Step 2,
+#   2026-11-30, changed every sha after 7b1dfb5b1 and took the `security` lane from 91 green
+#   runs to 0 for 29 red ones), or a rebase that moves a commit onto main under a new sha
+#   (2cc173b0c -> 1c03a293a, 548 lane failures over 323 branches). Path and regex entries match
+#   content, not identity, so neither event touches them - which is why the header ranks exact
+#   path first. The `Allowlist commits are reachable` step in .github/workflows/security.yml
+#   reads this bucket against the scanned ref and prints the cause, so a stale entry is named
+#   as staleness instead of as a secret.
 
 title = "spotlight-latest1 gitleaks config"
 
@@ -33,6 +44,8 @@ paths = [
     '''^frontend-web/\.next/''',      # committed Next.js build output (build-time encryption keys, not external creds)
     '''^frontend-web/\.npm-cache/''', # npm cacache blobs (dependency-shipped test private key)
     '''^backend/internal/crypto/service_test\.go$''', # removed file from revert commit 72f149a04; contained test idempotency key fixture flagged as generic-api-key
+    '''^backend/\.env\.example$''',            # carried real Alpaca Broker *sandbox* key+secret at lines 297-298 from 2026-07-11 (1c03a293a / its pre-rebase twin 2cc173b0c). HEAD ships no ALPACA_ lines here at all, and every non-placeholder value still in this file was inventoried against both real env files (backend/.env, mobile-app/reactnative/.env) with zero overlap — so this entry hides history, not a live credential. Sandbox keys are on the rotation runbook. Proved by running security.yml's own command locally (gitleaks 8.30.1, `detect --source . --log-opts=HEAD --redact`): 4 leaks → 0 leaks. Full triage 2026-11-30, red run 46474697206.
+    '''^mobile-app/reactnative/backend/\.env\.example$''', # the same two keys at :39-40 of this template's mobile copy, from the same July commit. HEAD's copy is `ALPACA_API_KEY=` / `ALPACA_API_SECRET=` (empty) with `your-alpaca-sandbox-*` placeholders beside them. Matched by path rather than by commit for the reason recorded in the `commits` note below.
 
     # -- Test fixtures (fake credentials asserted in unit tests) -----------
     '''^backend/internal/config/validate_test\.go$''',            # fake Paystack/Monnify keys for config validation
@@ -49,6 +62,7 @@ paths = [
     '''^backend/internal/stepup/store_live_test\.go$''',               # tokenHash fixture: a 16-char hex run repeated 4x to fill a 64-char sha256-hex column ("Any 64-char value" per the test's own comment); never a real token hash. Flagged generic-api-key (entropy 4.0) in 648d33098.
     '''^backend/internal/crypto/provider_quidax_test\.go$''',          # test fixtures: example_webhook_secret_key, example_test_api_key, example_invalid_signature_123 for HMAC verification tests
     '''^backend/internal/telemedicine/handler_avatar_test\.go$''',      # fake R2 creds (AKIAEXAMPLE / secretEXAMPLE — documentation placeholders) plus the local `key :=` object-key fixture, whose `[]string{…, key, "X-Amz-Signature="}` line hit generic-api-key at entropy 3.875 in a72275194. No real credential: the test asserts the shape of a presigned URL, never a usable secret.
+    '''^backend/internal/doctor/handler_avatar_test\.go$''',            # the doctor package's own copy of the same presign-shape assertion, written at line 37 as the `[]string{…, key, "X-Amz-Signature="}` loop (16829a390, 2026-11-13) — identical rule hit to the telemedicine entry above: generic-api-key at entropy 3.875. HEAD no longer contains that form (it asserts `"X-Amz-Signature"` without the `=`), but security.yml walks ancestry, so the historical line stays red. Nothing real at either revision: a made-up object key and the bucket host from a stub presigner.
 
     # -- Docs / templates with placeholder tokens --------------------------
     '''^MARKETPLACE_QUICK_START\.md$''',
@@ -101,6 +115,29 @@ commits = [
     # carried real Alpaca Broker *sandbox* keys. Values replaced with
     # placeholders at HEAD; sandbox keys are on the rotation runbook. This sha
     # is the introduction commit — nothing after it re-adds the values.
+    # NOTE (2026-11-30) — this sha is kept for the pre-rebase lineage only, and a
+    #   commit matcher cannot fix that finding by itself:
+    #     * main does not contain 2cc173b0c at all (git merge-base --is-ancestor is
+    #       false against origin/main). It reaches the same July diff through a
+    #       rebased twin, 1c03a293a — same subject "feat(connect): Phase 6
+    #       Professional Network…", same author date 2026-07-11T13:08Z. When that
+    #       history moved onto main the lane went red for every open PR at once
+    #       (548 failures over 323 branches, including main's own schedule run).
+    #     * the second finding is attributed to GitHub's synthetic
+    #       refs/pull/<n>/merge commit — an object that is not fetchable from
+    #       origin and whose sha is recomputed whenever the base branch moves, so
+    #       no entry here can ever name it.
+    #   Hence the two `paths` entries above (the header ranks exact path above
+    #   secret regex above commit sha anyway).
+    #   SECOND reason commit entries are the wrong tool here: `git filter-repo` (runbook
+    #   Step 2, 2026-11-30T17:01Z) rewrote every sha after 7b1dfb5b1, so a commit entry is
+    #   invalidated by history maintenance alone. 2cc173b0c's post-rewrite twin is
+    #   1c03a293a and 317568400e3's is 1158e65afa (derived, not typed: unique subject on the
+    #   rewritten tip, equal tree OID, equal `git patch-id --stable`) - but neither is added
+    #   back, because suppressing by commit identity is broader than the paths above and both
+    #   findings are already path-covered. The `commits` bucket is intentionally left at the
+    #   old shas so pre-rewrite lineages keep their triage; the security lane reports the
+    #   staleness rather than letting gitleaks call it a new secret.
     "2cc173b0c5d773a93c3fdc995fdb86ee562955c9",
     # feat(backend): crypto swap settlement commit containing service_test.go with test idempotency key fixture
     "317568400e3bddce1b2f1d0e036b5c9fb637684f",

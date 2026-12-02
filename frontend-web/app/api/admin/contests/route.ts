@@ -11,12 +11,15 @@ import {
 import { publishContestToVotingPlane } from '@/src/server/registration-v2/publish-to-voting';
 import { createAdminClient } from '@/lib/supabase/server';
 import { allowedCategorySlugs } from '@/src/server/contests/categories';
+import { contestScheduleError, readContestSchedule } from '@/src/server/contests/schedule';
+import { contestLocalityFor } from '@/src/server/registration-v2/contest-locality';
 
 const allowedTypes: ContestType[] = [
   'online_contest',
   'physical_audition',
   'hybrid_contest',
   'public_voting_contest',
+  'one_beat_one_verse',
   'bootcamp_reality_show',
   'housemate_reality_show',
   'pitch_competition',
@@ -95,6 +98,19 @@ export async function POST(request: Request) {
       return errorResponse('Registration fee must be a valid number for paid contests.', 400);
     }
 
+    // The schedule and the prize ("start and end and price to be won"). Checked
+    // before the slug lookup so a malformed window refuses without touching
+    // Postgres. Omitted keys are not an error: they mean an unbounded contest,
+    // which is what every contest the console ever created was.
+    const schedule = readContestSchedule(body ?? {});
+    const scheduleProblem = schedule ? contestScheduleError(schedule) : null;
+    if (scheduleProblem) return errorResponse(scheduleProblem, 400);
+
+    // Locality, same position for the same reason: refuse a half-named local
+    // contest before the slug lookup, so a bad payload never writes a row.
+    const locality = contestLocalityFor(regionScope, body ?? {});
+    if (!locality.ok) return errorResponse(locality.error, 400);
+
     if (await contestSlugExists(slug)) {
       return errorResponse('A contest with that slug already exists.', 409);
     }
@@ -106,6 +122,10 @@ export async function POST(request: Request) {
       contestType,
       seasonOrEdition,
       regionScope,
+      // Onto the definition, and contest-store.ts puts them on the row. They have
+      // to be columns, not only contest_config: Go reads connect_contests, and the
+      // JSON snapshot is invisible to the phone.
+      ...locality.locality,
       isPaid,
       registrationFeeNgn,
       requiresGuardianConsentForMinors: Boolean(body?.requiresGuardianConsentForMinors),
@@ -126,6 +146,12 @@ export async function POST(request: Request) {
       rulesText: String(body?.rulesText || '').trim(),
       bannerImageUrl: String(body?.bannerImageUrl || '').trim(),
       logoUrl: String(body?.logoUrl || '').trim(),
+      // '' means unbounded, and contest-store.ts turns '' into a NULL column so
+      // the connect_contests mirror keeps falling through to its open-ended
+      // behaviour instead of closing a contest on epoch day zero.
+      startDate: schedule?.startDate ?? '',
+      endDate: schedule?.endDate ?? '',
+      prizePool: schedule?.prizePool ?? '',
     });
 
     // Write through to Postgres so the contest exists outside this process: the

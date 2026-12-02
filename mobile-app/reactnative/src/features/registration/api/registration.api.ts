@@ -11,7 +11,10 @@
 
 import {
   REGISTRATION_USE_MOCK, waitMock, regGet, regPost, regPatch, regUpload,
+  newRegistrationIdempotencyKey,
 } from './registration.client';
+import { api } from '@/api/client';
+import { resolveContestBannerUrl } from '../utils/contest-banner-url';
 import { MOCK_CONTESTS, buildMockSteps } from './registration.mock';
 import type {
   ContestRegistrationDefinition,
@@ -28,6 +31,8 @@ import type {
   StatusResponse,
   RegistrationVoting,
   RegistrationVotingResponse,
+  ApplicationWorkflow,
+  ApplicationWorkflowResponse,
   UploadResponse,
   PickedUpload,
   UploadedFileValue,
@@ -261,6 +266,7 @@ export async function getRegistrationVoting(id: string): Promise<RegistrationVot
     // inventing a votable contest the tester cannot actually vote in.
     return waitMock<RegistrationVoting>({
       votable: false,
+      shareable: false,
       reason: 'not_promoted',
       applicationStatus: 'submitted',
       contest: null,
@@ -270,7 +276,50 @@ export async function getRegistrationVoting(id: string): Promise<RegistrationVot
     });
   }
   const res = await regGet<RegistrationVotingResponse>(`${REG_BASE}/applications/${id}/voting`);
-  return res.voting;
+  return {
+    ...res.voting,
+    contest: res.voting.contest
+      ? {
+          ...res.voting.contest,
+          bannerImageUrl: resolveContestBannerUrl(
+            res.voting.contest.bannerImageUrl,
+            api.defaults.baseURL,
+          ),
+        }
+      : null,
+    contestBanner: res.voting.contestBanner
+      ? {
+          ...res.voting.contestBanner,
+          bannerImageUrl: resolveContestBannerUrl(
+            res.voting.contestBanner.bannerImageUrl,
+            api.defaults.baseURL,
+          ),
+        }
+      : null,
+  };
+}
+
+/**
+ * The milestones an Open Mic edition records past approval — beat downloaded,
+ * song uploaded, song handed in, decision — plus the edition itself.
+ *
+ * A NEW route, not extra fields on /status: that file is brownfield-protected,
+ * and the data comes from different tables (`beat_download_logs` and
+ * `competition_entries`, not `registration_status_events`).
+ *
+ * An empty workflow is a normal answer, not a failure — every other contest has
+ * no beat and no song hand-in — so the screen never needs to branch on errors
+ * to stay correct for a non-Open-Mic entry.
+ */
+export async function getApplicationWorkflow(id: string): Promise<ApplicationWorkflow> {
+  if (REGISTRATION_USE_MOCK) {
+    // Mock drafts have no edition, no beat log and no song, so there is nothing
+    // honest to report. Fabricating steps would put timestamps on the screen
+    // that no organiser ever recorded.
+    return waitMock<ApplicationWorkflow>({ isOpenMic: false, edition: null, steps: [] });
+  }
+  const res = await regGet<ApplicationWorkflowResponse>(`${REG_BASE}/applications/${id}/workflow`);
+  return res.workflow;
 }
 
 export async function withdrawApplication(id: string, note?: string): Promise<RegistrationDraft> {
@@ -278,8 +327,7 @@ export async function withdrawApplication(id: string, note?: string): Promise<Re
     const entry = mockDrafts.get(id);
     if (!entry) throw new Error('Application not found');
     const now = new Date().toISOString();
-    const draft: RegistrationDraft = { ...entry.draft, status: 'withdrawn', updatedAt: now };
-    entry.timeline.push({ id: `${id}-ev${entry.timeline.length}`, applicationId: id, oldStatus: entry.draft.status, newStatus: 'withdrawn', note: note || 'Application withdrawn by applicant', createdAt: now, actorRole: 'public_user' });
+    const draft: RegistrationDraft = { ...entry.draft, status: 'withdrawn', updatedAt: now };    entry.timeline.push({ id: `${id}-ev${entry.timeline.length}`, applicationId: id, oldStatus: entry.draft.status, newStatus: 'withdrawn', note: note || 'Application withdrawn by applicant', createdAt: now, actorRole: 'public_user' });
     mockDrafts.set(id, { ...entry, draft });
     saveMockDrafts();
     return waitMock(draft);
@@ -387,6 +435,28 @@ export async function uploadFile(file: PickedUpload): Promise<UploadedFileValue>
   }
   const res = await regUpload<UploadResponse>(`${REG_BASE}/uploads`, file);
   return { previewUrl: res.upload.previewUrl, fileName: res.upload.fileName, storageKey: res.upload.storageKey };
+}
+
+export async function replaceProfilePhoto(id: string, photo: UploadedFileValue): Promise<void> {
+  if (REGISTRATION_USE_MOCK) {
+    const entry = mockDrafts.get(id);
+    if (!entry) throw new Error('Application not found');
+    const draft = {
+      ...entry.draft,
+      formData: { ...entry.draft.formData, 'media.profilePhoto': photo },
+      updatedAt: new Date().toISOString(),
+    };
+    mockDrafts.set(id, { ...entry, draft });
+    saveMockDrafts();
+    return waitMock(undefined);
+  }
+
+  if (!photo.storageKey) throw new Error('Uploaded profile photo is missing its storage key');
+  await regPost(
+    `${REG_BASE}/applications/${id}/profile-photo`,
+    { storageKey: photo.storageKey },
+    { 'Idempotency-Key': newRegistrationIdempotencyKey('profile-photo') },
+  );
 }
 
 // Backs the contest screen's decision between "Apply" and "Manage application".

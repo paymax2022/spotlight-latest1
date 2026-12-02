@@ -19,6 +19,8 @@
 // contest and joins them. Per CLAUDE.md § Brownfield safety and the hook's own
 // guidance, new registration behaviour lives in registration-v2/.
 import { createAdminClient } from '@/lib/supabase/server';
+import { getContestBySlug, listSubmissions } from '@/src/server/openmic/persistence';
+import { pickPlayableSong } from '@/src/server/openmic/voter-song';
 
 export interface RegistrationVotingContest {
   id: string;
@@ -32,6 +34,12 @@ export interface RegistrationVotingContest {
   rulesText: string | null;
   opensAt: string | null;
   closesAt: string | null;
+}
+
+export interface RegistrationContestBanner {
+  title: string;
+  description: string | null;
+  bannerImageUrl: string | null;
 }
 
 export interface RegistrationVotingContestant {
@@ -52,6 +60,14 @@ export interface RegistrationVoting {
   /** True only when there is an active roster row on an open contest. */
   votable: boolean;
   /**
+   * The applicant can already campaign for votes — on the roster, with a
+   * playable song, and a contest to link to, but the voting window has not
+   * opened yet (or the vote itself is unavailable for another reason that does
+   * not stop canvassing). Weaker than `votable` on purpose: reaching out to
+   * contacts BEFORE the window opens is the only time it helps.
+   */
+  shareable: boolean;
+  /**
    * Why voting is not available, when it is not. Lets the client say something
    * specific instead of hiding the section with no explanation.
    */
@@ -61,9 +77,11 @@ export interface RegistrationVoting {
     | 'not_promoted'
     | 'no_contest'
     | 'contestant_inactive'
-    | 'contest_not_open';
+    | 'contest_not_open'
+    | 'song_not_submitted';
   applicationStatus: string;
   contest: RegistrationVotingContest | null;
+  contestBanner: RegistrationContestBanner | null;
   contestant: RegistrationVotingContestant | null;
   /**
    * Relative path to the in-app contestant page. The caller turns this into an
@@ -88,16 +106,106 @@ function notVotable(
   reason: RegistrationVoting['reason'],
   contest: RegistrationVotingContest | null = null,
   contestant: RegistrationVotingContestant | null = null,
+  shareable = false,
+  sharePath: string | null = null,
+  shareText: string | null = null,
+  contestBanner: RegistrationContestBanner | null = null,
 ): RegistrationVoting {
   return {
     votable: false,
+    shareable,
     reason,
     applicationStatus,
     contest,
+    contestBanner: contestBanner ?? (contest ? {
+      title: contest.title,
+      description: contest.description,
+      bannerImageUrl: contest.bannerImageUrl,
+    } : null),
     contestant,
-    sharePath: null,
-    shareText: null,
+    sharePath,
+    shareText,
   };
+}
+
+/** Pure voting/share decision used by the projection and its unit tests. */
+export function decideVotingAccess(input: {
+  applicationStatus: string;
+  promoted: boolean;
+  hasContest: boolean;
+  contestantActive: boolean;
+  contestOpen: boolean;
+  songBlocked: boolean;
+}): Pick<RegistrationVoting, 'votable' | 'shareable' | 'reason'> {
+  if (!APPROVED_STATUSES.has(input.applicationStatus)) {
+    return { votable: false, shareable: false, reason: 'not_approved' };
+  }
+  if (!input.promoted) {
+    return { votable: false, shareable: false, reason: 'not_promoted' };
+  }
+  if (!input.hasContest) {
+    return { votable: false, shareable: false, reason: 'no_contest' };
+  }
+  if (!input.contestantActive) {
+    return { votable: false, shareable: false, reason: 'contestant_inactive' };
+  }
+  if (!input.contestOpen) {
+    return {
+      votable: false,
+      shareable: !input.songBlocked,
+      reason: 'contest_not_open',
+    };
+  }
+  if (input.songBlocked) {
+    return { votable: false, shareable: false, reason: 'song_not_submitted' };
+  }
+  return { votable: true, shareable: true, reason: null };
+}
+
+/**
+ * The Open Mic song rule, kept apart from the queries so the ordering is
+ * testable without a database.
+ *
+ * On an Open Mic edition the applicant's job does not end at approval: the beat
+ * is downloaded, a song is recorded over it, and the file is handed in. Until
+ * that file exists there is nothing for a voter to hear, so a roster row that is
+ * otherwise perfectly votable must not offer a vote button — the alternative,
+ * which is what shipped before this rule, let voters spend money on a contestant
+ * whose entry is silent.
+ *
+ * A blank or missing artist id blocks rather than passes: `user_id` is nullable
+ * on the roster (guest registrations promote with NULL) and a song is only ever
+ * uploaded by a signed-in artist, so there is no submission to look for.
+ */
+export function decideOpenMicSongGate(input: {
+  isOpenMicEdition: boolean;
+  artistUserId: string | null;
+  hasPlayableSong: boolean;
+}): { blocked: boolean; reason: RegistrationVoting['reason'] } {
+  if (!input.isOpenMicEdition) return { blocked: false, reason: null };
+  const artist = String(input.artistUserId ?? '').trim();
+  if (input.hasPlayableSong && artist) return { blocked: false, reason: null };
+  return { blocked: true, reason: 'song_not_submitted' };
+}
+
+/**
+ * The three facts `decideOpenMicSongGate` needs, read from the Open Mic plane.
+ * Returns `null` for anything that is not an Open Mic edition, which the caller
+ * treats as "do not gate" — a film-academy or SME-pitch applicant has no song
+ * plane at all and their vote button must stay as it was.
+ */
+async function readOpenMicSongState(input: {
+  contestSlug: string | null;
+  artistUserId: string | null;
+}): Promise<{ isOpenMicEdition: true; hasPlayableSong: boolean } | null> {
+  const slug = String(input.contestSlug ?? '').trim();
+  if (!slug) return null;
+  const edition = await getContestBySlug(slug);
+  if (!edition) return null;
+  const artist = String(input.artistUserId ?? '').trim();
+  if (!artist) return { isOpenMicEdition: true, hasPlayableSong: false };
+  const submissions = await listSubmissions({ contestId: edition.id, userId: artist });
+  return { isOpenMicEdition: true, hasPlayableSong: pickPlayableSong(submissions) !== null };
 }
 
 /**
@@ -117,7 +225,7 @@ export async function getRegistrationVoting(
 
   const { data: registration, error: regErr } = await supabase
     .from('registrations')
-    .select('id, status')
+    .select('id, status, contest_slug')
     .eq('id', registrationId)
     .maybeSingle();
 
@@ -125,21 +233,40 @@ export async function getRegistrationVoting(
   if (!registration) return null;
 
   const applicationStatus = String((registration as any).status ?? '');
+  const contestSlug = String((registration as any).contest_slug ?? '').trim();
+  let contestBanner: RegistrationContestBanner | null = null;
+  if (contestSlug) {
+    const { data: bannerRow, error: bannerErr } = await supabase
+      .from('contests')
+      .select('name, description, banner_image_url')
+      .eq('slug', contestSlug)
+      .maybeSingle();
+
+    if (bannerErr) throw new Error(`Failed to load registration contest banner: ${bannerErr.message}`);
+    if (bannerRow) {
+      contestBanner = {
+        title: String((bannerRow as any).name ?? 'Contest'),
+        description: (bannerRow as any).description ?? null,
+        bannerImageUrl: (bannerRow as any).banner_image_url ?? null,
+      };
+    }
+  }
+
   if (!APPROVED_STATUSES.has(applicationStatus)) {
-    return notVotable(applicationStatus, 'not_approved');
+    return notVotable(applicationStatus, 'not_approved', null, null, false, null, null, contestBanner);
   }
 
   // The roster row the promotion seam created, if it ran.
   const { data: rosterRow, error: rosterErr } = await supabase
     .from('contestants')
     .select(
-      'id, name, stage_name, photo_url, category, state, total_votes, ranking, is_active, is_verified, status, connect_contest_id',
+      'id, name, stage_name, photo_url, category, state, total_votes, ranking, is_active, is_verified, status, connect_contest_id, user_id',
     )
     .eq('registration_id', registrationId)
     .maybeSingle();
 
   if (rosterErr) throw new Error(`Failed to load contestant: ${rosterErr.message}`);
-  if (!rosterRow) return notVotable(applicationStatus, 'not_promoted');
+  if (!rosterRow) return notVotable(applicationStatus, 'not_promoted', null, null, false, null, null, contestBanner);
 
   const contestant: RegistrationVotingContestant = {
     id: String((rosterRow as any).id),
@@ -162,7 +289,9 @@ export async function getRegistrationVoting(
   // A registration whose contest_slug matched no contest promotes with a null
   // contest rather than failing, so this is a real and expected state.
   const connectContestId = (rosterRow as any).connect_contest_id as string | null;
-  if (!connectContestId) return notVotable(applicationStatus, 'no_contest', null, contestant);
+  if (!connectContestId) {
+    return notVotable(applicationStatus, 'no_contest', null, contestant, false, null, null, contestBanner);
+  }
 
   const { data: contestRow, error: contestErr } = await supabase
     .from('connect_contests')
@@ -173,7 +302,9 @@ export async function getRegistrationVoting(
     .maybeSingle();
 
   if (contestErr) throw new Error(`Failed to load contest: ${contestErr.message}`);
-  if (!contestRow) return notVotable(applicationStatus, 'no_contest', null, contestant);
+  if (!contestRow) {
+    return notVotable(applicationStatus, 'no_contest', null, contestant, false, null, null, contestBanner);
+  }
 
   const contest: RegistrationVotingContest = {
     id: String((contestRow as any).id),
@@ -208,20 +339,61 @@ export async function getRegistrationVoting(
   if (!contestant.isActive) {
     return notVotable(applicationStatus, 'contestant_inactive', contest, contestant);
   }
-  if (contest.status !== 'open') {
-    return notVotable(applicationStatus, 'contest_not_open', contest, contestant);
+
+  // The song gate is needed before checking the contest window: an approved
+  // artist may campaign before opening, but only when there is something for a
+  // voter to hear. The pure decision keeps the precedence explicit — a closed
+  // contest reports `contest_not_open`, while its song state still controls
+  // whether the share CTA is safe to show.
+  const artistUserId = String((rosterRow as any).user_id ?? '').trim() || null;
+  const songState = await readOpenMicSongState({
+    contestSlug: contest.slug ?? ((registration as any).contest_slug as string | null) ?? null,
+    artistUserId,
+  });
+  const songGate = decideOpenMicSongGate({
+    isOpenMicEdition: songState !== null,
+    artistUserId,
+    hasPlayableSong: songState?.hasPlayableSong === true,
+  });
+  const access = decideVotingAccess({
+    applicationStatus,
+    promoted: true,
+    hasContest: true,
+    contestantActive: contestant.isActive,
+    contestOpen: contest.status === 'open',
+    songBlocked: songGate.blocked,
+  });
+  const displayName = contestant.stageName || contestant.name;
+  const sharePath = `/voting/contestant-profile?contestantId=${encodeURIComponent(
+    contestant.id,
+  )}&contestId=${encodeURIComponent(contest.id)}`;
+  const shareText = `Vote for ${displayName} in ${contest.title} on Spotlight! 🎤`;
+
+  if (!access.votable) {
+    return notVotable(
+      applicationStatus,
+      access.reason,
+      contest,
+      contestant,
+      access.shareable,
+      access.shareable ? sharePath : null,
+      access.shareable ? shareText : null,
+    );
   }
 
-  const displayName = contestant.stageName || contestant.name;
   return {
     votable: true,
+    shareable: true,
     reason: null,
     applicationStatus,
     contest,
+    contestBanner: contestBanner ?? {
+      title: contest.title,
+      description: contest.description,
+      bannerImageUrl: contest.bannerImageUrl,
+    },
     contestant,
-    sharePath: `/voting/contestant-profile?contestantId=${encodeURIComponent(
-      contestant.id,
-    )}&contestId=${encodeURIComponent(contest.id)}`,
-    shareText: `Vote for ${displayName} in ${contest.title} on Spotlight! 🎤`,
+    sharePath,
+    shareText,
   };
 }

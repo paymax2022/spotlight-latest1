@@ -13,6 +13,7 @@ import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { shadow1 } from '@/constants/tokens';
 import ShareBottomSheet from '@/features/voting/components/ShareBottomSheet';
+import { votingCta } from '../utils/voting-cta';
 import type { RegistrationVoting, RegistrationVotingReason } from '../types/registration.types';
 
 /**
@@ -37,7 +38,7 @@ function shareOrigin(): string | null {
 const REASON_COPY: Record<RegistrationVotingReason, { title: string; body: string }> = {
   not_approved: {
     title: 'Voting opens once you are approved',
-    body: 'When the review team approves your entry you will appear on the contest roster, and this is where you will vote and share your link.',
+    body: 'Once the review team approves your entry, this is where voting and your share link appear. On open mic editions, approval first unlocks the beat — record and submit your song before your roster entry follows.',
   },
   not_promoted: {
     title: 'You are approved — your roster entry is being set up',
@@ -55,11 +56,16 @@ const REASON_COPY: Record<RegistrationVotingReason, { title: string; body: strin
     title: 'Voting is not open yet',
     body: 'You are on the roster. Voting will appear here as soon as the contest opens.',
   },
+  song_not_submitted: {
+    title: 'Your vote button opens with your song',
+    body: 'Voters cannot back an Open Mic entry they cannot hear. Submit your finished MP3 and this unlocks straight away — download the beat and hand in your song below.',
+  },
 };
 
 export default function ContestVotingCard({ voting }: { voting: RegistrationVoting }) {
   const [shareOpen, setShareOpen] = useState(false);
   const { contest, contestant, votable, reason } = voting;
+  const cta = votingCta(voting);
 
   const shareUrl = useMemo(() => {
     if (!voting.sharePath) return undefined;
@@ -70,6 +76,14 @@ export default function ContestVotingCard({ voting }: { voting: RegistrationVoti
   if (!votable) {
     const copy = reason ? REASON_COPY[reason] : null;
     if (!copy) return null;
+
+    // The artist is on the roster and the contest is open — the ONLY thing
+    // missing is a song. Showing just a paragraph would hide the button they
+    // can see everyone else getting, so the button shows here in the state it
+    // is really in: present, and not tappable until the hand-in lands.
+    const waitingForSong = reason === 'song_not_submitted' && contest && contestant;
+    const waitingName = contestant?.stageName || contestant?.name || '';
+
     return (
       <View style={[styles.card, shadow1]}>
         <View style={styles.headRow}>
@@ -78,6 +92,40 @@ export default function ContestVotingCard({ voting }: { voting: RegistrationVoti
         </View>
         <Text style={styles.muted}>{copy.body}</Text>
         {contest ? <Text style={styles.contestLine}>{contest.title}</Text> : null}
+
+        {waitingForSong && (
+          <View
+            style={styles.disabledAction}
+            accessibilityState={{ disabled: true }}
+            accessibilityLabel={`Vote for ${waitingName} is unavailable until your song is submitted`}
+          >
+            <Vote size={18} color={Colors.outline} />
+            <Text style={styles.disabledActionText}>Vote for {waitingName}</Text>
+          </View>
+        )}
+
+        {cta.showShareButton && (
+          <>
+            {cta.caption && <Text style={styles.shareCaption}>{cta.caption}</Text>}
+            <Pressable style={styles.secondaryAction} onPress={() => setShareOpen(true)}>
+              <Share2 size={18} color={Colors.primary} />
+              <Text style={styles.secondaryActionText}>Start getting votes</Text>
+            </Pressable>
+            {!shareUrl && (
+              <Text style={styles.shareWarn}>
+                A shareable link is not configured for this build — sharing will send the message only.
+              </Text>
+            )}
+          </>
+        )}
+
+        <ShareBottomSheet
+          visible={shareOpen}
+          onClose={() => setShareOpen(false)}
+          contestantName={waitingName || 'your entry'}
+          shareUrl={shareUrl}
+          shareText={voting.shareText ?? undefined}
+        />
       </View>
     );
   }
@@ -180,11 +228,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: Spacing.md, marginTop: Spacing.sm,
   },
   primaryActionText: { ...Typography.labelLg, color: Colors.onPrimary },
+  disabledAction: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs,
+    backgroundColor: Colors.surfaceContainerHigh, borderRadius: Radius.md, paddingVertical: Spacing.md,
+    marginTop: Spacing.sm, borderWidth: 1, borderColor: Colors.outlineVariant, borderStyle: 'dashed',
+  },
+  disabledActionText: { ...Typography.labelLg, color: Colors.outline },
   secondaryAction: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs,
     backgroundColor: Colors.surfaceContainerHigh, borderRadius: Radius.md, paddingVertical: Spacing.md,
   },
   secondaryActionText: { ...Typography.labelLg, color: Colors.primary },
+  shareCaption: { ...Typography.bodySm, color: Colors.outline, marginTop: Spacing.xs },
   linkList:    { marginTop: Spacing.xs },
   linkRow:     { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm },
   linkText:    { ...Typography.bodyMd, color: Colors.onSurface, flex: 1 },

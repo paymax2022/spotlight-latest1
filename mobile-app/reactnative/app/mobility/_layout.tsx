@@ -1,15 +1,15 @@
 import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import ProviderRouteGuard from '@/features/providerPortal/ProviderRouteGuard';
+import { MOBILITY_PROVIDER_RULES } from '@/features/providerPortal/gate';
 
-const PROVIDER_RULES = [
-  { type: 'driver', prefix: '/mobility/driver', open: ['onboarding'] },
-  { type: 'bus_owner', prefix: '/mobility/bus/provider', open: ['register'] },
-] as const;
+// Rules live in features/providerPortal/gate so the funnel contract is covered
+// by node:test — /mobility/driver and the bus provider page must stay reachable
+// (see the comment there for why).
 
 export default function MobilityLayout() {
   return (
-    <ProviderRouteGuard rules={PROVIDER_RULES}>
+    <ProviderRouteGuard rules={MOBILITY_PROVIDER_RULES}>
     <Stack
       screenOptions={{
         headerShown: false,

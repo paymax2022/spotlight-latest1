@@ -21,13 +21,33 @@ type Repository struct {
 // NewRepository builds a voting repository.
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
-// The slug is COALESCEd to '' because connect_contests.slug is nullable: rows
+// The slug is COALESCEd to ” because connect_contests.slug is nullable: rows
 // inserted straight into connect_contests (fixtures, mirrors with no contest
 // record) have none, and the admin console needs to distinguish "no slug" from
 // an unreadable row rather than scanning a NULL into a string.
+//
+// The locality triple is NOT NULL DEFAULT '' on the table (20272000000000), so it
+// scans straight into strings. It must stay in contestColumns: connect_contests is
+// the only table this repository reads, so a locality the console saved on
+// public.contests reaches a phone only through these three names.
 const contestColumns = `id, title, description, status, paid_vote_kobo,
 	free_votes_per_user, velocity_per_minute, opens_at, closes_at, created_at, rules_text, banner_image_url, logo_url,
+	locality_state, locality_lga, locality_village,
 	COALESCE(slug, '') AS slug`
+
+// prizeTextColumn reads the contest's headline "price to be won". The column lives
+// on the LEGACY row (contests.prize_pool, written by the console's contest form),
+// and 20261223000000_connect_contests_bridge.sql preserves `id` across the two
+// planes, so the mirror row's own id names it. No new column, no migration.
+//
+// A scalar subquery rather than a JOIN: a contest created straight into
+// connect_contests has no legacy row at all, and must read as "no prize" instead
+// of disappearing (INNER) or duplicating if contests ever gained two rows on id.
+//
+// Detail read only — GetContest adds it to its own SELECT. The list keeps
+// contestColumns exactly as it had it.
+const prizeTextColumn = `COALESCE((SELECT c.prize_pool FROM contests c
+	WHERE c.id = connect_contests.id), '') AS prize_text`
 
 // ListContests returns open/closed contests, newest first.
 func (r *Repository) ListContests(ctx context.Context, limit int) ([]Contest, error) {
@@ -82,10 +102,40 @@ func (r *Repository) ListContestsByStatus(ctx context.Context, limit int, status
 	return out, rows.Err()
 }
 
-// GetContest fetches a single contest by id.
+// GetContest fetches a single contest by id, plus its prize headline. See
+// prizeTextColumn for why that one value is read off the legacy row.
 func (r *Repository) GetContest(ctx context.Context, id string) (*Contest, error) {
-	const q = `SELECT ` + contestColumns + ` FROM connect_contests WHERE id = $1`
-	return scanContest(r.db.QueryRow(ctx, q, id))
+	const q = `SELECT ` + contestColumns + `, ` + prizeTextColumn + ` FROM connect_contests WHERE id = $1`
+	return scanContestDetail(r.db.QueryRow(ctx, q, id))
+}
+
+// ListContestPrizes returns a contest's prize ladder, lowest position first.
+//
+// The ORDER BY is load-bearing, not cosmetic: mobile's contest-details.tsx gives
+// the FIRST row it receives the gold dot and the winner's framing, so an unordered
+// read hands the runner-up the top spot and every layer below reports success.
+//
+// Detail read only (see Service.GetContest) — the list endpoint would need one
+// query per card to fill this, and a card does not show the ladder.
+func (r *Repository) ListContestPrizes(ctx context.Context, contestID string) ([]ContestPrize, error) {
+	const q = `SELECT position, prize_description, prize_value_kobo
+		FROM voting_contest_prizes
+		WHERE connect_contest_id = $1
+		ORDER BY position ASC`
+	rows, err := r.db.Query(ctx, q, contestID)
+	if err != nil {
+		return nil, fmt.Errorf("voting: list contest prizes: %w", err)
+	}
+	defer rows.Close()
+	out := []ContestPrize{}
+	for rows.Next() {
+		var p ContestPrize
+		if err := rows.Scan(&p.Position, &p.Description, &p.ValueKobo); err != nil {
+			return nil, fmt.Errorf("voting: scan contest prize: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 // rowScanner abstracts pgx.Row / pgx.Rows for the shared contest scan.
@@ -93,12 +143,17 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanContest(s rowScanner) (*Contest, error) {
+// scanContestDetail scans the detail row: contestColumns plus prize_text. The
+// house keeps one scanner per column shape because pgx needs a destination for
+// every selected column.
+func scanContestDetail(s rowScanner) (*Contest, error) {
 	c := &Contest{}
 	if err := s.Scan(
 		&c.ID, &c.Title, &c.Description, &c.Status, &c.PaidVoteKobo,
 		&c.FreeVotesPerUser, &c.VelocityPerMinute, &c.OpensAt, &c.ClosesAt, &c.CreatedAt,
-		&c.RulesText, &c.BannerImageURL, &c.LogoURL, &c.Slug,
+		&c.RulesText, &c.BannerImageURL, &c.LogoURL,
+		&c.LocalityState, &c.LocalityLGA, &c.LocalityVillage,
+		&c.Slug, &c.PrizeText,
 	); err != nil {
 		return nil, err
 	}
@@ -106,13 +161,16 @@ func scanContest(s rowScanner) (*Contest, error) {
 }
 
 // scanContestWithCounts scans a contest row that carries the roster/tally
-// summary columns appended by ListContests.
+// summary columns appended by ListContests. No prize_text: the list reads
+// contestColumns alone, so the two stay in step column for column.
 func scanContestWithCounts(s rowScanner) (*Contest, error) {
 	c := &Contest{}
 	if err := s.Scan(
 		&c.ID, &c.Title, &c.Description, &c.Status, &c.PaidVoteKobo,
 		&c.FreeVotesPerUser, &c.VelocityPerMinute, &c.OpensAt, &c.ClosesAt, &c.CreatedAt,
-		&c.RulesText, &c.BannerImageURL, &c.LogoURL, &c.Slug, &c.ContestantCount, &c.TotalVotes,
+		&c.RulesText, &c.BannerImageURL, &c.LogoURL,
+		&c.LocalityState, &c.LocalityLGA, &c.LocalityVillage,
+		&c.Slug, &c.ContestantCount, &c.TotalVotes,
 	); err != nil {
 		return nil, err
 	}
@@ -299,19 +357,103 @@ type RosterEntry struct {
 	StageName    string `json:"stage_name"`
 	Category     string `json:"category"`
 	State        string `json:"state"`
-	Bio          string `json:"bio"`
-	PhotoURL     string `json:"photo_url"`
-	MediaURL     string `json:"media_url"`
-	Status       string `json:"status"`
-	IsActive     bool   `json:"is_active"`
-	ContestID    string `json:"contest_id,omitempty"`
-	FreeVotes    int64  `json:"free_votes"`
-	PaidVotes    int64  `json:"paid_votes"`
-	TotalVotes   int64  `json:"total_votes"`
-	Rank         int    `json:"rank"`
-	LikeCount    int64  `json:"like_count"`
-	ShareCount   int64  `json:"share_count"`
-	LikedByMe    bool   `json:"liked_by_me"`
+	// Locality, from the state-of-origin cascade the applicant answered
+	// (20272000000000). Unlike the contest's locality these keys are always
+	// present — the roster's locality filter compares them on every row, and a
+	// key that disappears when empty makes "no village" indistinguishable from
+	// "no such field" in a shipped phone build.
+	LGA        string `json:"lga"`
+	Village    string `json:"village"`
+	Bio        string `json:"bio"`
+	PhotoURL   string `json:"photo_url"`
+	// VideoURL is the contestant's optional uploaded video profile, resolved at
+	// the service read boundary (Service.withVideo) into frontend-web's reader URL.
+	// Empty means the applicant skipped the upload, so the client shows no player.
+	VideoURL string `json:"video_url"`
+	MediaURL string `json:"media_url"`
+	Status     string `json:"status"`
+	IsActive   bool   `json:"is_active"`
+	ContestID  string `json:"contest_id,omitempty"`
+	FreeVotes  int64  `json:"free_votes"`
+	PaidVotes  int64  `json:"paid_votes"`
+	TotalVotes int64  `json:"total_votes"`
+	Rank       int    `json:"rank"`
+	LikeCount  int64  `json:"like_count"`
+	ShareCount int64  `json:"share_count"`
+	LikedByMe  bool   `json:"liked_by_me"`
+	// The contestant's Open Mic song, when they have handed one in. The roster
+	// query finds the submission, the read boundary (Service.withSong) turns its
+	// id into this deployment's reader URL — so SongURL is empty on any entry
+	// that did not pass through a service read, which is correct: only the
+	// service decides what a caller may load.
+	SongSubmissionID string `json:"song_submission_id,omitempty"`
+	SongStatus       string `json:"song_status,omitempty"`
+	SongURL          string `json:"song_url,omitempty"`
+}
+
+// publiclyPlayableSongStatuses is the roster-side copy of
+// PUBLICLY_PLAYABLE_SONG_STATUSES in
+// frontend-web/src/features/openmic/song-storage.ts. It is a security rule, not
+// a display preference: `draft` (uploaded, not yet submitted) and every
+// moderation state stay out of the public roster. TestSongStatusParityWithWeb
+// fails if the two lists drift, because the web reader refuses these rows
+// anyway and a roster that advertises a song the reader will not serve is a
+// broken player on every phone.
+var publiclyPlayableSongStatuses = []string{
+	"submitted",
+	"published_for_voting",
+	"finalist",
+	"winner",
+	"live_for_voting",
+}
+
+// rosterSongJoin finds the one song a roster row may play. It is a single
+// function because ListRoster and GetRosterEntry must agree — the profile
+// screen and the list screen showing different players for the same artist is
+// the bug this prevents.
+//
+// Keyed on the ARTIST, not on the contestant row: competition_entries has no
+// contestant_id, and the promotion seam (registration_contestant_seam) copies
+// user_id onto contestants while the song row already carries it. The contest
+// side matches on id because contests and connect_contests are mirrored twins
+// that keep the SAME id (connect_contests_bridge inserts NEW.id, and
+// mirror_connect_contest_to_legacy inserts v_cc.id back), so no lookup is
+// needed.
+//
+// The bytes test is a text match on the JSON summary column rather than a
+// cast: lyrical_concept_summary is TEXT and holds free-form lyrics for older
+// rows, so `::jsonb` would abort the whole roster query on the first row that
+// is not JSON. A key name is what the web writer stores (songObjectKey, or the
+// earlier r2ObjectKey), and a row that passes this test but names no real
+// object only produces a reader 404 — the reader, not this query, is the
+// authority on who may hear what.
+//
+// Newest first, created_at DESC, which is the same order the web chooser uses
+// so both surfaces pick the same submission.
+//
+// statusParam is the placeholder name of the status-array parameter, which
+// differs between the two queries ("$4" in ListRoster, "$3" in
+// GetRosterEntry). It is a function argument rather than a format verb because
+// the LIKE patterns below carry literal % signs, which fmt.Sprintf would read
+// as verbs.
+//
+// The `song (id, status)` column list is load-bearing, not style: lower() is an
+// unnamed expression, so Postgres would name that output column `lower` and
+// every `song.status` reference above it fails with 42703 — a wrong-query error
+// the live-DB test catches, and the reason this join is not inlined twice.
+func rosterSongJoin(statusParam string) string {
+	return `
+		LEFT JOIN LATERAL (
+			SELECT ce.id::text, lower(ce.status)
+			FROM competition_entries ce
+			WHERE ce.competition_id = c.connect_contest_id
+			  AND ce.user_id = c.user_id
+			  AND lower(ce.status) = ANY(` + statusParam + `::text[])
+			  AND (ce.lyrical_concept_summary LIKE '%"songObjectKey"%'
+			       OR ce.lyrical_concept_summary LIKE '%"r2ObjectKey"%')
+			ORDER BY ce.created_at DESC
+			LIMIT 1
+		) song (id, status) ON TRUE`
 }
 
 // ListRoster returns the active contestants for a contest ordered by total
@@ -324,12 +466,13 @@ type RosterEntry struct {
 // empty user_id never matches a real contestant_likes row, so it degrades
 // to false rather than erroring).
 func (r *Repository) ListRoster(ctx context.Context, contestID string, includeInactive bool, viewerID string) ([]RosterEntry, error) {
-	const q = `
-		SELECT c.id::text, c.name, c.stage_name, c.category, c.state, c.bio,
-		       c.photo_url, c.media_url, c.status::text, c.is_active,
+	q := `
+		SELECT c.id::text, c.name, c.stage_name, c.category, c.state, c.lga, c.village, c.bio,
+		       c.photo_url, c.video_url, c.media_url, c.status::text, c.is_active,
 		       COALESCE(v.free_votes, 0), COALESCE(v.paid_votes, 0),
 		       COALESCE(cl.like_count, 0), COALESCE(cs.share_count, 0),
-		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $3)
+		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $3),
+		       COALESCE(song.id, ''), COALESCE(song.status, '')
 		FROM contestants c
 		LEFT JOIN (
 			SELECT option_ref,
@@ -344,12 +487,15 @@ func (r *Repository) ListRoster(ctx context.Context, contestID string, includeIn
 		) cl ON cl.contestant_id = c.id
 		LEFT JOIN (
 			SELECT contestant_id, COUNT(*) AS share_count FROM contestant_shares GROUP BY contestant_id
-		) cs ON cs.contestant_id = c.id
+		) cs ON cs.contestant_id = c.id` +
+		// The status array is $4, after the three scalar params this query
+		// already binds.
+		rosterSongJoin("$4") + `
 		WHERE c.connect_contest_id = $1
 		  AND ($2 OR c.is_active = true)
 		ORDER BY (COALESCE(v.free_votes, 0) + COALESCE(v.paid_votes, 0)) DESC, c.name ASC`
 
-	rows, err := r.db.Query(ctx, q, contestID, includeInactive, viewerID)
+	rows, err := r.db.Query(ctx, q, contestID, includeInactive, viewerID, publiclyPlayableSongStatuses)
 	if err != nil {
 		return nil, fmt.Errorf("voting: list roster: %w", err)
 	}
@@ -359,9 +505,11 @@ func (r *Repository) ListRoster(ctx context.Context, contestID string, includeIn
 	for rows.Next() {
 		var e RosterEntry
 		if err := rows.Scan(&e.ContestantID, &e.Name, &e.StageName, &e.Category, &e.State,
-			&e.Bio, &e.PhotoURL, &e.MediaURL,
+			&e.LGA, &e.Village,
+			&e.Bio, &e.PhotoURL, &e.VideoURL, &e.MediaURL,
 			&e.Status, &e.IsActive, &e.FreeVotes, &e.PaidVotes,
-			&e.LikeCount, &e.ShareCount, &e.LikedByMe); err != nil {
+			&e.LikeCount, &e.ShareCount, &e.LikedByMe,
+			&e.SongSubmissionID, &e.SongStatus); err != nil {
 			return nil, fmt.Errorf("voting: scan roster entry: %w", err)
 		}
 		e.TotalVotes = e.FreeVotes + e.PaidVotes
@@ -396,13 +544,14 @@ func (r *Repository) IsOnRoster(ctx context.Context, contestID, optionRef string
 // viewerID sets LikedByMe (pass "" if the caller has no viewer, e.g. an
 // unauthenticated resolve path — it degrades to false, never errors).
 func (r *Repository) GetRosterEntry(ctx context.Context, contestantID, viewerID string) (*RosterEntry, error) {
-	const q = `
-		SELECT c.id::text, c.name, c.stage_name, c.category, c.state, c.bio,
-		       c.photo_url, c.media_url, c.status::text, c.is_active,
+	q := `
+		SELECT c.id::text, c.name, c.stage_name, c.category, c.state, c.lga, c.village, c.bio,
+		       c.photo_url, c.video_url, c.media_url, c.status::text, c.is_active,
 		       COALESCE(v.free_votes, 0), COALESCE(v.paid_votes, 0),
 		       COALESCE(c.connect_contest_id::text, ''),
 		       COALESCE(cl.like_count, 0), COALESCE(cs.share_count, 0),
-		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $2)
+		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $2),
+		       COALESCE(song.id, ''), COALESCE(song.status, '')
 		FROM contestants c
 		LEFT JOIN (
 			SELECT option_ref,
@@ -416,16 +565,20 @@ func (r *Repository) GetRosterEntry(ctx context.Context, contestantID, viewerID 
 		) cl ON cl.contestant_id = c.id
 		LEFT JOIN (
 			SELECT contestant_id, COUNT(*) AS share_count FROM contestant_shares GROUP BY contestant_id
-		) cs ON cs.contestant_id = c.id
+		) cs ON cs.contestant_id = c.id` +
+		// $3 here, not $4: this query binds the contestant id and the viewer
+		// before the status array.
+		rosterSongJoin("$3") + `
 		WHERE c.id::text = $1 AND c.is_active = true`
 
 	var e RosterEntry
 	var contestID string
-	err := r.db.QueryRow(ctx, q, contestantID, viewerID).Scan(
-		&e.ContestantID, &e.Name, &e.StageName, &e.Category, &e.State, &e.Bio,
-		&e.PhotoURL, &e.MediaURL, &e.Status, &e.IsActive,
+	err := r.db.QueryRow(ctx, q, contestantID, viewerID, publiclyPlayableSongStatuses).Scan(
+		&e.ContestantID, &e.Name, &e.StageName, &e.Category, &e.State, &e.LGA, &e.Village, &e.Bio,
+		&e.PhotoURL, &e.VideoURL, &e.MediaURL, &e.Status, &e.IsActive,
 		&e.FreeVotes, &e.PaidVotes, &contestID,
-		&e.LikeCount, &e.ShareCount, &e.LikedByMe)
+		&e.LikeCount, &e.ShareCount, &e.LikedByMe,
+		&e.SongSubmissionID, &e.SongStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

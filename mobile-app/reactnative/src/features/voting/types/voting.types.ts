@@ -74,8 +74,39 @@ export interface Contestant {
   stageName?: string;
   category?: string;
   state?: string;
+  /**
+   * Locality below the state, from the state-of-origin cascade the applicant
+   * answered (migration 20272000000000). Both are optional twice over: a contestant
+   * may leave either level blank, and a backend deployed before that migration
+   * doesn't send the keys at all. Locality filters and displays — it never gates
+   * entry or voting — so an absent value costs a card a word, not a submission.
+   */
+  lga?: string;
+  village?: string;
   photo?: string;
+  /**
+   * The contestant's optional uploaded video profile, resolved by the API to
+   * frontend-web's reader address (`/api/v1/contestants/<id>/video`) exactly the
+   * way `photo` is the photo reader — the plane that holds the bytes decides, and
+   * that reader is the only surface that answers a player's Range requests.
+   *
+   * Empty on the wire when the applicant skipped the upload, and also when the
+   * stored value is one this app cannot serve, so an absent `videoUrl` means
+   * "no player", never "broken player". Render on this URL alone, as with
+   * `songUrl` below.
+   */
+  videoUrl?: string;
   mediaUrl?: string;
+  /**
+   * The Open Mic track this artist handed in, when the server considers it
+   * publicly playable. `songUrl` is the reader URL and is the permission signal:
+   * the Go roster only fills it for rows whose status is in
+   * PUBLICLY_PLAYABLE_SONG_STATUSES, so a `draft` upload or a moderated entry
+   * arrives with no URL at all. Render the player on the URL, never on the
+   * status. `songStatus` is the server's word on the stage, for a caption only.
+   */
+  songUrl?: string;
+  songStatus?: string;
   rank: number;
   /**
    * Contestant vote count. May be `null` when vote counts are hidden for the

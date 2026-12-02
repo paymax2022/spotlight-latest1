@@ -28,6 +28,8 @@ import { DynamicIcon, TaxonomyFilters } from '@/features/food/components';
 import type { Restaurant } from '@/features/food/types';
 import { HomeMenuButton } from '@/components/HomeMenu';
 import { RemoteBanner } from '@/features/media/banners';
+import { useProviderCapabilities } from '@/features/providerPortal/useProviderCapabilities';
+import { portalRoute } from '@/features/providerPortal/portals';
 
 /** Price-range filter chips (server-side `min_order_kobo` bound). */
 const PRICE_FILTERS = [
@@ -312,6 +314,14 @@ export default function FoodDiscoveryScreen() {
   // Taxonomy is optional: null (flag off / call failed) hides the rows and
   // leaves the discovery query untouched.
   const taxonomy = useTaxonomy();
+  // Both seller doors below route by account state, not by a fixed path: an
+  // approved owner opens the console, everyone else opens the create-store
+  // funnel (/food/restaurant/manage). Pushing the console for a stranger used
+  // to render the guard's "approved providers" screen — the funnel trap
+  // 1f36fd1f7 removed for the manage link itself. The caps query is the same
+  // one ProviderRouteGuard already keeps warm, so this adds no request.
+  const { data: providerCaps } = useProviderCapabilities();
+  const sellHref = portalRoute('restaurant', !!providerCaps?.some((c) => c.type === 'restaurant' && c.approved));
   const [cuisineIds, setCuisineIds] = useState<string[]>([]);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const taxonomyData = taxonomy.data ?? null;
@@ -402,11 +412,11 @@ export default function FoodDiscoveryScreen() {
         </Pressable>
         <Text style={s.topTitle}>Food & Delivery</Text>
         <View style={s.topActions}>
-          {/* The owner console has always lived at /food/restaurant/* with nothing
-              linking to it from the customer screens. */}
+          {/* The owner console lives at /food/restaurant/*; sellHref opens it for
+              an approved owner and the create-store funnel for everyone else. */}
           <Pressable
             style={s.iconButton}
-            onPress={() => router.push('/food/restaurant')}
+            onPress={() => router.push(sellHref)}
             accessibilityRole="button"
             accessibilityLabel="Restaurant owner dashboard"
           >
@@ -433,14 +443,15 @@ export default function FoodDiscoveryScreen() {
 
         {/* Becoming a seller had exactly one door: the unlabelled store glyph in
             the top bar, which nobody looking to sell food would think to press.
-            The console it opens has always carried the whole flow — create the
-            store, set the packaging price, build the menu — so what was missing
-            was a way to find out it exists. Say it in words, above the fold.
+            What was missing was a way to find out it exists — say it in words,
+            above the fold. It opens sellHref, not the console root: a stranger
+            with no restaurant record must reach the create-store funnel, which
+            is how they earn the capability in the first place.
             Below the search rather than above it: the search floats UP over the
             hero (searchFloat's negative margin), so anything between the two
             breaks that overlap. */}
         <Pressable
-          onPress={() => router.push('/food/restaurant')}
+          onPress={() => router.push(sellHref)}
           style={({ pressed }) => [s.sellRow, pressed && { opacity: 0.9 }]}
           accessibilityRole="button"
           accessibilityLabel="Sell food on Paymax — set up your restaurant"

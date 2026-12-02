@@ -14,13 +14,21 @@
  * announce winner, build/lock finale playlist) are not yet ported. Editing
  * contest metadata now IS wired (Edit Contest tab, below) — PATCH
  * /api/admin/open-mic/contests/:id already existed server-side; this is its
- * first client wiring.
+ * first client wiring — as is reviewing a handed-in song (Submissions tab,
+ * `OpenMicSubmissionReviewPanel`), which is the action that decides whether an
+ * artist's track is playable by voters at all. Filing the edition's beat is
+ * wired here too (Edit Contest → Official Beat): until this page had it, an
+ * operator told "contestants cannot download the beat" had no control on the
+ * edition they were looking at, only on the creation form — and the beat is two
+ * requests, not one, so the section says which one Save actually makes.
  */
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams } from 'next/navigation';
 import {
   getOpenMicContest,
   updateOpenMicContest,
+  uploadOpenMicBeat,
+  fileOpenMicBeat,
   listOpenMicApplications,
   listOpenMicSubmissions,
   listOpenMicFinalists,
@@ -31,10 +39,24 @@ import {
   listOpenMicNotifications,
   getOpenMicFinalePlaylist,
   getOpenMicReportMetrics,
+  applyOpenMicApplicantAction,
+  updateOpenMicApplicantContact,
+  isOpenMicApplicantActionDestructive,
+  OPEN_MIC_APPLICANT_ACTIONS,
+  OPEN_MIC_APPLICANT_ACTION_LABELS,
+  type OpenMicApplicantAction,
+  type OpenMicApplicationRow,
+  type OpenMicBeatInput,
   type OpenMicContest,
   type OpenMicContestEditInput,
+  type OpenMicSubmissionRow,
 } from '@/services/openMicAdminService';
 import { Page, PageHeader, Card, Button, Input, Badge, colors, thCell, tdCell } from '@/components/ui/vuexy';
+import { submissionWindowNotice, toDateTimeLocalInput } from '@/features/openmic/submission-window';
+import { beatUrlProblem } from '@/features/openmic/beat-url';
+import OpenMicSubmissionReviewPanel from '@/features/openmic/song-review-panel';
+import { adminMediaUrl, uploadContestBanner } from '@/services/contestsAdminService';
+import { beatDownloadCells, winnerPrizeCell } from './open-mic-cells';
 
 const TABS = [
   'Edit Contest', 'Applications', 'Submissions', 'Finalists', 'Winners', 'Payments',
@@ -65,18 +87,47 @@ const fieldWrap: CSSProperties = { marginBottom: 14 };
 const selectStyle: CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 6, border: `1px solid ${colors.inputBorder}`, fontSize: 13 };
 
 type EditFormState = {
-  title: string; description: string; status: string; visibility: string;
+  title: string; description: string; bannerImageUrl: string; status: string; visibility: string;
   registrationFeeNgn: number; entryFeeRequired: boolean;
   votePrice: number; freeVotesPerDay: number; votingEnabled: boolean;
   freeVoting: boolean; paidVoting: boolean; leaderboardVisible: boolean; voteCountPublic: boolean;
   finalistsTarget: number; judgeWeight: number; publicVoteWeight: number; selectionModel: string;
   venueName: string; venueType: string; address: string; city: string; state: string;
   date: string; showStartTime: string; playbackMode: string;
+  /** `datetime-local` wall-clock strings ('' = unset), hydrated from the stored
+   *  ISO values by toDateTimeLocalInput and turned back into ISO on save. */
+  submissionStartAt: string; submissionEndAt: string;
+  /**
+   * The edition's beat. Only the two URLs come from storage: the uploader writes
+   * them and the fields are read-only, because the public beat reader serves
+   * /api/open-mic/beats/… paths and nothing else, so a hand-pasted address is a
+   * value no artist can play. The rest is metadata for the `competition_beats`
+   * row that those paths are filed into.
+   */
+  beatTitle: string; beatProducerName: string; beatDownloadUrl: string; beatPreviewUrl: string;
+  beatUsageRules: string;
 };
+
+const DEFAULT_BEAT_RULES = 'Beat is provided for this Spotlight Open Mic contest only.';
+
+const BEAT_KEYS = ['beatTitle', 'beatProducerName', 'beatDownloadUrl', 'beatPreviewUrl', 'beatUsageRules'] as const;
+
+/**
+ * The five beat fields as one comparable string.
+ *
+ * Save has to know whether the operator touched the beat. Filing a row nobody
+ * edited would retire and re-insert the active `competition_beats` row — that is
+ * what upsertBeat does to keep one live beat per edition — so an unrelated
+ * metadata save would rewrite storage it was not asked to touch.
+ */
+function beatSnapshot(form: EditFormState): string {
+  return BEAT_KEYS.map((key) => form[key]).join('|');
+}
 
 function formFromContest(c: OpenMicContest): EditFormState {
   return {
-    title: c.title, description: c.description ?? '', status: c.status, visibility: c.visibility ?? 'public',
+    title: c.title, description: c.description ?? '', bannerImageUrl: c.bannerImageUrl ?? '',
+    status: c.status, visibility: c.visibility ?? 'public',
     registrationFeeNgn: c.registrationFeeNgn, entryFeeRequired: c.entryFeeRequired ?? false,
     votePrice: c.votingConfig.votePrice, freeVotesPerDay: c.votingConfig.freeVotesPerDay,
     votingEnabled: c.votingConfig.enabled ?? true, freeVoting: c.votingConfig.freeVoting ?? true,
@@ -87,7 +138,25 @@ function formFromContest(c: OpenMicContest): EditFormState {
     venueName: c.finale.venueName, venueType: c.finale.venueType, address: c.finale.address,
     city: c.finale.city, state: c.finale.state, date: c.finale.date ?? '', showStartTime: c.finale.showStartTime ?? '',
     playbackMode: c.finale.playbackMode ?? 'top_10',
+    submissionStartAt: toDateTimeLocalInput(c.submissionStartAt), submissionEndAt: toDateTimeLocalInput(c.submissionEndAt),
+    beatTitle: c.beat?.beatTitle ?? '', beatProducerName: c.beat?.producerName || c.beat?.producerCredit || '',
+    beatDownloadUrl: c.beat?.downloadUrl ?? '', beatPreviewUrl: c.beat?.previewUrl ?? '',
+    beatUsageRules: c.beat ? (c.beat.usageRules ?? '') : DEFAULT_BEAT_RULES,
   };
+}
+
+/**
+ * What a datetime-local field holds → what the server stores. An empty field is
+ * sent as null, not dropped, because PATCH merges `{...existing, ...patch}`: a
+ * key that is absent leaves the old date in place, so clearing a window would
+ * silently not clear it.
+ */
+function fromDateTimeLocalInput(value: string): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  const withSeconds = raw.length === 16 ? `${raw}:00` : raw;
+  const ms = Date.parse(withSeconds);
+  return Number.isNaN(ms) ? withSeconds : new Date(ms).toISOString();
 }
 
 function StatTile({ label, value, color }: { label: string; value: string | number; color?: string }) {
@@ -117,6 +186,183 @@ function Table({ columns, rows }: { columns: string[]; rows: Array<Array<React.R
   );
 }
 
+/**
+ * One applicant's decisions, in their row.
+ *
+ * The actions a reviewer needs, wired to the same store path
+ * /admin/registration uses, so approving here and approving there cannot drift
+ * into two different records. Two rules the UI has to respect, both enforced
+ * again server-side:
+ *   - 'Request information' needs a note. Without one the applicant sees a
+ *     status they cannot act on, and the email has nothing to ask for.
+ *   - Only registration-plane rows are actionable. A legacy
+ *     competition_enrollments row has no registrations record to write, and
+ *     guessing which one it maps to would be worse than saying so.
+ */
+function ApplicantRowActions({ contestId, row, onRow }: {
+  contestId: string;
+  row: OpenMicApplicationRow;
+  onRow: (patch: Partial<OpenMicApplicationRow>) => void;
+}) {
+  const [action, setAction] = useState<OpenMicApplicantAction | ''>('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [contact, setContact] = useState({
+    stageName: row.stageName || '', email: row.email || '', phone: row.phone || '',
+  });
+
+  if (row.source !== 'registration') {
+    return (
+      <span style={{ fontSize: 12, color: colors.muted }}>
+        Legacy enrollment — no apply-form record to manage
+      </span>
+    );
+  }
+
+  const needsNote = action === 'request_information';
+
+  async function runAction() {
+    if (!action) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await applyOpenMicApplicantAction(contestId, row.id, action, note.trim() || undefined);
+      // The row updates in place rather than reloading the tab: a reload would
+      // drop the message that just told the reviewer what happened. The precise
+      // field is patched, not the three-state one — writing 'shortlisted' into
+      // applicationStatus would put a value the coarse column cannot hold, and
+      // the next reload would appear to undo the decision.
+      onRow({ registrationStatus: result.status });
+      setMessage({
+        ok: true,
+        text: action === 'request_information'
+          ? (
+              result.emailDelivered
+                ? 'Marked and emailed the applicant.'
+                // Two different reasons land here — no address on file, or no
+                // mail provider configured — and neither one is a message the
+                // applicant received, so the wording must not claim one.
+                : 'Marked — no email went out (no address on file, or no mail provider configured).'
+            )
+          : `${OPEN_MIC_APPLICANT_ACTION_LABELS[action]} — saved.`,
+      });
+      setAction('');
+      setNote('');
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveContact() {
+    const patch: Record<string, string> = {};
+    if (contact.stageName.trim() !== (row.stageName || '')) patch.stageName = contact.stageName.trim();
+    if (contact.email.trim() !== (row.email || '')) patch.email = contact.email.trim();
+    if (contact.phone.trim() !== (row.phone || '')) patch.phone = contact.phone.trim();
+    if (!Object.keys(patch).length) {
+      setMessage({ ok: false, text: 'Nothing changed.' });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      await updateOpenMicApplicantContact(contestId, row.id, patch);
+      onRow(patch);
+      setMessage({ ok: true, text: 'Contact updated.' });
+      setEditing(false);
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 260 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <select
+          aria-label="Applicant action"
+          value={action}
+          onChange={(e) => setAction(e.target.value as OpenMicApplicantAction)}
+          disabled={busy}
+          style={{ ...selectStyle, width: 'auto', minWidth: 150 }}
+        >
+          <option value="">Choose action…</option>
+          {OPEN_MIC_APPLICANT_ACTIONS.map((a) => (
+            <option key={a} value={a}>{OPEN_MIC_APPLICANT_ACTION_LABELS[a]}</option>
+          ))}
+        </select>
+        <Button
+          variant={action && isOpenMicApplicantActionDestructive(action) ? 'danger' : 'primary'}
+          onClick={runAction}
+          disabled={busy || !action || (needsNote && !note.trim())}
+        >
+          {busy ? 'Working…' : 'Apply'}
+        </Button>
+        <Button variant="outline" onClick={() => setEditing((v) => !v)} disabled={busy}>
+          {editing ? 'Cancel' : 'Edit contact'}
+        </Button>
+      </div>
+      {needsNote && (
+        <input
+          aria-label="Information request note"
+          placeholder="What do you need from the applicant? (required)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          disabled={busy}
+          style={selectStyle}
+        />
+      )}
+      {editing && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <input
+            aria-label="Stage name"
+            placeholder="Stage name"
+            value={contact.stageName}
+            onChange={(e) => setContact((c) => ({ ...c, stageName: e.target.value }))}
+            disabled={busy}
+            style={selectStyle}
+          />
+          <input
+            aria-label="Email"
+            placeholder="Email"
+            value={contact.email}
+            onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))}
+            disabled={busy}
+            style={selectStyle}
+          />
+          <input
+            aria-label="Phone"
+            placeholder="Phone"
+            value={contact.phone}
+            onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))}
+            disabled={busy}
+            style={selectStyle}
+          />
+          <Button onClick={saveContact} disabled={busy}>{busy ? 'Saving…' : 'Save contact'}</Button>
+        </div>
+      )}
+      {message && (
+        <p style={{ margin: 0, fontSize: 12, color: message.ok ? colors.success : colors.danger }}>{message.text}</p>
+      )}
+    </div>
+  );
+}
+
+/** What a decision looks like to a reviewer scanning the list. */
+function applicantStatusBadge(status: string) {
+  const value = String(status || '').replace(/_/g, ' ');
+  if (value === 'approved') return <Badge text={value} color={colors.success} />;
+  if (value === 'rejected' || value === 'disqualified' || value === 'withdrawn' || value === 'eliminated') {
+    return <Badge text={value} color={colors.danger} />;
+  }
+  if (value === 'more information requested' || value === 'waitlisted') return <Badge text={value} color={colors.warning} />;
+  return <Badge text={value} color={colors.muted} />;
+}
+
 export default function OpenMicContestAdminPage() {
   const params = useParams();
   const contestId = params?.id as string;
@@ -129,6 +375,16 @@ export default function OpenMicContestAdminPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState('');
+  const [bannerBusy, setBannerBusy] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [beatBusy, setBeatBusy] = useState(false);
+  const [beatError, setBeatError] = useState<string | null>(null);
+  /**
+   * The beat snapshot as last stored (hydrated from the server, or filed by a
+   * save). Compared against the live form to decide whether a Save owes a
+   * `competition_beats` write; held in a ref because it is not render input.
+   */
+  const beatStored = useRef<string>('');
 
   function setEditField<K extends keyof EditFormState>(key: K, value: EditFormState[K]) {
     setEditForm((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -139,10 +395,41 @@ export default function OpenMicContestAdminPage() {
     [editForm],
   );
 
+  // An inverted window is not a typo the server will notice: it simply refuses
+  // every hand-in, which reads to the artist as "closed" and to the operator as
+  // "nobody applied". The strict rule is describeSubmissionWindow's, so the
+  // editor checks it before saving rather than after.
+  const windowInvalid = useMemo(() => {
+    if (!editForm) return false;
+    const start = fromDateTimeLocalInput(editForm.submissionStartAt);
+    const end = fromDateTimeLocalInput(editForm.submissionEndAt);
+    if (!start || !end) return false;
+    const startMs = Date.parse(start);
+    const endMs = Date.parse(end);
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) return false;
+    return endMs <= startMs;
+  }, [editForm]);
+
   async function saveContest() {
     if (!editForm || !contestId) return;
     if (weightsInvalid) {
       setSaveError('Judge weight and public vote weight must add up to 100%.');
+      return;
+    }
+    if (windowInvalid) {
+      setSaveError('The submission window cannot end before it starts — leave either date empty to clear it.');
+      return;
+    }
+    // Two separate questions: did the operator touch the beat at all, and is there
+    // a file for it to point at. An untitled upload is the half-done state that
+    // produces the 404 this section exists to prevent — the bytes sit in storage,
+    // no `competition_beats` row references them, and the applicant is still told
+    // "Beat is not available for this contest" — so it stops the save rather than
+    // filing a row named "Official Beat" behind the operator's back.
+    const beatEdited = beatSnapshot(editForm) !== beatStored.current;
+    const beatToFile = beatEdited && Boolean(editForm.beatDownloadUrl.trim());
+    if (beatToFile && !editForm.beatTitle.trim()) {
+      setBeatError('Official beat title is required — it is the name contestants see.');
       return;
     }
     setSaving(true);
@@ -152,6 +439,7 @@ export default function OpenMicContestAdminPage() {
       const patch: OpenMicContestEditInput = {
         title: editForm.title,
         description: editForm.description,
+        bannerImageUrl: editForm.bannerImageUrl.trim(),
         status: editForm.status,
         visibility: editForm.visibility,
         registrationFeeNgn: editForm.registrationFeeNgn,
@@ -174,15 +462,125 @@ export default function OpenMicContestAdminPage() {
         judgeWeight: editForm.judgeWeight,
         publicVoteWeight: editForm.publicVoteWeight,
         selectionModel: editForm.selectionModel,
+        // Sent on every save, empty included, so clearing a date clears it:
+        // updateContest spreads the patch over the stored row, so an absent key
+        // would leave the old window in place no matter what the picker shows.
+        submissionStartAt: fromDateTimeLocalInput(editForm.submissionStartAt),
+        submissionEndAt: fromDateTimeLocalInput(editForm.submissionEndAt),
       };
       const updated = await updateOpenMicContest(contestId, patch);
-      setContest(updated);
-      setEditForm(formFromContest(updated));
-      setSaveMessage('Contest updated.');
+      let next: OpenMicContest = updated;
+      if (beatToFile) {
+        const producer = editForm.beatProducerName.trim() || 'Spotlight Producer';
+        const beatInput: OpenMicBeatInput = {
+          beatTitle: editForm.beatTitle.trim(),
+          producerName: producer,
+          producerCredit: producer,
+          downloadUrl: editForm.beatDownloadUrl.trim(),
+          previewUrl: editForm.beatPreviewUrl.trim() || editForm.beatDownloadUrl.trim(),
+          usageRules: editForm.beatUsageRules.trim() || DEFAULT_BEAT_RULES,
+          allowDownload: true,
+          previewOnly: false,
+          // The beat's own gate follows the edition's paid-entry flag, the way the
+          // old /admin/registration editor did it, so the two cannot disagree.
+          requiresPaidEntryForDownload: editForm.entryFeeRequired,
+          cleanVersionRequired: true,
+          explicitLyricsAllowed: false,
+        };
+        try {
+          await fileOpenMicBeat(contestId, beatInput);
+          next = {
+            ...updated,
+            beat: {
+              ...updated.beat,
+              beatTitle: beatInput.beatTitle,
+              producerName: beatInput.producerName,
+              producerCredit: beatInput.producerCredit,
+              downloadUrl: beatInput.downloadUrl,
+              previewUrl: beatInput.previewUrl,
+              usageRules: beatInput.usageRules,
+              allowDownload: true,
+              previewOnly: false,
+              requiresPaidEntryForDownload: beatInput.requiresPaidEntryForDownload,
+            },
+          };
+        } catch (e) {
+          // The metadata did land, so reflect it — but leave the beat fields as
+          // typed: they are still unsaved, and a retry is the operator's next move.
+          setContest(updated);
+          setSaveError(`Contest fields saved, but the beat was not filed: ${e instanceof Error ? e.message : String(e)} — the mp3 is already stored, so Save Changes finishes it.`);
+          return;
+        }
+      }
+      const form = formFromContest(next);
+      setContest(next);
+      setEditForm(form);
+      beatStored.current = beatSnapshot(form);
+      setSaveMessage(beatToFile
+        ? 'Contest updated and the beat filed — artists can now play and download it.'
+        : 'Contest updated.');
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function uploadBanner(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+
+    setBannerBusy(true);
+    setBannerError(null);
+    setSaveError(null);
+    setSaveMessage('');
+    try {
+      const bannerImageUrl = await uploadContestBanner(file);
+      setEditField('bannerImageUrl', bannerImageUrl);
+      setSaveMessage('Banner uploaded. Save changes to apply it to this edition.');
+    } catch (e) {
+      setBannerError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  function removeBanner() {
+    setEditField('bannerImageUrl', '');
+    setBannerError(null);
+    setSaveError(null);
+    setSaveMessage('Banner removal is pending. Save changes to apply it.');
+  }
+
+  /**
+   * Store this edition's mp3. This is only the first of the two writes: it puts
+   * the bytes in object storage and returns the reader paths, and nothing an
+   * artist can open until Save Changes files them into `competition_beats`. The
+   * note says exactly that, because "uploaded" alone reads as finished.
+   *
+   * The contest id is passed on purpose — it is part of the object key, so an
+   * upload filed without it lands under `unassigned` and cannot be traced back to
+   * the edition it belongs to.
+   */
+  async function uploadBeat(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+
+    setBeatBusy(true);
+    setBeatError(null);
+    setSaveError(null);
+    setSaveMessage('');
+    try {
+      const beat = await uploadOpenMicBeat(file, contestId);
+      setEditField('beatDownloadUrl', beat.downloadUrl);
+      setEditField('beatPreviewUrl', beat.previewUrl);
+      setSaveMessage('Beat uploaded. Save changes to publish it for this edition.');
+    } catch (e) {
+      setBeatError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBeatBusy(false);
     }
   }
 
@@ -199,10 +597,39 @@ export default function OpenMicContestAdminPage() {
   // against rows fetched for that same tab.
   const [loadedTab, setLoadedTab] = useState<Tab | null>(null);
 
+  /**
+   * The same rows the Submissions table shows, held apart from `rows` so the
+   * review panel can refresh itself without flipping `loading`. Flipping it
+   * would unmount the panel on every Apply click, which is precisely when the
+   * operator needs to read the "status is now …" line and pick the next row.
+   */
+  const [submissionRows, setSubmissionRows] = useState<OpenMicSubmissionRow[] | null>(null);
+  const [refreshingSubmissions, setRefreshingSubmissions] = useState(false);
+
+  const refreshSubmissions = useCallback(async () => {
+    if (!contestId) return;
+    setRefreshingSubmissions(true);
+    try {
+      const list = await listOpenMicSubmissions(contestId);
+      setSubmissionRows(list);
+      setRows(list);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRefreshingSubmissions(false);
+    }
+  }, [contestId]);
+
   useEffect(() => {
     if (!contestId) return;
     getOpenMicContest(contestId)
-      .then((c) => { setContest(c); if (c) setEditForm(formFromContest(c)); })
+      .then((c) => {
+        setContest(c);
+        if (!c) return;
+        const form = formFromContest(c);
+        setEditForm(form);
+        beatStored.current = beatSnapshot(form);
+      })
       .catch((e) => setContestError(e instanceof Error ? e.message : String(e)));
   }, [contestId]);
 
@@ -216,7 +643,14 @@ export default function OpenMicContestAdminPage() {
         // above) rather than a per-tab endpoint — nothing to fetch here.
         case 'Edit Contest': break;
         case 'Applications': setRows(await listOpenMicApplications(contestId)); break;
-        case 'Submissions': setRows(await listOpenMicSubmissions(contestId)); break;
+        case 'Submissions': {
+          // /api/admin/open-mic/submissions returns whole submission objects, so
+          // songUrl/songObjectKey/reviewNote are already in the payload and the
+          // queue needs no second request. It feeds `submissionRows` alone: this
+          // tab no longer renders a table off `rows`.
+          setSubmissionRows(await listOpenMicSubmissions(contestId));
+          break;
+        }
         case 'Finalists': setRows(await listOpenMicFinalists(contestId)); break;
         case 'Winners': setRows((await listOpenMicSubmissions(contestId)).filter((s) => s.isWinner)); break;
         case 'Payments': setRows(await listOpenMicPayments(contestId)); break;
@@ -225,7 +659,19 @@ export default function OpenMicContestAdminPage() {
         case 'Votes': setRows(await getOpenMicVotingAnalytics(contestId)); break;
         case 'Notifications': setRows(await listOpenMicNotifications(contestId)); break;
         case 'Finale': setRows(await getOpenMicFinalePlaylist(contestId)); break;
-        case 'Reports': setRows(await getOpenMicReportMetrics(contestId)); break;
+        case 'Reports': {
+          // metrics.totalApplicants is an enrollment-plane count, so it reads 0
+          // for every contest whose applicants arrived through the public apply
+          // form (registrations). The merged applicants list is the real
+          // head-count and is what the Applications tab shows — the two tiles
+          // must never disagree.
+          const [metrics, applicants] = await Promise.all([
+            getOpenMicReportMetrics(contestId),
+            listOpenMicApplications(contestId),
+          ]);
+          setRows({ ...metrics, totalApplicants: applicants.length });
+          break;
+        }
       }
       setLoadedTab(tab);
     } catch (e) {
@@ -236,6 +682,20 @@ export default function OpenMicContestAdminPage() {
   }, [tab, contestId]);
 
   useEffect(() => { loadTab(); }, [loadTab]);
+
+  /**
+   * Writes one Applications row after a server change. The route has already
+   * committed by the time this runs, so refetching the whole tab would only
+   * cost the reviewer the confirmation message they just earned — the row is
+   * patched in place instead.
+   */
+  function updateApplicationRow(id: string, patch: Partial<OpenMicApplicationRow>) {
+    // `rows` is deliberately unknown-typed (one state for twelve tabs of
+    // different shapes), so the updater parameter has to be spelled out.
+    setRows((prev: unknown) => (Array.isArray(prev)
+      ? (prev as OpenMicApplicationRow[]).map((row) => (row.id === id ? { ...row, ...patch } : row))
+      : prev));
+  }
 
   return (
     <Page>
@@ -287,6 +747,116 @@ export default function OpenMicContestAdminPage() {
                   </select>
                 </div>
               </div>
+            </section>
+
+            <section>
+              <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Contest Banner</h3>
+              <p style={{ color: colors.muted, fontSize: 12, margin: '0 0 12px' }}>
+                JPG, PNG, or WebP up to 8 MB. Uploading stores the image; save changes to publish it on the contest.
+                Removing or replacing it unlinks the old image but does not delete its stored file.
+              </p>
+              {editForm.bannerImageUrl ? (
+                <img
+                  src={adminMediaUrl(editForm.bannerImageUrl)}
+                  alt="Contest banner preview"
+                  style={{ display: 'block', width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 8, marginBottom: 12 }}
+                />
+              ) : (
+                <p style={{ color: colors.muted, fontSize: 12, margin: '0 0 12px' }}>No banner is set for this edition.</p>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <label htmlFor="open-mic-banner-file" style={{ ...labelStyle, margin: 0 }}>
+                  {bannerBusy ? 'Uploading banner…' : editForm.bannerImageUrl ? 'Replace banner' : 'Add banner'}
+                </label>
+                <input
+                  id="open-mic-banner-file"
+                  aria-label="Contest banner image"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                  onChange={uploadBanner}
+                  disabled={bannerBusy || saving}
+                />
+                <Button
+                  variant="danger"
+                  onClick={removeBanner}
+                  disabled={!editForm.bannerImageUrl || bannerBusy || saving}
+                >
+                  Remove banner
+                </Button>
+              </div>
+              {bannerError && <p role="alert" style={{ color: colors.danger, fontSize: 12 }}>{bannerError}</p>}
+            </section>
+
+            <section>
+              <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Official Beat</h3>
+              <p style={{ color: colors.muted, fontSize: 12, margin: '0 0 12px' }}>
+                MP3 up to 50 MB. The two URLs below are written by the upload and are not editable:
+                the public beat reader only serves files stored through this site, so an outside link
+                is a value artists cannot play. Upload stores the file; Save Changes writes the row
+                the applicant's player reads.
+              </p>
+              {!editForm.beatDownloadUrl && (
+                <p style={{ color: colors.warning, fontSize: 12, margin: '0 0 12px' }}>
+                  No beat is filed for this edition, so every contestant who tries to play or download
+                  one is told the beat is not available.
+                </p>
+              )}
+              {beatUrlProblem(editForm.beatDownloadUrl) === 'legacy' && (
+                <p style={{ color: colors.warning, fontSize: 12, margin: '0 0 12px' }}>
+                  This beat was uploaded before the public-beat fix, so artists get an access error.
+                  Upload the mp3 here and save to replace it.
+                </p>
+              )}
+              {beatUrlProblem(editForm.beatDownloadUrl) === 'unplayable' && (
+                <p style={{ color: colors.warning, fontSize: 12, margin: '0 0 12px' }}>
+                  The programme page cannot serve that address, so the beat will not play or download.
+                  Upload the mp3 instead, then save.
+                </p>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div style={fieldWrap}>
+                  <label style={labelStyle} htmlFor="open-mic-beat-title">Official Beat Title</label>
+                  <Input id="open-mic-beat-title" value={editForm.beatTitle} style={{ width: '100%' }}
+                    onChange={(e) => { setEditField('beatTitle', e.target.value); setBeatError(null); }} />
+                </div>
+                <div style={fieldWrap}>
+                  <label style={labelStyle} htmlFor="open-mic-beat-producer">Producer Name</label>
+                  <Input id="open-mic-beat-producer" value={editForm.beatProducerName} style={{ width: '100%' }}
+                    onChange={(e) => { setEditField('beatProducerName', e.target.value); setBeatError(null); }} />
+                </div>
+              </div>
+              <div style={fieldWrap}>
+                <label style={labelStyle} htmlFor="open-mic-beat-file">
+                  {beatBusy ? 'Uploading beat…' : editForm.beatDownloadUrl ? 'Replace beat file (MP3)' : 'Upload Beat File (MP3)'}
+                </label>
+                <input
+                  id="open-mic-beat-file"
+                  aria-label="Open Mic beat file"
+                  type="file"
+                  accept=".mp3"
+                  onChange={uploadBeat}
+                  disabled={beatBusy || saving}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div style={fieldWrap}>
+                  <label style={labelStyle} htmlFor="open-mic-beat-url">Beat File URL (Download)</label>
+                  <Input id="open-mic-beat-url" readOnly value={editForm.beatDownloadUrl} placeholder="/api/open-mic/beats/…" style={{ width: '100%' }}
+                    onChange={() => undefined} />
+                </div>
+                <div style={fieldWrap}>
+                  <label style={labelStyle} htmlFor="open-mic-beat-preview-url">Beat Preview URL</label>
+                  <Input id="open-mic-beat-preview-url" readOnly value={editForm.beatPreviewUrl} placeholder="/api/open-mic/beats/…" style={{ width: '100%' }}
+                    onChange={() => undefined} />
+                </div>
+              </div>
+              <div style={fieldWrap}>
+                <label style={labelStyle} htmlFor="open-mic-beat-rules">Beat Usage Rules</label>
+                <textarea id="open-mic-beat-rules" rows={2} value={editForm.beatUsageRules}
+                  onChange={(e) => { setEditField('beatUsageRules', e.target.value); setBeatError(null); }}
+                  style={{ width: '100%', padding: 8, borderRadius: 6, border: `1px solid ${colors.inputBorder}`, fontSize: 13 }} />
+              </div>
+              {beatError && <p role="alert" style={{ color: colors.danger, fontSize: 12, margin: 0 }}>{beatError}</p>}
             </section>
 
             <section>
@@ -362,6 +932,39 @@ export default function OpenMicContestAdminPage() {
             </section>
 
             <section>
+              <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Submission Window</h3>
+              {/* The window is what decides whether an approved artist can hand a
+                  song in at all, and the rule is strict-by-default: with neither
+                  bound set, only the `submission_open` status accepts uploads.
+                  Without these fields an operator could publish an edition, get
+                  zero hand-ins, and have nothing on screen to explain it. */}
+              <p
+                role="status"
+                style={{
+                  margin: '0 0 12px', fontSize: 12,
+                  color: submissionWindowNotice(contest).tone === 'ok' ? colors.success : colors.warning,
+                }}
+              >
+                {submissionWindowNotice(contest).text}
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div style={fieldWrap}>
+                  <label style={labelStyle} htmlFor="submission-start-at">Submissions Open From</label>
+                  <Input id="submission-start-at" type="datetime-local" value={editForm.submissionStartAt} onChange={(e) => setEditField('submissionStartAt', e.target.value)} style={{ width: '100%' }} />
+                </div>
+                <div style={fieldWrap}>
+                  <label style={labelStyle} htmlFor="submission-end-at">Submissions Close At</label>
+                  <Input id="submission-end-at" type="datetime-local" value={editForm.submissionEndAt} onChange={(e) => setEditField('submissionEndAt', e.target.value)} style={{ width: '100%' }} />
+                </div>
+              </div>
+              {windowInvalid && (
+                <p role="alert" style={{ color: colors.danger, fontSize: 12, margin: '0 0 12px' }}>
+                  The close date is not after the open date. Save would lock every hand-in out.
+                </p>
+              )}
+            </section>
+
+            <section>
               <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Finale Venue</h3>
               <div style={fieldWrap}>
                 <label style={labelStyle}>Venue Name</label>
@@ -424,23 +1027,38 @@ export default function OpenMicContestAdminPage() {
 
         {!loading && !error && loadedTab === 'Applications' && (
           <Table
-            columns={['Artist', 'Email', 'Phone', 'Application', 'Payment', 'Beat Download']}
+            columns={['Artist', 'Email', 'Phone', 'Application', 'Payment', 'Beat Download', 'Actions']}
             rows={(rows as Awaited<ReturnType<typeof listOpenMicApplications>>).map((a) => [
               a.stageName || a.artistName, a.email || '—', a.phone || '—',
-              a.applicationStatus?.replace(/_/g, ' '), a.paymentStatus?.replace(/_/g, ' '), a.beatDownloadStatus?.replace(/_/g, ' '),
+              // The exact status when the server knows it (apply-form rows),
+              // the console's three-state value otherwise (legacy rows).
+              applicantStatusBadge(a.registrationStatus || a.applicationStatus), a.paymentStatus?.replace(/_/g, ' '), a.beatDownloadStatus?.replace(/_/g, ' '),
+              <ApplicantRowActions
+                key={a.id}
+                contestId={contestId}
+                row={a}
+                onRow={(patch) => updateApplicationRow(a.id, patch)}
+              />,
             ])}
           />
         )}
 
-        {!loading && !error && loadedTab === 'Submissions' && (
-          <Table
-            columns={['Artist', 'Song', 'Status', 'Votes', 'Finalist', 'Winner']}
-            rows={(rows as Awaited<ReturnType<typeof listOpenMicSubmissions>>).map((s) => [
-              s.stageName, s.songTitle, s.status?.replace(/_/g, ' '), s.voteCount,
-              s.isFinalist ? <Badge key="f" text="Finalist" color={colors.primary} /> : '—',
-              s.isWinner ? <Badge key="w" text="Winner" color={colors.success} /> : '—',
-            ])}
-          />
+        {!error && loadedTab === 'Submissions' && (
+          // The queue IS the tab: it carries every fact the separate table used
+          // to (timestamp, votes, finalist, winner) plus the player and the
+          // decision, so a song is read in one place. Rendered apart from
+          // `loading` on purpose — it refetches itself after every decision
+          // (refreshSubmissions), and unmounting it there would wipe the row the
+          // operator is working through along with the confirmation they earned.
+          submissionRows === null ? (
+            <p style={{ color: colors.muted, margin: 0 }}>Loading submissions…</p>
+          ) : (
+            <OpenMicSubmissionReviewPanel
+              submissions={submissionRows}
+              onRefresh={refreshSubmissions}
+              refreshing={refreshingSubmissions}
+            />
+          )
         )}
 
         {!loading && !error && loadedTab === 'Finalists' && (
@@ -456,7 +1074,8 @@ export default function OpenMicContestAdminPage() {
           <Table
             columns={['Winner', 'Song', 'Votes', 'Prize']}
             rows={(rows as Awaited<ReturnType<typeof listOpenMicSubmissions>>).map((w) => [
-              w.stageName, w.songTitle, w.voteCount, contest?.prizes?.[0]?.title || 'Winner Perks',
+              w.stageName, w.songTitle, w.voteCount,
+              winnerPrizeCell({ awardTitle: w.awardTitle, firstPrizeTitle: contest?.prizes?.[0]?.title }),
             ])}
           />
         )}
@@ -484,11 +1103,7 @@ export default function OpenMicContestAdminPage() {
         {!loading && !error && loadedTab === 'Beat Downloads' && (
           <Table
             columns={['Artist', 'Email', 'Terms', 'Paid Access', 'Downloaded At']}
-            rows={(rows as Awaited<ReturnType<typeof listOpenMicBeatDownloads>>).map((d) => [
-              d.artistName, d.artistEmail || '—', d.termsAccepted ? 'Accepted' : 'No',
-              d.paidAccessConfirmed ? 'Confirmed' : 'Not confirmed',
-              d.downloadedAt ? new Date(d.downloadedAt).toLocaleString('en-NG') : '—',
-            ])}
+            rows={(rows as Awaited<ReturnType<typeof listOpenMicBeatDownloads>>).map((d) => beatDownloadCells(d))}
           />
         )}
 

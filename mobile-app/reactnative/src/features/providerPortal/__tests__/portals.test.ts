@@ -21,3 +21,11 @@ test('a provider with no self-serve application opens its console anyway', () =>
   // estate_manager is granted with the estate itself, so there is nothing to apply for.
   assert.equal(portalRoute('estate_manager', false), '/estate-admin');
 });
+
+test('a restaurant prospect is sent to the create-store funnel', () => {
+  // The `restaurant` capability is derived from restaurants.owner_id, so it only
+  // exists after the store is created on /food/restaurant/manage. /food/restaurant/kyb
+  // needs an outlet id and cannot be the first step.
+  assert.equal(portalRoute('restaurant', false), '/food/restaurant/manage');
+  assert.equal(portalRoute('restaurant', true), '/food/restaurant');
+});

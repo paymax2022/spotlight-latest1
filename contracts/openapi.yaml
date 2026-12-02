@@ -15241,56 +15241,9 @@ paths:
       responses:
         '200': { description: Received (always 200 to suppress provider retries) }
   # ── KYC admin (RBAC finance.admin.kyc enforced server-side) ────────────────
-  /api/finance/admin/kyc/review-queue:
-    get:
-      operationId: admKycReviewQueue
-      summary: List sessions/checks awaiting manual review
-      description: Requires the finance.admin.kyc permission. Returns items in NEEDS_REVIEW / REVIEW.
-      tags: [KYCAdmin]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Review queue
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  sessions:
-                    type: array
-                    items: { $ref: '#/components/schemas/VerificationSession' }
-                  checks:
-                    type: array
-                    items: { $ref: '#/components/schemas/VerificationCheck' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /api/finance/admin/kyc/cases/{id}:
-    get:
-      operationId: admKycCaseDetail
-      summary: Case detail (checks, provider, confidence, extracted fields, evidence refs)
-      description: Requires the finance.admin.kyc permission.
-      tags: [KYCAdmin]
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      responses:
-        '200':
-          description: Case detail
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/VerificationSession'
-                  - type: object
-                    properties:
-                      checks:
-                        type: array
-                        items: { $ref: '#/components/schemas/VerificationCheck' }
-                      evidence_refs:
-                        type: array
-                        description: References (not payloads) to raw provider evidence in the encrypted blob store.
-                        items: { type: string }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+  # Manual-review operations (review-queue, cases/{id}, cases/{id}/approve, cases/{id}/reject,
+  # events) were removed with ADR-PR808: the Go group no longer mounts them (live 404 on
+  # development/staging/production), so the contract must not advertise them.
   /api/finance/admin/kyc/users/{id}:
     get:
       operationId: admKycUserSnapshot
@@ -15341,68 +15294,6 @@ paths:
         '403': { description: "Missing referral.admin.case permission" }
         '404': { description: "User has no referral code" }
         '500': { description: "Failed to read the referral code" }
-  /api/finance/admin/kyc/cases/{id}/approve:
-    post:
-      operationId: admKycApproveCase
-      summary: Approve a case (manual override; audited)
-      description: >-
-        Requires the finance.admin.kyc permission. A non-empty `reason` (max 500
-        characters) is mandatory and is recorded in the durable audit trail along with
-        the deciding admin. A reviewer cannot decide a case on their own verification
-        (403).
-      tags: [KYCAdmin]
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [reason]
-              properties:
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: Case approved
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/VerificationSession' }
-        '400': { description: "Missing, blank or over-long reason" }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/finance/admin/kyc/cases/{id}/reject:
-    post:
-      operationId: admKycRejectCase
-      summary: Reject a case (manual override; audited)
-      description: >-
-        Requires the finance.admin.kyc permission. A non-empty `reason` (max 500
-        characters) is mandatory and is recorded in the durable audit trail along with
-        the deciding admin. A reviewer cannot decide a case on their own verification
-        (403).
-      tags: [KYCAdmin]
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [reason]
-              properties:
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: Case rejected
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/VerificationSession' }
-        '400': { description: "Missing, blank or over-long reason" }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /api/finance/admin/kyc/routing-rules:
     get:
       operationId: admKycListRoutingRules
@@ -15451,44 +15342,6 @@ paths:
               schema: { $ref: '#/components/schemas/KycRoutingRule' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /api/finance/admin/kyc/events:
-    get:
-      operationId: admKycEventMonitor
-      summary: Webhook event monitor
-      description: >
-        Requires the finance.admin.kyc permission. Feed of inbound provider
-        webhook/callback events for observability and replay triage.
-      tags: [KYCAdmin]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Webhook events
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id: { type: string, format: uuid }
-                    provider: { type: string, enum: [dojah, smileid, youverify] }
-                    check_id: { type: string, format: uuid, nullable: true }
-                    signature_valid: { type: boolean }
-                    status: { type: string }
-                    received_at: { type: string, format: date-time }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  # ── Arena competition engine (ADR-014) ────────────────────────────────────────
-  # Config-driven contest engine on the Go backend (base /api/arena/...). "Vote" is
-  # polymorphic across four firewalled rails: Merit (signed judging), Support (real
-  # Naira gifting → wallet ledger + pot), Play-Along (free quiz → engagement), and
-  # Sponsor (branded). NDC-1: the crown is a PURE FUNCTION of the signed Merit ledger
-  # ONLY — Support / Play-Along / Sponsor never affect advancement or the crown. The
-  # Merit ledger is append-only, Ed25519-signed and hash-chained (publicly verifiable
-  # by hash). Feature flag: FEATURE_ARENA_ENABLED (default OFF → 503). Money-path
-  # endpoints (Support, Play-Along attempts) require an Idempotency-Key.
-
-  # ── Arena — public (no auth) ──────────────────────────────────────────────────
   /api/arena/competitions:
     get:
       operationId: arenaListCompetitions
@@ -16866,6 +16719,56 @@ paths:
                 type: object
                 properties:
                   audit: { type: array, items: { $ref: '#/components/schemas/FreAuditEntry' } }
+
+  # ---------------------------------------------------------------------------
+  # Connect voting — locality reference data (snake_case, mirrors the Go model).
+  #
+  # The village tier of the state -> local government -> village cascade that both
+  # registration wizards use. public.villages is CURATED PER LGA and deliberately
+  # sparse: only Onitsha North has rows, because only Onitsha North was named by a
+  # human (supabase/migrations/20272000000000_locality_villages.sql). An uncurated
+  # LGA is therefore a SUCCESS returning mode=free_text, and the picker switches
+  # to a text input — it is not a 404 and not an empty select.
+  # ---------------------------------------------------------------------------
+  /api/v1/connect/villages:
+    get:
+      operationId: connectVillages
+      summary: Curated villages under a state and local government
+      tags: [Connect]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema: { type: string, maxLength: 80 }
+          example: Anambra
+        - in: query
+          name: lga
+          required: true
+          schema: { type: string, maxLength: 80 }
+          example: Onitsha North
+      responses:
+        '200':
+          description: Village list, alphabetical
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, lga, mode, villages]
+                properties:
+                  state: { type: string }
+                  lga: { type: string }
+                  mode: { type: string, enum: [curated, free_text] }
+                  villages:
+                    type: array
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: { type: string, example: Ogbendida }
+        '400':
+          description: state or lga missing or too long — the body names which field
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   # ╔══════════════════════════════════════════════════════════════════════╗
   # ║ Connect — discovery / swipe / matching / boosts (camelCase responses) ║
@@ -19987,3 +19890,35 @@ paths:
         '403': { description: Missing insurance.reconciliation.resolve }
         '404': { description: "not_found — malformed uuid policy_id OR entry absent" }
         '409': { description: already_reversed }
+  /api/registration/applications/{id}/profile-photo:
+    post:
+      operationId: replaceRegistrationProfilePhoto
+      summary: Replace the signed-in applicant's profile photo after approval
+      description: >
+        Replaces only `media.profilePhoto` for the owner of an approved
+        registration. It does not change application status or other answers.
+        The uploaded object must be a JPEG, PNG, or WebP under the applicant's
+        registration upload namespace.
+      tags: [Registration]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storageKey]
+              properties:
+                storageKey:
+                  type: string
+                  pattern: '^registration/[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$'
+      responses:
+        '200': { description: Profile photo replaced; application status is unchanged }
+        '400': { description: 'Invalid application ID, body, or upload key' }
+        '401': { description: Authentication required }
+        '403': { description: The application or upload belongs to another user }
+        '404': { description: Application or uploaded photo not found }
+        '409': { description: 'Application is not in an approved, binding status' }

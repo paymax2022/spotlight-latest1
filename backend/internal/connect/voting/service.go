@@ -77,11 +77,9 @@ type Service struct {
 	solicitation SolicitationFlagger
 	commission   CommissionRecorder // optional; nil ⇒ realized-profit recording is a no-op
 	// mediaBase is the web app origin used to absolutise stored contest image
-	// paths. Empty ⇒ paths are handed out as stored.
+	// paths and the contestant-photo reader URL. Empty ⇒ paths are handed out
+	// as stored.
 	mediaBase string
-	// photo signs stored contestant-photo object keys back into viewable URLs.
-	// nil ⇒ see SetPhotoSigner.
-	photo photoSigner
 }
 
 // NewService builds the voting service. solicitation may be nil.
@@ -145,12 +143,25 @@ func (s *Service) ListContestsByStatus(ctx context.Context, limit int, statuses 
 	return s.withMediaList(list), err
 }
 
-// GetContest returns one contest.
+// GetContest returns one contest, with its prize ladder attached.
+//
+// The ladder is a second query, and it is attached HERE rather than inside
+// Repository.GetContest because six other callers (Results, FreeVote, PaidVote,
+// ListRoster, FreeVoteAllowanceFor, AdminVote) read a contest for its status and
+// price, or only to prove it exists — none of them renders a prize, so folding the
+// ladder into the repository would make every vote and roster read pay for a query
+// it throws away. A contest with no ladder is normal, not an error: the field stays
+// empty and mobile hides the section.
 func (s *Service) GetContest(ctx context.Context, id string) (*Contest, error) {
 	c, err := s.repo.GetContest(ctx, id)
 	if err != nil {
 		return nil, ErrNotFound
 	}
+	prizes, err := s.repo.ListContestPrizes(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	c.Prizes = prizes
 	return s.withMedia(c), nil
 }
 
@@ -416,7 +427,7 @@ func (s *Service) ListRoster(ctx context.Context, contestID string, includeInact
 	if err != nil {
 		return nil, err
 	}
-	return s.withPhotoList(list), nil
+	return s.withVideoList(s.withSongList(s.withPhotoList(list))), nil
 }
 
 // FreeVoteAllowance reports how many free votes a user has left in a contest.
@@ -458,7 +469,11 @@ func (s *Service) GetContestant(ctx context.Context, contestantID, viewerID stri
 	if e == nil {
 		return nil, ErrNotFound
 	}
-	return s.withPhoto(e), nil
+	// Photos, videos and songs are resolved at this boundary, not in the scan: the
+	// stored value is a route, and only the service knows this deployment's web
+	// origin. Same reason LikeContestant re-reads through here — every caller of
+	// GetContestant must see the identical shape.
+	return s.withVideo(s.withSong(s.withPhoto(e))), nil
 }
 
 // LikeContestant records the caller's like. Idempotent — liking twice is not
@@ -562,7 +577,11 @@ func (s *Service) ResolveShare(ctx context.Context, token string) (*RosterEntry,
 	if e == nil {
 		return nil, ErrShareNotFound
 	}
-	return s.withPhoto(e), nil
+	// The song belongs on the share landing page: the shared link IS how a voter
+	// reaches an artist, and Open Mic's whole point is that the uploaded song is
+	// what gets shared. Still public-safe — only statuses in
+	// publiclyPlayableSongStatuses were ever selected, and the reader re-checks.
+	return s.withVideo(s.withSong(s.withPhoto(e))), nil
 }
 
 // ErrNotContestant is returned when a caller asks for a contestant's supporters
@@ -683,11 +702,46 @@ type Contest struct {
 	// created straight into connect_contests and has no such record).
 	Slug string `json:"slug,omitempty"`
 
+	// PrizeText is the contest's headline "price to be won" — the free text the
+	// admin console writes to public.contests.prize_pool. It has no column of its
+	// own here because the legacy row already owns it and 20261223000000 preserves
+	// id across the two planes, so the mirror row can read it (see prizeTextColumn).
+	// Omitted when empty: mobile hides the whole prize block rather than rendering
+	// an empty section.
+	PrizeText string `json:"prize_text,omitempty"`
+	// Prizes is the per-position ladder from public.voting_contest_prizes, lowest
+	// position first — the structured form of the same promise. Detail reads only:
+	// the list query would need a join or an N+1 to fill it, and a card does not
+	// show the ladder.
+	Prizes []ContestPrize `json:"prizes,omitempty"`
+
 	// Roster/tally summary, populated by the list + detail queries so a client
 	// rendering a contest card does not have to fetch the whole roster to show
 	// "N contestants / M votes" (which would be an N+1 across the list).
 	ContestantCount int   `json:"contestant_count"`
 	TotalVotes      int64 `json:"total_votes"`
+
+	// Locality: where a local contest belongs. '' on every contest that is not
+	// local, and omitted from the payload so an unrelated card gains no keys.
+	// These ride the mirror (20272000000000 carries them into
+	// connect_contests), which is the only table this repository reads.
+	LocalityState   string `json:"locality_state,omitempty"`
+	LocalityLGA     string `json:"locality_lga,omitempty"`
+	LocalityVillage string `json:"locality_village,omitempty"`
+}
+
+// ContestPrize is one row of public.voting_contest_prizes: what finishing at
+// `position` wins. Read ascending by position (Repository.ListContestPrizes),
+// because contest-details.tsx paints the first entry gold and labels it the winner —
+// an unordered read hands the runner-up the top spot and nothing downstream can tell.
+//
+// ValueKobo is nil when the organizer described the prize without pricing it
+// ("a management deal"), which the table explicitly allows; mobile then renders
+// the description alone instead of a made-up amount.
+type ContestPrize struct {
+	Position    int    `json:"position"`
+	Description string `json:"description"`
+	ValueKobo   *int64 `json:"value_kobo,omitempty"`
 }
 
 // Vote mirrors a row of public.connect_votes (immutable). A free vote has

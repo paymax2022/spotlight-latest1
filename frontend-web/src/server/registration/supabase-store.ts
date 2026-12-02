@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { ApiError } from '@/src/lib/api/responses';
 import {
   buildRegistrationSteps,
   getTalentSkillsForContestCategory,
@@ -13,6 +14,7 @@ import {
 } from '@/src/features/registration/validation';
 import { verifyPaystackPayment } from '@/src/server/voting/payment/paystack';
 import { ACCOUNT_PROVIDED_KEYS } from '@/src/features/registration/account-prefill';
+import { derivedLocalityFor } from '@/src/features/registration/locality-fields';
 import {
   findLiveRegistrationForContest,
   RegistrationExistsError,
@@ -27,6 +29,11 @@ import {
   getPersistedContestBySlug,
   getPersistedContestById,
 } from '@/src/server/registration-v2/contest-store';
+import {
+  BINDING_APPLICATION_STATUSES,
+  isSubmissionBinding,
+} from '@/src/features/registration/lock';
+import { ApplicationLockedError } from '@/src/server/registration/errors';
 import type {
   ContestRegistrationDefinition,
   ApplicationStatus,
@@ -104,6 +111,49 @@ export async function getRegistrationDraft(applicationId: string): Promise<Regis
   return rowToDraft(data);
 }
 
+export async function replaceRegistrationProfilePhoto(params: {
+  applicationId: string;
+  userId: string;
+  photo: { previewUrl: string; fileName: string; storageKey: string };
+}): Promise<RegistrationDraft> {
+  const draft = await getRegistrationDraft(params.applicationId);
+  if (!draft) throw new Error('Application not found.');
+  if (draft.userId !== params.userId) throw new Error('Forbidden');
+  if (!isSubmissionBinding(draft.status)) {
+    throw new ApplicationLockedError('A profile photo can only be replaced after approval.');
+  }
+
+  const currentPhoto = draft.formData['media.profilePhoto'];
+  if (
+    currentPhoto &&
+    typeof currentPhoto === 'object' &&
+    'storageKey' in currentPhoto &&
+    currentPhoto.storageKey === params.photo.storageKey
+  ) {
+    return draft;
+  }
+
+  const updatedAt = nowIso();
+  const formData = { ...draft.formData, 'media.profilePhoto': params.photo };
+  const { data, error } = await getSupabase()
+    .from('registrations')
+    .update({ form_data: formData, updated_at: updatedAt })
+    .eq('id', params.applicationId)
+    .eq('user_id', params.userId)
+    .in('status', [...BINDING_APPLICATION_STATUSES])
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to replace registration profile photo: ${error.message}`);
+  }
+  if (!data) {
+    throw new ApplicationLockedError('The application is no longer eligible for a profile photo replacement.');
+  }
+
+  return { ...draft, formData, updatedAt };
+}
+
 export async function saveRegistrationStep(params: {
   applicationId: string;
   stepKey: RegistrationStepKey;
@@ -122,6 +172,15 @@ export async function saveRegistrationStep(params: {
   const draft = await getRegistrationDraft(params.applicationId);
   if (!draft) {
     throw new Error('Application not found.');
+  }
+
+  // CONTEST-LOCK — an approved application is binding: the answers a judge
+  // reviewed are the record of the entry and stop being editable. The refusal
+  // happens BEFORE anything is read or written, so a locked row is never
+  // partially touched. `more_information_requested` is deliberately not
+  // locked — that status is the admin asking for a change.
+  if (isSubmissionBinding(draft.status)) {
+    throw new ApplicationLockedError();
   }
 
   const mergedData = {
@@ -148,6 +207,14 @@ export async function saveRegistrationStep(params: {
     mergedData['derived.isPaidContest'] = lockedContest.isPaid;
     mergedData['derived.allowedTalentSkills'] = getTalentSkillsForContestCategory(lockedContest.contestCategory);
     mergedData['derived.formSchema'] = lockedContest.formSchema || null;
+    // The contest's locality travels with the other derived contest facts, so the
+    // applicant's LGA / village inputs can say which local government the contest
+    // belongs to. Stamped from `lockedContest` — the slug-resolved definition — and
+    // deliberately NOT from the title-matched `selectedContest` below, exactly like
+    // `derived.formSchema`: a coincidental title match must not blank a locality an
+    // operator set on the persisted row. Always four keys, so demoting a village
+    // contest to national clears the hint instead of stranding it on old drafts.
+    Object.assign(mergedData, derivedLocalityFor(lockedContest));
     mergedData['payment.feeAmount'] = lockedContest.registrationFeeNgn || 0;
   }
 
@@ -333,27 +400,6 @@ async function resolveAnyContest(slugOrId: string): Promise<ContestRegistrationD
   return null;
 }
 
-/**
- * Look up a connect_contests.id by slug. Used by reviewRegistrationApplication
- * (AD-003/CS-004) to resolve which contest a registration's photo template
- * (contest_templates.connect_contest_id) should come from. There was no
- * existing slug -> connect_contests.id lookup in this file to reuse —
- * resolveAnyContest above resolves against public.contests / the in-memory
- * catalog, not connect_contests. Returns null (never throws) on any miss or
- * error — an unresolvable contest just means the template resolver is
- * skipped and the caller falls back to the no-template pipeline.
- */
-async function resolveConnectContestId(slug: string | undefined): Promise<string | null> {
-  if (!slug) return null;
-  const { data, error } = await getSupabase()
-    .from('connect_contests')
-    .select('id')
-    .eq('slug', slug)
-    .maybeSingle();
-  if (error || !data) return null;
-  return (data as { id: string }).id;
-}
-
 export async function startRegistrationDraft(params: {
   contestSlug: string;
   userId?: string;
@@ -412,6 +458,9 @@ export async function startRegistrationDraft(params: {
     'derived.isPaidContest': contest.isPaid,
     'derived.allowedTalentSkills': getTalentSkillsForContestCategory(contest.contestCategory),
     'derived.formSchema': contest.formSchema || null,
+    // See saveRegistrationStep: the locality is what makes the injected LGA / village
+    // fields read as "this contest is for Onitsha North" instead of three generics.
+    ...derivedLocalityFor(contest),
     'payment.feeAmount': contest.registrationFeeNgn || 0,
     'payment.paymentStatus': contest.isPaid ? 'pending' : 'waived',
   };
@@ -466,6 +515,14 @@ const CONSENT_RECORD_KEYS = ['media.rightsConfirmed', 'publicProfile.publicVotin
 export async function submitRegistrationApplication(applicationId: string) {
   const draft = await getRegistrationDraft(applicationId);
   if (!draft) throw new Error('Application not found.');
+
+  // CONTEST-LOCK — same rule as the step save: an approved application is
+  // binding, so it cannot be re-submitted either. Without this the row went
+  // straight back to 'submitted', which dropped it out of the roster the
+  // promotion seam had already put it on.
+  if (isSubmissionBinding(draft.status)) {
+    throw new ApplicationLockedError();
+  }
 
   if (['submitted', 'awaiting_payment', 'under_review'].includes(draft.status)) {
     return { success: true, draft, alreadySubmitted: true };
@@ -592,6 +649,33 @@ export async function submitRegistrationApplication(applicationId: string) {
     // losing the audit trail for one submission is a lesser failure than
     // silently rejecting an otherwise-valid submission because of it.
     console.error(`Failed to record registration consent audit rows for ${applicationId}: ${consentError.message}`);
+  }
+
+  // Spec §6: the render starts here, not at approval, so a contestant can be
+  // shown a preview while the reviewer is still queueing — and so the first
+  // approval of a real application is not the first time the pipeline ever
+  // looked at the photograph (which is also where the moderation verdict now
+  // comes from, rather than from a vendor call inside the admin's click).
+  //
+  // Fire-and-forget on purpose. The row above is the applicant's submission and
+  // it has already succeeded: a photo queue that is down, an R2 deployment with
+  // no credentials, or a contest with no template yet must not turn that into a
+  // failed request, so the whole call is detached and its rejection swallowed.
+  // `startPhotoForSubmission` never throws and queues nothing when the
+  // application has no photograph; the check is not duplicated here so there is
+  // one rule for "what is this applicant's photo" in the file.
+  if (nextStatus === 'submitted') {
+    void import('@/src/server/photo-jobs/presentation')
+      .then(({ startPhotoForSubmission }) =>
+        startPhotoForSubmission({
+          registrationId: applicationId,
+          contestSlug: draft.contestSlug ?? null,
+          formData: draft.formData,
+        }),
+      )
+      .catch((err) =>
+        console.warn('[photo-jobs] submission enqueue failed:', err instanceof Error ? err.message : String(err)),
+      );
   }
 
   return { success: true, draft, message: `Your application has been submitted. Reference: ${draft.reference}.` };
@@ -910,7 +994,13 @@ export async function reviewRegistrationApplication(
   input: RegistrationReviewInput,
 ): Promise<RegistrationDraft> {
   const current = await getRegistrationDraft(applicationId);
-  if (!current) throw new Error('Application not found.');
+  // ApiError, not Error: `handleApiError` only lets a message through for an
+  // ApiError, and everything else becomes the route's generic 500 sentence.
+  // "No such application" is not a server fault — the admin needs to know the
+  // row is gone (withdrawn/deleted between list and click) so they reload.
+  if (!current) {
+    throw new ApiError('Application not found.', 404, 'application_not_found');
+  }
 
   const now = nowIso();
   const nextFraudFlags = input.fraudFlags || current.fraudFlags;
@@ -955,7 +1045,17 @@ export async function reviewRegistrationApplication(
     const collectedKeys = new Set(buildRegistrationSteps(current).flatMap((step) => step.fields.map((field) => field.key)));
 
     if (collectedKeys.has('media.rightsConfirmed') && nextFormData['media.rightsConfirmed'] !== true) {
-      throw new Error('Cannot approve: applicant has not confirmed rights to the uploaded materials (media.rightsConfirmed consent missing).');
+      // 409 + code + the remedy, because this refusal is the admin's most
+      // common one and it is entirely resolvable: the applicant has not
+      // ticked the box, so the decision cannot be booked. As a plain Error
+      // this arrived in the console as "Failed to review registration
+      // application" (HTTP 500) and looked like a crash — see
+      // tests/unit/registration/consent-gating.test.ts.
+      throw new ApiError(
+        'Cannot approve: applicant has not confirmed rights to the uploaded materials (media.rightsConfirmed consent missing). Set the application to "More information requested" so the applicant can confirm it.',
+        409,
+        'consent_rights_required',
+      );
     }
     const supportsVoting = current.formData['derived.supportsVoting'] === true;
     if (
@@ -963,77 +1063,83 @@ export async function reviewRegistrationApplication(
       collectedKeys.has('publicProfile.publicVotingConsent') &&
       nextFormData['publicProfile.publicVotingConsent'] !== true
     ) {
-      throw new Error('Cannot approve: applicant has not consented to public voting visibility (publicProfile.publicVotingConsent consent missing).');
+      throw new ApiError(
+        'Cannot approve: applicant has not consented to public voting visibility (publicProfile.publicVotingConsent consent missing). Set the application to "More information requested" so the applicant can confirm it.',
+        409,
+        'consent_voting_visibility_required',
+      );
     }
   }
 
-  // G-IMG / TS-3 (IMG-001/SEC-010): when this decision is one that promotes
-  // the applicant to a public contestant, run their photo through moderation
-  // + background-removal BEFORE any DB write, so a failed/rejected photo
-  // leaves the application entirely untouched (admin can retry the action).
-  // promote_registration_to_contestant() reads
-  // form_data->>'media.photoUrl' (falling back to 'media.headshotUrl')
-  // verbatim into contestants.photo_url — see
-  // supabase/migrations/20260812010000_registration_contestant_seam.sql
-  // line ~104. By rewriting that same key here before the RPC fires, the
-  // RPC's existing COALESCE picks up the processed image with zero SQL
-  // changes.
-  // AD-003/CS-004: contest_templates now has a connect_contest_id bridge
-  // column (supabase/migrations/20270212000000_contest_templates_connect_bridge.sql)
-  // linking it to connect_contests — the table registrations actually
-  // resolve via contest_slug. We resolve the registration's connect_contests
-  // id, then look up an active template for it via
-  // resolveActiveTemplateForContest(). If one is configured (with a
-  // 'contestant' slot), we run the full compositing pipeline
-  // sets one up in the template manager) we fall back to
-  // processContestantPhotoNoTemplate exactly as before. See
-  // src/server/registration/photo-pipeline.ts module doc.
+  // G-IMG / TS-3 (IMG-001/SEC-010): when this decision promotes the applicant to
+  // a public contestant, the photograph is still consulted — but it is no longer
+  // rendered inside this request, and it is no longer written. Both halves of
+  // that change are deliberate (spec §6).
+  //
+  // What happened here before: `processContestantPhoto()` composed the portrait
+  // synchronously and its output was assigned over
+  // `form_data['media.photoUrl']` — the only pointer to the uploaded file. The
+  // original became unrecoverable (no asset row, no object key, nothing to
+  // re-render from), and the value a reader saw stopped telling them which of
+  // the two it was. One column had been asked to be both the input and the
+  // output.
+  //
+  // Something the old comment got wrong, and it is worth recording: since
+  // 20260812020001_contestants_profile_columns.sql:78 the promotion RPC reads
+  // `media.profilePhoto` into `contestants.photo_url`, so the composite written
+  // to `media.photoUrl` never reached the roster any more. The overwrite was
+  // destroying the source image on every approval while presenting the raw
+  // upload — which means dropping it here changes nothing a contestant or an
+  // admin can see. Surfacing the composite is P4's job, through the asset id.
+  //
+  // Now `presentation.ts` decides what a reviewer is looking at, and the row
+  // records the *decision* (`media.presentation`) plus the asset ids beside an
+  // untouched original value. It never calls a vendor: an application without a
+  // job gets one queued and the reviewer is told the portrait is pending, since
+  // an approval that 500s on a Cloudinary timeout loses a decision the admin
+  // already made. Content moderation stays fail-closed — a job whose verdict was
+  // `cancelled` still refuses the approval with 409 `photo_moderation_rejected`;
+  // what changed is that the verdict is read from the job row instead of being
+  // fetched live inside the click.
+  //
+  // The template lookup that used to sit here is gone as a caller, not as a
+  // behaviour: template resolution happens in the registry when the job is
+  // queued (and a contest with no active template queues nothing, rather than
+  // paying six times for a job that cannot succeed), and the operator-facing
+  // answer to "which contests have a template" is
+  // `/api/admin/photo-config-status`.
   if (PROMOTING_STATUSES.includes(input.status)) {
-    const rawPhotoUrl =
-      (nextFormData['media.photoUrl'] as string | undefined) ||
-      (nextFormData['media.headshotUrl'] as string | undefined);
+    const { resolveReviewPhotoOutcome, storedPhotoValueFor } = await import(
+      '@/src/server/photo-jobs/presentation'
+    );
+    const storedPhoto = storedPhotoValueFor(nextFormData);
 
-    if (rawPhotoUrl) {
-      const { processContestantPhoto, processContestantPhotoNoTemplate } = await import(
-        '@/src/server/registration/photo-pipeline'
-      );
-      const { resolveActiveTemplateForContest } = await import(
-        '@/src/server/registration/template-resolver'
-      );
+    if (storedPhoto) {
+      const outcome = await resolveReviewPhotoOutcome({
+        rawPhotoUrl: storedPhoto,
+        registrationId: applicationId,
+        contestSlug: current.contestSlug,
+      });
 
-      let pipelineResult;
-
-      const connectContestId = await resolveConnectContestId(current.contestSlug);
-      const resolvedTemplate = connectContestId
-        ? await resolveActiveTemplateForContest(connectContestId)
-        : null;
-
-      if (resolvedTemplate) {
-        pipelineResult = await processContestantPhoto({
-          rawPhotoUrl,
-          templateUrl: resolvedTemplate.templateUrl,
-          templateWidth: resolvedTemplate.templateWidth,
-          templateHeight: resolvedTemplate.templateHeight,
-          slot: resolvedTemplate.slot,
-        });
-      } else {
-        pipelineResult = await processContestantPhotoNoTemplate(rawPhotoUrl);
-      }
-
-      if (pipelineResult.status === 'rejected') {
+      if (outcome.mode === 'rejected') {
         // IMG-001/SEC-010 content-safety gate: refuse the approval outright
         // rather than silently promoting with no/unsafe photo. The admin
         // sees this as a failed review action and must resolve the photo
         // (e.g. request a new one) before retrying.
-        throw new Error(`Cannot approve: contestant photo failed content moderation (${pipelineResult.reason})`);
+        throw new ApiError(
+          `Cannot approve: contestant photo failed content moderation (${outcome.reason}). Ask the applicant for a different photo — set the application to "More information requested".`,
+          409,
+          'photo_moderation_rejected',
+        );
       }
 
-      // 'ready' or 'fallback' — either way we have a usable URL to promote.
-      if (nextFormData['media.photoUrl'] !== undefined) {
-        nextFormData['media.photoUrl'] = pipelineResult.photoUrl;
-      } else {
-        nextFormData['media.headshotUrl'] = pipelineResult.photoUrl;
-      }
+      // Markers only. `media.photoUrl` keeps its original value in every mode,
+      // which is what lets the asset ledger, a later re-render, and a reader
+      // asking "is this the composite?" all still answer correctly.
+      nextFormData['media.presentation'] = outcome.mode;
+      if (outcome.photoAssetId) nextFormData['media.photoAssetId'] = outcome.photoAssetId;
+      if (outcome.originalAssetId) nextFormData['media.originalAssetId'] = outcome.originalAssetId;
+      if (outcome.reason) nextFormData['media.presentationReason'] = outcome.reason;
     }
   }
 

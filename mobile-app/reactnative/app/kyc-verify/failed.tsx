@@ -27,13 +27,18 @@ const DEFAULT_REASON: Record<string, string> = {
   liveness: "The liveness check didn't pass. Make sure you're in good light, hold still and follow the prompts.",
   facial: "Your selfie didn't match your ID photo closely enough. Try again with a clear, front-facing photo.",
   document: "We couldn't read or verify your document. Retake the photos with all corners in frame and no glare.",
-  aml: "We couldn't complete the screening automatically. Our team can review this manually.",
-  '': "We couldn't verify some of your details. You can try again, or ask us to review it manually.",
+  aml: "We couldn't complete the screening automatically. Check your address details and try again — if it keeps failing, contact support and we'll help you finish.",
+  '': "We couldn't verify some of your details. You can try again, or contact support and we'll help you finish.",
 };
 
 /**
  * K13 — Failed, retry. Never a dead end: a plain reason + a retry that returns
- * to the exact failed step + a manual-review path + contact support.
+ * to the exact failed step + a support path.
+ *
+ * There is deliberately no "request a manual review" hop. Verification is fully
+ * automated (ADR-PR808) and no compliance queue exists, and K11 now reconciles a
+ * settled session and redirects — so routing here to /kyc-verify/pending would
+ * poll a terminal row and bounce straight back to this screen.
  */
 export default function KycFailedScreen() {
   const params = useLocalSearchParams<{ reason?: string; check?: string }>();
@@ -46,9 +51,6 @@ export default function KycFailedScreen() {
     if (check && RETRY_ROUTE[check]) router.replace(RETRY_ROUTE[check]);
     else router.replace('/kyc-verify');
   };
-
-  // Manual-review path: send to pending so compliance can pick it up (no dead end).
-  const requestReview = () => router.replace('/kyc-verify/pending');
 
   const contactSupport = () => {
     Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=KYC verification help`).catch(() => {});
@@ -64,7 +66,7 @@ export default function KycFailedScreen() {
         <View style={styles.helpBox}>
           <LifeBuoy size={16} color={Colors.secondary} strokeWidth={2} />
           <Text style={styles.helpText}>
-            If retrying doesn't work, request a manual review or contact support — we won't leave you stuck.
+            If retrying doesn't work, contact support and we'll help you finish — we won't leave you stuck.
           </Text>
         </View>
       </View>
@@ -72,9 +74,7 @@ export default function KycFailedScreen() {
       <SafeAreaView edges={['bottom']} style={styles.footer}>
         <PrimaryButton label="Try again" onPress={retry} />
         <View style={{ height: Spacing.sm }} />
-        <PrimaryButton label="Request manual review" variant="secondary" onPress={requestReview} />
-        <View style={{ height: Spacing.sm }} />
-        <PrimaryButton label="Contact support" variant="ghost" onPress={contactSupport} />
+        <PrimaryButton label="Contact support" variant="secondary" onPress={contactSupport} />
       </SafeAreaView>
     </SafeAreaView>
   );

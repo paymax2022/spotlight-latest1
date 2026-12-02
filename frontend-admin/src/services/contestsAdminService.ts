@@ -81,10 +81,21 @@ export type ContestCategory =
 export type ContestType =
   | 'online_contest' | 'physical_audition' | 'hybrid_contest'
   | 'public_voting_contest' | 'bootcamp_reality_show' | 'housemate_reality_show'
+  // The Open Mic engine type (`one_beat_one_verse`). Without it the edit builder's
+  // type select has no option for an Open Mic edition, so opening one and saving
+  // rewrites the value the beat/song routes key on.
+  | 'one_beat_one_verse'
   | 'pitch_competition' | 'school_vs_school_contest' | 'regional_contest'
   | 'national_contest' | 'international_entry';
 
-export type RegionScope = 'state' | 'regional' | 'national' | 'international';
+/**
+ * 'lga' and 'village' are the local contest: the whole entry pool is meant to
+ * come from one defined place. Accepted since migration 20272000000000 widened
+ * the column check. Display + filter only — nothing blocks an entry or a vote
+ * for being from elsewhere; /api/admin/contests refuses a local scope that
+ * arrives without its state/LGA(/village), so these two values must be sent.
+ */
+export type RegionScope = 'state' | 'regional' | 'national' | 'international' | 'lga' | 'village';
 
 export interface FullContest {
   id?: string;
@@ -120,6 +131,36 @@ export interface FullContest {
    * the web. Set by uploadContestLogo().
    */
   logoUrl?: string;
+  /**
+   * Contest window, as UTC instants ('2026-12-01T00:00:00.000Z'). These are
+   * public.contests.start_date/end_date, which 20261223000000 mirrors into
+   * connect_contests.opens_at/closes_at — mobile's getVotingWindow refuses votes
+   * outside them, so a contest with no end date is votable forever regardless of
+   * how its deadline reads on the poster. '' means unbounded.
+   *
+   * The form displays the UTC day; sending a bare 'YYYY-MM-DD' is what makes the
+   * end bound land on that day's LAST instant rather than its midnight, so
+   * "ends 24 December" keeps Christmas Eve open.
+   */
+  startDate?: string;
+  endDate?: string;
+  /**
+   * "Price to be won". Free text — contests.prize_pool is TEXT, so a prize can
+   * read "₦500,000 + a management deal". Shaped by /api/v1/contests/:id as
+   * `prizePool` for the web contest page.
+   */
+  prizePool?: string;
+  /**
+   * The locality triple, read back from contests.locality_state/_lga/_village.
+   *
+   * Free text on the server (VARCHAR(80), no village foreign key) so a village
+   * nobody has curated yet still survives; the cascade in the editor offers the
+   * curated list but never deletes a stored name it does not recognise.
+   * '' = not set.
+   */
+  localityState?: string;
+  localityLga?: string;
+  localityVillage?: string;
 }
 
 async function readJsonOrThrow(res: Response, label: string): Promise<Record<string, unknown>> {

@@ -27,6 +27,13 @@ import ContestantStatsCard from '@/features/voting/components/ContestantStatsCar
 import VoteConfirmationSheet from '@/features/voting/components/VoteConfirmationSheet';
 import ShareBottomSheet from '@/features/voting/components/ShareBottomSheet';
 import { formatVoteCount } from '@/features/voting/utils/voteFormatters';
+import { localityLine } from '@/features/voting/utils/rosterLocality';
+import { contestantPhotoUri } from '@/features/voting/utils/contestantPhoto';
+import SongPlayer from '@/features/openmic/components/SongPlayer';
+import ContestantVideo from '@/features/voting/components/ContestantVideo';
+import { contestantVideoSource, resolveReaderAddress } from '@/features/voting/utils/contestantVideo';
+import { isPlayableHttpUrl } from '@/features/openmic/absolute-url';
+import { appOrigin, mediaUrl } from '@/features/openmic/media';
 import type { VotePackage } from '@/features/voting/types/voting.types';
 import { HomeMenuButton } from '@/components/HomeMenu';
 
@@ -60,6 +67,13 @@ export default function ContestantProfileScreen() {
   const [voteOpen, setVoteOpen]   = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl]   = useState<string | undefined>(undefined);
+  /**
+   * The photo address this screen already tried and failed to load. Held as the
+   * url rather than a boolean so moving to another contestant retries: a flag
+   * would keep showing initials for a picture that only failed on the previous
+   * profile.
+   */
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
 
   const { data: contestant, isLoading } = useContestantProfile(contestantId ?? '');
   const toggleLike = useToggleContestantLike(contestantId ?? '');
@@ -78,6 +92,34 @@ export default function ContestantProfileScreen() {
   const qc = useQueryClient();
 
   const sampleUrl = safeMediaUrl(contestant?.mediaUrl);
+  // The picture is the API's answer, not the stored column: since #1172 Go names
+  // frontend-web's contestant-photo reader, which serves the bytes from whichever
+  // plane holds them. That address arrives absolute or root-relative depending on
+  // the deployment's media base, so it gets the same treatment as the song URL
+  // below — this device's origin glued on — and an address there is nothing to
+  // load, or one that 404s, drops to the initials placeholder instead of an
+  // empty hero.
+  const photoUri = contestantPhotoUri(contestant?.photo, appOrigin());
+  // The roster's song address is minted by our own backend, but it still passes
+  // the same allowlist as any other value handed to a native player, and
+  // `mediaUrl` is what turns a root-relative reader path into one this device
+  // can reach — a phone's `localhost` is the phone.
+  const rawSongUrl = mediaUrl(contestant?.songUrl);
+  const songUrl = rawSongUrl && isPlayableHttpUrl(rawSongUrl) ? rawSongUrl : null;
+  /**
+   * The uploaded video profile, in the form a player can be aimed at.
+   *
+   * Same arrangement as the song above: the Go roster has already decided whether the
+   * stored value is loadable and left it empty when it is not, so an absent source
+   * here means "this contestant has no clip", and the section below renders nothing
+   * rather than a player pointed at a 404. `appOrigin()` is needed because the reader
+   * address arrives root-relative on a deployment with no media base configured, and
+   * this device's origin is the only thing that can complete it.
+   */
+  const videoSource = contestantVideoSource(contestant?.videoUrl, appOrigin());
+  // The still under the play button is the picture the hero above already draws, so
+  // it goes through the same check and a key that would not load is left out.
+  const videoPoster = resolveReaderAddress(contestant?.photo, appOrigin());
   const openSample = async () => {
     if (!sampleUrl) return;
     const ok = await Linking.canOpenURL(sampleUrl).catch(() => false);
@@ -151,6 +193,10 @@ export default function ContestantProfileScreen() {
   // only truthful for the second one. Substituting a zero allowance would show a
   // countdown to a date the server never sent.
   const displayPackages: VotePackage[] = packages ?? [];
+  // Where they are from, most specific part first. On a local contest the quarter is
+  // what a voter is checking, and the state on its own is what a roster from before
+  // the village tier can offer.
+  const locality = localityLine(contestant);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -194,8 +240,14 @@ export default function ContestantProfileScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         {/* Hero image */}
         <View style={styles.heroWrap}>
-          {contestant.photo ? (
-            <Image source={{ uri: contestant.photo }} style={styles.heroImage} resizeMode="cover" />
+          {photoUri && photoUri !== failedPhoto ? (
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.heroImage}
+              resizeMode="cover"
+              accessibilityLabel={contestant.name}
+              onError={() => setFailedPhoto(photoUri)}
+            />
           ) : (
             <View style={[styles.heroImage, styles.heroPh]}>
               <Text style={styles.heroInitial}>{contestant.name.charAt(0)}</Text>
@@ -222,10 +274,10 @@ export default function ContestantProfileScreen() {
             </View>
             <Text style={styles.realName}>{contestant.name}</Text>
             <View style={styles.tagsRow}>
-              {contestant.state && (
+              {locality && (
                 <View style={styles.tag}>
                   <MapPin size={12} color={Colors.onSurfaceVariant} strokeWidth={2} />
-                  <Text style={styles.tagText}>{contestant.state}</Text>
+                  <Text style={styles.tagText}>{locality}</Text>
                 </View>
               )}
               {contestant.category && (
@@ -258,11 +310,42 @@ export default function ContestantProfileScreen() {
             )}
           </View>
 
+          {/* The video profile the applicant could hand in with their entry, played
+              where the voter already is. Above the bio on purpose: it is the reason a
+              contest asks for one, and "Performance sample" below is still only a link
+              that leaves the app. */}
+          {videoSource && (
+            <View style={[styles.section, shadow1]}>
+              <Text style={styles.sectionTitle}>Video profile</Text>
+              <ContestantVideo
+                source={videoSource}
+                poster={videoPoster}
+                label={`${contestant.stageName ?? contestant.name} — uploaded with their entry`}
+              />
+            </View>
+          )}
+
           {/* Bio */}
           {contestant.bio && (
             <View style={[styles.section, shadow1]}>
               <Text style={styles.sectionTitle}>About</Text>
               <Text style={styles.bio}>{contestant.bio}</Text>
+            </View>
+          )}
+
+          {/* The finished song, for voters and for the artist themselves.
+              Rendered on the URL alone: the Go roster leaves `song_url` empty
+              for a draft upload and for every moderated state, so an absent
+              address here means "the server has not published audio", not
+              "the player is broken". */}
+          {songUrl && (
+            <View style={[styles.section, shadow1]}>
+              <Text style={styles.sectionTitle}>Their song</Text>
+              <SongPlayer
+                url={songUrl}
+                kind="song"
+                label={`${contestant.stageName ?? contestant.name} — official beat entry`}
+              />
             </View>
           )}
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { errorResponse, handleApiError } from '@/src/lib/api/responses';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getEffectiveVisibility } from '@/src/server/voting/visibility.service';
+import { resolveContestantVideoUrl } from '@/src/lib/storage/contestant-video';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,6 +31,7 @@ export async function GET(
         stage_name,
         bio,
         photo_url,
+        video_url,
         category,
         state,
         media_url,
@@ -77,6 +79,12 @@ export async function GET(
     // the same redaction /api/leaderboard/[contestId] (VV-007) and
     // /api/vote-page (D-004) apply. Fields are omitted, not nulled, so a
     // caller can't distinguish "hidden" from "zero".
+    const votePageOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.spotlightng.com';
+    const videoUrl = resolveContestantVideoUrl(
+      (enrollment as any).video_url,
+      `${votePageOrigin}/api/v1/contestants/${(enrollment as any).id}/video`,
+    );
+
     return NextResponse.json({
       id: enrollment.id,
       contestId,
@@ -85,6 +93,10 @@ export async function GET(
       category: (enrollment as any).category || null,
       state: (enrollment as any).state || null,
       photoUrl: (enrollment as any).photo_url || null,
+      // Resolved, not raw: what the row holds is an upload key or blob that only
+      // this app's reader (`/api/v1/contestants/<id>/video`) can turn into a
+      // playable address. Omitted when the contestant never uploaded one.
+      ...(videoUrl ? { videoUrl } : {}),
       bio: (enrollment as any).bio || null,
       socialLinks: {},
       highlights: [],
