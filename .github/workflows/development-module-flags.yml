@@ -230,8 +230,11 @@ jobs:
             echo "::error::backend did not restart (started_at unchanged or unreachable)"; exit 1
           fi
           if [ "$DISABLE" != "true" ] && grep -qx FEATURE_KYC_VERIFY_ENABLED flags.txt; then
-            code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$BACKEND_URL/api/finance/admin/kyc/review-queue")
-            echo "  GET /api/finance/admin/kyc/review-queue -> $code (404 = still unregistered)"
+            # routing-rules (not review-queue): ADR-PR808 removed the manual-review
+            # endpoints, so the mounted member of this admin group is what proves the
+            # KYC admin routes registered. Unauthenticated -> 401 from RBAC, not 404.
+            code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$BACKEND_URL/api/finance/admin/kyc/routing-rules")
+            echo "  GET /api/finance/admin/kyc/routing-rules -> $code (404 = still unregistered)"
             [ "$code" = "404" ] && { echo "::error::KYC admin routes still not registered"; exit 1; }
           fi
           echo "  backend restarted"

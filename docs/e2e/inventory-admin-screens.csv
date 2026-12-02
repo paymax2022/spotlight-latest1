@@ -175,17 +175,6 @@ route_path,file,layout_group,has_loading_state,has_error_state,dynamic
 /admin/featured-placement/[id],frontend-admin/app/admin/featured-placement/[id]/page.tsx,admin,no,no,yes
 /admin/finance,frontend-admin/app/admin/finance/page.tsx,admin,no,no,no
 /admin/finance/disputes,frontend-admin/app/admin/finance/disputes/page.tsx,admin,no,no,no
-/admin/finance/kyc,frontend-admin/app/admin/finance/kyc/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify,frontend-admin/app/admin/finance/kyc-verify/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/aml,frontend-admin/app/admin/finance/kyc-verify/aml/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/audit,frontend-admin/app/admin/finance/kyc-verify/audit/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/cases/[id],frontend-admin/app/admin/finance/kyc-verify/cases/[id]/page.tsx,admin,no,no,yes
-/admin/finance/kyc-verify/events,frontend-admin/app/admin/finance/kyc-verify/events/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/fraud,frontend-admin/app/admin/finance/kyc-verify/fraud/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/profile,frontend-admin/app/admin/finance/kyc-verify/profile/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/provider-health,frontend-admin/app/admin/finance/kyc-verify/provider-health/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/routing,frontend-admin/app/admin/finance/kyc-verify/routing/page.tsx,admin,no,no,no
-/admin/finance/kyc-verify/thresholds,frontend-admin/app/admin/finance/kyc-verify/thresholds/page.tsx,admin,no,no,no
 /admin/finance/transactions,frontend-admin/app/admin/finance/transactions/page.tsx,admin,no,no,no
 /admin/finance/transactions/[id],frontend-admin/app/admin/finance/transactions/[id]/page.tsx,admin,no,no,yes
 /admin/finance/transfers,frontend-admin/app/admin/finance/transfers/page.tsx,admin,no,no,no

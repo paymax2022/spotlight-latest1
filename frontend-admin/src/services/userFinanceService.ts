@@ -1,5 +1,4 @@
 import { adminApiBase, authHeaders, readOrThrow } from './usersService';
-import { operationKey } from './idempotency';
 
 /**
  * Per-user finance reads/actions for the admin user profile. Backend:
@@ -51,28 +50,6 @@ export async function getUserKyc(
     status: String(payload.status ?? ''),
     openCaseId: typeof payload.openCaseId === 'string' ? payload.openCaseId : null,
   };
-}
-
-// A KYC decision moves the user's tier (and money limits), so it carries an
-// operation-identity Idempotency-Key like kycAdminService's decisions.
-async function decide(caseId: string, action: 'approve' | 'reject', body?: unknown): Promise<boolean> {
-  const res = await fetch(`${financeBase()}/kyc/cases/${enc(caseId)}/${action}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { ...authHeaders(), 'Idempotency-Key': operationKey('kyc', action, caseId) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  // The Go kycverify handlers reply 200 {"status": "<SessionStatus>"} with no
-  // `success` field, so success is the HTTP status alone.
-  return res.ok;
-}
-
-export async function approveKycCase(caseId: string, reason: string): Promise<boolean> {
-  return decide(caseId, 'approve', { reason });
-}
-
-export async function rejectKycCase(caseId: string, reason: string): Promise<boolean> {
-  return decide(caseId, 'reject', { reason });
 }
 
 export async function getUserTier(
