@@ -12,7 +12,7 @@ import (
 // the rest in registration order when failover is on; preferred overrides default;
 // failover off yields a single provider.
 func TestFailoverOrder(t *testing.T) {
-	names := []string{"paystack", "monnify"}
+	names := []string{"paystack", "secondary"}
 	cases := []struct {
 		name      string
 		def       string
@@ -20,11 +20,11 @@ func TestFailoverOrder(t *testing.T) {
 		failover  bool
 		want      []string
 	}{
-		{"default first, failover on", "paystack", "", true, []string{"paystack", "monnify"}},
-		{"default monnify, failover on", "monnify", "", true, []string{"monnify", "paystack"}},
-		{"preferred overrides default", "paystack", "monnify", true, []string{"monnify", "paystack"}},
+		{"default first, failover on", "paystack", "", true, []string{"paystack", "secondary"}},
+		{"default secondary, failover on", "secondary", "", true, []string{"secondary", "paystack"}},
+		{"preferred overrides default", "paystack", "secondary", true, []string{"secondary", "paystack"}},
 		{"failover off → single", "paystack", "", false, []string{"paystack"}},
-		{"unknown preferred falls back to default", "paystack", "wema", true, []string{"paystack", "monnify"}},
+		{"unknown preferred falls back to default", "paystack", "wema", true, []string{"paystack", "secondary"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestInitiatePayoutFailover_DefaultErrorsThenNext(t *testing.T) {
 	reg := NewRegistry(
 		Config{DefaultProvider: "paystack", FailoverEnabled: true},
 		&erroringProvider{name: "paystack"},
-		NewMock("monnify"),
+		NewMock("secondary"),
 	)
 	res, err := reg.InitiatePayoutFailover(context.Background(), "",
 		provider.RecipientRequest{AccountName: "Ada", AccountNumber: "0123456789", BankCode: "058"},
@@ -80,8 +80,8 @@ func TestInitiatePayoutFailover_DefaultErrorsThenNext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected failover success, got %v", err)
 	}
-	if res.Provider != "monnify" {
-		t.Fatalf("chosen provider=%q, want monnify", res.Provider)
+	if res.Provider != "secondary" {
+		t.Fatalf("chosen provider=%q, want secondary", res.Provider)
 	}
 	if res.FailoverFrom != "paystack" {
 		t.Fatalf("failover_from=%q, want paystack", res.FailoverFrom)
@@ -93,7 +93,7 @@ func TestInitiatePayoutFailover_BothFail(t *testing.T) {
 	reg := NewRegistry(
 		Config{DefaultProvider: "paystack", FailoverEnabled: true},
 		&erroringProvider{name: "paystack"},
-		&erroringProvider{name: "monnify"},
+		&erroringProvider{name: "secondary"},
 	)
 	_, err := reg.InitiatePayoutFailover(context.Background(), "",
 		provider.RecipientRequest{AccountNumber: "0123456789", BankCode: "058"},
@@ -109,13 +109,13 @@ func TestInitiatePayoutFailover_NoFailoverStopsAtDefault(t *testing.T) {
 	reg := NewRegistry(
 		Config{DefaultProvider: "paystack", FailoverEnabled: false},
 		&erroringProvider{name: "paystack"},
-		NewMock("monnify"),
+		NewMock("secondary"),
 	)
 	_, err := reg.InitiatePayoutFailover(context.Background(), "",
 		provider.RecipientRequest{AccountNumber: "0123456789", BankCode: "058"},
 		nil, 500_000, "bt-ref-3", "test")
 	if err == nil {
-		t.Fatal("expected error: failover disabled, default failed, must not try monnify")
+		t.Fatal("expected error: failover disabled, default failed, must not try secondary")
 	}
 }
 
@@ -125,7 +125,7 @@ func TestMockChosenProviderRecorded(t *testing.T) {
 	reg := NewRegistry(
 		Config{DefaultProvider: "paystack", FailoverEnabled: true},
 		NewMock("paystack"),
-		NewMock("monnify"),
+		NewMock("secondary"),
 	)
 	res, err := reg.InitiatePayoutFailover(context.Background(), "",
 		provider.RecipientRequest{AccountNumber: "0123456789", BankCode: "058"},

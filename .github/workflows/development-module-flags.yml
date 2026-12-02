@@ -133,7 +133,7 @@ jobs:
               "no KYC provider (DOJAH_SECRET_KEY, or SMILEID_PARTNER_ID+SMILEID_API_KEY, or YOUVERIFY_TOKEN) is set");
             need("KYC_VERIFY", b64of32("KYC_PII_ENC_KEY"), "KYC_PII_ENC_KEY missing or not base64 of exactly 32 bytes");
             need("WALLET", has("PAYSTACK_SECRET_KEY"), "PAYSTACK_SECRET_KEY is not set");
-            need("BANK_TRANSFERS", has("PAYSTACK_SECRET_KEY") && has("MONNIFY_SECRET_KEY"), "PAYSTACK_SECRET_KEY and MONNIFY_SECRET_KEY must both be set");
+            need("BANK_TRANSFERS", has("PAYSTACK_SECRET_KEY"), "PAYSTACK_SECRET_KEY is not set");
             need("ASSOCIATIONS", has("ASSOC_CARD_SIGNING_SECRET"), "ASSOC_CARD_SIGNING_SECRET is not set (boot would log.Fatalf unless APP_ENV is exactly development)");
             need("ARENA", ["THEORY","PRACTICAL","FIRSTAID"].some((s) => b64of32("ARENA_SIGNING_SEED_" + s)), "no ARENA_SIGNING_SEED_THEORY|PRACTICAL|FIRSTAID that is base64 of 32 bytes");
             need("MAPS", has("MAPS_GOOGLE_KEY"), "MAPS_GOOGLE_KEY is not set");

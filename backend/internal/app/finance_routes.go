@@ -77,7 +77,6 @@ import (
 	"spotlight/backend/internal/provider/cac"
 	"spotlight/backend/internal/provider/disbursement"
 	"spotlight/backend/internal/provider/dojah"
-	"spotlight/backend/internal/provider/monnify"
 	"spotlight/backend/internal/provider/paystack"
 	"spotlight/backend/internal/realtor"
 	"spotlight/backend/internal/referral/commissionsplit"
@@ -272,14 +271,9 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 	if cfg.PaystackSecretKey != "" {
 		paystackDisb = paystack.NewWithBaseURL(cfg.PaystackSecretKey, cfg.PaystackBaseURL)
 	}
-	var monnifyDisb providerInterfaces.DisbursementProvider
-	if cfg.MonnifyAPIKey != "" && cfg.MonnifySecretKey != "" {
-		monnifyDisb = monnify.New(cfg.MonnifyAPIKey, cfg.MonnifySecretKey, cfg.MonnifyContractCode, cfg.MonnifyWebhookSecret, cfg.MonnifyProd)
-	}
 	disbRegistry := disbursement.NewRegistry(
 		disbursement.Config{DefaultProvider: cfg.TransferProviderDefault, FailoverEnabled: cfg.TransferFailoverEnabled},
 		disbursement.NewLive("paystack", paystackDisb),
-		disbursement.NewLive("monnify", monnifyDisb),
 	)
 
 	xferSvc := transfers.NewService(pool, ledgerSvc, tiersSvc, paymentProvider, disbRegistry)
@@ -982,18 +976,6 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 
 	if webhookHandler != nil {
 		r.POST("/api/webhooks/paystack/go", webhookHandler.Handle)
-	}
-	// Monnify disbursement/collection webhooks — unauthenticated + signature
-	// verified inside the handler. Settles via the same provider-routed path
-	// (keyed by provider_transfer_ref / funding_reference).
-	// Mounted ONLY when a real Monnify client is configured: ProviderByName
-	// falls back to a deterministic mock whose verifier accepts the literal
-	// signature "mock", which would let forged webhooks fund/settle payouts.
-	if monnifyDisb != nil {
-		if disb, ok := xferSvc.ProviderByName("monnify"); ok {
-			monnifyWH := webhooks.NewMonnifyHandler(disb, xferSvc)
-			r.POST("/api/webhooks/monnify/go", monnifyWH.Handle)
-		}
 	}
 
 	// Gated by FEATURE_UTILITY_BILLS_ENABLED inside RegisterUtilityBills (no flag,
@@ -1712,10 +1694,10 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 
 		// Real-time bank account verification on AddBankAccount (soft-fail if no
 		// provider answers). With FEATURE_BANK_ACCOUNT_NAME_MATCH on, name-enquiry
-		// is Monnify first with Paystack as the fallback (only configured clients —
-		// see nameEnquiryResolver); off, it is Paystack alone, exactly as before.
+		// goes through the resolver (only configured clients — see
+		// nameEnquiryResolver); off, it is Paystack alone, exactly as before.
 		if cfg.FeatureBankAccountNameMatch {
-			if nameEnquiry := newNameEnquiryResolver(monnifyDisb, paystackDisb); nameEnquiry != nil {
+			if nameEnquiry := newNameEnquiryResolver(paystackDisb); nameEnquiry != nil {
 				restaurantSvc = restaurantSvc.WithDisbursementProvider(nameEnquiry)
 			}
 		} else if paystackDisb != nil {

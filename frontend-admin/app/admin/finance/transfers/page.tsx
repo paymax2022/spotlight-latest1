@@ -18,7 +18,7 @@ import { StatusBadge, ProviderBadge } from './statusBadge';
 import { Page, colors } from '@/components/ui/vuexy';
 
 const STATUSES: Array<'' | TransferStatus> = ['', 'funds_reserved', 'awaiting_funding', 'funded', 'provider_initiated', 'successful', 'failed', 'reversed'];
-const PROVIDERS: Array<'' | TransferProvider> = ['', 'paystack', 'monnify'];
+const PROVIDERS: Array<'' | TransferProvider> = ['', 'paystack'];
 const TYPES = ['', 'wallet_to_wallet', 'wallet_to_bank', 'bank_to_bank'] as const;
 
 function HealthStrip({ health }: { health: ProviderHealth[] }) {
@@ -71,7 +71,7 @@ export default function TransfersAdminPage() {
     <Page style={{ padding: '0.5rem 0.5rem 2rem' }}>
       <PageHeader
         title="Transfers"
-        subtitle="Outbound transfers across Paystack / Monnify (wallet→bank, bank→bank, wallet→wallet). Amounts in kobo → Naira. RBAC: finance.admin.transfers."
+        subtitle="Outbound transfers via Paystack (wallet→bank, bank→bank, wallet→wallet). Amounts in kobo → Naira. RBAC: finance.admin.transfers."
         action={<button onClick={() => void load()} style={btn()}>Refresh</button>}
       />
 

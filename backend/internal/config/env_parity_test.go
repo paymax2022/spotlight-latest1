@@ -25,20 +25,6 @@ func TestMocksAllowed_OnlyDevelopmentClass(t *testing.T) {
 	}
 }
 
-func TestValidate_BankTransfersDoNotNeedMonnifyWithPaystackDefault(t *testing.T) {
-	c := base(true)
-	c.FeatureBankTransfersEnabled = true
-	c.PaystackSecretKey = "sk_live_fixture"
-	c.TransferProviderDefault = "paystack"
-	if err := c.Validate(); err != nil {
-		t.Fatalf("paystack-default bank transfers must not require Monnify: %v", err)
-	}
-	c.TransferProviderDefault = "monnify"
-	if err := c.Validate(); err == nil {
-		t.Fatal("monnify as default provider must still require MONNIFY_SECRET_KEY")
-	}
-}
-
 func TestValidate_StagingIsFatalOnMockOrMissingSecret(t *testing.T) {
 	cases := map[string]func(*Config){
 		"associations": func(c *Config) { c.FeatureAssociationsEnabled = true },

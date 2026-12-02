@@ -69,8 +69,8 @@ func newLiveLedgerService(pool *pgxpool.Pool) *ledger.Service {
 }
 
 // mockRegistry wires a deterministic offline disbursement provider named
-// "paystack" — the bank_transfers.provider CHECK only admits
-// ('paystack','monnify'), so the mock carries a real provider's name.
+// "paystack" — the bank_transfers.provider CHECK only admits the historical
+// provider values, so the mock carries a real provider's name.
 func mockRegistry() *disbursement.Registry {
 	return disbursement.NewRegistry(
 		disbursement.Config{DefaultProvider: "paystack", FailoverEnabled: false},
