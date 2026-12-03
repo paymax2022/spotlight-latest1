@@ -924,8 +924,28 @@ wrong reason: the gate said "nothing verified this tree" while CI said "the spec
 statement was about `d99186454`'s content. **Do not read CI's state out of a gate reason** — and do not read
 a red required lane as a verdict about your diff without opening its log. The recovery that worked is
 `gh workflow run release.yml --repo paymax2022/spotlight-latest1 --ref main` (`--ref` takes a branch or
-tag name, not a SHA), which is run `47004283234` above; hardening the gate — a second, commit-keyed read
-before declaring an absence — is still open.
+tag name, not a SHA), which is run `47004283234` above.
+
+**The hardening that sentence left open landed while it was being written: PR #1237, squash `0811ec83a`,
+01:58:49Z.** `harvest_run_ids()` reads the run ids that workflow check-runs already print in their own
+`html_url` (`…/actions/runs/<run id>/job/<job id>`) — the same rows predicate #1 fetches at +0 s, so the
+repair costs nothing to source — and `find_missing_runs()` then asks `GET /repos/<repo>/actions/runs/{id}`,
+a primary-key read that never touches the index-backed `actions/runs?head_sha=` query that went blind for
+`0b84626b4`. It runs only while `latest_run(runs, CI_WORKFLOW)` is None, so a release whose list answers
+normally makes zero extra requests, and it decides nothing by itself: the recovered rows go through
+`latest_run`'s existing `path ==` and `event == "push"` filters, a row whose `head_sha` is not this commit is
+dropped, and an unreadable one is logged and dropped rather than granting a verdict. What it prints is
+`recovered run(s) the head_sha query did not list: #<id> <path> <status>/<conclusion>`. The gate suite was
+re-run here at 02:02:18Z against main's tip blobs and reports
+`ok — release-gates verdict logic pinned (14 required checks, 38 tree-reuse cases, 19 corroboration cases)`.
+Two of those nineteen are the ones worth reading: with no id fetcher available a blind list **still halts**
+the release, so this is an added proof rather than a loosened one, and a harvested `pull_request` `ci.yml`
+run cannot stand in for the push. Per-id caching keeps the cost bounded and does not freeze a moving fact —
+ids of runs the gate does not read are asked once, while `ci.yml` and `integration-verify` are re-read every
+poll, which is the `find_reusable` bug that cost train `46674958984` ten minutes, pinned this time. Landing
+proved by blob rather than message: `scripts/ci/release-gates.py` `710c9918d8…` and
+`scripts/ci/test-release-gates.py` `4688a52236…` are identical between head `f8db9e4b4` and `0811ec83a`
+(parent `56efe2eac`), two files, +315/−6.
 
 **A train can complete `success` and ship nothing, and #1234's did.** Train `47009332990` (the push of
 `a03ef02be`) finished `completed/success` at 01:24:46Z — and its canonical record, the
@@ -958,8 +978,13 @@ whose outcome job `143932810732` then printed
 `f3f293cec verdict=superseded development=not-attempted staging=not-attempted production=not-attempted` —
 the same shape as `47009332990` above, and the second proof on this one night that a green run and a
 deployed release are different claims. Train `47011123485` (`ba96adce7`) and `47012204913` (`6f3377ac5`)
-were cancelled outright, at 01:23:28Z and 01:31:15Z. The carrier for everything in this section is now
-train **`47012230710`** (`56efe2eac`), and the only way to know what it shipped is that same
+were cancelled outright, at 01:23:28Z and 01:31:15Z. **And the cascade did not stop there:** PR #1237's
+merge at 01:58:49Z moved the tip to `0811ec83a`, which cancelled `47012230710`'s push
+`integration-verify` (`47012230674`, `completed/cancelled` at 01:59:09Z) after **all fourteen** of
+`56efe2eac`'s required contexts had reached `completed/success` — predicate #2 was the only gate still open,
+27m55s into a run that takes 30–47 min. That is the fifth train of the night to ship nothing, and it is the
+cost of merging anything while a train is mid-gate. The carrier is now train **`47015980832`**
+(`0811ec83a`), and the only way to know what it shipped is that same
 `release outcome (per environment)` annotation — never the run-level `success`.
 
 **Row 13's client half landed as PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice,
