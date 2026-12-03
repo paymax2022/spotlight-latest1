@@ -733,11 +733,13 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   **This is the bullet the deploy overtook.** Train `46919011753` shipped production at 16:22:25Z, and
   the live binary has reported a post-removal tree at every read since: `0b84626b4` at 02:13:22Z
   (`started_at 00:42:06Z`, `uptime_seconds 5476` — the two add up to the same minute), and
-  **`5d00e9e2c` now**, read 16:01:37Z as `started_at 12:16:00Z`, `uptime_seconds 13538`, with the Go
-  host, the Railway BFF and the cPanel proxy all reporting that one commit. `c6cc15ed6` is an ancestor
-  of each (`0b84626b4` via `a3f958631`, `5d00e9e2c` direct; `merge-base --is-ancestor` rc 0 both), and
-  the same census — `git ls-tree -r --name-only <ref> -- backend | grep -ci monnify` — is **0** at
-  `0b84626b4`, at `5d00e9e2c` and at the current tip `3609c35a1`, where it is **2** at `f3b5b4142`; and
+  **`3609c35a1` at the newest read** — 16:53:14Z, `started_at 16:25:30Z`, `uptime_seconds 1637` — after
+  `5d00e9e2c` at 16:01:37Z (`started_at 12:16:00Z`, `uptime_seconds 13538`), with the Go host, the
+  Railway BFF and the cPanel proxy reporting one commit at each read. `c6cc15ed6` is an ancestor
+  of each (`0b84626b4` via `a3f958631`, `5d00e9e2c` and `3609c35a1` direct; `merge-base --is-ancestor`
+  rc 0 for all three), and the same census — `git ls-tree -r --name-only <ref> -- backend | grep -ci monnify`
+  — is **0** at `0b84626b4`, at `5d00e9e2c`, at `3609c35a1` (shipped to production by its own train at
+  16:25:30Z) and at main's `3a4625f21`, where it is **2** at `f3b5b4142`; and
   `POST /api/webhooks/monnify/go` on the production Go host answers **404 `No API route matches`** while
   `/api/webhooks/paystack/go` answers **401** in the same sweep, so the 404 is a removed route and not a
   dead app. **Ask 3 is live where money moves.** What changes is §6.8's urgency, not its existence: all
@@ -1032,12 +1034,60 @@ at 08:57:17Z because #1239 landed 12 minutes into its gate, while `30c77b8bf` (#
 `5d00e9e2c` (#1241, `47099241975`) each closed `verdict=proceed … production=shipped` at 09:38:44Z and
 12:17:00Z. A fourth, `3609c35a1` (#1242), merged at 16:00:52Z and its train `47145501722` was still
 mid-gate when this paragraph was written at 16:02Z — which is exactly why this docs branch was not merged
-into that window.
+into that window. **The fourth train closed the same way.** `47145501722` reached `completed/success` at
+16:26:33Z, and its `release outcome (per environment)` job `144410412143` printed
+`3609c35a1 verdict=proceed development=shipped staging=shipped production=shipped`, with
+`migrate production database / supabase db push (production)`, `deploy Production (backend)`,
+`deploy Production (frontend-web)`, `deploy Production (frontend-admin)` and three
+`smoke Production (…, true)` legs all `completed/success`. Production has answered `3609c35a1` on the Go
+host, the Railway BFF and www alike since `started_at 2026-12-03T16:25:30Z`.
+
+**The merge waited, and the wait was one notch more conservative than the mechanism requires.** The guard
+was three fresh reads inside one command — main's tip unchanged, fourteen required contexts green on the
+head, zero non-completed push runs — and the third held: the *train* had closed at 16:26:33Z, but
+`3609c35a1`'s companion push `integration-verify` (`47145501836`) was still in flight. It closed
+`completed/success` at 16:50:20Z, 49 minutes after it started, and #1240 merged 26 seconds later as
+`3a4625f21` (parent `3609c35a1`, one file, blob `9a9dc1ad57…` identical to the PR head). That landing is
+the repo's first pure-docs push since the `paths-ignore` filter arrived in `7682992e2` (#1189) — a
+file-list scan of every `main` commit since 2026-12-01 found **0** others whose paths were all `.md` or
+under `docs/` — so it answers a question this section previously could only argue: a docs-only push to main
+starts `Release (main → development, staging, production)`, `security`, `CI (Zero-Billing Optimized)` and a
+*skipped* `Deploy to Namecheap cPanel (SSH)`, but **no `CI — CLAUDE.md gates` (ci.yml) and no
+`integration-verify` run** — neither name appears in `3a4625f21`'s run list. Two consequences, both
+measured rather than inferred. First, `6f3377ac5` (#1230) was never docs-only — it carried
+`.github/workflows/deploy-cpanel.yml` and `scripts/prod-payment-recheck.sh` beside the markdown, which is
+why it started a verify run and got it cancelled; a genuinely docs-only merge cannot enter that
+ref-scoped group and therefore cannot cancel the run inside it, so what the wait bought here was an intact
+predicate-#2 record for `3609c35a1`, not a prevented cancellation. Second, "docs-only" is not free on
+Actions minutes, and it is not immune either: `ci-optimized.yml` has no paths filter, so it runs its lanes
+for a markdown change, and `3a4625f21`'s `security` run (`47155450409`) ended `completed/cancelled` because
+#1243 (`1ef351f31`) reached `main` at 16:56:29Z and `security.yml` sets `cancel-in-progress: true` on group
+`security-${{ github.workflow }}-${{ github.ref }}`. `CI (Zero-Billing Optimized)` still closed
+`completed/success`, and so did the train — for a reason worth separating from the `verdict=superseded`
+rows above: `release.yml` declares **no `concurrency:` block at all**, so GitHub never cancels a running
+train. `superseded` is a verdict `release-gates.py` computes when it sees a later `main` commit; it is not a
+cancellation, and the two mechanisms are independent.
+
+**The docs train printed the predicted verdict.** Run `47155451052` closed `completed/success` with 10 jobs
+— not 22, because a `noop_docs_only` gate skips every matrix leg and a skipped leg never expands — and its
+`release outcome (per environment)` job `144432235231` (started 16:56:50Z, completed 16:57:03Z) carries the
+notice
+`3a4625f21 verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted`.
+That is the `all_docs()` arm of `scripts/ci/release-gates.py` running against a
+real push, not the offline replay of it quoted earlier in this section. And nothing shipped: at 16:57:46Z,
+after that close, the Go host, www and the Railway BFF all still answer `commit 3609c35a1…` with the *same*
+`started_at 2026-12-03T16:25:30Z` and `uptime_seconds` grown from 1637 to 1936. The process was never
+restarted, so "merging a docs-only PR deploys nothing" is now a measurement rather than a reading of the
+gate source.
 
 **The post-deploy recheck is a one-line diff.** `bash scripts/prod-payment-recheck.sh` run 16:01:37→16:02:10Z,
 against the same script blob as the 01:43:46Z sweep (`diff -q` clean), 47 lines each, and `diff -u` yields
-**one hunk**: build identity `0b84626b4` → `5d00e9e2c`. Every other verdict survived two more production
-releases and a production migration — `monnify/go` **404** against `paystack/go` **401**, restaurant and
+**one hunk**: build identity `0b84626b4` → `5d00e9e2c`. The sweep was run a third time at 16:53:14Z, after
+`3609c35a1` shipped — rc 0, 47 lines, empty stderr, and again **exactly one hunk** against the 16:01Z file:
+`5d00e9e2c` → `3609c35a1`. Two production releases and a production migration apart, nothing else in the
+47-line board moved, which is the acceptance evidence for asks 1–3 rather than an argument from commit
+messages. Every other verdict held across both diffs — `monnify/go` **404** against `paystack/go` **401**,
+restaurant and
 estate initiate **401** on Go, www and the Railway BFF, paid/initiate 404 `Vote package not found or
 inactive` for a nil package and 404 `Contestant not found` for a real active one (three live packages:
 10/50/100 votes at 1000/5000/10000), `contestantCount: 0` unchanged, and **D7 still open** — the Railway
