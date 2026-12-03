@@ -30,9 +30,10 @@ the Paystack API could not adjudicate from here.
 **Where the work lives.** PR **#1222** `fix(payments): open the card rails in production and pin the
 Paystack origin` carries D1, D4, D5, the two estate proxy routes, the flag-file promotion, this
 report and `scripts/prod-payment-recheck.sh`. PR **#1224** `fix(finance): remove Monnify…` carries
-D8. Neither is merged as of writing, which is why the cPanel plane still answers 503 (§6.5) and why
-D2's remaining blocker is still open (§6.2). D6's sandbox finding and D9 are configuration and
-dashboard facts — no branch can carry them; they are §6.1–§6.8.
+D8. **Both merged** — `c6cc15ed6` at 13:46:13Z and `0fa789ca1` at 13:58:37Z — and the web plane
+redeployed on both, so the cPanel 503 in §6.5 is closed (§7.3). D2's remaining blocker is
+unaffected by a merge: it is `contestantCount: 0`, a data gap (§6.2). D6's sandbox finding and D9
+are configuration and dashboard facts — no branch can carry them; they are §6.1–§6.8.
 
 ## 0. What was and was not done
 
@@ -85,10 +86,10 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 9 | Registration-fee card rail | ✅ mounted | Go `/api/finance/business/<id>/pay-fee/paystack{,/verify}` → 401 |
 | 10 | DVA / virtual accounts | ✅ mounted | Go `/api/finance/va/me` → 401 |
 | 11 | **Paid voting (the flagship revenue path)** | ❌ blocked at 08:35Z → **⚠️ config-ON, data-blocked** | `paidVotingEnabled` is now `true` and `POST /api/v2/votes/paid/initiate` with a real package returns **404 `Contestant not found`**, not 400 `Paid voting is not enabled` — the gate passes and the last blocker is `contestantCount: 0` (D2) |
-| 12 | Restaurant card checkout | ❌ off (both planes) → **⚠️ mixed** | Go → **401** (mounted); Railway BFF → **401 `Unauthorized`** (flag ON, token check reached); www/cPanel → **still 503** `Paystack checkout is not available for food orders.` until this branch's `production-module-flags.env` deploys |
-| 13 | Estate-dues card checkout | ❌ off → **⚠️ Go+proxy ready, no UI** | Go initiate **and** status → **401** (mounted after the flag write). www → 404 `No API route matches /api/v1/estate/…` because the BFF proxy routes are new code in this branch, and no client screen calls them yet |
+| 12 | Restaurant card checkout | ✅ **green on all three planes** | Go → **401** (mounted); Railway BFF → **401**; www/cPanel → **503 → 401** at 14:10:34Z, after mirror deploy 117 shipped this branch's `production-module-flags.env` (§7.3) |
+| 13 | Estate-dues card checkout | ✅ **rails live on all three planes; caller merged-pending** | 401 on `…/dues/invoices/<id>/pay/paystack/initiate` **and** on `GET …/dues/paystack/<ref>/status` for Go, `www` **and the Railway BFF** at 18:05Z, re-measured 00:46:07Z on the shipped `0b84626b4` build (§7.4) — the Railway half is what §7.3 measured as 404 at 16:09Z, before the train shipped. The mobile card rail no longer tops up and spends: PR **#1234** wires `onCard` to these two proxies, with a resolver screen for the confirm half. There is still no web dues screen at all, and #1234 reaches a device only after an owner-run EAS release (§7.4) |
 | 14 | Academy application fee | ⚠️ configured-paid, zero price | fee is `0` → the initiate self-errors before Paystack |
-| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed** | `POST /api/webhooks/monnify/go` → 404 (was already absent: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by PR (D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums |
+| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed, and LIVE in production** | `POST /api/webhooks/monnify/go` → **404** at 18:03Z while `POST /api/webhooks/paystack/go` → 401 in the same run, so the 404 is "route gone" and not "app down" (was already absent in practice: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums. **§7.3's "codebase-level only so far" is superseded**: train `46919011753` completed `verdict=proceed development=shipped staging=shipped production=shipped` at 16:22:25Z (22/22 jobs success), and `/api/v1/public/build` on the production hosts now reads `commit: 0b84626b4` — descendant of `a3f958631`, itself a descendant of `c6cc15ed6` (`merge-base --is-ancestor` rc 0 both hops, §7.4). The §6.8 owner delete of the deployed credential is what remains, and it has **not** been run: all four names still read SET on all four Railway targets (§7.4) |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
 | 17 | A real ₦ charge credited | ⛔ **not proven** | needs one authenticated live charge + refund, or the Paystack dashboard |
 | 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
@@ -145,7 +146,7 @@ guaranteed dead end. The initiating client **is** in the live bundle — chunk
 `` `/api/v1/restaurant/${e}/orders/paystack/initiate` `` with an `Idempotency-Key`. I could not
 confirm the label ships because `/api/v1/restaurant` is 401 unauthenticated, so the detail
 route chunk was unreachable without a session.
-**✅ FIXED in this branch (D1).** The card option is now hidden by the same flag that makes the
+**✅ FIXED in #1222, and live on www since 13:59Z (§7.3) (D1).** The card option is now hidden by the same flag that makes the
 route answer 503 — `app/restaurant/checkout/page.tsx` reads `featureFlags.restaurantPaystackCheckout()`
 in the **server** component (a client bundle would inline the value at build time, while the 503
 comes from the runtime process) and passes `cardEnabled` into
@@ -182,7 +183,7 @@ The web plane is immune to this class of bug: it uses the server-initialized red
 `/restaurant` (13 chunks), whose positive control was finding
 `paystack/initiate` verbatim in `/_next/static/chunks/36dn3wk-l76xs.js`; an earlier full crawl of
 the contest bundle measured 16 chunks / 993,433 bytes / 19 `paystack` mentions / 0 keys.
-**✅ FIXED in this branch (D4) — as an interlock, not as a key.** I did not add
+**✅ FIXED in #1222 (landed `0fa789ca1`) — as an interlock, not as a key.** I did not add
 `EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY` to `eas.json`: no profile declares it today, so putting it in
 `REQUIRED`-style plumbing or referencing a `pk_live_` value I have never verified would either
 break the OTA workflow or ship a fabricated credential. What ships instead is the guarantee that
@@ -201,7 +202,7 @@ Printing is class + length, never the value. The remaining owner step is §6.4.
 `frontend-web/src/server/voting/payment/paystack.ts:1-30` hardcodes `https://api.paystack.co`
 and therefore *bypasses* that helper — two different base-URL policies inside one plane.
 
-**✅ FIXED in this branch (D5) — one policy, and it shouts.** `paystackApiBase()` is now the
+**✅ FIXED in #1222 (landed `0fa789ca1`; web plane live since deploy 117, §7.3) — one policy, and it shouts.** `paystackApiBase()` is now the
 only place the origin is decided: outside production it honours `PAYSTACK_BASE_URL` (that is how
 the deterministic fake rail works), **in production it ignores it and pins `https://api.paystack.co`
 once, with a loud `console.warn`** — Go's boot-abort, with a smaller blast radius, because a
@@ -262,7 +263,7 @@ passed, and the live registry held a **fake provider named "monnify"** — with
 failed over to a mock whose `InitiatePayout` always returns a synthetic pending transfer code,
 recording a payout that never happened. The `/api/webhooks/monnify/go` mount guard (`if
 monnifyDisb != nil`) hid it: the route was absent, so nothing looked at the registry entry.
-Removed in PR **#1224** (adapter package, registry entry, webhook, name-enquiry slot, KYC
+Removed in PR **#1224**, landed `c6cc15ed6` at 13:46:13Z (adapter package, registry entry, webhook, name-enquiry slot, KYC
 registration, five config fields, contract enums), with the reasoning written into
 `docs/adr/ADR-011-bank-transfers-multiprovider.md`. Two things a code delete cannot do: the
 applied migration's `CHECK (provider IN ('paystack','monnify'))` stays (checksum-guarded), and any
@@ -558,5 +559,385 @@ endpoint carries no signal, so no key-validity or account-identity claim may be 
 `MK_TEST_***` (len 18) with `MONNIFY_BASE_URL=https://sandbox.monnify.com` on both production
 services, next to the misspelt `MONNIFY_SECCRET_KEY`. #1224 deletes the code that reads them; the
 variables themselves are an owner delete (§6.8).
+
+### 7.3 Landed, synced, deployed, re-probed — the acceptance test §6.5 predicted (13:59–14:52Z)
+
+> **Read this section as the 13:59–16:09Z window it is, not as the current state.** Two of its
+> conclusions were overtaken within the hour by the same release train: the staging pooler refusal
+> that stopped `46897339485` was transient, and `46919011753` completed at 16:22:25Z shipping all
+> three environments, which turned the Railway 404s at the end of this section into 401s. §7.4
+> carries the re-measured table, the ancestry proof, and what that leaves open.
+
+**Both PRs are on `main`.**
+
+| PR | squash | merged (UTC) | what it carried |
+|---|---|---|---|
+| #1224 | `c6cc15ed6` | 13:46:13 | D8 — Monnify deleted: adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums |
+| #1222 | `0fa789ca1` | 13:58:37 | D1 (server-side flag guard on the card button), D4 (publishable-key interlock), D5 (`paystackApiBase()` as the only origin), the two estate BFF proxies, and `FEATURE_RESTAURANT_PAYSTACK_CHECKOUT_ENABLED` + `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED` promoted to `true` |
+
+**The web-plane chain fired on both commits.** This is the leg that matters for D1 and for the
+estate proxies, because www is not built by Railway:
+
+| hop | repo workflow | run | head | created (UTC) | outcome |
+|---|---|---|---|---|---|
+| sync | `sync-frontend-web.yml` | 89 | `c6cc15ed6` | 13:46:17 | success |
+| sync | `sync-frontend-web.yml` | 90 | `0fa789ca1` | 13:58:41 | success |
+| deploy | `deploy-cpanel.yml` (mirror, ungated) | 116 | `fa23214de` | 13:46:43 | success |
+| deploy | `deploy-cpanel.yml` (mirror, ungated) | 117 | `e203f9736` | 13:59:11 | success |
+
+Run 117's own log carries the two lines that settle the release: `flags: on=38 off=9 declared=47`
+— the parity gate counting the promoted file, so the file that built is the file §6.5 predicted —
+and `https://www.spotlightng.com is serving this build.`
+
+**The three flips §6.5 predicted, measured 14:10:34Z and 14:10:56Z** (anonymous, body `{}`, nil
+UUIDs, so nothing was chargeable):
+
+| request | before (§4, §7.1) | now |
+|---|---|---|
+| `POST /api/v1/restaurant/<nil>/orders/paystack/initiate` | 503 `Paystack checkout is not available for food orders.` | **401** `Unauthorized` |
+| `POST /api/v1/estate/<nil>/dues/invoices/<nil>/pay/paystack/initiate` | 404 `No API route matches` | **401** |
+| `GET /api/v1/estate/<nil>/dues/paystack/<ref>/status` | 404 `No API route matches` | **401** |
+| `POST` the same status path | — | 405 — the route defines GET only, as designed |
+| `POST /api/webhooks/paystack` | 401 `invalid signature` | unchanged: the cPanel host still has its secret, which is exactly why D7's finding is Railway-specific |
+
+401 is the pass condition, not a soft result: on both planes it is reached only after the module
+flag and the checkout flag guards return, so the rail is mounted *and* open, and the absent bearer
+token is the last gate (§7's differential — 503 means the guard refused, 404 means the route does
+not exist, 401 means it does and it is on).
+
+**The second hop of the food-order flow is open too**, which is what makes an initiate useful:
+`GET /api/v1/restaurant/orders/<ref>/status` → **401** `Unauthorized`. That path is served by the
+`app/api/v1/restaurant/orders/[...path]/route.ts` catch-all, whose only guard is
+`featureFlags.restaurant()` (:13, :27) — the module flag, already on — so a customer returning from
+Paystack's `authorization_url` can be confirmed rather than stranded. `RestaurantPaystackStatusClient`
+polls exactly that helper (`src/lib/restaurant/index.ts:245-248`).
+
+*One probe path I got wrong, recorded so a 404 here is not read as a regression:* the first
+re-probe used `…/dues/invoices/<uuid>/paystack/initiate` (the landed route has a `pay/` segment)
+and `…/dues/paystack/REF/<uuid>/status` (the UUID belongs in the first segment, the reference in
+the second). Both answered 404 for the URL, not for the feature.
+
+**D1's UI half is proven to the server, not to the pixel.** `GET /restaurant/checkout` → 200
+(32,000 bytes) and its RSC payload contains `cardEnabled":true`, so the server-component read
+(`app/restaurant/checkout/page.tsx` → `featureFlags.restaurantPaystackCheckout()`, honest per
+request because the page declares `dynamic = 'force-dynamic'`) is open on the live host. The button
+*label* is not in that HTML, and the control shows why rather than hiding it: `Pay From Wallet` is
+absent too. `RestaurantCheckoutClient.tsx:130` returns the empty-cart screen when
+`!cart || cart.lines.length === 0`, and the cart is read from `localStorage` inside a `useEffect`,
+so an anonymous server fetch cannot reach the `{cardEnabled && …}` block at :215. Naming the gap
+instead of closing it: **no test asserts that render.** `provider-004-visibility-order.spec.ts:143`
+does drive a user to `/restaurant/checkout`, but it waits for `POST /api/v1/restaurant/…/orders`
+(:147) — the wallet rail — so it never looks at the card button, and grep for `Pay With Card` or
+`cardEnabled` under `frontend-web/tests/` returns zero files.
+
+Making it a gate is not as cheap as it first sounds, and the reason is measurable: `frontend-web`
+has **no DOM test harness** — `package.json` carries neither `jsdom` nor any `@testing-library`
+package, `vitest.config.ts:17` sets `environment: 'node'`, and every per-file override in
+`tests/unit/` says `@vitest-environment node`. So the two routes are:
+
+1. **Add `jsdom` + `@testing-library/react` to frontend-web** and write two `render()` cases
+   (`cardEnabled` true / false). Honest cost: three devDeps into a package with its own `npm audit`
+   gate, in a week where the mobile `overrides` chain produced #1223, #1227 and #1228.
+2. **Extend the Playwright lane**, which needs no new dependency: seed the cart before navigation
+   (`context.addInitScript` with `spotlight.food.cart.v1`, read by `loadLocalCart()` at
+   `src/lib/restaurant/index.ts:51-56`) and assert the button in both flag states. There is no
+   `addInitScript` or `localStorage.setItem` precedent in `tests/e2e/` yet, so it establishes the
+   pattern rather than reusing one.
+
+Until either lands, the button's appearance for a logged-in user with a cart rests on reading the
+JSX at `RestaurantCheckoutClient.tsx:215`, which is why the row above says *proven to the server,
+not to the pixel*.
+
+**CI board on `0fa789ca1`, 14:12Z census: 32 success / 16 skipped / 3 in progress / 1 failure.**
+The in-progress set is `verify` (integration-verify), `backend (go build + vet) / verify`, and the
+train's own `release gate`. The single red is `trivy (filesystem — deps + IaC misconfig)`, and it
+is not this change — it tracks the mobile `tar` override, in both directions:
+
+| main commit | UTC | mobile `tar` state | trivy |
+|---|---|---|---|
+| `f3b5b4142` | 11:58 | vulnerable node-tar | failure |
+| `370d018e9` (#1223 forces tar@8) | 13:16 | overridden | **success** |
+| `c6cc15ed6` (#1224) | 13:46 | overridden | **success** |
+| `3c8a88b26` (#1227 reverts #1223) | 13:53 | vulnerable again | failure |
+| `0fa789ca1` (#1222) | 13:58 | vulnerable again | failure |
+
+It also cannot hold a deploy: `trivy` appears in neither `.github/required-checks.txt` nor
+`scripts/ci/release-gates.py`, and `security.yml:164-171` writes `format: sarif` with
+`severity: HIGH,CRITICAL` and `ignore-unfixed: true`, so the findings go to the artifact and the
+log stays quiet. The revert that un-red'd `expo prebuild` is the reason the advisory set is back:
+the same lane was green only while the override was in place, and the override is what broke the
+native build. This is already an **accepted baseline, written down where the next reader will find
+it** — open PR #1228's own note records that `main` is back on `tar 7.5.24` and that
+`trivy (filesystem)` "carries its 16 HIGH node-tar alerts as an accepted, non-required baseline",
+and names the structural fix as Expo SDK 55, where `@expo/cli >= 55.0.37` stops depending on `tar`
+at all. #1228 itself scopes the *xmldom* override and adds `scripts/ci/check-npm-override-contracts.py`
+so the next flat `overrides` entry fails a required lane instead of a phone build.
+
+**The train went red at 14:51:46Z, and the reason is a connection limit, not this code.** Train
+`46897339485` (main tip `0fa789ca1`) settled `completed/failure`. Its canonical record is the
+`release outcome (per environment)` job, which printed `REPORT: verdict proceed` and then the
+annotation:
+
+```
+0fa789ca1 verdict=proceed development=shipped staging=not-shipped production=not-attempted
+```
+
+So the gate approved a production release, development took it, and staging never finished. Leg by
+leg (job `143550526295`, 14:47:08Z → 14:47:47Z):
+
+| leg | outcome |
+|---|---|
+| `release gate (CI green for this commit)` | success |
+| `deploy Development` ×3 (frontend-web, frontend-admin, backend) | success |
+| `smoke Development` ×3 | success |
+| **`migrate staging database / supabase db push (staging)`** | **failure — step `Apply migrations (db push)`** |
+| `deploy Staging`, `migrate production database`, `deploy Production`, `smoke Staging`, `smoke Production` | skipped |
+
+The failing step's whole output is two identical connection refusals 1.6 s apart — first from
+`supabase migration list --linked || true`, which tolerates it, then from
+`supabase db push --linked`, which does not. (`***` is GitHub's own masking of the project ref.)
+The step table is worth reading with that in mind: `Link project` = success, and
+`Show pending migrations (informational)` = **success while printing the same refusal**, because
+`|| true` swallows it — so that step proves nothing about what was queued. It is the next step,
+`Apply migrations (db push)`, that carries the real answer.
+
+```
+Connecting to remote database...
+failed to connect to postgres: failed to connect to
+`host=aws-1-eu-west-1.pooler.supabase.com user=postgres.*** database=postgres`:
+server error (FATAL: (EMAXCONNSESSION) max clients reached in session mode -
+max clients are limited to pool_size: 15 (SQLSTATE XX000))
+##[error]Process completed with exit code 1.
+```
+
+This is a new failure mode for the staging leg, distinct from the two already recorded here — the
+silent `set -e` death of #1164 and the Railway F2 upload fault — and like them it is **infra**, not
+schema: the CLI resolves `--linked` through the staging project's session-mode Supavisor pool, and
+all fifteen session slots were already held at 14:47Z. Nothing in either squash could have caused it —
+`git show --name-only` gives `c6cc15ed6` = 43 files (16 of them `backend/**/*.go`), `0fa789ca1` =
+28 files (0 under `backend/`), and **0 paths under any `migrations/` directory in either**, so no
+schema change was even queued. The run never reached the point of asking.
+
+**What is and is not in the production backend, from the train census.** The last train that shipped
+all three environments is run `46876428970` on `f3b5b4142` (11:58Z):
+`verdict=proceed development=shipped staging=shipped production=shipped`. Every main push after it
+reads `verdict=superseded … not-attempted ×3` — `791c29370`, `04d6ce02c`, `370d018e9`, `c6cc15ed6`,
+`3c8a88b26`, the same starvation recorded for 2026-12-01 — and the sixth (`0fa789ca1`) got as far as
+development before the pooler refused. So production's Go service is running the `f3b5b4142` tree, and
+two things follow in opposite directions:
+
+- **Ask 3 is not yet live where money moves.** `git merge-base --is-ancestor c6cc15ed6 f3b5b4142`
+  fails, so Monnify's removal — 16 backend files, including `provider/monnify/monnify.go`,
+  `disbursement/registry.go` and the webhook — is on the development backend only. The production
+  binary still registers it, which is what keeps §7.2's `MK_TEST_***` credential a live code path
+  until the §6.8 owner delete.
+- **Ask 2 needed no Railway leg, and its Go half was already in production.** The estate Paystack
+  rail landed in `5f0917b1c` (2026-09-23), which *is* an ancestor of `f3b5b4142`, and §7.2 read
+  `sk_live_***` plus `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED=true` on the deployed production
+  backend. With cPanel deploy 117 having put the two BFF proxies on `www.spotlightng.com`, the chain
+  `POST /api/v1/estate/<estateId>/dues/invoices/<invoiceId>/pay/paystack/initiate` → `proxyToGoBackend`
+  → Go → Paystack is open at both ends. What is missing is a client that calls it: the web plane has no
+  dues page (the scope finding below) and the mobile dues screen still reaches the invoice through a top-up.
+
+Because the connection limit is transient, the retry is automatic: the peer merge of #1228 at
+15:47:59Z moved `main` to `a3f958631` and fired train `46919011753`, which re-runs the whole chain
+including `migrate staging`. The manual equivalent — `gh run rerun 46897339485 --job 143550526295` —
+is a production-deploying action and stays owner-fired.
+
+**Still open, untouched by the deploy:** row 17 (a ₦ charge credited end to end), D2's
+`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, §6.8, and the production
+backend leg described above.
+
+**One scope finding that changes what row 13 can mean.** A census of `frontend-web/app/` (excluding
+`app/api/`) finds **no estate dues page at all** — dues exist on the web plane only as API routes, so
+"no UI caller" on the web side is a client that does not exist yet, not a button left unwired. The
+dues payment UI is in the mobile app, and it is **not** wallet-only the way it first reads:
+`mobile-app/reactnative/app/dues/index.tsx:25-30` routes through `checkout.start({ …, charge: () =>
+pay.mutateAsync(inv.id) })`, where `checkout = usePurchasePayment()` (:21) and
+`<PaymentSheet controller={checkout} />` (:71) renders the uniform two-rail sheet.
+
+What that sheet's card rail actually does is the interesting part, and it is deliberate.
+`usePurchasePayment.ts:257-262` records that the built-in card rail **credits the wallet first and
+then runs the module's ordinary wallet charge** — because the previous version opened a client-side
+charge *and* debited the wallet, so the customer paid twice, and if the wallet was short the debit
+failed after the card had already been captured. The current order, :265-303, is:
+`cardTopupBlockedReason` → `startCardTopup` → `extractAccessCode` (fails closed if the server's
+transaction cannot be resumed) → `gateway.open` → `waitForTopup(reference)` (a client success
+callback is not proof of payment) → `finalize(req, 'card')`. Net wallet change is zero and the money
+moves on one ledger.
+
+So the honest status of ask 2 for estate dues is: **the rail is live and chargeable, and the mobile
+path works, but it reaches the invoice through a top-up rather than as a direct dues charge.** The
+hook explicitly supports the direct form — the `onCard` field (`:64-76`) replaces the built-in rail
+with a server-initiated redirect, under the precondition its own comment states: *"Only wire onCard
+to a flow that is ACTUALLY wallet-free end to end (verified server-side, e.g.
+restaurant.PlaceOrderPaystackFunded)"*. The two proxies #1222 landed are exactly the missing client
+half for that: `onCard: () => initiateEstateDuesPaystack(invoice)` against
+`/api/v1/estate/[id]/dues/invoices/[invoiceId]/pay/paystack/initiate`, plus the status route to
+confirm. That is a mobile change plus an EAS release — and mobile has no CI release lane
+(`vars.EAS_ENABLED` unset), so it is owner-gated by construction, not something a merge can ship.
+Food orders, by contrast, had the opposite defect: a button with no rail (D1), which is now guarded.
+
+**But the host the released app actually calls does not have those proxies yet — measured, not
+inferred.** `mobile-app/reactnative/eas.json:65` bakes
+`EXPO_PUBLIC_API_BASE_URL = https://frontend-web-production-9259.up.railway.app` into production
+builds (`:33` is the staging host), so a released build talks to the **Railway** BFF, not
+`www.spotlightng.com`. An unauthenticated differential at 16:09Z separates the two planes cleanly:
+
+| route | Railway production BFF | `www.spotlightng.com` (cPanel) |
+|---|---|---|
+| `POST /api/v1/estate/<id>/dues/invoices/<id>/pay/paystack/initiate` | **404 — route absent** | 401 — mounted, flag open |
+| `GET /api/v1/estate/<id>/dues/paystack/<ref>/status` | **404 — route absent** | 401 |
+| `GET /api/v1/estate/dues` (control) | 401 | 401 |
+| `POST /api/v1/restaurant/<id>/orders/paystack/initiate` | 401 | 401 |
+
+The control row is what makes the 404s mean something: the same client, same host, same path style
+answers 401 where the route exists, so 404 is "this build has no such route", not "the app is down".
+Restaurant is 401 on both because its proxy predates `f3b5b4142` (the tree production last shipped);
+the estate pair is 404 on Railway because `0fa789ca1` never got a `deploy Production (frontend-web)`
+leg — cPanel deploy 117 fed only `www`.
+
+That fixes the order of operations for the estate direct-charge work, and it argues against writing
+the mobile call first. `frontend-web/src/server/estate/dues.ts:23-27` already returns `estateId` on
+every invoice row (`mapInvoice` reads `estate_id`), so the client would not need a new
+resident-scoped proxy — the only open design question is answered. But until a train ships
+`deploy Production (frontend-web)` and the two routes answer 401 on the Railway host, an `onCard`
+wiring in `app/dues/index.tsx` would ship a guaranteed 404 to every released device. Sequence:
+train ships the BFF → re-probe the Railway host → wire `onCard` → owner-run EAS release.
+
+Three of those four have since happened; the fourth is owner-reserved. §7.4 is the re-measurement.
+
+### 7.4 Re-measured on the shipped build (18:03Z → 00:49Z): all three planes open, Monnify gone from the production binary, credentials still parked
+
+**The chain §7.3 stopped short of completed.** Train `46919011753` (`a3f958631`, the #1228 merge)
+settled 22/22 jobs success and wrote the canonical record at 16:22:25Z:
+
+```
+a3f958631 verdict=proceed development=shipped staging=shipped production=shipped
+```
+
+It is the first `production=shipped` since `46876428970` on `f3b5b4142` at 11:58Z, and it confirms the
+diagnosis above: the staging `EMAXCONNSESSION` pooler refusal that stopped `46897339485` was transient.
+Its `release gate` job polled 15:48:25Z → 16:10:26Z — it waited 22 minutes for the push's own `ci.yml`
+run to go green, which is the behaviour the gate is supposed to have.
+
+**Production moved a second time, manually, and that is the tree live now.** Read 00:46:07Z, identical
+from `$GO`, `$W` and the Railway BFF:
+
+```
+{"commit":"0b84626b43e11c421b67514c8ff6afc6f3c6d981","source":"ldflags","started_at":"2026-12-03T00:42:06Z"}
+```
+
+That endpoint is served by the Go service — both front hosts proxy `/api/v1/public/build` — so it pins
+the **backend** tree, not the Next builds; the two front planes are pinned by their own route behaviour
+below. The carrier is run `47004283234`, a `workflow_dispatch` of `release.yml` on `main`, created
+00:33:43Z and now `completed/success`, with `migrate staging`, `migrate production database`,
+`deploy Production (backend)` and **`deploy Production (frontend-web)`** all success. That last leg is
+the one §7.3 needed and did not have.
+
+**Row 13's six probes, anonymous, nil UUIDs, measured 00:46:07Z** (`bash scripts/prod-payment-recheck.sh`,
+which now carries the status half too):
+
+| request | Go origin | `www.spotlightng.com` | Railway BFF (`eas.json:65`) |
+|---|---|---|---|
+| `POST …/estate/<nil>/dues/invoices/<nil>/pay/paystack/initiate` | **401** `missing bearer token` | **401** `Unauthorized` | **401** `Unauthorized` |
+| `GET …/estate/<nil>/dues/paystack/duespay-probe0001/status` | **401** `missing bearer token` | **401** | **401** |
+| `POST …/restaurant/<nil>/orders/paystack/initiate` | **401** | 401 (§7.3, 14:10Z) | **401** |
+
+Two details make this table mean something rather than being three identical cells. The body differs by
+layer — Go's own auth middleware answers `missing bearer token`, the Next proxies answer `Unauthorized` —
+so the BFF rows are the proxy resolving, not the request falling through to Go. And the reference in the
+status path is shaped `duespay-probe0001` deliberately: `ReferencePrefix = "duespay-"`, and the route
+answers **400 about the reference** before it ever reaches auth, so a well-formed-but-fake reference is
+what turns this into an auth read rather than a shape read. 401 on both halves of the rail, on all three
+hosts, is the pass condition: mounted, flag open, token absent.
+
+**Ask 3 is now closed in production, twice over.** Behavioural:
+`POST $GO/api/webhooks/monnify/go` → **404** `No API route matches` while
+`POST $GO/api/webhooks/paystack/go` → **401** in the same run, so the 404 is "route removed", not "app
+down". Structural: `git merge-base --is-ancestor` returns 0 for both hops of
+`c6cc15ed6 ⊆ a3f958631 ⊆ 0b84626b4`, so the #1224 deletion — adapter, registry entry, webhook,
+name-enquiry slot, KYC registration, config fields, contract enums — is in the binary answering those
+requests. §7.3's "codebase-level only so far" is superseded.
+
+**But the credential that §6.8 asked to be deleted is still there.** Masked re-read at ~00:49Z (class and
+length only, value never printed), four Railway targets:
+
+| target | `MONNIFY_API_KEY` | `MONNIFY_SECCRET_KEY` | `MONNIFY_BASE_URL` | `MONNIFY_WALLET_ACCOUNT_NUMBER` | `PAYSTACK_SECRET_KEY` |
+|---|---|---|---|---|---|
+| backend / production | `MK_TEST` len 18 | set, len 32 | `https://` len 27 | set, len 10 | **`sk_live` len 48** |
+| frontend-web / production | `MK_TEST` len 18 | set, len 32 | `https://` len 27 | set, len 10 | **NOT SET** |
+| backend / staging | `MK_TEST` len 18 | set, len 32 | `https://` len 27 | set, len 10 | `sk_test` len 48 |
+| frontend-web / staging | `MK_TEST` len 18 | set, len 32 | `https://` len 27 | set, len 10 | `sk_test` len 48 |
+
+So #1224 removed every reader and left the payout credential deployed in production, exactly as §6.8
+predicted, and the §6.8 loop has **not** been run — it is a production credential delete and stays
+owner-fired. Nothing in this report should be read as that being done.
+
+**D7 is still open, and the read above says why.** `POST https://frontend-web-production-9259.up.railway.app/api/webhooks/paystack`
+with a bogus signature answers **500** `{"error":"signature verification unavailable"}` at 00:46:07Z,
+while `www.spotlightng.com` answers **401** `invalid signature` for the same request. The production
+environment of the Railway BFF holds a `pk_live_***` and **no secret key at all**, so the fix is one
+variable plus a redeploy of that service — the `sk_test` copy on that service's *staging* environment is
+not what the shipped app talks to, and `eas.json:65` bakes the production host into every released build.
+
+**The two trains that halted before this one did so on a gate bug, not on red CI — and the bug can halt
+#1234's train too.** Train `46935202459` (main push `0b84626b4`) is the clean case. Its
+`release gate` job (`143654866768`) ran 17:58:30Z → 18:03:58Z and printed the same waiting line ten times:
+
+```
++0s — no .github/workflows/ci.yml run for this SHA yet
+…
++284s — no .github/workflows/ci.yml run for this SHA yet
+### Release gate: **failed**
+- reason: no .github/workflows/ci.yml run for a push that changes deployable paths:
+  `backend/internal/app/referral_routes.go`, … +4 more.
+```
+
+Meanwhile the run it claims does not exist — `46935202392` — was **created and started at 17:58:25Z**,
+five seconds before the gate's first poll, and completed **success** at 18:24:56Z. Twenty-one minutes
+later than the verdict that said nothing verified this tree. The mechanism is in
+`scripts/ci/release-gates.py`: `fetch_runs()` asks one index-backed query
+(`GET repos/{o}/{r}/actions/runs?head_sha={sha}`), `latest_run()` filters it to
+`path == .github/workflows/ci.yml` **and** `event == "push"`, and `--absence-budget-minutes` (default 5,
+:621 — `release.yml` overrides only `--budget-minutes 75`) converts "that query has not answered" into
+"settled, therefore absent, therefore failed". It is not queue lag: `run_started_at == created_at` on all
+three of these runs, and an in-flight `ci.yml` push run is visible through the same filter right now
+(`47004693531`, `aa702656a`). It is the endpoint. The sibling train `46933435466` (`d99186454`) printed
+the same ten lines and reached the same verdict — but that one's `ci.yml` run genuinely finished
+`failure` at 17:53:18Z, so it deployed nothing for a reason its own reason line never stated. **Do not
+read CI's state out of a gate reason.** The recovery that worked is
+`gh workflow run release.yml --repo paymax2022/spotlight-latest1 --ref main` (`--ref` takes a branch or
+tag name, not a SHA), which is run `47004283234` above; hardening the gate — a second, commit-keyed read
+before declaring an absence — is still open.
+
+**Row 13's client half is PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice, not
+the wallet* (`feat/dues-card-direct` @ `47d47e503`, opened 00:32:19Z).
+`app/dues/index.tsx` now supplies `onCard`, so Pay-with-Card on a dues invoice calls
+`initiateDuesPaystack({estateId, invoiceId, idempotencyKey, email})` against the two proxies above and
+hands the user to `app/dues/paystack/[estateId]/[reference].tsx` to confirm; the wallet rail is untouched
+for wallet users, and `startCardTopup` is no longer reachable from this screen. Why that mattered is
+pinned by the estate suite's own text (`backend/internal/estate/paystackfunded_live_db_test.go:11-22`):
+the top-up route re-introduces the KYC tier gate the funded path exists to skip, and it parks the money
+in the wallet between credit and debit. Two structural guards in `mobile-app/reactnative/src/features/dues/__tests__/cardDirect.test.ts`
+(12 cases, re-run green on `47d47e503` at 00:52Z) fail if the wiring regresses to a top-up, if `onCard`
+disappears, or if the resolver route is unregistered, and each was mutation-proved red before the
+assertions were written. Board at 00:49Z:
+34 pass / 14 skipping / 3 pending / **2 fail** — both fails are main-tip baseline, not this change:
+`npm audit (mobile-app/reactnative)` (2 new node-tar highs, `GHSA-xm6h-2993-3ch9`,
+`GHSA-9hmx-4f52-v64x`, red on `aa702656a` too, and not in `.github/required-checks.txt`) and the
+accepted `trivy` baseline from §7.3.
+
+**Merging #1234 does not put this on a phone.** `vars.EAS_ENABLED` is unset and there is no `EXPO_TOKEN`,
+so mobile has no CI release lane; the sequence from §7.3 collapses to one remaining owner step — an
+owner-run EAS release against a build environment carrying the live `pk_live_…` (§6.4). Until then the
+direct charge is provable on the three hosts above and on the dev bundle, not on a store build.
+
+**What this leaves open, in the order it now blocks:** D7 (one Railway variable + redeploy, §6.3); D2,
+still data — re-measured at 00:33Z with a real active package id, `POST /api/v2/votes/paid/initiate`
+returns **404 `Contestant not found`**, which is the config gate passing, so §6.2 is the only thing
+between Open Mic and taking money on the web plane; row 17, one authenticated ₦ charge and refund; the
+§6.8 credential delete, whose current state is the table above; §6.7 (D9's two `pk_live_…` values); and
+the mobile EAS release.
 
 

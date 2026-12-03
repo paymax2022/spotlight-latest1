@@ -42,6 +42,13 @@ echo "### estate dues rail (was: GO 404, WWW no route)"
 probe POST "$GO/api/finance/estate/$NIL/dues/invoices/$NIL/pay/paystack/initiate" '{}' 'GO estate dues initiate'
 probe POST "$W/api/v1/estate/$NIL/dues/invoices/$NIL/pay/paystack/initiate" '{}' 'WWW estate dues initiate'
 probe POST "$RB/api/v1/estate/$NIL/dues/invoices/$NIL/pay/paystack/initiate" '{}' 'RAILWAY estate dues initiate'
+# The confirm half of the same rail, which is what the mobile resolver screen
+# (app/dues/paystack/[estateId]/[reference].tsx) polls. GET, and the reference must
+# look like a real one (duespay-<key>) so the route's shape guard passes and the
+# answer is the auth verdict rather than a 400 about the reference.
+probe GET  "$GO/api/finance/estate/$NIL/dues/paystack/duespay-probe0001/status" '{}' 'GO estate dues status'
+probe GET  "$W/api/v1/estate/$NIL/dues/paystack/duespay-probe0001/status"  '{}' 'WWW estate dues status'
+probe GET  "$RB/api/v1/estate/$NIL/dues/paystack/duespay-probe0001/status" '{}' 'RAILWAY estate dues status'
 echo
 echo "### paid voting (flag state + package table)"
 probe GET  "$W/api/v1/contests/$CID/vote-packages" '{}' 'WWW vote-packages list'

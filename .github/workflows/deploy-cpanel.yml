@@ -13,7 +13,10 @@ name: Deploy to Namecheap cPanel (SSH)
 # paymax2022/spotlight-latest main -> that repo's own UNGATED
 # "Deploy to Namecheap cPanel (SSH)" job (which does hold CPANEL_SSH_* +
 # DEPLOY_PATH) builds, rsyncs, purges .next/server/route-cache and restarts
-# Passenger. That lane has been green on every sync, most recently 2026-11-11.
+# Passenger. That lane has been green on every sync — most recently run 117 at
+# 2026-12-02T13:59:11Z, and its runs 114-117 pair one-for-one with this repo's
+# sync-frontend-web runs 87-90, which is the proof that this repo's `main` is
+# what the live host is built from.
 # So a push to main here IS a production release; turning the gate below on would
 # only add a second, env-less writer to the same host.
 # See docs/devops/deployment-matrix.md.
