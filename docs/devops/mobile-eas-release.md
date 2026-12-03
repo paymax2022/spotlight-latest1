@@ -3,14 +3,56 @@
 The lane exists in CI but has never run: `.github/workflows/mobile-eas.yml` opens with
 `if: vars.EAS_ENABLED == 'true'`, and as of 2026-11-30 this repository has no
 `EAS_ENABLED` variable, no `EXPO_TOKEN` secret, no `mobile-v*` tag, and
-`gh run list --workflow mobile-eas.yml` returns an empty list. This page is the shortest
-path from that to a first build, plus the two decisions that are not code.
+`gh run list --workflow mobile-eas.yml` returns an empty list. Re-measured 2026-12-03: still no
+variable, still no secret, still no `mobile-v*` tag, and `total_count = 0` for workflow id
+329583165 — which the 90-day retention caps as "no run in the window", not "no run in history".
+This page is the shortest path from that to a first build, plus the two decisions that are not code.
 
 Verified locally on 2026-11-30 against the repo's `eas.json`, `app.json` and
 `eas-cli` 27.3.0 (`eas <cmd> --help` output quoted below is that CLI's own text).
-Nothing here has been run against the Expo project — there is no `EXPO_TOKEN` in
-this repository yet, so every Expo-side statement is "what the config says", not
-"what the server says".
+
+**The Expo-side statements are no longer inferred.** Earlier revisions of this page said "nothing
+here has been run against the Expo project, so every Expo-side statement is *what the config says*,
+not *what the server says*." On 2026-12-03 the project was queried read-only — `eas whoami`,
+`eas project:info`, `eas channel:list`, `eas branch:list`, `eas build:list --json` — from a machine
+already logged in as the owning account, and the answers are in the next section. What is *still*
+unmeasured is the lane itself: zero runs of `mobile-eas.yml` inside the 90-day retention window and
+no `mobile-v*` tag, so nothing on this page has been executed **by CI**.
+
+## State on the Expo server (measured 2026-12-03, read-only)
+
+| What | Measured answer | How to re-read it |
+|---|---|---|
+| Owning account | `@specng/paymax-react-native-app`; every build row's `app.ownerAccount.name` is `specng`, and `eas whoami` on the workstation is that same account | `eas whoami`, `eas project:info` |
+| Is `eas init` needed | **No** — `extra.eas.projectId` (`c69cdff3-1818-47f8-9d72-658a2c83832d`) resolves to a real project you can reach | `eas project:info` |
+| Channels | 3 exist: `staging`, `preview`, `production`. **`development` does not**, although `eas.json` declares a `development` channel | `eas channel:list --json` |
+| Branch pairing | Each existing channel points at its own same-named branch; `isPaused=false` and `isProtected=false` on all three | `eas channel:view <name>` |
+| OTA ever published | **Never.** `update_groups = 0` on all three channels | `eas channel:list --json` |
+| Builds | 12, dated 2026-09-08 → 2026-11-03, **all `ANDROID`, zero iOS** (`--platform ios` returns `[]`) | `eas build:list --limit 50 --json` |
+| Outcomes | 5 `FINISHED` / 7 `ERRORED`. Per profile: `staging-aab` 3✓/2✗, `preview` 1✓/3✗, `staging` 1✓, `production` 0✓/2✗ | same JSON, counted by `buildProfile` × `status` |
+| Has `production` ever built | **No** — two attempts (2026-09-08, 2026-09-10), both `ERRORED`. Newest build of any kind is `staging`, 2026-11-03 | `build:list` filtered on `buildProfile` |
+| Recurring failure | `EAS_BUILD_UNKNOWN_GRADLE_ERROR` ("see logs for the *Run gradlew* step"), plus one `UNKNOWN_ERROR` in the *Bundle JavaScript* phase | `build:list --json` `error` field |
+| Runtime and versions | `runtime.version = "1.0.0"` on **all 12** rows; `sdkVersion 54.0.0`; `appVersion 1.0.0` | `build:list --json` |
+| Android identifier | `com.anonymous.paymaxreactnativeapp` on 10 rows, `com.spotlightng.superapp` on 2. **`com.spotlight.paymax`, which `app.json` declares today, appears zero times** | `build:list --json` `appIdentifier` |
+
+Four consequences, in the order they bite:
+
+1. **An OTA published to `production` reaches no device today.** Updates are only offered to an
+   install whose channel and runtime pair exists, and there is no finished production build and no
+   iOS build at all. Until a production artifact is actually installed, the audience for an update
+   is the `staging`/`preview` APKs people sideloaded.
+2. **Expect the first CI build to fail the way six of the twelve manual ones did** — the same
+   `Run gradlew` step, in the same profile family. That is a build-side fault, not a workflow bug:
+   read the EAS build log the job links rather than re-dispatching the lane.
+3. **The Android application id has already moved twice** (`com.anonymous.*` → `com.spotlightng.superapp`
+   → today's `com.spotlight.paymax`, unbuilt). This page used to call iOS the one-way door and treat
+   Android as settled; it is the reverse. A build from current `app.json` installs *beside* the old
+   app instead of over it, and once a build is in a Play track the identifier cannot be undone.
+   `com.spotlightng.superapp` matches nothing in this repository (grep: 0 hits), so those two builds
+   took their identifier from outside the tree.
+4. **The server's `appBuildVersion` is at 19** (3, 4, 5, 9, 13, 14, 15, 16, 17, 19 under the
+   anonymous id; a separate 2, 3 under `com.spotlightng.superapp`). Two counters for one project is
+   the state to settle with `eas build:version:set` *before* a submit, not after.
 
 ## What the lane does
 
@@ -51,22 +93,24 @@ Profiles live in `mobile-app/reactnative/eas.json`: `development`, `staging`,
 
 Run from `mobile-app/reactnative` unless stated. Steps 1-2 unblock the job, step 3 is what
 makes an update reach a device, 4-6 are one-time project and store setup, 7 flips the
-brake, and 8 is the first run.
+brake, 8 is the first run, and 9 is the first build. Step 1 is now verification, not setup.
 
-**1. Give yourself access to the Expo project.** `extra.eas.projectId` is already set
-(`c69cdff3-1818-47f8-9d72-658a2c83832d`), so `eas init` is done — what is unknown is
-whether it belongs to an account you can reach:
+**1. Confirm the Expo project is the one you can reach — and do not run `eas init`.** Measured
+2026-12-03: `eas whoami` answers `specng`, and `eas project:info` returns
+`@specng/paymax-react-native-app` / `c69cdff3-1818-47f8-9d72-658a2c83832d` — the id already in
+`app.json`. So the project exists, is owned by a reachable account, and needs nothing:
 
 ```bash
-eas whoami                                   # expect the account that owns the project
-eas project:info                             # slug paymax-react-native-app
-eas project:status                           # recent builds, submissions, updates — what exists today
+eas whoami                                   # expect specng — the account that owns the project
+eas project:info                             # expect the projectId from app.json
+eas project:status                           # builds, submissions and updates as of when you run it
 ```
 
-If either says you are not logged in, `eas login`. If the project is not under that
-account, do not run `eas project:init` to paper over it — it creates or links a project,
-and the easy outcome of that is a second one. Set `extra.eas.projectId` to the project you
-can actually access, or move that project into the account.
+`eas init` is **not** an owner step here. Its flags are `--account`, `--id <uuid>`, `--force`,
+`--icon`, `--json`, `--non-interactive`, and the only correct use is a deliberate re-point:
+`eas init --id c69cdff3-1818-47f8-9d72-658a2c83832d --force`. Run bare, under a different account,
+it creates a second project that nothing in this repo points at — which is the failure mode this
+step used to warn about without knowing it had already been avoided.
 
 **2. Mint an Expo access token and store it as a repo secret.** Go to
 <https://expo.dev/settings/access-tokens> → **New access token**. Turn on **Limit access**
@@ -81,37 +125,59 @@ gh secret set EXPO_TOKEN --repo paymax2022/spotlight-latest1   # paste it, do no
 gh secret list --repo paymax2022/spotlight-latest1 | grep EXPO_TOKEN
 ```
 
-**3. Create the update branches and channels, and check the pairing.** `eas.json` names
-a `channel` per profile (`development`, `staging`, `preview`, `production`);
-`eas update --branch <profile>` needs a branch of that name, and a device only receives
-what its channel points at:
+**3. Create what is missing — only `development`.** `eas.json` names a `channel` per profile
+(`development`, `staging`, `preview`, `production`), and `eas update --branch <profile>` needs a
+branch of that name. Measured 2026-12-03, three of the four already exist *and are already paired
+with their own branch*, so this is an add-one rather than the four-way loop this page first
+published:
 
 ```bash
-for n in development staging preview production; do eas branch:create "$n"; done
-for n in development staging preview production; do eas channel:create "$n"; done
-for n in development staging preview production; do eas channel:edit "$n" --branch "$n"; done
-for n in development staging preview production; do echo "-- $n"; eas channel:view "$n"; done
+eas branch:create development
+eas channel:create development
+eas channel:edit development --branch development
+eas channel:view development
 ```
 
-Each `channel:view` should list its own branch. A channel pointing at nothing means an
-update you publish is invisible to the app that declares that channel.
+Then re-read the whole set instead of trusting the create calls:
+
+```bash
+eas channel:list --json | python3 -c 'import sys,json;[print(c["name"],[b["name"] for b in c["updateBranches"]]) for c in json.load(sys.stdin)["currentPage"]]'
+```
+
+Every channel must name its own branch. A channel pointing at nothing makes an update you publish
+invisible to the app that declares that channel.
 
 The `--help` signatures behind those lines, from eas-cli 27.3.0:
 `eas branch:create [NAME] [--json] [--non-interactive]`,
 `eas channel:create [NAME]`, `eas channel:edit [NAME] --branch <value>`.
 
-**4. Decide the iOS bundle identifier — a one-way door.** `app.json` still ships
-`com.anonymous.paymaxreactnativeapp`; Android is already real (`com.spotlight.paymax`).
-The App Store record is keyed on it, so change it before the first iOS build, in
-`app.json` only (`eas.json` does not carry it).
+**4. Decide both store identifiers — these are the one-way doors.** `app.json` ships
+`ios.bundleIdentifier: com.anonymous.paymaxreactnativeapp` (a placeholder) and
+`android.package: com.spotlight.paymax` (set 2026-11-04 in `f27262d01`, "Build Android releases with
+incrementing version codes"). **Neither has ever been built by EAS**: the 12 rows on record carry
+`com.anonymous.paymaxreactnativeapp` (10) or `com.spotlightng.superapp` (2) as `appIdentifier`. So
+Android is not "already real" — it is unsettled, and the first build from current `app.json` yields
+an `applicationId` no installed device has, which installs beside the old app rather than updating
+it. Settle the Android id before the first Play track upload and the iOS id before the first iOS
+build; `app.json` is the only file that carries either (`eas.json` does not).
 
 **5. Store credentials for `--auto-submit`.** Tag pushes add `--auto-submit`, so submitting
 needs them. `eas credentials` manages both: an App Store Connect API key for iOS and a Play
 service-account JSON for Android.
 
 **6. Sentry source maps (optional, one-time).** `SENTRY_ORG`, `SENTRY_PROJECT`,
-`SENTRY_AUTH_TOKEN` as EAS secrets, per the workflow header and
-`docs/launch/OBSERVABILITY.md`.
+`SENTRY_AUTH_TOKEN` as **EAS** secrets — not GitHub secrets — per the workflow header and
+`docs/launch/OBSERVABILITY.md`. `eas secret:push` takes them from an env file:
+
+```bash
+printf 'SENTRY_ORG=...\nSENTRY_PROJECT=...\nSENTRY_AUTH_TOKEN=...\n' > /tmp/sentry.env
+eas secret:push --scope project --env-file /tmp/sentry.env && rm -f /tmp/sentry.env
+```
+
+Flags, from eas-cli 27.3.0: `eas secret:push [--scope account|project] [--env-file <value>]
+[--force] [--non-interactive]`, default scope `project`, and `--force` means "delete and recreate
+existing secrets". There is **no** `--environment` flag — per-environment secret values are a
+build-profile concern, not a `secret:push` one.
 
 **7. Turn the lane on.**
 
@@ -130,6 +196,26 @@ gh run watch <run-id> --repo paymax2022/spotlight-latest1
 
 A green run publishes an update group; `eas update:list --branch preview` should then
 name this commit SHA, because the workflow passes `--message ${{ github.sha }}`.
+Run it twice in your head before running it once: with `update_groups = 0` everywhere and no
+production or iOS build on record, this first update is visible only to a `preview`/`staging` APK
+someone installed by hand.
+
+**9. Then a build from CI, still without submitting.** `ota_only=false` takes the other branch of the
+workflow — `eas build --platform <platform> --profile <profile> --non-interactive --no-wait`, with no
+`--auto-submit` (only a `mobile-v*` tag push adds it):
+
+```bash
+gh workflow run mobile-eas.yml --repo paymax2022/spotlight-latest1 --ref main \
+  -f profile=preview -f platform=android -f ota_only=false
+```
+
+Given that 6 of the 12 historical builds died with `EAS_BUILD_UNKNOWN_GRADLE_ERROR` — the *Run
+gradlew* step — treat a red here as that known fault until the EAS build log says otherwise; the
+Actions log only links the build, the real output is on `expo.dev`.
+
+**10. The store path, last.** `eas credentials -p android` / `-p ios`, the two decisions below, then
+`git tag mobile-v1 && git push origin mobile-v1`. Tagging is the only auto-submit trigger, so it
+submits whatever identifier `app.json` carries — see step 4 before you do it.
 
 ## The two decisions this page cannot make for you
 
@@ -147,6 +233,10 @@ supported if you are using Expo Update and runtime policy set to `nativeVersion`
 `appVersion` policy instead"), and that is precisely why this file chose `appVersion`.
 Either change alters what old installs are served, so it is a release decision, not a fix.
 
+Not hypothetical: `runtime.version = "1.0.0"` on **all 12** builds measured 2026-12-03, spanning
+2026-09-08 to 2026-11-03 and the `production`, `preview`, `staging` and `staging-aab` profiles alike.
+Installs made eight weeks apart are already indistinguishable to the update server.
+
 **`autoIncrement: false` on `production`, `staging` and `production-apk`.** With
 `cli.appVersionSource: "remote"` the build number lives on Expo's servers and EAS raises it
 only when the profile sets `autoIncrement: true`; with `false` a rebuilt artifact carries
@@ -155,6 +245,12 @@ common cause for app store rejections". Set `autoIncrement: true` on the profile
 from. To seed the remote counter from what is already in the stores, run
 `eas build:version:set -p android` (and `-p ios`), which asks for the last released number;
 `eas build:version:sync` goes the other way, writing the server value back into native code.
+
+Measured on the server 2026-12-03: `appBuildVersion` climbs 3, 4, 5, 9, 13, 14, 15, 16, 17, 19 under
+`com.anonymous.paymaxreactnativeapp`, and a **second** sequence (2, 3) runs under
+`com.spotlightng.superapp`. Two counters for one project is exactly what `eas build:version:set` is
+for, and it must be settled before a submit — Play rejects a duplicate `versionCode` for the same
+application id, and the id itself is the step-4 question.
 
 ## Brakes and recovery
 
@@ -185,3 +281,14 @@ lane's guard is `scripts/ci/check-rn-env-plane.mjs`, which inspects the profiles
 exporter, not app code. And as ADR-PR1026 records, a local `.env.production` can still
 disagree with `eas.json` on a `build-aab.sh` / `build-apk.sh` run; `check-env-plane.mjs`
 is what stops that build.
+
+## How to re-measure this page
+
+Every Expo number above came from five read-only calls made from `mobile-app/reactnative` with
+eas-cli 27.3.0 while logged in as `specng`: `eas whoami`, `eas project:info`,
+`eas channel:list --json`, `eas branch:list --json`, `eas build:list --limit 50 --json`. None of
+them publishes, submits, or writes a secret, so re-running them before acting is free. Two habits
+make the difference: write the JSON to a file and print `wc -c` before parsing it (`eas build:list
+--limit 100` printed output that would not parse as JSON; `--limit 50` did), and read an empty
+result only after you have seen its byte count — a 3-byte `[]` from `--platform ios` is a real
+answer ("no iOS build has ever run"), a 0-byte file is a call that never happened.
