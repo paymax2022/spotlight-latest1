@@ -122,14 +122,20 @@ func (c *httpProvider) OutstandingReturnYears(ctx context.Context, rc string, en
 }
 
 // FilingYears is the annual-returns-plane answer: which years, and what CAC charges.
+//
+// The json tags are load-bearing, not decoration: this value is re-served by
+// GET /api/finance/business/registry/annual-returns/years, and an untagged struct marshals as
+// Go field names ("Years", "CostOfFilingNaira"), which breaks the camelCase/snake_case shape
+// every other provider record in this package already keeps. TestResponseTypes_CarryJSONNames
+// fails if a wire type loses a tag again.
 type FilingYears struct {
 	// Years are the outstanding financial years, as CAC spells them (four-digit strings).
-	Years []string
+	Years []string `json:"years"`
 	// CostOfFilingNaira is CAC's own figure for filing the listed years. The JSON key is
 	// misspelled "cost_of_filling" upstream and is read as spelled.
-	CostOfFilingNaira int64
-	RCNumber          string
-	EntityType        string
+	CostOfFilingNaira int64  `json:"costOfFilingNaira"`
+	RCNumber          string `json:"rcNumber"`
+	EntityType        string `json:"entityType"`
 }
 
 // CostOfFilingKobo converts CAC's naira figure to the kobo the ledger uses.
@@ -192,16 +198,16 @@ type YearFiling struct {
 // kept together rather than flattened.
 type FilingAck struct {
 	// References maps a financial year to the CAC transaction reference for it.
-	References map[string]string
+	References map[string]string `json:"references"`
 	// TransactionRef is the single reference the alternate response shape returns.
-	TransactionRef string
+	TransactionRef string `json:"transactionRef"`
 	// FiledYears echoes the years accepted.
-	FiledYears []string
+	FiledYears []string `json:"filedYears"`
 	// Status is CAC's filing state, e.g. "FILED".
-	Status string
+	Status string `json:"status"`
 	// RCNumber and EntityType are echoed by the alternate shape.
-	RCNumber   string
-	EntityType string
+	RCNumber   string `json:"rcNumber"`
+	EntityType string `json:"entityType"`
 }
 
 // RefFor returns the reference to use for a given year, falling back to the single

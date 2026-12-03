@@ -50,7 +50,10 @@ func (s *Service) runLLCStep(ctx context.Context, v cac.VAS, task *RegistryTask,
 		}
 		return res, nil, "", nil
 	case "generate_objects":
-		count := intField(merged, "count", 3)
+		count, err := boundedIntField(merged, "count", defaultObjectCount, cac.MaxObjectsToGenerate)
+		if err != nil {
+			return nil, nil, "", err
+		}
 		nature := stringList(merged, "natureOfBusiness")
 		if len(nature) == 0 {
 			if single := stringField(merged, "natureOfBusiness"); single != "" {
@@ -402,7 +405,7 @@ func shareInput(merged map[string]any, ref string, updating bool) (cac.ShareCapi
 	return in, nil
 }
 
-// int64Field, intField, floatField and stringList read the loose JSON types a draft holds:
+// int64Field, boundedIntField, floatField and stringList read the loose JSON types a draft holds:
 // encoding/json puts every number in float64 and never coerces a []interface{} to []string.
 func int64Field(m map[string]any, k string) int64 {
 	if v, ok := m[k].(float64); ok {
@@ -411,11 +414,29 @@ func int64Field(m map[string]any, k string) int64 {
 	return 0
 }
 
-func intField(m map[string]any, k string, def int) int {
-	if v, ok := m[k].(float64); ok && v > 0 {
-		return int(v)
+// defaultObjectCount is how many objects of memorandum a draft asks CAC to draft when the
+// application form does not say.
+const defaultObjectCount = 3
+
+// boundedIntField reads an integer draft field and refuses anything outside [1, max].
+//
+// A silent fallback to def would be the wrong answer here: this number sizes what CAC generates
+// for a company that is about to be registered, so an out-of-range value has to be a 422 naming
+// the field rather than a different application. The range test runs on the float64 before any
+// int conversion, because int(1e300) is undefined in Go and would pass a check written after it.
+func boundedIntField(m map[string]any, k string, def, max int) (int, error) {
+	v, ok := m[k]
+	if !ok || v == nil {
+		return def, nil
 	}
-	return def
+	n, ok := v.(float64)
+	if !ok {
+		return 0, fmt.Errorf("%w: %s must be a whole number between 1 and %d", ErrValidation, k, max)
+	}
+	if n < 1 || n > float64(max) || n != float64(int(n)) {
+		return 0, fmt.Errorf("%w: %s must be a whole number between 1 and %d, got %v", ErrValidation, k, max, n)
+	}
+	return int(n), nil
 }
 
 func floatField(m map[string]any, k string) float64 {

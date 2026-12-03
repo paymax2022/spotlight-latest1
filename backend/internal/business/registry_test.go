@@ -488,6 +488,72 @@ func TestCompanyTypeFor(t *testing.T) {
 	}
 }
 
+// TestBoundedIntField is the generate_objects count gate. A draft field that sizes an upstream
+// generation (and, on the sandbox twin, a make()) must be refused rather than clamped: "count":
+// 1e9 from a form is a client bug or an attack, and silently filing 25 objects for someone who
+// asked for a billion is a wrong answer that still costs ₦100,000 to submit.
+func TestBoundedIntField(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   map[string]any
+		want int
+	}{
+		{"absent uses the default", map[string]any{}, defaultObjectCount},
+		{"null uses the default", map[string]any{"count": nil}, defaultObjectCount},
+		{"one", map[string]any{"count": float64(1)}, 1},
+		{"ceiling is inclusive", map[string]any{"count": float64(cac.MaxObjectsToGenerate)}, cac.MaxObjectsToGenerate},
+	} {
+		got, err := boundedIntField(tc.in, "count", defaultObjectCount, cac.MaxObjectsToGenerate)
+		if err != nil {
+			t.Errorf("%s: err = %v, want %d", tc.name, err, tc.want)
+		}
+		if got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		in   any
+	}{
+		{"zero", float64(0)},
+		{"negative", float64(-5)},
+		{"above the ceiling", float64(cac.MaxObjectsToGenerate + 1)},
+		{"astronomical", 1e12},
+		{"fractional", 2.5},
+		{"a string", "3"},
+		{"a bool", true},
+	} {
+		_, err := boundedIntField(map[string]any{"count": tc.in}, "count", defaultObjectCount, cac.MaxObjectsToGenerate)
+		if !errors.Is(err, ErrValidation) {
+			t.Errorf("%s: err = %v, want ErrValidation (422)", tc.name, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "count") {
+			t.Errorf("%s: refusal %q must name the field the client sent", tc.name, err)
+		}
+	}
+	// The step refuses before the provider is consulted, so a hostile count never reaches an
+	// allocation at all. provider is the sandbox twin: had the refusal not landed, this call would
+	// have generated objects instead of erroring.
+	s := NewService(Deps{Provider: cac.New(cac.Config{AllowSandbox: true})})
+	v, err := cac.MustVAS(s.provider)
+	if err != nil {
+		t.Fatalf("sandbox must widen to VAS: %v", err)
+	}
+	if _, _, _, err := s.runLLCStep(context.Background(), v, &RegistryTask{}, "generate_objects",
+		map[string]any{"count": float64(1e12), "natureOfBusiness": []any{"software"}}); !errors.Is(err, ErrValidation) {
+		t.Errorf("runLLCStep(generate_objects, 1e12) err = %v, want ErrValidation", err)
+	}
+	// And a legal draft still works end to end on the sandbox.
+	data, _, _, err := s.runLLCStep(context.Background(), v, &RegistryTask{}, "generate_objects",
+		map[string]any{"count": float64(4), "natureOfBusiness": []any{"software"}})
+	if err != nil {
+		t.Fatalf("legal count refused: %v", err)
+	}
+	if len(data.(cac.GeneratedObjects).ObjectsOfMem) != 4 {
+		t.Errorf("got %+v, want 4 objects", data)
+	}
+}
+
 func TestShareInput(t *testing.T) {
 	// First registration may omit the price (CAC's default 1 × ₦1 structure).
 	if _, err := shareInput(map[string]any{}, "ref", false); err != nil {

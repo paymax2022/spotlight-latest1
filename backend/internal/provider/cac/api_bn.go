@@ -206,12 +206,16 @@ type RecommendedAction struct {
 
 // BNCompliance is the compliance verdict, flattened out of CAC's nested envelope, plus
 // the inner message the filing decision hinges on.
+//
+// The tags are the shape our own clients read: this value is assembled by hand from CAC's
+// envelope below, so unlike the record types in api_lookup.go it does not mirror CAC's spelling,
+// and an untagged field would reach a browser as "InnerMessage".
 type BNCompliance struct {
-	InnerMessage    string
-	InnerStatusCode string
-	Succeeded       bool
-	Proceed         bool
-	Detail          BNComplianceDetail
+	InnerMessage    string             `json:"innerMessage"`
+	InnerStatusCode string             `json:"innerStatusCode"`
+	Succeeded       bool               `json:"succeeded"`
+	Proceed         bool               `json:"proceed"`
+	Detail          BNComplianceDetail `json:"detail"`
 }
 
 // Available reports whether filing may proceed: CAC's own inner verdict must say

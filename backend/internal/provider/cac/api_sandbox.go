@@ -537,12 +537,14 @@ func (s *sandboxProvider) ReserveLLCName(ctx context.Context, proposedName strin
 }
 
 func (s *sandboxProvider) GenerateObjects(ctx context.Context, count int, natureOfBusiness []string) (GeneratedObjects, error) {
-	if count <= 0 {
-		return GeneratedObjects{}, fmt.Errorf("cac: object count must be at least 1")
+	if err := checkObjectCount(count); err != nil {
+		return GeneratedObjects{}, err
 	}
 	if len(natureOfBusiness) == 0 {
 		return GeneratedObjects{}, fmt.Errorf("cac: generating objects needs at least one nature-of-business value")
 	}
+	// The capacity hint is the reason checkObjectCount exists: without the ceiling, count is a
+	// client-sized allocation on a request that costs nothing to send.
 	objects := make([]string, 0, count)
 	for i := 0; i < count; i++ {
 		objects = append(objects, fmt.Sprintf("TO CARRY ON THE BUSINESS OF %s, ITEM %d OF %d.",

@@ -729,6 +729,44 @@ func TestGenerateObjectsReadsTheDoubleNestedData(t *testing.T) {
 	}
 }
 
+// TestObjectCountIsBounded locks the ceiling on both planes of the generate-objects call. The
+// count arrives from a client body, and on the sandbox twin it is the capacity of a make() — an
+// allocation whose size the caller chooses is a memory-exhaustion vector (CWE-789), so the bound
+// belongs to the provider and not only to whichever route happens to call it.
+func TestObjectCountIsBounded(t *testing.T) {
+	sandbox, ok := AsVAS(New(Config{AllowSandbox: true}))
+	if !ok {
+		t.Fatal("the sandbox provider must widen to VAS for this guard to mean anything")
+	}
+	// A legal count still generates exactly that many objects: the ceiling must not have turned
+	// into a silent truncation.
+	legal, err := sandbox.GenerateObjects(context.Background(), MaxObjectsToGenerate, []string{"software"})
+	if err != nil {
+		t.Fatalf("GenerateObjects(%d): %v", MaxObjectsToGenerate, err)
+	}
+	if len(legal.ObjectsOfMem) != MaxObjectsToGenerate {
+		t.Errorf("at the ceiling got %d objects, want %d", len(legal.ObjectsOfMem), MaxObjectsToGenerate)
+	}
+	for _, count := range []int{0, -1, MaxObjectsToGenerate + 1, 1_000_000} {
+		if _, err := sandbox.GenerateObjects(context.Background(), count, []string{"software"}); err == nil {
+			t.Errorf("sandbox GenerateObjects(%d) returned no error — the count is caller-sized", count)
+		}
+	}
+	// The live plane refuses the same values before it builds a request body: an HTTP round trip
+	// must not be the thing that discovers the number is absurd.
+	body := `{"statusCode":200,"status":"OK","success":true,"data":{"data":{"objectsOfMem":[]}}}`
+	p, seen := newStubProvider(t, map[string]string{"/api/vas/ai/memorandum-object/generate-objects": body})
+	if _, err := p.GenerateObjects(context.Background(), MaxObjectsToGenerate+1, []string{"software"}); err == nil {
+		t.Error("httpProvider.GenerateObjects accepted a count above the ceiling")
+	}
+	if len(seen) != 0 {
+		t.Errorf("refusal still called CAC: %d request(s)", len(seen))
+	}
+	if _, err := p.GenerateObjects(context.Background(), MaxObjectsToGenerate, []string{"software"}); err != nil {
+		t.Errorf("the ceiling itself must be allowed: %v", err)
+	}
+}
+
 // analyseObjectsSample is the response body published with "Forward Flow / Analyse
 // Object", verbatim except that the empty "prohibited" list is filled in below by the
 // second case. The keys are load-bearing: the two constraint lists live inside

@@ -243,9 +243,27 @@ type GeneratedObjects struct {
 	MinimumCapitalWords string   `json:"minimumShareCapitalInWords"`
 }
 
-func (c *httpProvider) GenerateObjects(ctx context.Context, count int, natureOfBusiness []string) (GeneratedObjects, error) {
+// MaxObjectsToGenerate caps the countOfObjects the generate-objects route will ask CAC to
+// draft. The number comes from a client body and sizes two things this package cannot take
+// back: an upstream AI generation, and — on the sandbox twin — the capacity of a make(). No
+// memorandum of association carries this many objects, so the ceiling costs no real
+// application, and the domain layer refuses the same range with a 422 before it gets here.
+const MaxObjectsToGenerate = 25
+
+// checkObjectCount is the shared gate for both planes of the generate-objects call.
+func checkObjectCount(count int) error {
 	if count <= 0 {
-		return GeneratedObjects{}, errors.New("cac: object count must be at least 1")
+		return errors.New("cac: object count must be at least 1")
+	}
+	if count > MaxObjectsToGenerate {
+		return fmt.Errorf("cac: object count %d is above the %d objects this route drafts", count, MaxObjectsToGenerate)
+	}
+	return nil
+}
+
+func (c *httpProvider) GenerateObjects(ctx context.Context, count int, natureOfBusiness []string) (GeneratedObjects, error) {
+	if err := checkObjectCount(count); err != nil {
+		return GeneratedObjects{}, err
 	}
 	if len(natureOfBusiness) == 0 {
 		return GeneratedObjects{}, errors.New("cac: generating objects needs at least one nature-of-business value")
@@ -556,12 +574,12 @@ type ShareClass struct {
 
 // SharesAck is the register/update shares receipt.
 type SharesAck struct {
-	TransactionRef    string `json:"transactionRef"`
-	ShareCapital      int64  `json:"shareCapital"`
-	ShareCapitalWords string `json:"shareCapitalInWords"`
-	NextStepURL       string `json:"nextStepUrl"`
-	Ordinary          ShareClass
-	Preference        ShareClass
+	TransactionRef    string     `json:"transactionRef"`
+	ShareCapital      int64      `json:"shareCapital"`
+	ShareCapitalWords string     `json:"shareCapitalInWords"`
+	NextStepURL       string     `json:"nextStepUrl"`
+	Ordinary          ShareClass `json:"ordinary"`
+	Preference        ShareClass `json:"preference"`
 }
 
 // UnmarshalJSON flattens CAC's shareDetails.{ordinaryShare,preferenceShare} map.
