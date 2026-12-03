@@ -723,14 +723,24 @@ all three environments is run `46876428970` on `f3b5b4142` (11:58Z):
 `verdict=proceed development=shipped staging=shipped production=shipped`. Every main push after it
 reads `verdict=superseded … not-attempted ×3` — `791c29370`, `04d6ce02c`, `370d018e9`, `c6cc15ed6`,
 `3c8a88b26`, the same starvation recorded for 2026-12-01 — and the sixth (`0fa789ca1`) got as far as
-development before the pooler refused. So production's Go service is running the `f3b5b4142` tree, and
-two things follow in opposite directions:
+development before the pooler refused. So as of this section's window (13:59–14:52Z) production's Go
+service was running the `f3b5b4142` tree, and two things followed in opposite directions:
 
 - **Ask 3 is not yet live where money moves.** `git merge-base --is-ancestor c6cc15ed6 f3b5b4142`
   fails, so Monnify's removal — 16 backend files, including `provider/monnify/monnify.go`,
   `disbursement/registry.go` and the webhook — is on the development backend only. The production
-  binary still registers it, which is what keeps §7.2's `MK_TEST_***` credential a live code path
-  until the §6.8 owner delete.
+  binary still registered it, which kept §7.2's `MK_TEST_***` credential a live code path.
+  **This is the bullet the deploy overtook.** Train `46919011753` shipped production at 16:22:25Z, and
+  the live binary answers `/api/v1/public/build` with `commit: 0b84626b4` — re-read 02:13:22Z as
+  `started_at 00:42:06Z`, `uptime_seconds 5476`, which adds up to the same minute. `c6cc15ed6` is an
+  ancestor of `0b84626b4` (both hops rc 0, via `a3f958631`); `git ls-tree -r --name-only <ref> -- backend
+  | grep -ci monnify` is **0** at `0b84626b4` where the identical census at `f3b5b4142` is **2**; and
+  `POST /api/webhooks/monnify/go` on the production Go host answers **404 `No API route matches`** while
+  `/api/webhooks/paystack/go` answers **401** in the same sweep, so the 404 is a removed route and not a
+  dead app. **Ask 3 is live where money moves.** What changes is §6.8's urgency, not its existence: all
+  four `MONNIFY_*` names are still SET on all four Railway targets, but no deployed code reads them any
+  more, so the owner delete is credential hygiene rather than closing a live payout path — and inert is
+  not revoked.
 - **Ask 2 needed no Railway leg, and its Go half was already in production.** The estate Paystack
   rail landed in `5f0917b1c` (2026-09-23), which *is* an ancestor of `f3b5b4142`, and §7.2 read
   `sk_live_***` plus `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED=true` on the deployed production
@@ -745,8 +755,11 @@ including `migrate staging`. The manual equivalent — `gh run rerun 46897339485
 is a production-deploying action and stays owner-fired.
 
 **Still open, untouched by the deploy:** row 17 (a ₦ charge credited end to end), D2's
-`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, §6.8, and the production
-backend leg described above.
+`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, and §6.8 as re-scoped just
+above. **The production backend leg is no longer on this list** — `46919011753` shipped it and the
+02:13Z build identity is the proof. D2's blocker re-measured 02:13:16Z: `GET /api/v1/contests/<id>`
+answers **200 with 1,871 bytes on both** `www.spotlightng.com` and the Railway BFF, and both payloads
+read `votingEnabled: true, freeVotingEnabled: false, contestantCount: 0, totalVotes: 0, isLive: true`.
 
 **One scope finding that changes what row 13 can mean.** A census of `frontend-web/app/` (excluding
 `app/api/`) finds **no estate dues page at all** — dues exist on the web plane only as API routes, so
@@ -836,7 +849,12 @@ below. The carrier is run `47004283234`, a `workflow_dispatch` of `release.yml` 
 the one §7.3 needed and did not have.
 
 **Row 13's six probes, anonymous, nil UUIDs, measured 00:46:07Z** (`bash scripts/prod-payment-recheck.sh`,
-which now carries the status half too):
+which now carries the status half too. One caveat for whoever re-runs it: its public-contest read does a
+bare `json.load`, so one dropped response body aborts the tail of the sweep with a `JSONDecodeError`
+instead of reporting a production change. It fired on the sweep run shortly before 02:13Z; the same URL
+answered 200 with 1,871 bytes at 02:13:16Z, so it is a harness gap and not a defect. Guarding it is a
+code change, and it stays out of this docs-only commit deliberately: the gate's `noop_docs_only` verdict
+depends on the landing commit touching nothing outside `docs/**`):
 
 | request | Go origin | `www.spotlightng.com` | Railway BFF (`eas.json:65`) |
 |---|---|---|---|
