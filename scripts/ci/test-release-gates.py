@@ -432,6 +432,205 @@ got = rg.wait(SHA, REQ, "push", 2400, 300,
 check("wait reads the successor's files, not just its sha", OTHER in seen, True)
 check("docs-only successor does not strand the release", got.decision, "proceed")
 
+# --- the absence branch must not trust ONE index-backed query -----------------
+# Measured on 2026-12-02: main trains `d99186454` (created 17:28:40Z) and `0b84626b4`
+# (created 17:58:26Z) both halted with
+# `failed — no .github/workflows/ci.yml run for a push that changes deployable paths`
+# while their ci.yml push runs were already QUEUED AND RUNNING — `46935202392` was
+# created and started at 17:58:25Z, five seconds before the gate's first poll, and
+# finished green at 18:24:56Z. Nothing deployed. The gate's only evidence that CI
+# "never ran" was `GET /actions/runs?head_sha=`, an index-backed search that can answer
+# zero rows for a SHA whose runs are demonstrably there; every required check-run the
+# same poll read successfully came from that very run, so the commit is NOT anonymous
+# to the API — only to that one query.
+#
+# The fix reads the run ids the check-runs already carry (`.../actions/runs/<id>/job/
+# <id>` in `html_url`) and fetches those runs by id, but ONLY while the list query is
+# blind about ci.yml. Rows stay real API rows, so `latest_run`'s own `event == "push"`
+# and `path` filters still decide: a harvested `pull_request` run or another commit's
+# run cannot satisfy predicate #1. Would break if corroboration were made unconditional
+# (extra requests on every healthy release), if it accepted a non-push event, if it
+# matched on a different head_sha, or if it invented a row instead of fetching one.
+HAS_CORROBORATE = (
+    hasattr(rg, "harvest_run_ids")
+    and "fetch_run_by_id" in inspect.signature(rg.wait).parameters
+)
+CORR_SEEN = []
+
+
+def ccheck(name, got, want):
+    CORR_SEEN.append(name)
+    check(name, got, want)
+
+
+CI_ID, INTEG_ID, OTHER_RUN = 47004693531, 47004693540, 47004693599
+
+
+def crn(name, rid, **kw):
+    """A check-run row shaped like the real one: same job, same run, plus the URL
+    that names the run. `cr()` stays untouched so the pre-existing fixtures keep the
+    minimal shape they were written against."""
+    row = cr(name, **kw)
+    row["html_url"] = (f"https://github.com/o/r/actions/runs/{rid}/job/{rid + 7}")
+    return row
+
+
+def runrow(path, rid, event="push", head_sha=None, conclusion="success",
+           status="completed"):
+    return {"id": rid, "path": path, "event": event, "status": status,
+            "conclusion": conclusion, "head_sha": head_sha or SHA}
+
+
+if not HAS_CORROBORATE:
+    print("SKIP  run-id corroboration is not implemented; the census below goes red"
+          " rather than reporting a silent pass")
+else:
+    # --- harvest_run_ids is pure and reads only what the API printed ------------
+    ccheck("harvest reads the run id out of html_url",
+           rg.harvest_run_ids([crn(REQ[0], CI_ID)]), {CI_ID})
+    ccheck("harvest dedupes every job of one run to one id",
+           rg.harvest_run_ids([crn(REQ[0], CI_ID), crn(REQ[1], CI_ID, id=2)]), {CI_ID})
+    ccheck("harvest keeps distinct runs apart",
+           rg.harvest_run_ids([crn(REQ[0], CI_ID), crn(REQ[1], INTEG_ID, id=2)]),
+           {CI_ID, INTEG_ID})
+    ccheck("harvest ignores a row with no url",
+           rg.harvest_run_ids([cr(REQ[0])]), set())
+    ccheck("harvest ignores a url that names no run",
+           rg.harvest_run_ids([{"name": REQ[0],
+                                "html_url": "https://example.com/not/a/run"}]), set())
+    ccheck("harvest falls back to details_url",
+           rg.harvest_run_ids([{"name": REQ[0], "details_url":
+                                f"https://x/actions/runs/{OTHER_RUN}/job/1"}]),
+           {OTHER_RUN})
+
+    def blind_green(id_rows, asks, notes=None):
+        def fetch_by_id(rid):
+            asks.append(rid)
+            return id_rows.get(rid)
+
+        def blind_runs(_sha):
+            # Both gate workflows are reachable this way: `verify` is integration-verify's
+            # own check-run name, and its url names that run id.
+            return ([crn(n, CI_ID, id=i) for i, n in enumerate(REQ, 1)] +
+                    [crn("verify", INTEG_ID, id=len(REQ) + 1)])
+
+        return rg.wait(SHA, REQ, "push", 2400, 300,
+                       blind_runs,
+                       lambda sha: [],                       # the blind query
+                       fetch_commit_files=lambda sha: CODE,
+                       fetch_main_tip=lambda: SHA,
+                       fetch_run_by_id=fetch_by_id,
+                       sleep=_Clock(600).sleep, clock=_Clock(600),
+                       log=(notes.append if notes is not None else (lambda *_: None)))
+
+    # The halt itself, replayed: same fixtures, no corroboration available.
+    halt_rows = ([crn(n, CI_ID, id=i) for i, n in enumerate(REQ, 1)] +
+                 [crn("verify", INTEG_ID, id=len(REQ) + 1)])
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: halt_rows, lambda sha: [],
+                  fetch_commit_files=lambda sha: CODE,
+                  fetch_main_tip=lambda: SHA,
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    ccheck("a blind run list still halts the release when no id fetcher exists",
+           (got.decision, "no .github/workflows/ci.yml run" in got.reason),
+           ("failed", True))
+
+    notes = []
+    got = blind_green({CI_ID: runrow(CI, CI_ID), INTEG_ID: runrow(INTEG, INTEG_ID)},
+                      [], notes)
+    ccheck("the run the check-runs point at satisfies the gate", got.decision, "proceed")
+    ccheck("and the job log names the run and workflow it recovered",
+           any(str(CI_ID) in n and CI in n for n in notes), True)
+    ccheck("recovery is logged as a repair, not as a green",
+           any("recovered" in n for n in notes), True)
+
+    # A harvested row is only this commit's push run if the row itself says so.
+    got = blind_green({CI_ID: runrow(CI, CI_ID, event="pull_request"),
+                       INTEG_ID: runrow(INTEG, INTEG_ID)}, [])
+    ccheck("a harvested pull_request ci.yml run cannot stand in for the push",
+           got.decision, "failed")
+    got = blind_green({CI_ID: runrow(CI, CI_ID, head_sha=OTHER),
+                       INTEG_ID: runrow(INTEG, INTEG_ID, head_sha=OTHER)}, [])
+    ccheck("a harvested run of a different commit is ignored", got.decision, "failed")
+    # An in-flight harvested run must not be read as a finished one. Here the
+    # ci.yml run is in_progress AND the first required check with it, which is the
+    # only consistent shape: those check-runs are jobs of that run.
+    inflight = ([crn(REQ[0], CI_ID, status="in_progress", conclusion=None, id=1)] +
+                [crn(n, CI_ID, id=i) for i, n in enumerate(REQ[1:], start=2)] +
+                [crn("verify", INTEG_ID, id=len(REQ) + 1)])
+
+    def fetch_inflight(rid):
+        return {CI_ID: runrow(CI, CI_ID, status="in_progress", conclusion=None),
+                INTEG_ID: runrow(INTEG, INTEG_ID)}.get(rid)
+
+    got = rg.wait(SHA, REQ, "push", 2400, 300, lambda sha: inflight, lambda sha: [],
+                  fetch_commit_files=lambda sha: CODE, fetch_main_tip=lambda: SHA,
+                  fetch_run_by_id=fetch_inflight,
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    ccheck("an in-flight harvested run is never read as a finished one",
+           got.decision, "timeout")
+    ccheck("it waits on the check that is actually running", REQ[0] in got.unsettled,
+           True)
+    ccheck("and it never claims the run does not exist",
+           "no .github/workflows/ci.yml run" in got.reason, False)
+
+    # Cost: the healthy release must not pay a single extra request. The check-runs here
+    # DO carry run urls — without them this case proves nothing, because an empty harvest
+    # looks identical to a skipped lookup.
+    asks = []
+
+    def fetch_by_id(rid):
+        asks.append(rid)
+        return None
+
+    healthy = ([crn(n, CI_ID, id=i) for i, n in enumerate(REQ, 1)] +
+               [crn("verify", INTEG_ID, id=len(REQ) + 1)])
+    got = rg.wait(SHA, REQ, "push", 2400, 300,
+                  lambda sha: healthy, lambda sha: runs, fetch_run_by_id=fetch_by_id,
+                  sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+    ccheck("corroboration costs nothing when the run list already answers",
+           (got.decision, asks), ("proceed", []))
+
+    # A run's workflow path never changes, so only the two paths the gate reads are
+    # re-fetched; anything else is settled after one look. Would break if the cache
+    # stored RESULTS (a run flips in_progress -> success while we poll) instead of the
+    # one immutable fact, or if it stopped re-asking about ci.yml.
+    seen = []
+
+    def counted(rid):
+        seen.append(rid)
+        return {CI_ID: runrow(CI, CI_ID, status="in_progress", conclusion=None),
+                INTEG_ID: runrow(INTEG, INTEG_ID),
+                OTHER_RUN: runrow(".github/workflows/codeql.yml", OTHER_RUN)
+                }.get(rid)
+
+    class _TwoPoll:
+        """Poll 1: one required check is still running. Poll 2: everything is green."""
+
+        def __init__(self):
+            self.n = 0
+
+        def check_runs(self, _sha):
+            self.n += 1
+            rows = [crn(REQ[0], CI_ID, status="in_progress", conclusion=None, id=1)] \
+                + [crn(x, CI_ID, id=i) for i, x in enumerate(REQ[1:], start=2)]
+            rows.append(crn("CodeQL (javascript-typescript)", OTHER_RUN, id=900))
+            rows.append(crn("verify", INTEG_ID, id=901))
+            if self.n >= 2:
+                rows[0] = crn(REQ[0], CI_ID, id=1)
+            return rows
+
+    tp = _TwoPoll()
+    got = rg.wait(SHA, REQ, "push", 2400, 300, tp.check_runs, lambda sha: [],
+                  fetch_commit_files=lambda sha: CODE, fetch_main_tip=lambda: SHA,
+                  fetch_run_by_id=counted,
+                  sleep=_Clock(300).sleep, clock=_Clock(300), log=lambda *_: None)
+    ccheck("a foreign run id is fetched once, not every poll",
+           seen.count(OTHER_RUN), 1)
+    ccheck("the gate's own run is re-read every poll", seen.count(CI_ID) > 1, True)
+    ccheck("two polls of a blind list still reach the right verdict",
+           got.decision, "proceed")
+
 # --- the 42 minutes are spent TWICE on one tree ------------------------------
 # Measured on run `46557704876` (`8b19f8cd1`, pushed 02:00:05Z): every one of the 14
 # required contexts had reported success by 02:19:50Z, and the gate still polled to
@@ -734,6 +933,7 @@ check("missing --repo is a usage error",
 # A section that silently skips looks identical to a section that passes. Would break
 # if the reuse block were guarded by a condition that can never become true.
 check("tree-keyed reuse cases actually ran", len(REUSE_SEEN) > 0, True)
+check("run-id corroboration cases actually ran", len(CORR_SEEN) > 10, True)
 
 if failures:
     print("FAIL")
@@ -741,4 +941,4 @@ if failures:
         print("  " + line)
     sys.exit(1)
 print(f"ok — release-gates verdict logic pinned ({len(REQ)} required checks, "
-      f"{len(REUSE_SEEN)} tree-reuse cases)")
+      f"{len(REUSE_SEEN)} tree-reuse cases, {len(CORR_SEEN)} corroboration cases)")

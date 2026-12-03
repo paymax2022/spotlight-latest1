@@ -21,6 +21,19 @@ The gate waits on two things by the mechanism that actually reports them
      second copy is what superseded six trains on 2026-12-01. A green run can
      satisfy; a red, skipped or in-flight one can never BLOCK anything.
 
+Both are read from TWO indexes of the same facts, because on 2026-12-02 one of them
+lied: `0b84626b4`'s `ci.yml` push run `46935202392` was created AND started at 17:58:25Z,
+five seconds before that train's first gate poll, and `actions/runs?head_sha=` still
+answered zero rows for it through the whole 5-minute absence budget, so the train voted
+`failed` and deployed nothing while CI went green at 18:24:56Z. (Its neighbour
+`d99186454` halted on the same text 30 minutes earlier and was RIGHT to — that run really
+did finish `failure`. The point is that the reason line cannot tell the two apart, which
+is what this repair is for.) So before an absence is allowed to settle, the run ids the
+commit's own check-runs print in their URLs are fetched by primary key
+(`find_missing_runs`). A run that is genuinely absent survives that read unchanged — the
+rows are API rows, filtered by `latest_run` like any other — and every quiet verdict
+below still has to prove itself.
+
 Verdicts, all real on this repo:
   proceed         every required name green + integration-verify green
   noop_docs_only  a push produced no ci.yml run AND every file the commit
@@ -63,6 +76,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -72,6 +86,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 CI_WORKFLOW = ".github/workflows/ci.yml"
 INTEG_WORKFLOW = ".github/workflows/integration-verify.yml"
 REQUIRED_CHECKS = str(ROOT / ".github/required-checks.txt")
+# `https://github.com/<o>/<r>/actions/runs/<run id>/job/<job id>` — the shape every
+# workflow-job check-run prints in `html_url`. See `harvest_run_ids`.
+RUN_ID_RE = re.compile(r"/actions/runs/(\d+)")
 
 # One parser for required-checks.txt, shared with the drift test and the apply script.
 # This gate is the reader with the most to lose from a private parse: the file's @all /
@@ -192,6 +209,76 @@ def latest_run(runs, path):
     if not match:
         return None
     return max(match, key=lambda r: int(r.get("id") or 0))
+
+
+def harvest_run_ids(check_runs, already=()):
+    """The workflow-run ids that the commit's own check-runs point at.
+
+    A job check-run carries `html_url` = `…/actions/runs/<run>/job/<job>`, so the run
+    that produced it is named by data this gate ALREADY fetches for predicate #1. That
+    is what makes a blind `?head_sha=` list query recoverable rather than fatal:
+    `commits/{sha}/check-runs` and `actions/runs?head_sha=` are different indexes over
+    the same facts, and only one of them was measured to lag.
+
+    Non-workflow check-run producers (a Code Scanning alert, an app with no run) simply
+    have no matching url and contribute nothing. The result is a SET, so the ten jobs of
+    one run collapse to the one run they belong to.
+    """
+    ids = set(already)
+    for row in check_runs:
+        for key in ("html_url", "details_url"):
+            found = RUN_ID_RE.search(str(row.get(key) or ""))
+            if found:
+                ids.add(int(found.group(1)))
+                break
+    return ids
+
+
+def find_missing_runs(sha, check_runs, fetch_run_by_id, state, log):
+    """Rows for runs the list query hid, fetched by the ids the check-runs name.
+
+    Called ONLY while `latest_run(runs, CI_WORKFLOW)` is None, so a release whose run
+    list answers normally costs zero extra requests — this is a repair for a query that
+    lied, not a second way to poll.
+
+    Why the rows are safe to merge straight into `runs`: they come from the API, and
+    `latest_run` still applies its own `path ==` and `event == "push"` filters to them.
+    Nothing here decides that a run is green; it only makes the run visible so the
+    ordinary logic can. A row whose `head_sha` is not this commit is dropped, and a
+    fetch that raises is logged and dropped — like `find_reusable`, an unavailable extra
+    fact must lengthen the wait, never grant a verdict.
+
+    Caching keeps the cost bounded across a 75-minute budget. A run's `path` never
+    changes, so ids of runs this gate does not read are asked about once and then
+    skipped forever; ids of the two workflows it does read are re-fetched every poll,
+    because their `status`/`conclusion` is the thing that is still moving. Freezing
+    results here is the bug that cost train `46674958984` ten minutes in `find_reusable`.
+    """
+    extra = []
+    state["run_ids"] = harvest_run_ids(check_runs, state.get("run_ids", ()))
+    wanted = (CI_WORKFLOW, INTEG_WORKFLOW)
+    for rid in sorted(state["run_ids"]):
+        known = state["run_paths"].get(rid)
+        if known is not None and known not in wanted:
+            continue
+        try:
+            row = fetch_run_by_id(rid)
+        except Exception as err:  # noqa: BLE001 - see the docstring: never fatal here.
+            log(f"  run {rid} could not be read ({type(err).__name__}: "
+                f"{str(err)[:120]}); ignoring it")
+            continue
+        if not row or not row.get("path"):
+            continue
+        if not same_sha(row.get("head_sha") or "", sha):
+            continue
+        state["run_paths"][rid] = row["path"]
+        if row["path"] in wanted:
+            extra.append(row)
+    if extra:
+        log("  recovered run(s) the head_sha query did not list: "
+            + ", ".join(f"#{r['id']} {r['path']} {r.get('status')}/{r.get('conclusion')}"
+                        for r in extra))
+    return extra
 
 
 def pick_reusable_integ(runs, push_tree, trees):
@@ -477,6 +564,19 @@ def make_fetchers(repo):
             rows.extend(page.get("workflow_runs") or [])
         return rows
 
+    def fetch_run_by_id(run_id):
+        """One workflow run, addressed by id instead of searched by SHA.
+
+        `GET repos/{repo}/actions/runs/{run_id}` returns the same object shape the list
+        query does — `path`, `event`, `head_sha`, `status`, `conclusion` — and it is a
+        primary-key read, so it does not depend on the search index that was measured
+        answering zero rows for `0b84626b4` while run `46935202392` was running.
+        """
+        for page in pages(gh(f"repos/{repo}/actions/runs/{run_id}")):
+            if page.get("id"):
+                return page
+        return None
+
     def fetch_commit_files(sha):
         """The commit's own changed paths — what ci.yml's paths-ignore is applied
         to, and therefore the only honest evidence that a missing run is fine.
@@ -528,13 +628,13 @@ def make_fetchers(repo):
         return heads
 
     return (fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip,
-            fetch_tree, fetch_pr_head)
+            fetch_tree, fetch_pr_head, fetch_run_by_id)
 
 
 def wait(sha, required, event, budget_s, absence_budget_s,
          fetch_check_runs, fetch_runs,
          fetch_commit_files=None, fetch_main_tip=None,
-         fetch_tree=None, fetch_pr_head=None,
+         fetch_tree=None, fetch_pr_head=None, fetch_run_by_id=None,
          sleep=time.sleep, clock=time.monotonic, log=print):
     start = clock()
     absence_deadline = start + absence_budget_s
@@ -542,12 +642,21 @@ def wait(sha, required, event, budget_s, absence_budget_s,
     # Cache for the reuse evidence that IS a per-commit constant: a commit's tree and the
     # PR heads filed against it never change. Its run RESULTS are not cached — see
     # `find_reusable`, where a frozen in-flight row cost train `46674958984` ten minutes.
-    state = {"trees": {}, "heads": {}}
+    # `run_paths` is cached for the same reason: a run's workflow file never changes.
+    state = {"trees": {}, "heads": {}, "run_paths": {}}
     while True:
         now = clock()
         settled = now >= absence_deadline
         check_runs = fetch_check_runs(sha)
         runs = fetch_runs(sha)
+        # The absence branch of `classify` is the one place this gate reads a QUERY
+        # RESULT as a fact about the world ("nothing verified this tree"), and on
+        # 2026-12-02 that query answered empty twice for SHAs whose ci.yml run was
+        # already running. Before the absence is allowed to settle, ask the other index
+        # for the same commit: the check-runs fetched one line above name their own run.
+        if fetch_run_by_id is not None and latest_run(runs, CI_WORKFLOW) is None:
+            runs = list(runs) + find_missing_runs(sha, check_runs, fetch_run_by_id,
+                                                  state, log)
         # Each fact is read once, and only on a SHA that is heading for a verdict
         # that needs it — a healthy release keeps polling the two calls it always
         # made. If these guards and classify()'s branches ever drift apart,
@@ -638,12 +747,12 @@ def main(argv=None):
             print("::error::--repo or GITHUB_REPOSITORY is required", file=sys.stderr)
             return 2
         (fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip,
-         fetch_tree, fetch_pr_head) = make_fetchers(args.repo)
+         fetch_tree, fetch_pr_head, fetch_run_by_id) = make_fetchers(args.repo)
         verdict = wait(args.sha, required_names(), args.event,
                        args.budget_minutes * 60, args.absence_budget_minutes * 60,
                        fetch_check_runs, fetch_runs,
                        fetch_commit_files, fetch_main_tip,
-                       fetch_tree, fetch_pr_head)
+                       fetch_tree, fetch_pr_head, fetch_run_by_id)
 
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
