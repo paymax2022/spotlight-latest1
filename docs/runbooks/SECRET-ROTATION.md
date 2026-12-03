@@ -371,7 +371,9 @@ reached the deployment rather than just the dashboard.
 - **Already superseded locally** — `DEVELOPMENT_RAILWAY_TOKEN`, `STAGING_RAILWAY_TOKEN` (both historical
   values), `CAC_VAS_API_KEY`, and the `DATABASE_URL` / `WS_TICKET_SIGNING_SECRET` values in the
   `.env.dev_*.example` snapshots match no deployed variable. Note the staging `DATABASE_URL` in the P1 table
-  is a *different* value that is still live.
+  is a *different* value that is still live. Superseded here means that snapshot value only: as of
+  2026-12-03 the backend reads the live CAC credential from `CAC_API_KEY` (untracked `backend/.env`), with
+  `CAC_VAS_API_KEY` kept as an override, so the business-registry rail is credential-backed, not dead.
 - **Unverifiable from the deployments** — snapshot names that exist in no live config and in no Railway
   target: `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`, `VIDEOSDK_API_KEY`, `BILLING_*`, `BNPL_*`,
   `PAYOUT_*`, `DISBURSE_*`, `CAC_VAS_CONSUMER_SECRET`, `MAPLERAD_WEBHOOK_SECRET`, and a Railway token stored

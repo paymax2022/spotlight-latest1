@@ -91,7 +91,7 @@ documented live handler), `POST /api/kyc/webhooks/[provider]`
 - **Insurance providers:** MyCover, Octamile (under `internal/provider/` and
   `internal/insurance/webhooks`).
 - **Other providers:** VTPass (utility bills), Infermedica (symptom search),
-  `CAC_VAS_*` (business registry), VideoSDK (telemedicine), Anthropic (AI care),
+  `CAC_API_KEY`/`CAC_VAS_*` (business registry), VideoSDK (telemedicine), Anthropic (AI care),
   RAILS_MODE-gated fake rails for tests.
 - **Infra deps:** Postgres via `DATABASE_URL` (pgx pool, fail-closed in
   staging/prod — `router.go:450-461`), Supabase REST/Auth

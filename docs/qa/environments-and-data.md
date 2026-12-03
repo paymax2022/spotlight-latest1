@@ -109,7 +109,7 @@ inaccessible; with it on, it behaves per spec. **Watch for dev-bypass flags** �
 | Maplerad (cards/FX) | `MAPLERAD_PUBLIC_KEY/SECRET_KEY`, `MAPLERAD_WEBHOOK_SECRET` | `MAPLERAD_PROD=false` |
 | Eversend (FX) | `EVERSEND_CLIENT_ID/SECRET`, `EVERSEND_WEBHOOK_SECRET` | `EVERSEND_PROD=false` |
 | Dojah / SmileID / YouVerify (KYC) | `DOJAH_*`, `SMILEID_*`, `YOUVERIFY_*` | `*_PROD=false` |
-| CAC (business reg) | `CAC_VAS_API_KEY/BASE_URL/CONSUMER_SECRET` | sandbox base URL |
+| CAC (business reg) | `CAC_API_KEY` (primary; `CAC_VAS_API_KEY` overrides), `CAC_VAS_BASE_URL`, `CAC_VAS_CONSUMER_SECRET` | no credential → `cac-sandbox` in dev/staging, 503 in prod |
 | R2 storage | `R2_ACCOUNT_ENDPOINT/ACCESS_KEY_ID/SECRET_ACCESS_KEY/BUCKET/REGION` | — |
 | Resend email | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | fire-and-forget; assert enqueue, not delivery |
 | RTC (live classes/consults) | `VIDEOSDK_API_KEY`, `VIDEOSDK_SECRET` | — |

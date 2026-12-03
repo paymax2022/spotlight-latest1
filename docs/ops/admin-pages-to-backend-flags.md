@@ -585,7 +585,7 @@ below therefore describe what the live branch of each page does.
 
 | Admin page | Backend route(s) | Gate flag | Default | Startup prerequisites when enabled | Notes |
 |---|---|---|---|---|---|
-| `/admin/business` | /api/business/admin/* | FEATURE_BUSINESS_REGISTRY_ENABLED | false | CAC_VAS_BASE_URL + CAC_VAS_API_KEY + CAC_VAS_CONSUMER_SECRET optional (sandbox otherwise). | [GATED] CAC creds optional (sandbox fallback). |
+| `/admin/business` | /api/business/admin/* | FEATURE_BUSINESS_REGISTRY_ENABLED | false | CAC_API_KEY + CAC_VAS_BASE_URL (CAC_VAS_API_KEY overrides CAC_API_KEY, CAC_VAS_CONSUMER_SECRET optional). No creds: sandbox in dev/staging, 503 in prod. | [GATED] CAC creds optional (sandbox fallback). |
 
 ### Platform · EdTech
 
@@ -707,7 +707,7 @@ All flags are read in `backend/internal/config/config.go` via `getEnvBool("<NAME
 | `FEATURE_ASSOCIATIONS_ENABLED` | Association | false | ASSOC_CARD_SIGNING_SECRET: log.Fatalf at route registration whenever APP_ENV != "development" (includes staging and "dev"/"test" spellings!). Dev with it unset = warning (public dev key). |
 | `FEATURE_MARKETPLACE_ENABLED` | Marketplace | false | None |
 | `FEATURE_ARENA_ENABLED` | Arena | false | APP_ENV=production\|prod: ABORTS unless >=1 of ARENA_SIGNING_SEED_THEORY\|PRACTICAL\|FIRSTAID is base64 of 32 bytes (ARENA_AWARD_SIGNING_SEED optional, same format). Other APP_ENV: warning only. |
-| `FEATURE_BUSINESS_REGISTRY_ENABLED` | Business registry | false | CAC_VAS_BASE_URL + CAC_VAS_API_KEY + CAC_VAS_CONSUMER_SECRET optional (sandbox otherwise). |
+| `FEATURE_BUSINESS_REGISTRY_ENABLED` | Business registry | false | CAC_API_KEY + CAC_VAS_BASE_URL (CAC_VAS_API_KEY overrides CAC_API_KEY, CAC_VAS_CONSUMER_SECRET optional). No creds: sandbox in dev/staging, 503 in prod. |
 
 ### Crash-on-missing-prerequisite summary
 

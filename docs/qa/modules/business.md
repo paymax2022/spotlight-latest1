@@ -1,7 +1,7 @@
 # Module: Business (CAC Business Registry)
 
 **Risk tier:** 1 &nbsp;·&nbsp; **Money-path:** yes &nbsp;·&nbsp; **Feature flag:** `FEATURE_BUSINESS_REGISTRY_ENABLED`
-**Code:** `backend/internal/business/` — `handler.go`, `service.go`, `repository.go`, `model.go`, `statemachine.go`, `routes.go`. Mounted in `backend/internal/app/finance_routes.go` (`business.Register`, ~L1930): member routes on the finance group → `/api/finance/business/*`; admin on `r.Group("/api/business/admin")` (`RequireAuthContext` + `requireUserID`, then per-route RBAC `business.registry.review`). CAC provider is `provider/cac.BusinessRegistryProvider` (real HTTP adapter when `CAC_VAS_*` configured, else deterministic sandbox). Fee money reuses `finance/wallet` + `finance/ledger`; gateway alternative uses `provider.PaymentProvider` (Paystack). No in-package `*_test.go`.
+**Code:** `backend/internal/business/` — `handler.go`, `service.go`, `repository.go`, `model.go`, `statemachine.go`, `routes.go`. Mounted in `backend/internal/app/finance_routes.go` (`business.Register`, ~L1930): member routes on the finance group → `/api/finance/business/*`; admin on `r.Group("/api/business/admin")` (`RequireAuthContext` + `requireUserID`, then per-route RBAC `business.registry.review`). CAC provider is `provider/cac.BusinessRegistryProvider` (real HTTP adapter `cac-vas` when a credential — `CAC_API_KEY`, overridable by `CAC_VAS_API_KEY` — and a base URL are configured; otherwise the deterministic sandbox `cac-sandbox` in dev/staging and `cac-disabled` → 503 in production). Fee money reuses `finance/wallet` + `finance/ledger`; gateway alternative uses `provider.PaymentProvider` (Paystack). No in-package `*_test.go`.
 **Slug:** `BUSINESS` (uppercase, used in Case IDs)
 
 ## 1. Overview & scope

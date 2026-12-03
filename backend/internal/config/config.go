@@ -596,9 +596,11 @@ type Config struct {
 	// CAC VAS provider credentials (server-side ONLY; never shipped to a client).
 	// When the base URL AND api key are set the real HTTP adapter is used; otherwise
 	// the deterministic sandbox adapter keeps dev/CI offline-functional.
-	CACVASBaseURL        string // e.g. https://vas.cac.gov.ng/api
-	CACVASApiKey         string // Bearer / consumer key
-	CACVASConsumerSecret string // HMAC request-signing secret
+	// The credential is read from CAC_API_KEY (the name backend/.env and the
+	// deployment hosts use) with CAC_VAS_API_KEY as the explicit override.
+	CACVASBaseURL        string // origin only, e.g. https://vasapp.cac.gov.ng (prod) / https://vasapp.oasisproducts.ng (staging)
+	CACVASApiKey         string // CAC VAS X_API_KEY header value
+	CACVASConsumerSecret string // optional HMAC request-signing secret (our hardening, not a CAC requirement)
 
 	// Lets the separate trading service post cash legs through the AUTHORITATIVE
 	// double-entry ledger (it does not run its own money ledger). DEFAULT OFF.
@@ -985,6 +987,39 @@ func envPresent(key string) bool {
 	return ok && strings.TrimSpace(v) != ""
 }
 
+// cacVASApiKey resolves the CAC VAS credential. The plain CAC_API_KEY name is what
+// backend/.env and the deployment hosts carry; CAC_VAS_API_KEY stays the explicit
+// override for an environment that wants a different key for the VAS product.
+// getEnv treats an empty value as unset, so a present-but-blank CAC_VAS_API_KEY (the
+// state backend/.env shipped in) falls through to CAC_API_KEY instead of masking it.
+// Same name-drift class as QUIDAX_API_KEY (quidax_key_env_test.go).
+func cacVASApiKey() string {
+	return getEnv("CAC_VAS_API_KEY", getEnv("CAC_API_KEY", ""))
+}
+
+// cacVASBaseURL returns the CAC VAS origin. An explicit CAC_VAS_BASE_URL always wins;
+// otherwise the host documented by the "VAS Validation API" collection is chosen per
+// environment (production https://vasapp.cac.gov.ng, everything else the CAC staging
+// gateway https://vasapp.oasisproducts.ng).
+//
+// The default is deliberately gated on a key being configured: with no credential the
+// base URL stays empty so cac.New() keeps selecting the sandbox (dev/CI) or the
+// fail-closed disabled provider (prod), exactly as before. A deployment can never be
+// pointed at the live registry without also holding a key.
+func cacVASBaseURL(appEnv string) string {
+	if explicit := strings.TrimSpace(getEnv("CAC_VAS_BASE_URL", "")); explicit != "" {
+		return explicit
+	}
+	if strings.TrimSpace(cacVASApiKey()) == "" {
+		return ""
+	}
+	e := strings.ToLower(appEnv)
+	if e == "production" || e == "prod" {
+		return "https://vasapp.cac.gov.ng"
+	}
+	return "https://vasapp.oasisproducts.ng"
+}
+
 func Load() Config {
 	return Config{
 		AppEnv:                      getEnv("APP_ENV", "development"),
@@ -1198,8 +1233,8 @@ func Load() Config {
 		FeatureTelemedicinePlatformFeeEnabled:        getEnvBool("FEATURE_TELEMEDICINE_PLATFORM_FEE_ENABLED", false),
 		FeatureCheckoutTopupTier0:                    getEnvBool("FEATURE_CHECKOUT_TOPUP_TIER0", false),
 		FeatureBusinessRegistryEnabled:               getEnvBool("FEATURE_BUSINESS_REGISTRY_ENABLED", false),
-		CACVASBaseURL:                                getEnv("CAC_VAS_BASE_URL", ""),
-		CACVASApiKey:                                 getEnv("CAC_VAS_API_KEY", ""),
+		CACVASBaseURL:                                cacVASBaseURL(getEnv("APP_ENV", "development")),
+		CACVASApiKey:                                 cacVASApiKey(),
 		CACVASConsumerSecret:                         getEnv("CAC_VAS_CONSUMER_SECRET", ""),
 		FeatureInternalLedgerAPIEnabled:              getEnvBool("FEATURE_INTERNAL_LEDGER_API_ENABLED", false),
 		FeatureInternalAcademyAPIEnabled:             getEnvBool("FEATURE_INTERNAL_ACADEMY_API_ENABLED", false),
