@@ -30,7 +30,24 @@ jobs:
 
       - run: cd frontend-web && npm ci  # dev deps required: eslint/typescript are devDependencies
 
-      - run: cd frontend-web && npm run lint || true  # Non-blocking (lint:fast does not exist; was a masked no-op)
+      # Blocking. This job IS the required context "frontend-web" on main - see
+      # .github/required-checks.txt: "the last five are ci-optimized.yml's, which is what
+      # `main` is protected by today". A required context whose only assertion ends in
+      # `|| true` reports success for a check that never happened, which is worse than an
+      # optional check because it reads as a gate.
+      #
+      # Provenance: docs/full_audit.md's frontend-web finding recorded this step running
+      # the phantom script `npm run lint:fast` - no such key in package.json, so it died on
+      # "Missing script" every run and `|| true` hid even that. The audit pass swapped in
+      # the real `npm run lint` and kept the neutering, labelled in docs/audit/agent5-notes.md
+      # "still `|| true` non-blocking — documented soft lanes". The command is now real, so
+      # the neutering is the only thing left.
+      #
+      # Safe to enforce, measured rather than assumed: `npm run lint` is
+      # `eslint app components lib src`, and ci.yml's required context runs the same
+      # command unguarded - its step "Lint (ESLint via next lint)" is completed/success on
+      # 3609c35a1, the commit this branch is based on.
+      - run: cd frontend-web && npm run lint
 
   frontend-admin:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
@@ -49,7 +66,18 @@ jobs:
 
       - run: cd frontend-admin && npm ci
 
-      - run: cd frontend-admin && npm run type-check || true  # Type-check only
+      # Blocking, for the same reason as the lint step above: "frontend-admin" is one of
+      # the five ci-optimized contexts that gate main. docs/full_audit.md caught the
+      # original form of this step too - `npx tsc --noEmit || true` run after
+      # `npm ci --only=prod`, with typescript a devDependency, so the binary was absent and
+      # the no-op was invisible. This job installs with plain `npm ci` now, so the check
+      # really runs; the neutering is what made it meaningless.
+      #
+      # ci.yml's required context runs the identical script and more ("Typecheck" =
+      # `npm run type-check && NODE_ENV=production npm run check:mock-flags`), and that
+      # step is completed/success on 3609c35a1 - so this is the weaker of two checks that
+      # are already green, not a new failure mode.
+      - run: cd frontend-admin && npm run type-check
 
   backend:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
@@ -144,23 +172,46 @@ jobs:
 
       - name: Detect changed migrations
         id: diff
+        # The event fields go in through `env:`, not `${{ }}` interpolation inside the
+        # script. Same value at run time, and it makes the body an executable unit that
+        # scripts/ci/test-optimized-ci-fail-open.py can run in a throwaway repo - the
+        # design ci.yml's `dbscope` step already uses, for the same reason.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           # head_commit.modified can never trigger this lane: it is absent on
           # pull_request, and on push it is an array of file paths which can
           # never equal the bare directory string. Resolve the range like the
           # secrets-scan lane does.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE"
           else
-            BASE="${{ github.event.before }}"
+            BASE="$PUSH_BEFORE"
           fi
           if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             BASE="$(git rev-parse --verify --quiet 'HEAD^' || true)"
           fi
+          # Fail closed. `migrations` is one of the five ci-optimized contexts that gate
+          # main, and both silent paths below used to end in "changed=false" - the
+          # additive-only validation step then never ran and the context still reported
+          # success. That is the same shape as the 2026-11-30 train 46468538482 fault,
+          # where `git diff` died with `fatal: bad object` on an orphaned pre-rewrite
+          # `before` (exit 128) and nothing downstream could tell an empty result from a
+          # failed one. Here the safe direction is the loud one: skipping a destructive-DDL
+          # policy check is exactly what this lane exists to prevent, and a whole-tree
+          # fallback is not available - hundreds of historical migrations legitimately
+          # contain DROP text (see the validation step below).
+          if [ -z "$BASE" ]; then
+            echo "::error::migrations guard cannot establish a diff range (BASE is empty) - refusing to report 'no migrations changed'"
+            exit 1
+          fi
           : > changed_migrations.txt
-          if [ -n "$BASE" ]; then
-            git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'supabase/migrations/*.sql' > changed_migrations.txt || true
+          if ! git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'supabase/migrations/*.sql' > changed_migrations.txt; then
+            echo "::error::git diff $BASE..HEAD failed, so 'changed_migrations.txt' proves nothing - the additive-only check did not run"
+            exit 1
           fi
           if [ -s changed_migrations.txt ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
