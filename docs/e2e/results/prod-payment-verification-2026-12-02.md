@@ -731,10 +731,13 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   `disbursement/registry.go` and the webhook — is on the development backend only. The production
   binary still registered it, which kept §7.2's `MK_TEST_***` credential a live code path.
   **This is the bullet the deploy overtook.** Train `46919011753` shipped production at 16:22:25Z, and
-  the live binary answers `/api/v1/public/build` with `commit: 0b84626b4` — re-read 02:13:22Z as
-  `started_at 00:42:06Z`, `uptime_seconds 5476`, which adds up to the same minute. `c6cc15ed6` is an
-  ancestor of `0b84626b4` (both hops rc 0, via `a3f958631`); `git ls-tree -r --name-only <ref> -- backend
-  | grep -ci monnify` is **0** at `0b84626b4` where the identical census at `f3b5b4142` is **2**; and
+  the live binary has reported a post-removal tree at every read since: `0b84626b4` at 02:13:22Z
+  (`started_at 00:42:06Z`, `uptime_seconds 5476` — the two add up to the same minute), and
+  **`5d00e9e2c` now**, read 16:01:37Z as `started_at 12:16:00Z`, `uptime_seconds 13538`, with the Go
+  host, the Railway BFF and the cPanel proxy all reporting that one commit. `c6cc15ed6` is an ancestor
+  of each (`0b84626b4` via `a3f958631`, `5d00e9e2c` direct; `merge-base --is-ancestor` rc 0 both), and
+  the same census — `git ls-tree -r --name-only <ref> -- backend | grep -ci monnify` — is **0** at
+  `0b84626b4`, at `5d00e9e2c` and at the current tip `3609c35a1`, where it is **2** at `f3b5b4142`; and
   `POST /api/webhooks/monnify/go` on the production Go host answers **404 `No API route matches`** while
   `/api/webhooks/paystack/go` answers **401** in the same sweep, so the 404 is a removed route and not a
   dead app. **Ask 3 is live where money moves.** What changes is §6.8's urgency, not its existence: all
@@ -746,8 +749,13 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   `sk_live_***` plus `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED=true` on the deployed production
   backend. With cPanel deploy 117 having put the two BFF proxies on `www.spotlightng.com`, the chain
   `POST /api/v1/estate/<estateId>/dues/invoices/<invoiceId>/pay/paystack/initiate` → `proxyToGoBackend`
-  → Go → Paystack is open at both ends. What is missing is a client that calls it: the web plane has no
-  dues page (the scope finding below) and the mobile dues screen still reaches the invoice through a top-up.
+  → Go → Paystack is open at both ends. What was missing was a client that calls it: the web plane has
+  no dues page (the scope finding below) and the mobile dues screen reached the invoice through a wallet
+  top-up. **That second half is now closed in code** — PR #1234 made the mobile card rail charge the
+  purchase directly through `onCard` (`squash a03ef02be`, 01:10:26Z), and `a03ef02be` is an ancestor of
+  the `5d00e9e2c` tree production runs (rc 0). What is *not* closed: the web plane still has no dues UI,
+  and no released build carries the fix, because the EAS lane has never run (§7.4) — so a handset on the
+  store build still takes the top-up path.
 
 Because the connection limit is transient, the retry is automatic: the peer merge of #1228 at
 15:47:59Z moved `main` to `a3f958631` and fired train `46919011753`, which re-runs the whole chain
@@ -1004,6 +1012,36 @@ merge at 01:58:49Z moved the tip to `0811ec83a`, which cancelled `47012230710`'s
 cost of merging anything while a train is mid-gate. The carrier is now train **`47015980832`**
 (`0811ec83a`), and the only way to know what it shipped is that same
 `release outcome (per environment)` annotation — never the run-level `success`.
+
+**It shipped.** `47015980832` closed `completed/success` at 02:57:33Z with 22 jobs, every one
+`completed/success`, and its `release outcome (per environment)` job `143971764435` printed:
+
+```
+0811ec83a verdict=proceed development=shipped staging=shipped production=shipped
+```
+
+Of the six trains named in this section, that is the only `proceed`. The legs behind the line are
+`migrate production database / supabase db push (production)` 02:52:53→02:53:25Z,
+`deploy Production (frontend-admin)` 02:53:31→02:54:23Z, `deploy Production (frontend-web)`
+02:53:30→02:54:47Z, `deploy Production (backend)` 02:53:31→02:56:58Z, then three
+`smoke Production (…, true)` legs green — so the gate hardening of #1237 is itself in production, and so
+is the mobile `onCard` fix from #1234. Three merges have landed since, and they show both sides of the
+mechanism: `592bc98e3` (#1236, train `47069318419`) printed
+`592bc98e3 verdict=superseded development=not-attempted staging=not-attempted production=not-attempted`
+at 08:57:17Z because #1239 landed 12 minutes into its gate, while `30c77b8bf` (#1239, `47071117594`) and
+`5d00e9e2c` (#1241, `47099241975`) each closed `verdict=proceed … production=shipped` at 09:38:44Z and
+12:17:00Z. A fourth, `3609c35a1` (#1242), merged at 16:00:52Z and its train `47145501722` was still
+mid-gate when this paragraph was written at 16:02Z — which is exactly why this docs branch was not merged
+into that window.
+
+**The post-deploy recheck is a one-line diff.** `bash scripts/prod-payment-recheck.sh` run 16:01:37→16:02:10Z,
+against the same script blob as the 01:43:46Z sweep (`diff -q` clean), 47 lines each, and `diff -u` yields
+**one hunk**: build identity `0b84626b4` → `5d00e9e2c`. Every other verdict survived two more production
+releases and a production migration — `monnify/go` **404** against `paystack/go` **401**, restaurant and
+estate initiate **401** on Go, www and the Railway BFF, paid/initiate 404 `Vote package not found or
+inactive` for a nil package and 404 `Contestant not found` for a real active one (three live packages:
+10/50/100 votes at 1000/5000/10000), `contestantCount: 0` unchanged, and **D7 still open** — the Railway
+BFF answers 500 `signature verification unavailable` while www answers 401 on the same build.
 
 **Row 13's client half landed as PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice,
 not the wallet* — squash-merged 01:10:26Z as `a03ef02be` from head `47d47e503`. The landing was checked
