@@ -714,6 +714,115 @@ else:
            True)
     rcheck("the PR head's runs are re-read, not cached once", len(integ_asks) > 1, True)
 
+# --- one head_sha read must not be allowed to halt a release ------------------
+# Measured on 2026-12-02: the trains on `d99186454` (17:28:40Z) and `0b84626b4`
+# (17:58:26Z) polled `actions/runs?head_sha=` for the whole 300s absence budget and
+# got NOTHING, although each workflow's push run was created and started in the same
+# second the train started (run_started_at == created_at, so not queue lag).
+# classify() read that silence as "no CI verified this tree" and halted a green
+# release with every deploy leg skipped; replaying the same functions on the same
+# SHA six hours later finds the run and says proceed. Whether the `branch`+`event`
+# read would also have gone blind is not knowable after the fact — what is knowable
+# is that the gate trusted exactly ONE query to prove a negative, so now it reads two.
+# Would break if wait() let the primary read settle an absence on its own.
+crs, runs = green_set()
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: crs, lambda sha: [],
+              fetch_runs_by_branch=lambda sha: runs,
+              sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+check("a blind head_sha read does not halt the release", got.decision, "proceed")
+
+# THE OTHER DIRECTION: two reads that agree there is no run must still fail fast.
+# A docs-only push never creates a ci.yml run, and turning "unreadable" into an
+# endless wait would park every such push for the full 75-minute budget and then
+# report a timeout instead of the honest noop. Pin, not new behaviour.
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: [], lambda sha: [],
+              fetch_commit_files=lambda sha: CODE,
+              fetch_runs_by_branch=lambda sha: [],
+              sleep=_Clock(600).sleep, clock=_Clock(600), log=lambda *_: None)
+check("an absence both reads agree on still halts fast", got.decision, "failed")
+
+# And the halt must be self-diagnosing: a future blind window is only findable if the
+# log says which reads were consulted and what they returned.
+# Would break if the settle path kept asserting absence without showing its evidence.
+lines = []
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: [], lambda sha: [],
+              fetch_commit_files=lambda sha: CODE,
+              fetch_runs_by_branch=lambda sha: [],
+              sleep=_Clock(600).sleep, clock=_Clock(600),
+              log=lambda *a: lines.append(" ".join(str(x) for x in a)))
+check("a settled absence logs both reads",
+      any("both reads" in l and "head_sha" in l for l in lines), True)
+# But it must not report a row count for a query that was never made. The only
+# caller that omits the second fetcher is a test, yet this line is what an operator
+# reads to decide whether the corroboration ran or came back empty — "branch: 0
+# row(s)" would say it ran and agreed, which is a different finding to chase.
+# Would break if the log reused its empty-list default for the not-asked case.
+lines = []
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: [], lambda sha: [],
+              fetch_commit_files=lambda sha: CODE,
+              sleep=_Clock(600).sleep, clock=_Clock(600),
+              log=lambda *a: lines.append(" ".join(str(x) for x in a)))
+check("an absence with no second read says it did not make one",
+      any("branch: not read" in l for l in lines), True)
+check("an absence with no second read claims no row count",
+      any("branch: 0 row(s)" in l for l in lines), False)
+
+# A second opinion that can raise is a second opinion that can break a release. The
+# corroboration is an extra request on a read that already works, so its fetcher's
+# contract is None-on-failure and `wait` renders that as "unreadable" rather than
+# letting a 500 stop a train whose primary read is fine.
+# Would break if fetch_runs_by_branch let gh_first_page's RuntimeError escape.
+def _boom(url):
+    raise RuntimeError("gh api repos/some/repo/actions/runs?branch=main failed (500)")
+
+_real_gh, rg.gh_first_page = rg.gh_first_page, _boom
+try:
+    check("the branch read returns None when the API fails",
+          rg.make_fetchers("some/repo")[6]("a" * 40), None)
+finally:
+    rg.gh_first_page = _real_gh
+
+# The same honesty one level up: when the corroboration could not be asked, the halt
+# must say so instead of implying two queries agreed there was no run.
+# Would break if `wait` collapsed a None corroboration into an empty list.
+lines = []
+got = rg.wait(SHA, REQ, "push", 2400, 300,
+              lambda sha: [], lambda sha: [],
+              fetch_commit_files=lambda sha: CODE,
+              fetch_runs_by_branch=lambda sha: None,
+              sleep=_Clock(600).sleep, clock=_Clock(600),
+              log=lambda *a: lines.append(" ".join(str(x) for x in a)))
+check("a failed corroboration still halts on the deployable diff",
+      got.decision, "failed")
+check("a failed corroboration is logged as unreadable",
+      any("branch: unreadable" in l for l in lines), True)
+
+# --- the second read is a fetcher, and main() must be given it -----------------
+# A capability that exists only in `wait`'s signature is a capability the real
+# release never uses. make_fetchers does no I/O at definition time, so this counts
+# the closures it hands back; the unpack in main() is the consumer under test.
+check("make_fetchers hands back the branch read too",
+      len(rg.make_fetchers("some/repo")), 7)
+
+# --- the union of the two reads holds one row per run --------------------------
+# Both queries read the same table, so a poll that takes the corroboration path
+# returns the SAME rows twice. `classify()` looks at one row per workflow today, so
+# a duplicate changes no verdict here — and would be a silent double count the
+# moment this gate learns to tally. The primary read is also the row that survives,
+# because it is the query scoped to this commit.
+# Would break if merge_runs appended without checking ids.
+both = rg.merge_runs([run(CI, conclusion="failure", id=5)],
+                     [run(CI, conclusion="success", id=5), run(INTEG, id=9)])
+check("merge_runs keeps one row per id", [r["id"] for r in both], [5, 9])
+check("merge_runs keeps the primary row on a same-id disagreement",
+      both[0]["conclusion"], "failure")
+check("merge_runs adds nothing when the reads agree",
+      [r["id"] for r in rg.merge_runs([run(CI, id=1)], [run(CI, id=1)])], [1])
+
 # --- which verdicts are allowed to exit 0 without deploying ------------------
 # The two quiet verdicts are only safe because each now proves itself. A third
 # silent verdict would be a new way for a release to stop without anyone being

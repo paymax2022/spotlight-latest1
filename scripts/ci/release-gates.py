@@ -12,7 +12,10 @@ The gate waits on two things by the mechanism that actually reports them
      (one commit here returns 50 check-runs; an unpaged read is a false green).
   2. the integration-verify WORKFLOW RUN for that SHA reaches
      completed/success — GET actions/runs?head_sha={sha}, filtered to that
-     path and event == "push". It has no single check-run name to wait on.
+     path and event == "push", corroborated by the same table read as
+     branch=main&event=push whenever the head_sha read cannot see this commit's
+     ci.yml run (`fetch_runs_by_branch`, and `wait` logs "unreadable on both
+     reads" if the halt comes down). It has no single check-run name to wait on.
      A train whose push run is absent, in flight, or CANCELLED may instead be
      satisfied by that same workflow's `pull_request` run, but only when the PR
      head's TREE is byte-identical to the merge commit's (see
@@ -192,6 +195,18 @@ def latest_run(runs, path):
     if not match:
         return None
     return max(match, key=lambda r: int(r.get("id") or 0))
+
+
+def merge_runs(primary, extra):
+    """Two reads of the same run table as one list, one row per run id.
+
+    Both queries list `workflow_runs`, so a poll that takes the corroboration path
+    sees the same rows twice and `classify()` should see each run once. `primary` is
+    the `head_sha` query — the read scoped to this commit — so if the two ever
+    disagree about one id, that is the row kept.
+    """
+    have = {int(r.get("id") or 0) for r in primary}
+    return primary + [r for r in extra if int(r.get("id") or 0) not in have]
 
 
 def pick_reusable_integ(runs, push_tree, trees):
@@ -464,6 +479,25 @@ def gh(url):
     return proc.stdout
 
 
+def gh_first_page(url):
+    """One page, no pagination — for a read that is a CORROBORATION, not a source.
+
+    `gh api --paginate` walks every page the server will hand back, and the
+    branch+event run listing is a repo's whole retention window; a corroborating
+    read that costs forty requests is a read that gets skipped. Page 1 of
+    `branch=main&event=push` at per_page=100 covers about fifteen hours of releases
+    here (measured 2026-12-03), and the only window this read exists for is the
+    minutes around a push. An older SHA is the exact case the precise `head_sha`
+    filter already answers.
+    """
+    proc = subprocess.run(["gh", "api", url],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"gh api {url} failed ({proc.returncode}): "
+                           f"{proc.stderr.strip()[:400]}")
+    return proc.stdout
+
+
 def make_fetchers(repo):
     def fetch_check_runs(sha):
         rows = []
@@ -527,14 +561,42 @@ def make_fetchers(repo):
                     heads.append(head)
         return heads
 
+    def fetch_runs_by_branch(sha):
+        """This commit's runs read through the OTHER filter pair, or None if that
+        read could not be made.
+
+        `fetch_runs` asks one index-backed question — `actions/runs?head_sha=` — and
+        an entire release can halt on how it answers. Measured on 2026-12-02: the
+        trains on `d99186454` and `0b84626b4` got zero rows from it for the whole
+        300 s absence budget while the runs they were looking for were alive and
+        started in the same second the trains were (`run_started_at == created_at`,
+        so not queue lag). Asking the same table by `branch`+`event` and comparing
+        `head_sha` here is a second, separately-written query, so an absence has to
+        be agreed by both before it can stop a release.
+
+        Returns None, never raises, when the request itself fails: a corroborating
+        read must not be able to break a gate that the precise read could answer.
+        `wait` logs that case instead of treating it as an empty list.
+        """
+        try:
+            blob = gh_first_page(
+                f"repos/{repo}/actions/runs?branch=main&event=push&per_page=100")
+        except RuntimeError:
+            return None
+        rows = []
+        for page in pages(blob):
+            rows.extend(r for r in (page.get("workflow_runs") or [])
+                        if r.get("head_sha") == sha)
+        return rows
+
     return (fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip,
-            fetch_tree, fetch_pr_head)
+            fetch_tree, fetch_pr_head, fetch_runs_by_branch)
 
 
 def wait(sha, required, event, budget_s, absence_budget_s,
          fetch_check_runs, fetch_runs,
          fetch_commit_files=None, fetch_main_tip=None,
-         fetch_tree=None, fetch_pr_head=None,
+         fetch_tree=None, fetch_pr_head=None, fetch_runs_by_branch=None,
          sleep=time.sleep, clock=time.monotonic, log=print):
     start = clock()
     absence_deadline = start + absence_budget_s
@@ -547,7 +609,30 @@ def wait(sha, required, event, budget_s, absence_budget_s,
         now = clock()
         settled = now >= absence_deadline
         check_runs = fetch_check_runs(sha)
-        runs = fetch_runs(sha)
+        primary = fetch_runs(sha)
+        runs = primary
+        # ONE READ DOES NOT PROVE AN ABSENCE. `fetch_runs` was the only source this
+        # verdict ever had, and on 2026-12-02 it answered "no runs at all" for five
+        # minutes about runs that existed: the trains on `d99186454` (17:28:40Z) and
+        # `0b84626b4` (17:58:26Z) both halted on "no .github/workflows/ci.yml run for
+        # a push that changes deployable paths", skipped every deploy leg, and shipped
+        # nothing — while each workflow's push run for those SHAs had been created and
+        # started in the same second the train was. The same queries replayed hours
+        # later return the rows. So when the precise read cannot see this commit's
+        # ci.yml run, the same table is read again by branch+event and the two answers
+        # are unioned before classify() sees them. One extra request per poll, and
+        # only while the first read is saying nothing: a healthy release never pays it.
+        # The guard is deliberately the ci.yml row and not the integration-verify row:
+        # a blind read hides the whole commit, so a missing `integration-verify` run
+        # only costs waiting, and `timeout` is a loud verdict. `noop_docs_only` and the
+        # settled-absence `failed` are the two that end a release on this read alone,
+        # and both are reached only through `latest_run(runs, CI_WORKFLOW) is None`.
+        branch = _UNSET
+        if fetch_runs_by_branch is not None and latest_run(runs, CI_WORKFLOW) is None:
+            read = fetch_runs_by_branch(sha)
+            branch = read  # None means asked and the API refused; the log says so
+            if read is not None:
+                runs = merge_runs(runs, read)
         # Each fact is read once, and only on a SHA that is heading for a verdict
         # that needs it — a healthy release keeps polling the two calls it always
         # made. If these guards and classify()'s branches ever drift apart,
@@ -555,6 +640,12 @@ def wait(sha, required, event, budget_s, absence_budget_s,
         # silence this replaced.
         if paths is _UNSET and settled and event == "push" \
                 and latest_run(runs, CI_WORKFLOW) is None:
+            log(f"  +{int(now - start)}s — {CI_WORKFLOW} unreadable on both reads "
+                f"(head_sha: {len(primary)} row(s); branch: "
+                + ("not read" if branch is _UNSET
+                   else "unreadable" if branch is None
+                   else f"{len(branch)} row(s)")
+                + "); reading the commit's files to see whether that is legitimate")
             paths = fetch_commit_files(sha) if fetch_commit_files else None
         # Main's tip is the exception to "once": the drift it detects happens WHILE
         # this train's CI runs, so a tip read on the first poll is exactly the value
@@ -638,12 +729,12 @@ def main(argv=None):
             print("::error::--repo or GITHUB_REPOSITORY is required", file=sys.stderr)
             return 2
         (fetch_check_runs, fetch_runs, fetch_commit_files, fetch_main_tip,
-         fetch_tree, fetch_pr_head) = make_fetchers(args.repo)
+         fetch_tree, fetch_pr_head, fetch_runs_by_branch) = make_fetchers(args.repo)
         verdict = wait(args.sha, required_names(), args.event,
                        args.budget_minutes * 60, args.absence_budget_minutes * 60,
                        fetch_check_runs, fetch_runs,
                        fetch_commit_files, fetch_main_tip,
-                       fetch_tree, fetch_pr_head)
+                       fetch_tree, fetch_pr_head, fetch_runs_by_branch)
 
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
