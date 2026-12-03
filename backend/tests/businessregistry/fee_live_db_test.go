@@ -10,6 +10,7 @@ package businessregistry_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -67,8 +68,9 @@ func TestLiveDB_CACFeeDebit_FundedHappyPath(t *testing.T) {
 	led := ledger.NewService(ledger.NewRepository(pool), (*goredis.Client)(nil))
 	tierSvc := tiers.NewService(pool)
 	wal := wallet.NewService(led, tierSvc)
+	repo := business.NewRepository(pool)
 	svc := business.NewService(business.Deps{
-		Repo:   business.NewRepository(pool),
+		Repo:   repo,
 		Ledger: led,
 		Wallet: wal,
 		// Empty creds + AllowSandbox → deterministic sandbox (the test env is not
@@ -76,9 +78,22 @@ func TestLiveDB_CACFeeDebit_FundedHappyPath(t *testing.T) {
 		Provider: cac.New(cac.Config{AllowSandbox: true}),
 		// Sandbox-verified rows must still satisfy the gate in this test env.
 		AllowSandboxVerified: true,
-		// FeeKobo/PlatformFeeKobo zero → defaults (1_500_000 + 200_000).
+		// FeeKobo/PlatformFeeKobo are deliberately NOT injected: with a Repository wired
+		// the price must resolve from public.business_registry_prices — that is the whole
+		// point of an admin-editable table, and injecting here would test the fallback.
 	})
-	const totalFee int64 = business.DefaultRegistrationFeeKobo + business.DefaultPlatformFeeKobo
+	// What a Business Name costs is a ROW, not a compiled constant. Read it back so this
+	// test follows an operator re-price instead of pinning the pre-migration ₦17,000.
+	bnPrice, err := repo.GetRegistryPrice(ctx, business.PriceKeyBN)
+	if err != nil {
+		t.Fatalf("GetRegistryPrice(%q): %v — is migration 20272500000000 applied to this database?",
+			business.PriceKeyBN, err)
+	}
+	totalFee := bnPrice.PriceKobo
+	if bnPrice.CACCreditKobo()+bnPrice.PlatformFeeKobo != totalFee {
+		t.Fatalf("row %q legs %d+%d must sum to the payable total %d",
+			bnPrice.ServiceKey, bnPrice.CACCreditKobo(), bnPrice.PlatformFeeKobo, totalFee)
+	}
 
 	user := seedUser(t, ctx, pool)
 	// Give the wallet more than the fee. tiers: lift the user so the debit limit
@@ -122,6 +137,34 @@ func TestLiveDB_CACFeeDebit_FundedHappyPath(t *testing.T) {
 	afterPay := balance(t, ctx, wal, user)
 	if afterPay != 500_000 {
 		t.Fatalf("balance after fee = %d, want %d (funded − totalFee %d)", afterPay, 500_000, totalFee)
+	}
+
+	// The frozen receipt must carry the table's split: fee_kobo holds ONLY the
+	// provider_clearing pass-through, and metadata.feeBreakdown is the whole amount this
+	// merchant actually paid under the price row that was live at charge time.
+	paid, err := repo.GetProfile(ctx, bizID)
+	if err != nil {
+		t.Fatalf("GetProfile after fee: %v", err)
+	}
+	if paid.FeeKobo != bnPrice.CACCreditKobo() {
+		t.Fatalf("fee_kobo = %d, want the pass-through leg %d (not the payable total %d)",
+			paid.FeeKobo, bnPrice.CACCreditKobo(), totalFee)
+	}
+	fb := metaBlock(t, paid.Metadata, "feeBreakdown")
+	for _, want := range []struct {
+		key  string
+		want int64
+	}{
+		{"totalKobo", totalFee},
+		{"registrationFeeKobo", bnPrice.CACCreditKobo()},
+		{"platformFeeKobo", bnPrice.PlatformFeeKobo},
+	} {
+		if got := metaKobo(t, fb, want.key); got != want.want {
+			t.Errorf("feeBreakdown %s = %d, want %d", want.key, got, want.want)
+		}
+	}
+	if got, _ := fb["serviceKey"].(string); got != business.PriceKeyBN {
+		t.Errorf("feeBreakdown serviceKey = %q, want %q", got, business.PriceKeyBN)
 	}
 
 	// Idempotent replay of pay-fee (same key) — NO second debit.
@@ -179,14 +222,22 @@ func TestLiveDB_CACFee_PlatformLegRefusal_UnwindsCacLeg(t *testing.T) {
 	tierSvc := tiers.NewService(pool)
 	wal := wallet.NewService(led, tierSvc)
 	repo := business.NewRepository(pool)
+	// The money path prices from the table now, so the scenario is written THERE rather
+	// than injected through Deps: BN payable ₦55,000 with a ₦40,000 platform leg leaves
+	// ₦15,000 for the CAC pass-through — leg 1 fits a Tier-1 ₦50,000/day cap, leg 2 does
+	// not. Restored on cleanup so the shared seed row never stays moved.
+	restorePrice := setRegistryPrice(t, ctx, repo, business.RegistryPrice{
+		ServiceKey: business.PriceKeyBN, Label: "F3 unwind probe",
+		PriceKobo: 5_500_000, PlatformFeeKobo: 4_000_000,
+		IsActive: true, Reason: "fee_live_db_test leg-2 refusal scenario",
+	})
+	t.Cleanup(restorePrice)
 	svc := business.NewService(business.Deps{
 		Repo:   repo,
 		Ledger: led,
 		Wallet: wal,
 		// Tiers nil → no advisory total gate; the leg-2 in-tx guard refuses.
 		Provider:             cac.New(cac.Config{AllowSandbox: true}),
-		PlatformFeeKobo:      4_000_000, // ₦40,000 — leg1 fits under the cap, leg2 blows it
-		FeeKobo:              1_500_000, // ₦15,000
 		AllowSandboxVerified: true,
 	})
 
@@ -247,4 +298,79 @@ func TestLiveDB_CACFee_PlatformLegRefusal_UnwindsCacLeg(t *testing.T) {
 	if got.FeeLedgerRef != "" {
 		t.Fatalf("fee marked paid (ref %q) after a refused platform leg", got.FeeLedgerRef)
 	}
+}
+
+// setRegistryPrice writes one business_registry_prices row for a test and returns the
+// restore func. A scenario that needs specific fee legs has to re-price, because the live
+// money path reads the table and ignores Deps.FeeKobo/PlatformFeeKobo; the restore keeps
+// the shared seed row exactly as the migration left it.
+func setRegistryPrice(t *testing.T, ctx context.Context, repo *business.Repository, next business.RegistryPrice) func() {
+	t.Helper()
+	all, err := repo.ListRegistryPrices(ctx)
+	if err != nil {
+		t.Fatalf("list registry prices: %v", err)
+	}
+	var prior *business.RegistryPrice
+	for i, p := range all {
+		if p.ServiceKey == next.ServiceKey {
+			prior = &all[i]
+			break
+		}
+	}
+	if _, err := repo.UpsertRegistryPrice(ctx, next, ""); err != nil {
+		t.Fatalf("set registry price %q: %v", next.ServiceKey, err)
+	}
+	return func() {
+		restored := next
+		if prior != nil {
+			restored = *prior
+		} else {
+			// Nothing to restore to: retire the probe row so no price row is left pointing
+			// at test amounts (a DELETE is not assumed to be allowed by RLS).
+			restored.IsActive = false
+			restored.Reason = "retired by fee_live_db_test cleanup"
+		}
+		if _, err := repo.UpsertRegistryPrice(ctx, restored, restored.UpdatedBy); err != nil {
+			t.Errorf("restore registry price %q: %v", restored.ServiceKey, err)
+		}
+	}
+}
+
+// metaBlock reads one nested jsonb object out of profile metadata.
+func metaBlock(t *testing.T, meta map[string]any, key string) map[string]any {
+	t.Helper()
+	block, ok := meta[key].(map[string]any)
+	if !ok {
+		t.Fatalf("metadata.%s is %T, want an object (keys present: %v)", key, meta[key], metaKeys(meta))
+	}
+	return block
+}
+
+// metaKobo reads an integer kobo field from a decoded jsonb object. jsonb numbers arrive
+// as float64 or json.Number depending on the decode path, so both are handled — a plain
+// int64 assertion would silently miss every real row.
+func metaKobo(t *testing.T, m map[string]any, key string) int64 {
+	t.Helper()
+	switch v := m[key].(type) {
+	case float64:
+		return int64(v)
+	case int64:
+		return v
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil {
+			t.Fatalf("metadata %s = %q is not an integer", key, v)
+		}
+		return n
+	}
+	t.Fatalf("metadata.%s = %#v, want a number", key, m[key])
+	return 0
+}
+
+func metaKeys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }

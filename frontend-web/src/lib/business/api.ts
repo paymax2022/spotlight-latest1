@@ -206,3 +206,51 @@ export async function submitBusiness(id: string): Promise<Business> {
   );
   return unwrap<Business>(res);
 }
+
+// ── Live pricing (never hardcode a fee in a client) ──────────────────────────
+//
+// POLARITY: priceKobo is the WHOLE amount the merchant pays. platformFeeKobo is Paymax's
+// share carved OUT of it, and cacFeeKobo is the remainder owed onward to the registry.
+// Render priceKobo as the bill and the other two only as a breakdown — presenting
+// cacFeeKobo + platformFeeKobo as two additions on top of the bill would overstate it.
+//
+// Both endpoints fail CLOSED on the money question: an admin who retires a service row drops
+// that entity type onto the `default` row, and only when `default` is missing or inactive too
+// does the call 503 with a message naming the admin screen. No compiled constant is ever
+// consulted for a wired backend, so a client number can never outrun the configured price.
+
+export interface FeeQuote {
+  serviceKey: string;
+  label: string;
+  entityType: string;
+  /** Merchant-payable total, kobo. */
+  priceKobo: number;
+  /** Paymax's share OF priceKobo, kobo. */
+  platformFeeKobo: number;
+  /** priceKobo − platformFeeKobo — the pass-through leg, kobo. */
+  cacFeeKobo: number;
+  paid: boolean;
+  feeLedgerRef?: string;
+}
+
+export interface PricingView {
+  services: Array<{
+    serviceKey: string;
+    label: string;
+    priceKobo: number;
+    platformFeeKobo: number;
+    isActive: boolean;
+  }>;
+}
+
+/** GET /:id/fee-quote — what THIS draft costs, by its own entity type, and if it is paid. */
+export async function getFeeQuote(id: string): Promise<FeeQuote> {
+  const res = await authFetch(`${BASE}/${id}/fee-quote`, { cache: 'no-store' });
+  return unwrap<FeeQuote>(res);
+}
+
+/** GET /pricing — the active price list (uncached; an admin edit lands on the next read). */
+export async function getBusinessPricing(): Promise<PricingView> {
+  const res = await authFetch(`${BASE}/pricing`, { cache: 'no-store' });
+  return unwrap<PricingView>(res);
+}

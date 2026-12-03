@@ -236,3 +236,85 @@ export async function reject(id: string, reason: string): Promise<Business> {
 }
 
 export { displayName };
+
+// ── Registration pricing (business.registry.pricing) ─────────────────────────
+//
+// A separate RBAC gate from the review console above: `business.registry.review` lets an
+// operations role approve an applicant, and deliberately does NOT let that role re-price
+// what every future applicant pays. Both routes are live on the Go backend
+// (GET/PUT /api/business/admin/pricing, gated in internal/business/handler.go).
+//
+// POLARITY — read this before touching the numbers. priceKobo is the WHOLE amount the
+// merchant pays; platformFeeKobo is Paymax's share carved OUT of it, so the CAC
+// pass-through is priceKobo − platformFeeKobo. A UI that let an operator type "₦20,000
+// fee + ₦2,000 charge" would overcharge by the markup. The backend refuses that shape
+// (422, and a DB CHECK), and the panel below shows the derived remainder so the split an
+// operator is creating is visible before they save it.
+
+export interface RegistryPrice {
+  serviceKey: string;
+  label: string;
+  /** Merchant-payable total, integer kobo (2_000_000 = ₦20,000). */
+  priceKobo: number;
+  /** Paymax's share OF priceKobo, credited to paymax_revenue. */
+  platformFeeKobo: number;
+  isActive: boolean;
+  reason?: string;
+  updatedBy?: string;
+  updatedAt: string;
+}
+
+/** The pass-through leg owed onward to the registry — the remainder, never an addition. */
+export function cacPassThroughKobo(p: Pick<RegistryPrice, 'priceKobo' | 'platformFeeKobo'>): number {
+  return (Number(p.priceKobo) || 0) - (Number(p.platformFeeKobo) || 0);
+}
+
+// The Go handler returns { error: "<field-naming message>" } for 403/422/503. Surfacing it
+// verbatim is the difference between "Request failed (422)" and a message the operator can
+// act on, so the pricing calls below read the body instead of only the status.
+async function readError(res: Response): Promise<string> {
+  let detail = '';
+  try {
+    const j = await res.json();
+    detail = typeof j?.error === 'string' ? j.error : JSON.stringify(j ?? '');
+  } catch {
+    detail = '';
+  }
+  return `Request failed (${res.status})${detail ? `: ${detail}` : ''}`;
+}
+
+export async function listPrices(): Promise<RegistryPrice[]> {
+  // Fixture mode shows an empty table rather than invented money: a fabricated ₦20,000 row
+  // in a console that exists to SET money would be read as the live price.
+  if (USE_MOCK) return [];
+  const res = await fetch(`${businessBase()}/admin/pricing`, { headers: authHeaders() });
+  if (!res.ok) throw new Error(await readError(res));
+  const j = await res.json();
+  return (j?.data ?? []) as RegistryPrice[];
+}
+
+export interface PriceInput {
+  serviceKey: string;
+  label: string;
+  priceKobo: number;
+  platformFeeKobo: number;
+  /** Omit to keep the row's current active state — an edit must not silently retire a price. */
+  isActive?: boolean;
+  reason?: string;
+}
+
+export async function setPrice(input: PriceInput): Promise<RegistryPrice> {
+  if (USE_MOCK) throw new Error(`Re-pricing a registration ${NOT_IN_FIXTURE_MODE}`);
+  const res = await fetch(`${businessBase()}/admin/pricing`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const j = await res.json();
+  return (j?.data ?? j) as RegistryPrice;
+}
+
+// GET /api/business/admin/pricing is the console read; the member-facing live price list is
+// GET /api/finance/business/pricing (public pricing, active rows only) and is what the
+// web/mobile rails render instead of a hardcoded kobo constant.

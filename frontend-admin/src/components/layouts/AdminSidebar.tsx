@@ -518,6 +518,9 @@ const navItemsBase: NavItem[] = [
   { label: 'Sponsor Placement', href: '/admin/arena/sponsors', section: 'Arena', permissions: ['arena.admin.manage'] },
   { label: 'Credentials', href: '/admin/arena/credentials', section: 'Arena', permissions: ['arena.admin.manage'] },
   { label: 'Business Registry', href: '/admin/business', section: 'Business Registry', permissions: ['business.registry.review'] },
+  // Separate capability on purpose: approving an applicant and setting what applicants pay
+  // are different jobs. The wider operations review grant must not inherit re-pricing.
+  { label: 'Registry Pricing', href: '/admin/business/pricing', section: 'Business Registry', permissions: ['business.registry.pricing'] },
   // Checkpoint E — RBAC scope separation. This is a Paymax PLATFORM-OPERATOR
   // surface, NOT an escalated school-admin surface. It is registered as its OWN
   // top-level section ('Platform · EdTech'), entirely separate from the per-school

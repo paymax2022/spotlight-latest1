@@ -25,6 +25,17 @@ export function nairaStringToKobo(value: string): number {
 }
 
 /**
+ * Convert a naira (major-unit) figure to integer kobo.
+ *
+ * Needed because `Wallet.balance` is NAIRA (see mapWalletFromSupabase: available_kobo ÷ 100)
+ * while every ledger, quote and price field in the app is KOBO. Rounding, not truncating, keeps
+ * a balance of 20000 naira from becoming 1999999 kobo through float error.
+ */
+export function nairaToKobo(naira: number): number {
+  return Number.isFinite(naira) ? Math.round(naira * 100) : 0;
+}
+
+/**
  * Hard cap on any single naira amount a user may enter, in whole naira.
  * 9 integer digits → ₦999,999,999.99; keeps kobo (×100) well inside JS's safe
  * integer range and blocks absurd/overflow entries. Server enforces the real

@@ -30,7 +30,7 @@ import StateView from '@/components/StateView';
 import PaymentMethodSelector, { type PaymentMethod } from '@/components/PaymentMethodSelector';
 import {
   checkName, registerNew, reserveName, payFee, submit, getStatus, getBusiness,
-  initiateFeePaystack, verifyFeePaystack,
+  getFeeQuote, getPricing, initiateFeePaystack, verifyFeePaystack,
 } from '@/api/business.api';
 import { getWallet } from '@/api/wallet.api';
 import { statusChip, toneColors } from '@/features/business/statusDisplay';
@@ -48,11 +48,11 @@ const ENTITY_OPTIONS: { value: BusinessEntityType; label: string }[] = [
 
 const STEP_LABELS = ['Name', 'Proprietors', 'Fee', 'Status'];
 
-// CAC registration fee (₦15,000 in kobo). Shown at review before the backend stamps
-// the profile's feeKobo at pay time; the backend charge is authoritative.
-const CAC_FEE_KOBO = 1_500_000;       // CAC registration fee (pass-through)
-const PLATFORM_FEE_KOBO = 200_000;    // Paymax/Spotlight processing charge
-const TOTAL_FEE_KOBO = CAC_FEE_KOBO + PLATFORM_FEE_KOBO; // ₦17,000
+// No fee amount is compiled into this screen. The bill comes from GET /:id/fee-quote →
+// public.business_registry_prices, which an admin can change at any time, so a constant here
+// would be a number the backend no longer charges. While the quote is loading or has failed
+// (the endpoint fails CLOSED with 503 when no active price row exists), the fee step shows
+// that state and the pay action stays disabled.
 
 // Multi-select line-of-business categories (joined into a comma string for the API).
 const LINE_OF_BUSINESS = [
@@ -128,7 +128,31 @@ export default function RegisterBusinessScreen() {
   }, [paystackCheckout.error]);
 
   const { data: wallet } = useQuery({ queryKey: ['wallet', 'balance'], queryFn: getWallet });
-  const feeNaira = TOTAL_FEE_KOBO / 100;
+
+  // Live price for this draft, keyed on its id so a resumed draft and a freshly registered
+  // one both show the amount that will actually be debited. staleTime 0: an admin can
+  // re-price between two reads, and this screen is the point where the merchant agrees to pay.
+  const quoteQuery = useQuery({
+    queryKey: ['business', business?.id, 'fee-quote'],
+    queryFn: () => getFeeQuote(business?.id as string),
+    enabled: !!business?.id,
+    staleTime: 0,
+  });
+  const quote = quoteQuery.data;
+  // Published prices for the steps BEFORE a draft exists (the banner and the name step). No
+  // business id exists yet, so the per-draft fee-quote cannot answer; this reads the same
+  // active rows from GET /pricing that the quote resolves through. Labels come from the
+  // server, so nothing here maps an entity type to a service key client-side.
+  const { data: publishedPrices } = useQuery({
+    queryKey: ['business', 'pricing'],
+    queryFn: getPricing,
+  });
+  const lowestPublishedKobo = publishedPrices?.length
+    ? Math.min(...publishedPrices.map((p) => p.priceKobo))
+    : 0;
+  // PaymentMethodSelector takes naira for the balance comparison; no quote means no
+  // payable amount, so the selector and both pay buttons are gated on `quote` below.
+  const feeNaira = (quote?.priceKobo ?? 0) / 100;
 
   // Resume an in-flight business if we were handed an id.
   const resumeQuery = useQuery({
@@ -338,7 +362,9 @@ export default function RegisterBusinessScreen() {
           <View style={styles.bannerChips}>
             <View style={styles.bannerChip}>
               <BadgeCheck size={13} color={Colors.onPrimary} strokeWidth={2.4} />
-              <Text style={styles.bannerChipText}>{formatNaira(TOTAL_FEE_KOBO)}</Text>
+              <Text style={styles.bannerChipText}>
+                {lowestPublishedKobo > 0 ? `From ${formatNaira(lowestPublishedKobo)}` : 'Pay at submission'}
+              </Text>
             </View>
             <View style={styles.bannerChip}>
               <ShieldCheck size={13} color={Colors.onPrimary} strokeWidth={2.4} />
@@ -367,6 +393,19 @@ export default function RegisterBusinessScreen() {
 
               <Text style={styles.fieldLabel}>Entity type</Text>
               <SegmentedControl options={ENTITY_OPTIONS} value={entityType} onChange={setEntityType} />
+
+              {/* Published prices, so the merchant knows the bill before the wizard asks for a
+                  payment authorisation. Every active row is listed with its server-side label —
+                  the fee step later shows THIS draft's quote, which is the amount charged. */}
+              {publishedPrices?.length ? (
+                <View style={styles.priceNote}>
+                  {publishedPrices.map((p) => (
+                    <Text key={p.serviceKey} style={styles.priceNoteText}>
+                      {p.label}: {formatNaira(p.priceKobo)}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
 
               <View style={styles.field}>
                 <Controller
@@ -579,12 +618,29 @@ export default function RegisterBusinessScreen() {
                 {business.cacReservationRef ? <ReviewRow label="Reservation ref" value={business.cacReservationRef} /> : null}
                 <ReviewRow label="Proprietors" value={String(business.proprietors.length || propForm.getValues('proprietors').length)} />
                 <View style={styles.reviewDivider} />
-                <ReviewRow label="CAC registration fee" value={formatNaira(CAC_FEE_KOBO)} />
-                <ReviewRow label="Platform fee" value={formatNaira(PLATFORM_FEE_KOBO)} />
+                <ReviewRow label="CAC registration fee" value={quote ? formatNaira(quote.cacFeeKobo) : '—'} />
+                <ReviewRow label="Platform fee" value={quote ? formatNaira(quote.platformFeeKobo) : '—'} />
                 <View style={styles.reviewDivider} />
-                <ReviewRow label="Total" value={formatNaira(TOTAL_FEE_KOBO)} highlight />
+                <ReviewRow label="Total" value={quote ? formatNaira(quote.priceKobo) : '—'} highlight />
+                {/* POLARITY note for the reader: the two rows above are halves of the total,
+                    not two charges added on top of it. */}
+                {quote ? (
+                  <Text style={styles.feeFootnote}>
+                    {quote.paid ? 'Fee already paid — submitting will not charge it again.' : `Live price · ${quote.label}`}
+                  </Text>
+                ) : null}
               </View>
 
+              {!quote ? (
+                <Text style={styles.apiError}>
+                  {quoteQuery.isError
+                    ? getErrorMessage(quoteQuery.error)
+                    : 'Confirming the price for this registration…'}
+                </Text>
+              ) : null}
+
+              {quote ? (
+                <>
               <PaymentMethodSelector
                 selected={paymentMethod}
                 onSelect={(m) => { setPaymentMethod(m); setPaystackError(''); setPinError(''); }}
@@ -614,7 +670,7 @@ export default function RegisterBusinessScreen() {
                   {feeMutation.isError ? <Text style={styles.apiError}>{getErrorMessage(feeMutation.error)}</Text> : null}
 
                   <PrimaryButton
-                    label={feeMutation.isPending ? 'Processing…' : `Pay ${formatNaira(TOTAL_FEE_KOBO)} & submit`}
+                    label={feeMutation.isPending ? 'Processing…' : `Pay ${formatNaira(quote.priceKobo)} & submit`}
                     onPress={onConfirmFee}
                     loading={feeMutation.isPending}
                   />
@@ -622,19 +678,21 @@ export default function RegisterBusinessScreen() {
               ) : (
                 <>
                   <Text style={styles.stepDesc}>
-                    Pay {formatNaira(TOTAL_FEE_KOBO)} securely via card, bank transfer, or USSD. Your registration
+                    Pay {formatNaira(quote.priceKobo)} securely via card, bank transfer, or USSD. Your registration
                     submits automatically once payment completes.
                   </Text>
 
                   {paystackError ? <Text style={styles.apiError}>{paystackError}</Text> : null}
 
                   <PrimaryButton
-                    label={paystackLoading ? 'Processing…' : `Pay ${formatNaira(TOTAL_FEE_KOBO)} with Paystack`}
+                    label={paystackLoading ? 'Processing…' : `Pay ${formatNaira(quote.priceKobo)} with Paystack`}
                     onPress={onStartPaystack}
                     loading={paystackLoading}
                   />
                 </>
               )}
+                </>
+              ) : null}
             </>
           )}
 
@@ -776,6 +834,11 @@ const styles = StyleSheet.create({
   reviewLabel: { ...Typography.bodySm, color: Colors.onSurfaceVariant },
   reviewValue: { ...Typography.labelMd, color: Colors.onSurface, flexShrink: 1, textAlign: 'right' },
   reviewDivider:{ height: 1, backgroundColor: Colors.surfaceContainerHigh, marginVertical: Spacing.sm },
+  // Sits under the total to name where the number came from (and whether it is already paid).
+  feeFootnote: { ...Typography.labelSm, color: Colors.onSurfaceVariant, marginTop: Spacing.xs },
+  // Published price list on the name step (one line per active service key).
+  priceNote:     { marginTop: Spacing.sm, gap: 2 },
+  priceNoteText: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
   pinCard:     { backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, marginBottom: Spacing.lg },
   pinHeader:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
   pinTitle:    { ...Typography.labelLg, color: Colors.onSurface },
