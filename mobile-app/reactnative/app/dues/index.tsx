@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
@@ -9,25 +10,70 @@ import { Radius } from '@/constants/tokens';
 import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
+import { generateIdempotencyKey } from '@/utils/idempotency';
 import { useInvoices, usePayInvoice } from '@/features/dues/hooks';
-import { CATEGORY_META, STATUS_META } from '@/features/dues/api';
+import { CATEGORY_META, STATUS_META, initiateDuesPaystack } from '@/features/dues/api';
+import { duesCardDirectAvailable, estateDuesResolverRoute } from '@/features/dues/cardDirect';
 import { formatNairaFromKobo } from '@/features/visitor/utils/visitorFormatters';
 import type { DuesInvoice, DuesCategory } from '@/features/dues/api';
-import { usePurchasePayment, PaymentSheet } from '@/features/payments';
+import { usePurchasePayment, PaymentSheet, useGatewayCheckout } from '@/features/payments';
 
 export default function DuesScreen() {
   const { data, isLoading, isError, refetch, isRefetching } = useInvoices();
   const pay = usePayInvoice();
   const checkout = usePurchasePayment();
+  // Card is a genuinely separate, server-initiated Paystack rail
+  // (backend/internal/estate/paystackcheckout) — NOT usePurchasePayment's
+  // built-in top-up-then-spend card option, which would move this money through
+  // the wallet. See the WALLETFREE RULE in src/features/dues/cardDirect.ts.
+  const paystackCheckout = useGatewayCheckout();
+  const [cardError, setCardError] = useState<string | null>(null);
+  // useGatewayCheckout reports its own failures (bad authorization_url, a refused
+  // initiate) while the payment sheet is already closed, so they need a home in
+  // this screen or the customer taps "Pay" and sees nothing happen.
+  useEffect(() => {
+    if (paystackCheckout.error) setCardError(paystackCheckout.error);
+  }, [paystackCheckout.error]);
 
   const outstanding = useMemo(() => (data ?? []).filter((i) => i.status === 'pending' || i.status === 'overdue').reduce((s, i) => s + i.amountKobo, 0), [data]);
 
-  const onPay = (inv: DuesInvoice) => checkout.start({
-    amountKobo: inv.amountKobo,
-    title: `${CATEGORY_META[inv.category as DuesCategory]?.label ?? 'Dues'}`,
-    charge: () => pay.mutateAsync(inv.id),
-    onPaid: () => {},
-  });
+  const onPay = (inv: DuesInvoice) => {
+    setCardError(null);
+    return checkout.start({
+      amountKobo: inv.amountKobo,
+      title: `${CATEGORY_META[inv.category as DuesCategory]?.label ?? 'Dues'}`,
+      domain: 'estate_dues',
+      charge: () => pay.mutateAsync(inv.id),
+      onPaid: () => {},
+      // Card → the server-initialized Paystack checkout for THIS invoice. No
+      // wallet top-up, no wallet debit, and the amount is never sent: Go quotes
+      // and freezes it, then verifies the charge before writing the payment.
+      onCard: async () => {
+        if (!duesCardDirectAvailable(inv)) {
+          throw new Error('This invoice cannot be paid by card yet: its estate is unknown. Pay from your wallet instead.');
+        }
+        await paystackCheckout.start({
+          domain: 'estate_dues',
+          initialize: async ({ email }) => {
+            const intent = await initiateDuesPaystack({
+              estateId: inv.estateId,
+              invoiceId: inv.id,
+              // One key per attempt is safe here: the server derives the
+              // reference from it, and a fresh checkout is a new intent.
+              idempotencyKey: generateIdempotencyKey(),
+              // Only set on the retry after the server answered email_required;
+              // otherwise it uses the email the account registered with.
+              email,
+            });
+            return { authorizationUrl: intent.authorizationUrl, reference: intent.reference };
+          },
+          onResolved: (res) => {
+            router.replace(estateDuesResolverRoute(inv.estateId, res.reference) as never);
+          },
+        });
+      },
+    });
+  };
 
   const renderItem = ({ item }: { item: DuesInvoice }) => {
     const cat = CATEGORY_META[item.category as DuesCategory] ?? CATEGORY_META.other;
@@ -62,6 +108,15 @@ export default function DuesScreen() {
         <Text style={styles.summaryLabel}>Outstanding balance</Text>
         <Text style={styles.summaryValue}>{formatNairaFromKobo(outstanding)}</Text>
       </View>
+      {cardError && (
+        <View style={styles.errRow} accessibilityLiveRegion="polite">
+          <Icons.AlertTriangle size={16} color={Colors.error} strokeWidth={2} />
+          <Text style={styles.errText}>{cardError}</Text>
+          <Pressable onPress={() => setCardError(null)} hitSlop={10} accessibilityLabel="Dismiss">
+            <Icons.X size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          </Pressable>
+        </View>
+      )}
       {isLoading ? <StateView kind="loading" message="Loading invoices…" />
         : isError ? <StateView kind="error" title="Couldn't load" message="Please try again." actionLabel="Retry" onAction={() => refetch()} />
         : (
@@ -69,6 +124,8 @@ export default function DuesScreen() {
             ListEmptyComponent={<StateView kind="empty" icon="ReceiptText" title="No dues" message="You're all settled up." />} />
         )}
       <PaymentSheet controller={checkout} />
+      {/* Hosts the in-app Paystack checkout for the card-direct rail. */}
+      <paystackCheckout.Sheet />
     </SafeAreaView>
   );
 }
@@ -91,4 +148,6 @@ const styles = StyleSheet.create({
   payBtn: { paddingHorizontal: Spacing.lg, height: 40, borderRadius: Radius.md, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   payBtnDisabled: { opacity: 0.6 },
   payText: { ...Typography.labelMd, color: Colors.onPrimary, fontWeight: '700' },
+  errRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.containerMargin, marginBottom: Spacing.md },
+  errText: { ...Typography.labelSm, color: Colors.error, flex: 1 },
 });

@@ -3,6 +3,14 @@ import { mockAllowed } from '@/config/mockPolicy';
 import { api } from '@/api/client';
 import { Colors } from '@/constants/tokens';
 import { generateIdempotencyKey } from '@/utils/idempotency';
+import {
+  buildDuesCardDirectBody,
+  DUES_KEY_RE,
+  estateDuesInitiatePath,
+  estateDuesStatusPath,
+  normalizeDuesStatus,
+  type CardDirectStatus,
+} from './cardDirect';
 
 export type DuesCategory = 'service_charge' | 'security_levy' | 'waste' | 'water' | 'electricity' | 'rent' | 'facility' | 'penalty' | 'other';
 export type InvoiceStatus = 'pending' | 'paid' | 'overdue' | 'waived';
@@ -73,4 +81,60 @@ export async function listInvoices(): Promise<DuesInvoice[]> {
 export async function payInvoice(id: string, idempotencyKey: string): Promise<PayResult> {
   if (USE_MOCK) throw notInFixtureMode('Paying dues');
   const { data } = await api.post<PayResult>(`${DUES_API_BASE}/${id}/pay`, {}, idem(idempotencyKey)); return data;
+}
+
+// ---------------------------------------------------------------------------
+// Card-direct rail (Paystack-funded, NO wallet leg).
+//
+// usePurchasePayment's built-in card option tops the wallet up and then spends
+// it. That is not what "Pay with Card" means here: this rail charges the INVOICE
+// through Paystack, server-initialized, and never moves wallet money — so it is
+// wired as the `onCard` escape hatch, the same shape food/mobility/services use.
+// Go owns the money: QuoteDuesInvoice + the frozen intent amount, verified
+// against the charge before the payment row is written (amount_mismatch /
+// refund otherwise). See ./cardDirect.ts for the contract and the pure helpers.
+// ---------------------------------------------------------------------------
+
+export interface DuesPaystackIntent {
+  reference: string;
+  authorizationUrl: string;
+  accessCode?: string;
+  amountKobo: number;
+}
+
+export interface DuesPaystackStatus extends CardDirectStatus {
+  paymentId?: string;
+}
+
+/** The Go handler answers {"data": …} through the BFF proxy; the wallet handlers answer bare. */
+const unwrap = <T>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;
+
+export async function initiateDuesPaystack(req: {
+  estateId: string;
+  invoiceId: string;
+  idempotencyKey: string;
+  email?: string;
+}): Promise<DuesPaystackIntent> {
+  // Fixture mode refuses rather than reporting a card payment it did not make —
+  // same doctrine as payInvoice above.
+  if (USE_MOCK) throw notInFixtureMode('Paying dues by card');
+  if (!DUES_KEY_RE.test(req.idempotencyKey)) {
+    throw new Error(`Idempotency key must match ${DUES_KEY_RE} (the server rejects anything else).`);
+  }
+  const { data } = await api.post<{ data?: DuesPaystackIntent } & DuesPaystackIntent>(
+    estateDuesInitiatePath(req.estateId, req.invoiceId),
+    buildDuesCardDirectBody({ email: req.email }),
+    idem(req.idempotencyKey),
+  );
+  const intent = unwrap<DuesPaystackIntent>({ data });
+  if (!intent?.authorizationUrl) throw new Error('Paystack did not return a payment URL.');
+  return intent;
+}
+
+export async function getDuesPaystackStatus(estateId: string, reference: string): Promise<DuesPaystackStatus> {
+  if (USE_MOCK) throw notInFixtureMode('Checking a card payment');
+  const { data } = await api.get<{ data?: DuesPaystackStatus } & DuesPaystackStatus>(
+    estateDuesStatusPath(estateId, reference),
+  );
+  return normalizeDuesStatus(unwrap<DuesPaystackStatus>({ data }));
 }

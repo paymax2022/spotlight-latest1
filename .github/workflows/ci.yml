@@ -162,6 +162,19 @@ jobs:
       node-version: '22'
       typecheck-command: npm run test:voting
 
+  # Same "laptop-only suite" class as the two lanes above, and the one worth a
+  # check name: it guards a money bug. If src/features/dues/cardDirect.ts ever
+  # speaks an amount, or its paths drift from the frontend-web estate proxies,
+  # the dues "Pay with Card" option stops being a direct charge — the exact
+  # top-up-then-spend defect the onCard escape hatch exists to avoid.
+  mobile-dues-tests:
+    name: mobile (estate dues card-direct tests)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: mobile-app/reactnative
+      node-version: '22'
+      typecheck-command: npm run test:dues
+
   # `mobile-app/reactnative/.gitignore` excludes ios/ and android/, so EVERY
   # native build — local `expo run:*` and the EAS pipeline — regenerates the
   # projects with `expo prebuild`. Nothing in CI ran that command: the only
