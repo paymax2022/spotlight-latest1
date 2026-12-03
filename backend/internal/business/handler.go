@@ -306,6 +306,19 @@ func (h *Handler) AdminPricing(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": list})
 }
 
+// AdminPricingCatalog GET /api/business/admin/pricing/catalog — every priceable service key
+// (the three registration keys plus the purchasable rails) joined with its stored price.
+// The premium rails resolve with no `default` fall-through, so an unpriced rail answers 503;
+// this list is how an operator learns the exact service_key to PUT to fix that.
+func (h *Handler) AdminPricingCatalog(c *gin.Context) {
+	list, err := h.svc.PricingCatalog(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": list})
+}
+
 // AdminSetPrice PUT /api/business/admin/pricing — creates or edits one service price.
 // Applies to payments made AFTER this call; a profile that already paid keeps its frozen
 // amount (metadata.feeBreakdown), and a merchant mid-checkout keeps the amount the
@@ -362,8 +375,15 @@ type RouteDeps struct {
 // applied here. Returns the Service so the caller can wire the merchant-upgrade gate
 // (HasVerifiedBusiness) into the onboarding grant path.
 func Register(member, admin *gin.RouterGroup, d RouteDeps) *Service {
+	// A nil pool means the store is not wired. Hand the Service a nil *Repository — which is
+	// what its fail-closed guards test for — rather than a Repository wrapping a nil pool: that
+	// combination panics inside pgx on the first read and answers 500 where 404/503 is the truth.
+	var repo *Repository
+	if d.Pool != nil {
+		repo = NewRepository(d.Pool)
+	}
 	svc := NewService(Deps{
-		Repo:                 NewRepository(d.Pool),
+		Repo:                 repo,
 		Ledger:               d.Ledger,
 		Wallet:               d.Wallet,
 		Tiers:                d.Tiers,
@@ -390,6 +410,10 @@ func Register(member, admin *gin.RouterGroup, d RouteDeps) *Service {
 	b.GET("/me", h.Me)
 	b.GET("/:id", h.GetOne)
 
+	// The widened CAC surface: validation-plane reads, priced document rails, and the
+	// BN/LLC application tasks whose final submit carries the registration fee.
+	h.registerRegistryRoutes(b)
+
 	if admin != nil {
 		review := admin.Group("")
 		review.Use(middleware.RequirePermission(d.RBAC, ReviewPermission))
@@ -404,6 +428,7 @@ func Register(member, admin *gin.RouterGroup, d RouteDeps) *Service {
 		pricing := admin.Group("")
 		pricing.Use(middleware.RequirePermission(d.RBAC, PricingPermission))
 		pricing.GET("/pricing", h.AdminPricing)
+		pricing.GET("/pricing/catalog", h.AdminPricingCatalog)
 		pricing.PUT("/pricing", h.AdminSetPrice)
 	}
 

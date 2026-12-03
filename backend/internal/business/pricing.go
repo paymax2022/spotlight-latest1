@@ -34,6 +34,29 @@ const (
 	PriceKeyDefault = "default"
 )
 
+// Premium search/filing keys. These CAC rails debit the wallet behind CAC_API_KEY exactly
+// like a registration does, so the merchant must be billed before the call — but unlike a
+// registration there is NO seeded amount for them, because nobody has decided what a
+// charge-on-assets search is worth to Spotlight. They resolve through priceForKey, which
+// does NOT fall back to `default`: an unpriced premium service answers 503 and points the
+// operator at Operations > Business registry pricing. Seeding an invented number here would
+// take money for a price no human set, which is the failure mode the whole table exists to
+// prevent.
+const (
+	PriceKeySingleService       = "single_service"
+	PriceKeyStatusReport        = "status_report"
+	PriceKeyGenerateTin         = "generate_tin"
+	PriceKeyAnnualReturnsFiling = "annual_returns_filing"
+	PriceKeyVRCCompany          = "vrc_company"
+	PriceKeyVRCAffiliates       = "vrc_affiliates"
+	PriceKeyVRCShareCapital     = "vrc_share_capital"
+	PriceKeyVRCShareDistrib     = "vrc_share_distribution"
+	PriceKeyVRCCharges          = "vrc_charges"
+	PriceKeyVRCWindingUp        = "vrc_winding_up"
+	PriceKeyVRCCertificate      = "vrc_certificate"
+	PriceKeyVRCStatusReport     = "vrc_status_report"
+)
+
 // ErrPriceNotConfigured means the pricing table has no active row for the service being
 // paid for — not even the `default` fallback. Surfaced as 503: this is a configuration
 // fact, and there is deliberately NO silent fallback to a compiled amount on a live
@@ -209,6 +232,93 @@ func (s *Service) Pricing(ctx context.Context) ([]RegistryPrice, error) {
 	return s.repo.ListRegistryPrices(ctx)
 }
 
+// premiumLabels names every purchasable rail for the console. The map lives beside the key
+// constants, not beside the dispatch table, so adding a rail means adding a name here too —
+// an unnamed rail would otherwise be unpriceable in practice, because the console renders
+// this list.
+var premiumLabels = map[string]string{
+	PriceKeySingleService:       "Company record lookup (single service)",
+	PriceKeyStatusReport:        "Status report (document)",
+	PriceKeyGenerateTin:         "Generate TIN",
+	PriceKeyAnnualReturnsFiling: "Annual returns filing",
+	PriceKeyVRCCompany:          "VRC company details",
+	PriceKeyVRCAffiliates:       "VRC affiliates",
+	PriceKeyVRCShareCapital:     "VRC share capital",
+	PriceKeyVRCShareDistrib:     "VRC shareholder distribution",
+	PriceKeyVRCCharges:          "VRC charge on assets",
+	PriceKeyVRCWindingUp:        "VRC winding-up / insolvency",
+	PriceKeyVRCCertificate:      "VRC certificate (document)",
+	PriceKeyVRCStatusReport:     "VRC status report (document)",
+}
+
+// PricingCatalogRow is one service the console can price, joined with the row that exists for
+// it today.
+type PricingCatalogRow struct {
+	ServiceKey string `json:"serviceKey"`
+	Label      string `json:"label"`
+	// Kind is 'registration' (falls back to `default`, seeded by migration) or 'premium'
+	// (strict, no fallback — needsPrice tells the operator the rail is dead until priced).
+	Kind string `json:"kind"`
+	// HasPrice reports an existing row, active or retired. Retired rows are still listed: an
+	// admin who deactivated a rail needs to see that, not an empty field.
+	HasPrice      bool  `json:"hasPrice"`
+	NeedsPrice    bool  `json:"needsPrice"`
+	IsActive      bool  `json:"isActive"`
+	PriceKobo     int64 `json:"priceKobo,omitempty"`
+	PlatformFee   int64 `json:"platformFeeKobo,omitempty"`
+	CACCreditKobo int64 `json:"cacCreditKobo,omitempty"`
+}
+
+// PricingCatalog lists every priceable service key — the three registration keys plus the
+// purchasable rails — with the price currently stored for each.
+//
+// This exists because premiumRails resolves strictly (no `default`), so an unpriced rail
+// answers 503 and the ONLY way an operator can act on that message is to know the exact
+// service_key string to PUT. Deriving the list from the dispatch table keeps the two from
+// drifting: a new rail appears in the console automatically.
+func (s *Service) PricingCatalog(ctx context.Context) ([]PricingCatalogRow, error) {
+	stored, err := s.Pricing(ctx)
+	if err != nil {
+		// No repository (unit wiring) has no stored rows; that is an empty join, not a failure.
+		if !errors.Is(err, ErrPriceNotConfigured) {
+			return nil, err
+		}
+		stored = nil
+	}
+	byKey := make(map[string]RegistryPrice, len(stored))
+	for _, p := range stored {
+		byKey[p.ServiceKey] = p
+	}
+	registration := []string{PriceKeyBN, PriceKeyLLC, PriceKeyDefault}
+	out := make([]PricingCatalogRow, 0, len(registration)+len(premiumRails))
+	appendRow := func(key, kind string, fallbackLabel string) {
+		row := PricingCatalogRow{ServiceKey: key, Kind: kind, Label: fallbackLabel}
+		if p, ok := byKey[key]; ok {
+			row.HasPrice = true
+			row.IsActive = p.IsActive
+			row.Label = p.Label
+			row.PriceKobo = p.PriceKobo
+			row.PlatformFee = p.PlatformFeeKobo
+			row.CACCreditKobo = p.CACCreditKobo()
+		}
+		// Only a premium rail can be unusable for lack of a price: registration keys always
+		// resolve through `default`.
+		row.NeedsPrice = kind == "premium" && !row.HasPrice
+		out = append(out, row)
+	}
+	for _, k := range registration {
+		appendRow(k, "registration", k)
+	}
+	for _, k := range PremiumServiceKeys() {
+		label := premiumLabels[k]
+		if label == "" {
+			label = k
+		}
+		appendRow(k, "premium", label)
+	}
+	return out, nil
+}
+
 // AdminPriceInput is the pricing console's PUT body. The two money fields are pointers
 // on purpose: a body that forgets platformFeeKobo must not silently re-price the service
 // with a zero markup, and a body that omits isActive must not retire a live price.
@@ -280,6 +390,66 @@ func (s *Service) priceFor(ctx context.Context, entityType EntityType) (Registry
 	if errors.Is(err, ErrPriceNotConfigured) && key != PriceKeyDefault {
 		p, err = s.repo.GetRegistryPrice(ctx, PriceKeyDefault)
 	}
+	if err != nil {
+		return RegistryPrice{}, err
+	}
+	return *p, nil
+}
+
+// priceWithDefault resolves a REGISTRATION service key with the same fall-through priceFor
+// uses: entity row, then `default`, then ErrPriceNotConfigured.
+//
+// It exists so a registry task (which knows its service key, not an EntityType) prices
+// identically to a business_profiles registration. The two stay consistent because both go
+// through this one function; the premium rails deliberately do NOT (see priceForKey).
+func (s *Service) priceWithDefault(ctx context.Context, serviceKey string) (RegistryPrice, error) {
+	key := strings.TrimSpace(serviceKey)
+	if key == "" {
+		return RegistryPrice{}, ErrValidation
+	}
+	if s.repo == nil {
+		return RegistryPrice{
+			ServiceKey: key, Label: "configured default",
+			PriceKobo: s.totalFeeKobo(), PlatformFeeKobo: s.platformFeeKobo, IsActive: true,
+		}, nil
+	}
+	p, err := s.repo.GetRegistryPrice(ctx, key)
+	if errors.Is(err, ErrPriceNotConfigured) && key != PriceKeyDefault {
+		p, err = s.repo.GetRegistryPrice(ctx, PriceKeyDefault)
+	}
+	if err != nil {
+		return RegistryPrice{}, err
+	}
+	return *p, nil
+}
+
+// priceForKey resolves one PREMIUM service by its exact key, with no `default` fall-through.
+//
+// The difference from priceFor is deliberate and is the whole reason both exist: for a
+// registration, `default` genuinely means "an entity type we did not individually price",
+// so falling back is correct. For a VRC search or a multi-year annual-returns filing there
+// is no such thing as a generic price — the ₦17,000 registered there is a *registration*
+// fee, and charging it for a document search would be inventing money at the merchant's
+// expense. So an unpriced premium key returns ErrPriceNotConfigured (503) and the operator
+// sets it, rather than the first caller silently paying a number nobody chose.
+//
+// Unlike priceFor/priceWithDefault, a Service with NO Repository refuses here rather than
+// returning the injected constants. The premium rails are the one place where "the price comes
+// from the table" is the whole contract: ₦17,000 is a *registration* fee, so a repo-less
+// fallback would charge a merchant a number nobody set for a service that has no such thing as
+// a default price. The strictness only means anything if the lookup is real.
+func (s *Service) priceForKey(ctx context.Context, serviceKey string) (RegistryPrice, error) {
+	if strings.TrimSpace(serviceKey) == "" {
+		return RegistryPrice{}, ErrValidation
+	}
+	if s.repo == nil {
+		return RegistryPrice{}, fmt.Errorf("%w: %s (no pricing store is wired)", ErrPriceNotConfigured, serviceKey)
+	}
+	// GetRegistryPrice is active-only: a retired row already reads as
+	// ErrPriceNotConfigured, which is the fail-closed answer for a premium service whose
+	// price an operator switched off. No second is_active test is needed (and adding one
+	// here would be an unreachable branch).
+	p, err := s.repo.GetRegistryPrice(ctx, serviceKey)
 	if err != nil {
 		return RegistryPrice{}, err
 	}

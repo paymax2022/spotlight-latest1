@@ -264,98 +264,26 @@ func (s *Service) PayRegistrationFee(ctx context.Context, userID, businessID, id
 	if err != nil {
 		return nil, err
 	}
-	cacKobo, platformKobo := price.CACCreditKobo(), price.PlatformFeeKobo
-	total := price.PriceKobo
-	// Affordability pre-check: the charge is posted as two balanced legs (CAC
-	// pass-through + platform fee); verify the wallet covers the TOTAL first so we
-	// never leave the user charged for one leg but not the other.
-	bal, err := s.wallet.GetBalance(ctx, userID)
-	if err != nil {
+	cacKobo, platformKobo, total := price.CACCreditKobo(), price.PlatformFeeKobo, price.PriceKobo
+	cacRef := "cac_registration_fee:" + prof.ID
+	platformRef := "cac_platform_fee:" + prof.ID
+	// Both balanced legs post through the module's single money primitive (charge.go): it
+	// runs the affordability-on-TOTAL pre-check, the advisory pooled daily cap, the replay
+	// convergence on ErrDuplicate, and the unwind-leg-1-if-leg-2-never-committed rule. The
+	// CAC registration fee is a pass-through into provider_clearing; the platform share is
+	// paymax_revenue. Keeping that in one place is what stops a second copy of the money
+	// path drifting away from the F3 fix.
+	if err := s.post(ctx, twoLegCharge{
+		UserID:      userID,
+		CACRef:      cacRef,
+		PlatformRef: platformRef,
+		IdemKey:     idemKey,
+		Price:       price,
+		AdvisoryCap: true,
+	}); err != nil {
 		return nil, err
-	}
-	if bal.BalanceKobo < total {
-		return nil, ErrInsufficientFunds
-	}
-	// CR sides: the CAC registration fee is a pass-through to the registry, so it
-	// lands in provider_clearing; the platform fee is Paymax revenue.
-	clearingAcc, err := s.ledger.GetOrCreateStandingAccount(ctx, ledger.AccountProviderClearing)
-	if err != nil {
-		return nil, err
-	}
-	revAcc, err := s.ledger.GetOrCreateStandingAccount(ctx, ledger.AccountPaymaxRevenue)
-	if err != nil {
-		return nil, err
-	}
-	// Leg 1 keys. The charge posts as TWO independent debit transactions, so a
-	// failure between them could strand a half-charge — the reversal key is the
-	// state that distinguishes refunded from charged (ledger entries are
-	// immutable; the original journal always reads "posted"). After a
-	// committed reversal the recharge runs under the deterministic successor
-	// key; a second unwind refuses rather than spawning keys forever.
-	cacKey := idemKey
-	cacRevKey := idemKey + ":cac:rev"
-	if reversed, err := s.reversalPosted(ctx, cacRevKey); err != nil {
-		return nil, err
-	} else if reversed {
-		cacKey, cacRevKey = idemKey+":cac:r1", idemKey+":cac:r1:rev"
-		if reversed2, err := s.reversalPosted(ctx, cacRevKey); err != nil {
-			return nil, err
-		} else if reversed2 {
-			return nil, fmt.Errorf("%w: cac fee unwound twice under key %s", ErrConflict, idemKey)
-		}
 	}
 
-	// Advisory TOTAL gate before leg 1 (F3): a caller who cannot fit BOTH legs
-	// under the daily cap must never start a half-charge. Skipped when leg 1
-	// already committed — a replay converges through the in-tx verification,
-	// not a pooled read that can refuse at-cap (F2). Each leg's own in-tx
-	// guard inside wallet.Debit→DebitGated remains the authority.
-	cacRef := "cac_registration_fee:" + prof.ID
-	if posted, err := s.ledger.Posted(ctx, cacKey); err != nil {
-		return nil, err
-	} else if !posted && s.tiers != nil {
-		if err := s.tiers.EnforceWalletDebitLimit(ctx, userID, total); err != nil {
-			return nil, err
-		}
-	}
-	// Leg 1 — CAC registration fee (pass-through). The wallet service applies the
-	// tier-limit check (fail-closed) then posts the balanced double-entry.
-	if err := s.wallet.Debit(ctx, userID, cacRef, cacKey, clearingAcc.ID, cacKobo); err != nil {
-		switch {
-		case errors.Is(err, ledger.ErrDuplicate):
-			// Already posted under this key — fall through to the platform leg.
-		case errors.Is(err, ledger.ErrInsufficientFunds):
-			return nil, ErrInsufficientFunds
-		default:
-			return nil, err
-		}
-	}
-	// Leg 2 — the platform's processing share of the merchant's price. Distinct
-	// idempotency key so each leg dedupes independently on replay. If it refuses or
-	// fails while leg 1 is committed, unwind leg 1 — the caller must never be charged a
-	// partial fee (F3).
-	if platformKobo > 0 {
-		platRef := "cac_platform_fee:" + prof.ID
-		platKey := idemKey + ":platform"
-		leg2Err := s.wallet.Debit(ctx, userID, platRef, platKey, revAcc.ID, platformKobo)
-		if leg2Err != nil && !errors.Is(leg2Err, ledger.ErrDuplicate) {
-			// Ambiguous outcome: unwind leg 1 only when leg 2 verifiably never
-			// committed — a posted pair converges as paid.
-			platPosted, perr := s.ledger.Posted(ctx, platKey)
-			if perr != nil {
-				return nil, fmt.Errorf("business: platform fee outcome unknown: %w", perr)
-			}
-			if !platPosted {
-				if revErr := s.unwindCacLeg(ctx, userID, cacRef, cacKey, cacRevKey, clearingAcc.ID, cacKobo); revErr != nil {
-					return nil, fmt.Errorf("business: unwind cac fee after platform leg failed: %w", revErr)
-				}
-			}
-			if errors.Is(leg2Err, ledger.ErrInsufficientFunds) {
-				return nil, ErrInsufficientFunds
-			}
-			return nil, leg2Err
-		}
-	}
 	setters := map[string]any{
 		"fee_kobo":       cacKobo,
 		"fee_ledger_ref": idemKey,
