@@ -755,9 +755,13 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   no dues page (the scope finding below) and the mobile dues screen reached the invoice through a wallet
   top-up. **That second half is now closed in code** — PR #1234 made the mobile card rail charge the
   purchase directly through `onCard` (`squash a03ef02be`, 01:10:26Z), and `a03ef02be` is an ancestor of
-  the `5d00e9e2c` tree production runs (rc 0). What is *not* closed: the web plane still has no dues UI,
+  the `3609c35a1` tree production runs, of `5d00e9e2c` before it, and of main's `92a967e32`
+  (`merge-base --is-ancestor` rc 0 for all three). What is *not* closed: the web plane still has no dues UI,
   and no released build carries the fix, because the EAS lane has never run (§7.4) — so a handset on the
-  store build still takes the top-up path.
+  store build still takes the top-up path. That last clause is now measured on the Expo side too, not just
+  from CI logs: `docs/devops/mobile-eas-release.md` as of `92a967e32` records `update_groups = 0` on all
+  three existing channels, twelve builds between 2026-09-08 and 2026-11-03 **all Android with zero iOS**,
+  and two errored attempts and no finished build on the `production` profile.
 
 Because the connection limit is transient, the retry is automatic: the peer merge of #1228 at
 15:47:59Z moved `main` to `a3f958631` and fired train `46919011753`, which re-runs the whole chain
@@ -1126,7 +1130,9 @@ accepted `trivy` baseline from §7.3.
 exactly two files, +95/−2: it registers the 19 remaining `tar` identities in **both** ledgers —
 `.github/npm-audit-baseline/mobile-app-reactnative.json` and a new 81-line `tar` block in `.trivyignore` —
 and that is what turns `trivy (filesystem — deps + IaC misconfig)` and
-`npm audit (mobile-app/reactnative)` green, measured on `56efe2eac` itself. Two things in its own commit
+`npm audit (mobile-app/reactnative)` green, measured on `56efe2eac` itself — and still green eight commits
+later: both names read `completed/success` on `1ef351f31` (#1243) and on main's `92a967e32` (#1244), as do
+`npm audit (frontend-web)` and `npm audit (frontend-admin)`. Two things in its own commit
 text need correcting against the tree, because the note was written before its base moved: the
 `tar 7.5.22 → 7.5.24` patch it says "this PR takes" was **already on main** — the lockfile resolves
 `7.5.24` identically at `a3f958631` (#1228, which §7.3 already records as "main is back on `tar 7.5.24`"),
