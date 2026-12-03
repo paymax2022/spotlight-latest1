@@ -344,6 +344,21 @@ jobs:
       # and pins that an unreadable range fails instead of warning.
       - name: Test the override-contract guard
         run: python3 scripts/ci/test-npm-override-contracts.py
+      # The sibling question: override contracts pin WHICH version resolves, this
+      # pins whether npm can VERIFY the bytes at all. An entry with no
+      # `resolved`+`integrity` is installed unverified by `npm ci`, and the mobile
+      # lock had 636 of 1133 like that - all written by one Dependabot commit
+      # (359765da4, PR #634), which is the same commit that left the out-of-range
+      # nested scheduler@0.28.0 that PR #1236 removes. npm does not backfill the
+      # fields, so every `npm ci` since then re-installed 56% of the mobile graph
+      # from wherever the resolver happened to land.
+      - name: Check every lockfile entry carries resolved+integrity
+        run: python3 scripts/ci/check-lockfile-integrity.py
+      # The guard's two exemptions (bundled children, `link` entries) are path
+      # reasoning that can silently stop biting, so each is asserted in both
+      # directions against fixtures, and an uninspectable lock must fail closed.
+      - name: Test the lockfile-provenance guard
+        run: python3 scripts/ci/test-lockfile-integrity.py
       # The live-DB scope step in the `changes` job below decides whether the only
       # job that executes the live-DB suites runs, and an unresolvable diff used to
       # kill it outright instead of failing open. Executed for real here, in a
