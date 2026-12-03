@@ -2990,7 +2990,9 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 
 	// Gated by FEATURE_BUSINESS_REGISTRY_ENABLED (no flag, no registration path).
 	// The CAC provider is abstracted behind cac.BusinessRegistryProvider: the real
-	// HTTP adapter when CAC_VAS_BASE_URL + CAC_VAS_API_KEY are configured; else a
+	// HTTP adapter when a CAC credential (CAC_API_KEY, or CAC_VAS_API_KEY to override)
+	// is configured — the base URL then defaults to the documented host per
+	// environment unless CAC_VAS_BASE_URL pins it; else a
 	// deterministic sandbox in NON-production only — in production missing creds
 	// select the fail-closed disabledProvider (every call → 503), because the
 	// sandbox fabricates terminal 'verified' rows that satisfy the merchant-upgrade
@@ -3009,7 +3011,7 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 			AllowSandbox:   !cfg.IsProd(),
 		})
 		if cacProvider.Name() == cac.ProviderNameDisabled {
-			log.Println("[business] WARN: CAC VAS credentials absent in production — registry provider DISABLED; /api/finance/business/{verify,name/reserve,register} return 503 until CAC_VAS_BASE_URL + CAC_VAS_API_KEY are set")
+			log.Println("[business] WARN: CAC VAS credentials absent in production — registry provider DISABLED; /api/finance/business/{verify,name/reserve,register} return 503 until CAC_API_KEY (or CAC_VAS_API_KEY) is set")
 		}
 		businessAdmin := r.Group("/api/business/admin")
 		businessAdmin.Use(middleware.RequireAuthContext(supabase, rbac))

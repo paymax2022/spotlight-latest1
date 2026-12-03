@@ -669,6 +669,12 @@ func (s *Service) StartVerifyExisting(ctx context.Context, userID string, req Ve
 	if ver.Type != "" {
 		setters["entity_type"] = normalizeEntityType(ver.Type)
 	}
+	if len(ver.LineOfBusiness) > 0 {
+		// data.line_of_business is the only source for the "Line of business" row the
+		// verify screen renders; the column is text, so the list is joined. Never
+		// overwrite an existing value with an empty answer (the len guard above).
+		setters["line_of_business"] = strings.Join(ver.LineOfBusiness, ", ")
+	}
 	if regAt := timeutil.ParseTimePtr(ver.RegisteredAt); regAt != nil {
 		setters["registered_at"] = *regAt
 	}

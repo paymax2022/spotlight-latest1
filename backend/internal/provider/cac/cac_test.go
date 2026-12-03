@@ -9,6 +9,7 @@ package cac
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -36,7 +37,9 @@ func TestNewSelectsSandboxInDev(t *testing.T) {
 		t.Fatalf("sandbox VerifyEntity err: %v", err)
 	}
 	b, err := p.VerifyEntity(context.Background(), "RC12345")
-	if err != nil || a != b {
+	// DeepEqual, not ==: EntityVerification carries a []string (line_of_business),
+	// which makes the struct non-comparable.
+	if err != nil || !reflect.DeepEqual(a, b) {
 		t.Fatalf("sandbox VerifyEntity must be deterministic: %+v vs %+v (err %v)", a, b, err)
 	}
 }
