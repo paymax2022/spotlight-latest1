@@ -1049,11 +1049,15 @@ head, zero non-completed push runs — and the third held: the *train* had close
 `completed/success` at 16:50:20Z, 49 minutes after it started, and #1240 merged 26 seconds later as
 `3a4625f21` (parent `3609c35a1`, one file, blob `9a9dc1ad57…` identical to the PR head). That landing is
 the repo's first pure-docs push since the `paths-ignore` filter arrived in `7682992e2` (#1189) — a
-file-list scan of every `main` commit since 2026-12-01 found **0** others whose paths were all `.md` or
+file-list scan of every `main` commit since 2026-12-01 found **none** earlier whose paths were all `.md` or
 under `docs/` — so it answers a question this section previously could only argue: a docs-only push to main
 starts `Release (main → development, staging, production)`, `security`, `CI (Zero-Billing Optimized)` and a
 *skipped* `Deploy to Namecheap cPanel (SSH)`, but **no `CI — CLAUDE.md gates` (ci.yml) and no
-`integration-verify` run** — neither name appears in `3a4625f21`'s run list. The asymmetry is deliberate and is written into `ci.yml`'s own comment: its `pull_request` trigger
+`integration-verify` run** — neither name appears in `3a4625f21`'s run list. Nine minutes later
+`92a967e32` (#1244, one file: `docs/devops/mobile-eas-release.md`) reproduced it exactly, and the push two
+commits earlier gives the control on the other side: `1ef351f31` (#1243, four files, all CI config and one
+python test) started **both** `CI — CLAUDE.md gates` and `integration-verify`. The asymmetry is deliberate
+and is written into `ci.yml`'s own comment: its `pull_request` trigger
 carries **no** `paths-ignore` precisely because a path-skipped *required* check reports as perpetually
 "Expected — waiting for status" rather than as passed, so docs PRs still run all nine ci.yml contexts (#1240
 reported 14/14 on its head) and only docs **pushes** are filtered to conserve Actions minutes. Two
