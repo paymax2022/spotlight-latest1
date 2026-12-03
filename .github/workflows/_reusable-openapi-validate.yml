@@ -34,7 +34,44 @@ jobs:
         run: |
           set -e
           shopt -s nullglob
-          # Validate only authoritative contracts; legacy contracts are archived
+          # `@1` is a moving tag: it resolved to 1.34.24 here, and every run re-resolved
+          # the CLI and its whole transitive tree from the public registry. Measured cost:
+          # main at d99186454 went red in this required lane at 17:29Z on
+          # `npm error 404 ... @babel/helper-validator-identifier/-/...-7.29.17.tgz`, i.e.
+          # npm served metadata for a tarball it could not deliver, and a contract gate
+          # failed on a commit that touches no contract (#1231 = ci.yml + two markdown
+          # files). The same content was green in this lane on that PR's own head ten
+          # minutes earlier, and the tarball answers 200 now. So the fault was the
+          # registry, and the lane reported it as "the API contract is broken".
+          #
+          # Two changes, and they do different jobs:
+          #  - pin the CLI exactly, so a run cannot silently validate a different tool;
+          #  - fetch it once, with retries, BEFORE the loop, so a transient registry gap
+          #    is visible as a tooling fault (exit 2, named in the annotation) instead of
+          #    masquerading as a lint verdict or being paid six times over.
+          # Pinning the top level does not freeze its dependencies (@redocly/cli declares
+          # its own in ranges), which is why the retry is the part that actually protects
+          # this gate. Fully freezing the tree would need a committed lockfile for the
+          # tooling; that is a bigger change than this lane warrants today.
+          REDOCLY='@redocly/cli@1.34.24'
+          echo "::group::fetch Redocly CLI"
+          installed=0
+          for attempt in 1 2 3; do
+            if npx --yes "$REDOCLY" --version; then installed=1; break; fi
+            echo "attempt $attempt: could not install $REDOCLY; retrying in 20s"
+            sleep 20
+          done
+          echo "::endgroup::"
+          if [ "$installed" != 1 ]; then
+            echo "::error::OpenAPI tooling unavailable: $REDOCLY did not install after 3 attempts. This is a registry/runner fault, NOT a contract verdict - re-run this job rather than changing a spec. (Observed upstream failure mode: registry metadata for a tarball that 404s on GET.)"
+            exit 2
+          fi
+          # Validate only authoritative contracts; legacy contracts are archived.
+          # Do NOT widen this list toward the job's "all contracts" name without fixing
+          # the specs first: measured 2026-12-02 with this pinned CLI, 26 of the 46 yaml
+          # files under contracts/ fail `redocly lint` (20 pass, and the 6 below are among
+          # them; academy.openapi.yaml alone reports 331 errors). The YAML well-formedness
+          # step above is what genuinely covers all 46.
           files=(
             contracts/openapi.yaml
             contracts/voting.openapi.yaml
@@ -47,7 +84,7 @@ jobs:
           for f in "${files[@]}"; do
             echo "::group::lint $f"
             # Redocly returns non-zero on spec errors; warnings do not fail the gate.
-            npx --yes @redocly/cli@1 lint "$f" --config redocly.yaml --format=stylish || fail=1
+            npx --yes "$REDOCLY" lint "$f" --config redocly.yaml --format=stylish || fail=1
             echo "::endgroup::"
           done
           exit $fail
