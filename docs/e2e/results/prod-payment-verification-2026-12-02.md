@@ -939,8 +939,28 @@ Nothing deployed, because main moved twice while it ran: `ba96adce7` (#1226) lan
 `f3f293cec` (#1235) 01:23:23Z, so the tip-drift rule retired this train rather than releasing a tree that
 was no longer main's tip. Read again at 01:34:22Z, production still reports
 `{"commit":"0b84626b4…","started_at":"2026-12-03T00:42:06Z","uptime_seconds":3137}` on both `$GO` and
-`www.spotlightng.com`. The carrier for everything above is now train `47011144793` (`f3f293cec`), and the
-only way to know what it shipped is that same annotation — never the run-level `success`.
+`www.spotlightng.com`.
+
+**Five merges landed in twenty-one minutes and four trains shipped nothing; only the last ships.**
+`a03ef02be` (#1234) 01:10:26Z, `ba96adce7` (#1226) 01:23:14Z, `f3f293cec` (#1235) 01:23:23Z,
+`6f3377ac5` (#1230) 01:30:59Z, `56efe2eac` (#1233) 01:31:10Z. Later pushes took these workflows'
+ref-scoped concurrency group from earlier ones, so `47011123485` (`ba96adce7`) and `47012204913`
+(`6f3377ac5`) ended `completed/cancelled` at 01:23:28Z and 01:31:15Z, while the two trains that reached
+their own report said `superseded` — train `47011144793` (`f3f293cec`), `completed/success` at 01:31:58Z,
+gate job `143929635744`:
+
+```
+### Release gate: **superseded**
+- reason: the .github/workflows/ci.yml run was cancelled; main is now at 56efe2eac
+```
+
+whose outcome job `143932810732` then printed
+`f3f293cec verdict=superseded development=not-attempted staging=not-attempted production=not-attempted` —
+the same shape as `47009332990` above, and the second proof on this one night that a green run and a
+deployed release are different claims. Train `47011123485` (`ba96adce7`) and `47012204913` (`6f3377ac5`)
+were cancelled outright, at 01:23:28Z and 01:31:15Z. The carrier for everything in this section is now
+train **`47012230710`** (`56efe2eac`), and the only way to know what it shipped is that same
+`release outcome (per environment)` annotation — never the run-level `success`.
 
 **Row 13's client half landed as PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice,
 not the wallet* — squash-merged 01:10:26Z as `a03ef02be` from head `47d47e503`. The landing was checked
@@ -962,6 +982,26 @@ assertions were written. Final board on `47d47e503`:
 `GHSA-9hmx-4f52-v64x`, red on `aa702656a` and on the landed `a03ef02be` too, and not in
 `.github/required-checks.txt`) and the
 accepted `trivy` baseline from §7.3.
+
+**Neither of those two reds survives on the current tip.** PR #1233 (squash `56efe2eac`, 01:31:10Z) changes
+exactly two files, +95/−2: it registers the 19 remaining `tar` identities in **both** ledgers —
+`.github/npm-audit-baseline/mobile-app-reactnative.json` and a new 81-line `tar` block in `.trivyignore` —
+and that is what turns `trivy (filesystem — deps + IaC misconfig)` and
+`npm audit (mobile-app/reactnative)` green, measured on `56efe2eac` itself. Two things in its own commit
+text need correcting against the tree, because the note was written before its base moved: the
+`tar 7.5.22 → 7.5.24` patch it says "this PR takes" was **already on main** — the lockfile resolves
+`7.5.24` identically at `a3f958631` (#1228, which §7.3 already records as "main is back on `tar 7.5.24`"),
+`0b84626b4`, `aa702656a` and `56efe2eac` — so #1233 moved no dependency, only the acceptance records. And
+its reason for accepting them holds regardless: the two new highs read `introduced: 0, fixed: 8.0.0`, so the
+only version clearing all 19 is `tar >= 8.0.2`, whose `engines: node >= 22` contradicts the Node-20 pins
+this repo declares for the audit job, the EAS lane and `npx expo export`. Forcing 8.x through `overrides` is
+not an untried shortcut — PR #1223 landed it, `expo prebuild` then died with
+`TypeError: extract needs input or file` in `@expo/cli`'s `npm.js` (tar 7's callback API), and #1227
+reverted it; `mobile (expo prebuild smoke)` — green on `56efe2eac` — is the lane that now catches that class
+of override. So §7.3's "accepted baseline, written down where the next reader will find it" is now the
+enforced state of both lanes rather than a red they carry, and the acceptance is still explicitly
+*unfixable-without-the-Expo-SDK-major*, not harmless: the baseline says to delete the entries when SDK 55
+drops `@expo/cli`'s `tar` dependency.
 
 **The restaurant half of ask 2 needed no client change, and that is worth stating so nobody re-opens it.**
 `app/food/checkout.tsx:332-336` already answers `onCard` with
