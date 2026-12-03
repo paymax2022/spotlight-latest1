@@ -57,7 +57,18 @@ jobs:
           # lanes were simply never given it.
           cache: npm
           cache-dependency-path: mobile-app/reactnative/package-lock.json
-      - run: npm ci || npm install
+      # Bare install, no fallback. ci.yml's own mobile job and the seven sibling module
+      # workflows (maps, connect, fx, doctor, realtor, association, visitor-election) all
+      # do this; this lane was the repo's last exception, written in the 2026-07-05
+      # authoring burst (ebf168b7af) before the lanes were normalised on 2026-09-04
+      # (bb7818716). Falling back to a live re-install is fail-open: the clean install
+      # exits non-zero precisely when package.json and the lock disagree or an entry has
+      # no resolved/integrity, and a fallback re-resolves from the registry and rewrites
+      # the lock inside the runner, so the lane typechecks a dependency set no deploy
+      # installs. A transient registry error is absorbed the same way. The install itself
+      # is proven to work on this workspace at this commit: `mobile (whole-app tsc)` runs
+      # it through _reusable-node-typecheck.yml with the same Node 20 and cache key.
+      - run: npm ci
       - name: Typecheck crowdfunding screens + feature
         run: npx tsc -p tsconfig.crowdfunding.json
 
