@@ -472,15 +472,46 @@ func (c *httpProvider) do(req *http.Request, dst any) error {
 		return fmt.Errorf("cac: %w", ErrForbidden)
 	}
 
+	// A "company not found" arrives as HTTP 400 with a documented body, and the
+	// domain needs it as ErrNotFound (404) rather than a generic 502: a merchant
+	// typing an RC that CAC does not know must be told "no such registration".
+	// An HTTP 404 is NOT folded in here — see ErrNotFound's comment for why.
+	notFound := resp.StatusCode == http.StatusBadRequest
+
 	var env cacEnvelope
 	if err := json.Unmarshal(b, &env); err != nil {
 		return fmt.Errorf("cac: decode envelope (%d): %w", resp.StatusCode, err)
 	}
-	ok := env.Success || env.StatusCode == http.StatusOK || strings.EqualFold(env.Status, "OK")
+	// Two endpoints (/api/vas/llc/register, /api/vas/llc/get-receipt) answer with a
+	// BARE object: no statusCode, no status, no success, no data. Treat a body with no
+	// envelope key at all as the payload itself, on a 2xx only.
+	if !hasEnvelopeKey(b) {
+		if resp.StatusCode >= 400 {
+			return fmt.Errorf("cac: unexpected status %d: %s", resp.StatusCode, snippet(b))
+		}
+		if dst != nil {
+			if err := json.Unmarshal(b, dst); err != nil {
+				return fmt.Errorf("cac: decode bare body (%d): %w", resp.StatusCode, err)
+			}
+		}
+		return nil
+	}
+	// The annual-returns routes answer {"status":"success", …} with NO statusCode and NO
+	// success flag, which the predicate below would read as a failure. Accept the literal
+	// word "success" only when nothing contradicts it: no explicit non-200 statusCode in
+	// the body and a 2xx from the transport. Documented failures carry
+	// {"statusCode":400,"status":"BAD_REQUEST","success":false}, so they stay failures.
+	wordSuccess := env.StatusCode == 0 && !env.Success &&
+		resp.StatusCode < 400 && strings.EqualFold(env.Status, "success")
+	ok := env.Success || env.StatusCode == http.StatusOK || strings.EqualFold(env.Status, "OK") ||
+		strings.HasPrefix(env.Status, "200") || wordSuccess
 	if !ok {
 		msg := strutil.FirstNonBlank(env.Message, env.Status)
 		if msg == "" {
 			msg = fmt.Sprintf("status %d", firstNonZero(env.StatusCode, resp.StatusCode))
+		}
+		if notFound || strings.Contains(strings.ToLower(msg), "not found") {
+			return fmt.Errorf("cac: %w: %s", ErrNotFound, msg)
 		}
 		return fmt.Errorf("cac: %s", msg)
 	}
