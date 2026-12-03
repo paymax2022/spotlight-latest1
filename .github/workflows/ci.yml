@@ -381,6 +381,14 @@ jobs:
       # throwaway repo.
       - name: Test the live-DB scope step fail-open
         run: python3 scripts/ci/test-dbscope-orphan-before.py
+      # The sibling of the step above, for the OTHER workflow that gates main: five of the
+      # fourteen required contexts are ci-optimized.yml jobs, and two of them ended their
+      # only verification step in `|| true` while both migration-detection steps turned a
+      # failing `git diff` into "no migrations changed". Step bodies are extracted from the
+      # YAML and executed here - against a stub npm/git and a throwaway repo - so the lane
+      # proves the checks can fail, not that a grep still matches.
+      - name: Test the optimized-CI fail-open fixes
+        run: python3 scripts/ci/test-optimized-ci-fail-open.py
       # The release gate is the only thing between a push to main and a
       # production deploy, and it decides by polling an API — so its verdict
       # logic is extracted where fixtures can drive it. Sub-second, no network,
