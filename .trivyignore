@@ -63,8 +63,8 @@ GHSA-q3jh-wrc6-jgq8
 GHSA-8r9p-f939-6h3c
 CVE-2024-28849
 
-# node-tar (reviewed 2026-12-02, 17 advisories) — HIGH symlink-escape / DoS / framing
-#   families in `tar`, reached ONLY through `@expo/cli@54.0.28` in
+# node-tar (reviewed 2026-12-02, extended 2026-12-03, 19 advisories) — HIGH symlink-escape /
+#   DoS / framing families in `tar`, reached ONLY through `@expo/cli@54.0.28` in
 #   mobile-app/reactnative/package-lock.json (resolved tar 7.5.24; measured: `tar` is
 #   declared by @expo/cli alone — `tar: ^7.5.2` — and appears in exactly ONE lockfile of
 #   the four this scan walks: root, frontend-web and frontend-admin have no `tar` entry at
@@ -74,7 +74,8 @@ CVE-2024-28849
 #   it does clear GHSA-ph3c-p786-j4rp, and it is the newest 7.x that installs under the
 #   Node-20 toolchain this lane and mobile-eas.yml pin.
 # Forcing 8.x through `overrides` was tried and reverted: PR #1223 landed
-#   `"tar": "^8.0.2"`, cleared all 16 findings, and broke the product — @expo/cli's
+#   `"tar": "^8.0.2"`, cleared all the findings then known (16 HIGH; 19 advisories today), and
+#   broke the product — @expo/cli's
 #   extractNpmTarballAsync calls tar 7's callback API, so `expo prebuild` dies with
 #   `TypeError: extract needs input or file` at @expo/cli/build/src/utils/npm.js:187 and
 #   never generates ios/ (mobile-app/reactnative gitignores ios/ and android/, so CNG runs
@@ -89,11 +90,18 @@ CVE-2024-28849
 #   tracked for image-size in .github/npm-audit-baseline/mobile-app-reactnative.json. When it
 #   lands, delete this block: the npm-audit gate already fails on a stale entry, and stale
 #   .trivyignore lines fail silently, which is worse.
-# Mirror of the 17 `tar` identities baselined for the required `npm audit
-#   (mobile-app/reactnative)` lane (reviewed 2026-12-02). GHSA-p96f-8xj2-g85p is moderate at
-#   the advisory level and therefore does not affect this job's exit code under
+# Mirror of the 19 `tar` identities baselined for the required `npm audit
+#   (mobile-app/reactnative)` lane (reviewed 2026-12-02, extended 2026-12-03). GHSA-p96f-8xj2-g85p
+#   is moderate at the advisory level and therefore does not affect this job's exit code under
 #   `severity: HIGH,CRITICAL`; it is listed so the two mechanisms stay one-to-one and so the
 #   set still matches if the severity filter widens.
+# Two of the nineteen arrived late: GHSA-xm6h-2993-3ch9 and GHSA-9hmx-4f52-v64x were published
+#   2026-12-02T18:45Z, after the review above, and the `npm audit (mobile-app/reactnative)` lane
+#   on #1232's merge reported them as "2 NEW high/critical advisory(ies)". Both are `introduced: 0,
+#   fixed: 8.0.0` for tar@7.5.24, i.e. the same 8.0.0-only wall, so they join this block rather
+#   than opening a new argument. Re-check the set with
+#   `curl -s -X POST https://api.osv.dev/v1/query -d '{"package":{"name":"tar","ecosystem":"npm"},"version":"7.5.24"}'`
+#   — it answers 19 vulns today, which is what "one-to-one" means here.
 # Scoping caveat, same as DS-0002/DS-0026 above: .trivyignore cannot bind an id to a path, so
 #   if a future lockfile pulls a vulnerable node-tar these ids silence it too — re-check
 #   `git grep -l '"node_modules/tar"' -- '*package-lock.json'` before trusting the set.
@@ -131,3 +139,7 @@ GHSA-rgjp-p5j7-w36x
 CVE-2026-140235
 GHSA-wpwg-r92p-fjjh
 CVE-2026-140234
+GHSA-xm6h-2993-3ch9
+CVE-2026-140230
+GHSA-9hmx-4f52-v64x
+CVE-2026-140231
