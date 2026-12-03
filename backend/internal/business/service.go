@@ -21,12 +21,24 @@ import (
 // DefaultRegistrationFeeKobo is the CAC business-registration fee charged to the
 // user's wallet on PayRegistrationFee. Integer kobo (₦15,000). Overridable per
 // Service via Deps.FeeKobo (e.g. a settings row) without touching the money path.
+//
+// Since migration 20272500000000 this is only the FALLBACK: the live amount comes from
+// public.business_registry_prices (see pricing.go), which lets an admin re-price a
+// Business Name (₦20,000) separately from an LLC (₦100,000). It still applies when no
+// Repository is wired (unit tests) and seeds nothing else — a live lookup that finds no
+// row fails closed with ErrPriceNotConfigured rather than charging this number.
 const DefaultRegistrationFeeKobo int64 = 1_500_000
 
 // DefaultPlatformFeeKobo is the Paymax/Spotlight processing charge levied on top of
 // the CAC registration fee. Integer kobo (₦2,000). The CAC fee is a pass-through to
 // the registry (credited to provider_clearing); the platform fee is Paymax revenue
-// (credited to paymax_revenue). Total charged = registration fee + platform fee.
+// (credited to paymax_revenue). Total charged = registration fee + platform fee —
+// ADDITIVE, and that additive reading belongs to this fallback pair only.
+//
+// FALLBACK ONLY — same caveat as DefaultRegistrationFeeKobo. Note the polarity flip in
+// the pricing table: there the platform fee is carved OUT of the merchant's price, so
+// the seeded `default` row is 1_700_000 total with 200_000 platform = exactly these two
+// constants added together.
 const DefaultPlatformFeeKobo int64 = 200_000
 
 // Sentinel errors map to HTTP statuses in the handler.
@@ -101,8 +113,9 @@ func NewService(d Deps) *Service {
 	return &Service{repo: d.Repo, ledger: d.Ledger, wallet: d.Wallet, tiers: d.Tiers, provider: d.Provider, payment: d.Payment, feeKobo: fee, platformFeeKobo: platformFee, allowSandboxVerified: d.AllowSandboxVerified}
 }
 
-// totalFeeKobo is the full amount charged to the user: CAC registration fee (a
-// pass-through to the registry) plus the Paymax platform processing fee.
+// totalFeeKobo is the FALLBACK total charged when no pricing row is resolvable: CAC
+// registration fee (a pass-through to the registry) plus the Paymax platform processing
+// fee. Live amounts come from Service.priceFor, not from here.
 func (s *Service) totalFeeKobo() int64 { return s.feeKobo + s.platformFeeKobo }
 
 // StartRegisterNew opens a new register_new draft with the supplied details +
@@ -244,7 +257,15 @@ func (s *Service) PayRegistrationFee(ctx context.Context, userID, businessID, id
 	if prof.Status != StatusNameReserved {
 		return nil, ErrConflict
 	}
-	total := s.totalFeeKobo()
+	// Resolve what THIS entity type costs, live from the pricing table. Done after the
+	// already-paid short-circuit above so a replay of a charge made under an older price
+	// never re-reads (and can never be broken by) a later edit.
+	price, err := s.priceFor(ctx, prof.EntityType)
+	if err != nil {
+		return nil, err
+	}
+	cacKobo, platformKobo := price.CACCreditKobo(), price.PlatformFeeKobo
+	total := price.PriceKobo
 	// Affordability pre-check: the charge is posted as two balanced legs (CAC
 	// pass-through + platform fee); verify the wallet covers the TOTAL first so we
 	// never leave the user charged for one leg but not the other.
@@ -299,7 +320,7 @@ func (s *Service) PayRegistrationFee(ctx context.Context, userID, businessID, id
 	}
 	// Leg 1 — CAC registration fee (pass-through). The wallet service applies the
 	// tier-limit check (fail-closed) then posts the balanced double-entry.
-	if err := s.wallet.Debit(ctx, userID, cacRef, cacKey, clearingAcc.ID, s.feeKobo); err != nil {
+	if err := s.wallet.Debit(ctx, userID, cacRef, cacKey, clearingAcc.ID, cacKobo); err != nil {
 		switch {
 		case errors.Is(err, ledger.ErrDuplicate):
 			// Already posted under this key — fall through to the platform leg.
@@ -309,14 +330,14 @@ func (s *Service) PayRegistrationFee(ctx context.Context, userID, businessID, id
 			return nil, err
 		}
 	}
-	// Leg 2 — Paymax platform processing fee (revenue). Distinct idempotency key so
-	// each leg dedupes independently on replay. If it refuses or fails while
-	// leg 1 is committed, unwind leg 1 — the caller must never be charged a
+	// Leg 2 — the platform's processing share of the merchant's price. Distinct
+	// idempotency key so each leg dedupes independently on replay. If it refuses or
+	// fails while leg 1 is committed, unwind leg 1 — the caller must never be charged a
 	// partial fee (F3).
-	if s.platformFeeKobo > 0 {
+	if platformKobo > 0 {
 		platRef := "cac_platform_fee:" + prof.ID
 		platKey := idemKey + ":platform"
-		leg2Err := s.wallet.Debit(ctx, userID, platRef, platKey, revAcc.ID, s.platformFeeKobo)
+		leg2Err := s.wallet.Debit(ctx, userID, platRef, platKey, revAcc.ID, platformKobo)
 		if leg2Err != nil && !errors.Is(leg2Err, ledger.ErrDuplicate) {
 			// Ambiguous outcome: unwind leg 1 only when leg 2 verifiably never
 			// committed — a posted pair converges as paid.
@@ -325,7 +346,7 @@ func (s *Service) PayRegistrationFee(ctx context.Context, userID, businessID, id
 				return nil, fmt.Errorf("business: platform fee outcome unknown: %w", perr)
 			}
 			if !platPosted {
-				if revErr := s.unwindCacLeg(ctx, userID, cacRef, cacKey, cacRevKey, clearingAcc.ID); revErr != nil {
+				if revErr := s.unwindCacLeg(ctx, userID, cacRef, cacKey, cacRevKey, clearingAcc.ID, cacKobo); revErr != nil {
 					return nil, fmt.Errorf("business: unwind cac fee after platform leg failed: %w", revErr)
 				}
 			}
@@ -336,16 +357,21 @@ func (s *Service) PayRegistrationFee(ctx context.Context, userID, businessID, id
 		}
 	}
 	setters := map[string]any{
-		"fee_kobo":       s.feeKobo,
+		"fee_kobo":       cacKobo,
 		"fee_ledger_ref": idemKey,
+		// feeBreakdown is the frozen receipt: which price row charged this merchant and
+		// how the total split. An admin editing the table afterwards must not be able to
+		// make a completed charge look wrong.
 		"metadata": mustJSON(mergeMetaJSON(prof.Metadata, "feeBreakdown", map[string]any{
-			"registrationFeeKobo": s.feeKobo,
-			"platformFeeKobo":     s.platformFeeKobo,
+			"registrationFeeKobo": cacKobo,
+			"platformFeeKobo":     platformKobo,
 			"totalKobo":           total,
 			"source":              "wallet",
+			"serviceKey":          price.ServiceKey,
+			"priceLabel":          price.Label,
 		})),
 	}
-	if err := s.repo.updateFields(ctx, prof.ID, userID, "fee.paid", map[string]any{"feeKobo": s.feeKobo, "platformFeeKobo": s.platformFeeKobo, "totalKobo": total, "reference": cacRef}, setters); err != nil {
+	if err := s.repo.updateFields(ctx, prof.ID, userID, "fee.paid", map[string]any{"feeKobo": cacKobo, "platformFeeKobo": platformKobo, "totalKobo": total, "serviceKey": price.ServiceKey, "reference": cacRef}, setters); err != nil {
 		return nil, err
 	}
 	return s.repo.GetProfile(ctx, prof.ID)
@@ -370,7 +396,7 @@ func (s *Service) reversalPosted(ctx context.Context, revKey string) (bool, erro
 // mirroring escrow.verifyHoldDebitLeg): a foreign claim under the key is
 // refused, never answered by minting a refund off someone else's legs.
 // Idempotent on revKey — a retried unwind is a no-op.
-func (s *Service) unwindCacLeg(ctx context.Context, userID, cacRef, cacKey, revKey, clearingAccID string) error {
+func (s *Service) unwindCacLeg(ctx context.Context, userID, cacRef, cacKey, revKey, clearingAccID string, cacKobo int64) error {
 	walletAcc, err := s.ledger.GetOrCreateUserWallet(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("resolve payer wallet for reversal: %w", err)
@@ -385,13 +411,13 @@ func (s *Service) unwindCacLeg(ctx context.Context, userID, cacRef, cacKey, revK
 	}
 	ours := drFound && crFound &&
 		dr.AccountID == walletAcc.ID && dr.Type == ledger.EntryDebit &&
-		dr.Reference == cacRef && dr.AmountKobo == s.feeKobo &&
+		dr.Reference == cacRef && dr.AmountKobo == cacKobo &&
 		cr.AccountID == clearingAccID && cr.Type == ledger.EntryCredit &&
-		cr.Reference == cacRef && cr.AmountKobo == s.feeKobo
+		cr.Reference == cacRef && cr.AmountKobo == cacKobo
 	if !ours {
 		return fmt.Errorf("%w: key %s held by a different journal — refusing to reverse", ledger.ErrDuplicate, cacKey)
 	}
-	if err := s.ledger.PostReversal(ctx, walletAcc.ID, clearingAccID, s.feeKobo, cacRef+":reverse", revKey); err != nil && !errors.Is(err, ledger.ErrDuplicate) {
+	if err := s.ledger.PostReversal(ctx, walletAcc.ID, clearingAccID, cacKobo, cacRef+":reverse", revKey); err != nil && !errors.Is(err, ledger.ErrDuplicate) {
 		return err
 	}
 	return nil
@@ -421,10 +447,14 @@ func (s *Service) InitiateRegistrationFeePaystack(ctx context.Context, userID, b
 	if prof.Status != StatusNameReserved {
 		return nil, ErrConflict
 	}
+	price, err := s.priceFor(ctx, prof.EntityType)
+	if err != nil {
+		return nil, err
+	}
 	ref := "cacfee_" + prof.ID + "_" + cryptox.RandHex(6)
 	resp, err := s.payment.InitializePayment(ctx, provider.InitializePaymentRequest{
 		Email:          email,
-		AmountKobo:     s.totalFeeKobo(), // CAC fee + platform fee
+		AmountKobo:     price.PriceKobo, // the merchant-payable total (pass-through + platform share)
 		Reference:      ref,
 		CallbackURL:    callbackURL,
 		IdempotencyKey: ref,
@@ -432,11 +462,21 @@ func (s *Service) InitiateRegistrationFeePaystack(ctx context.Context, userID, b
 	if err != nil {
 		return nil, errors.Join(ErrProvider, err)
 	}
-	// Stash the pending reference so VerifyRegistrationFeePaystack can find this profile.
+	// Stash the pending reference so VerifyRegistrationFeePaystack can find this profile,
+	// AND the split that checkout was opened at. Verifying against the frozen amount (not
+	// a re-read) is what keeps an admin's price edit from orphaning a payment a merchant
+	// already made at the old figure.
 	setters := map[string]any{
-		"metadata": mustJSON(mergeMetaJSON(prof.Metadata, "feePaystack", map[string]any{"reference": ref, "status": "pending"})),
+		"metadata": mustJSON(mergeMetaJSON(prof.Metadata, "feePaystack", map[string]any{
+			"reference":           ref,
+			"status":              "pending",
+			"registrationFeeKobo": price.CACCreditKobo(),
+			"platformFeeKobo":     price.PlatformFeeKobo,
+			"totalKobo":           price.PriceKobo,
+			"serviceKey":          price.ServiceKey,
+		})),
 	}
-	if err := s.repo.updateFields(ctx, prof.ID, userID, "fee.paystack.initiated", map[string]any{"reference": ref, "amountKobo": s.feeKobo}, setters); err != nil {
+	if err := s.repo.updateFields(ctx, prof.ID, userID, "fee.paystack.initiated", map[string]any{"reference": ref, "amountKobo": price.PriceKobo, "serviceKey": price.ServiceKey}, setters); err != nil {
 		return nil, err
 	}
 	return &PaystackInit{Reference: resp.Reference, AuthorizationURL: resp.AuthorizationURL, AccessCode: resp.AccessCode}, nil
@@ -466,9 +506,12 @@ func (s *Service) VerifyRegistrationFeePaystack(ctx context.Context, userID, ref
 	if err != nil {
 		return nil, errors.Join(ErrProvider, err)
 	}
-	// Fail closed: only a successful charge covering the full total (CAC fee +
-	// platform fee) marks it paid.
-	total := s.totalFeeKobo()
+	// Fail closed: only a successful charge covering the full total marks it paid. The
+	// required figure is the one the checkout was OPENED at (frozen in metadata by
+	// InitiateRegistrationFeePaystack), never a re-read of the pricing table — an admin who
+	// raises the price while a merchant is on the Paystack page must not make that payment
+	// short. A checkout stashed before the freeze existed falls back to the live price.
+	total, price := s.feePaystackTarget(ctx, prof)
 	if st == nil || st.Status != "success" || st.AmountKobo < total {
 		return nil, ErrFeeNotPaid
 	}
@@ -478,23 +521,58 @@ func (s *Service) VerifyRegistrationFeePaystack(ctx context.Context, userID, ref
 	// has already moved externally, so a bookkeeping failure must NOT block the user's
 	// paid status; reconciliation catches any gap. Idempotent per reference; posted
 	// exactly once because a re-verify short-circuits on FeeLedgerRef above.
-	s.recordPaystackFeeLedger(ctx, reference)
+	s.recordPaystackFeeLedger(ctx, reference, price)
 
-	setters := map[string]any{
-		"fee_kobo":       s.feeKobo,
-		"fee_ledger_ref": "paystack:" + reference,
-		"metadata": mustJSON(mergeMetaJSON(prof.Metadata, "feePaystack", map[string]any{
-			"reference":           reference,
-			"status":              "success",
-			"registrationFeeKobo": s.feeKobo,
-			"platformFeeKobo":     s.platformFeeKobo,
-			"totalKobo":           total,
-		})),
+	cacKobo := price.CACCreditKobo()
+	breakdown := map[string]any{
+		"registrationFeeKobo": cacKobo,
+		"platformFeeKobo":     price.PlatformFeeKobo,
+		"totalKobo":           total,
+		"source":              "paystack",
+		"serviceKey":          price.ServiceKey,
+		"priceLabel":          price.Label,
 	}
-	if err := s.repo.updateFields(ctx, prof.ID, userID, "fee.paid", map[string]any{"feeKobo": s.feeKobo, "reference": reference, "source": "paystack"}, setters); err != nil {
+	// metadata.feeBreakdown is the frozen receipt, written by the wallet path too, so an
+	// admin editing the pricing table afterwards can never make a completed charge look
+	// wrong. business_profiles has no fee_breakdown column — it lives in metadata.
+	merged := mergeMetaJSON(prof.Metadata, "feePaystack", map[string]any{
+		"reference":           reference,
+		"status":              "success",
+		"registrationFeeKobo": cacKobo,
+		"platformFeeKobo":     price.PlatformFeeKobo,
+		"totalKobo":           total,
+		"serviceKey":          price.ServiceKey,
+	})
+	setters := map[string]any{
+		"fee_kobo":       cacKobo,
+		"fee_ledger_ref": "paystack:" + reference,
+		"metadata":       mustJSON(mergeMetaJSON(merged, "feeBreakdown", breakdown)),
+	}
+	if err := s.repo.updateFields(ctx, prof.ID, userID, "fee.paid", map[string]any{"feeKobo": cacKobo, "reference": reference, "source": "paystack", "serviceKey": price.ServiceKey}, setters); err != nil {
 		return nil, err
 	}
 	return s.repo.GetProfile(ctx, prof.ID)
+}
+
+// feePaystackTarget is the amount a pending Paystack checkout must cover, plus the split
+// to book. It prefers the freeze written at init time; when the profile predates that
+// field (or the metadata was hand-edited away) it resolves the live price instead, which
+// is exactly the pre-migration behavior for such rows.
+func (s *Service) feePaystackTarget(ctx context.Context, prof *BusinessProfile) (int64, RegistryPrice) {
+	if frozen, ok := frozenPaystackPrice(prof.Metadata); ok {
+		return frozen.PriceKobo, frozen
+	}
+	live, err := s.priceFor(ctx, prof.EntityType)
+	if err != nil {
+		// No usable price row AND no frozen checkout amount. Fall back to the compiled
+		// defaults rather than refusing a payment the gateway already took: the money has
+		// moved, so the only correct action is to book what the checkout asked for.
+		return s.totalFeeKobo(), RegistryPrice{
+			ServiceKey: ServiceKeyFor(prof.EntityType), Label: "configured default",
+			PriceKobo: s.totalFeeKobo(), PlatformFeeKobo: s.platformFeeKobo, IsActive: true,
+		}
+	}
+	return live.PriceKobo, live
 }
 
 // recordPaystackFeeLedger posts the balanced double-entry for a Paystack-funded CAC
@@ -504,7 +582,7 @@ func (s *Service) VerifyRegistrationFeePaystack(ctx context.Context, userID, ref
 //
 // Best-effort and idempotent (unique per-leg idempotency keys); errors are logged via
 // the ledger's own duplicate-tolerant path and never surfaced to the caller.
-func (s *Service) recordPaystackFeeLedger(ctx context.Context, reference string) {
+func (s *Service) recordPaystackFeeLedger(ctx context.Context, reference string, price RegistryPrice) {
 	settle, err := s.ledger.GetOrCreateStandingAccount(ctx, ledger.AccountSettlement)
 	if err != nil {
 		return
@@ -518,15 +596,16 @@ func (s *Service) recordPaystackFeeLedger(ctx context.Context, reference string)
 		return
 	}
 	ref := "cac_fee_paystack:" + reference
-	if s.platformFeeKobo > 0 {
+	platformKobo, cacKobo := price.PlatformFeeKobo, price.CACCreditKobo()
+	if platformKobo > 0 {
 		_ = s.ledger.PostJournal(ctx, ledger.JournalEntry{
-			Reference: ref, IdempotencyKey: reference + ":platform", AmountKobo: s.platformFeeKobo,
+			Reference: ref, IdempotencyKey: reference + ":platform", AmountKobo: platformKobo,
 			DebitAccountID: settle.ID, CreditAccountID: rev.ID,
 			Description: "CAC registration platform fee (Paystack)",
 		})
 	}
 	_ = s.ledger.PostJournal(ctx, ledger.JournalEntry{
-		Reference: ref, IdempotencyKey: reference + ":cac", AmountKobo: s.feeKobo,
+		Reference: ref, IdempotencyKey: reference + ":cac", AmountKobo: cacKobo,
 		DebitAccountID: settle.ID, CreditAccountID: clearing.ID,
 		Description: "CAC registration fee pass-through (Paystack)",
 	})

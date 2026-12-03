@@ -52,7 +52,9 @@ var errMap = httperr.New(http.StatusInternalServerError,
 	httperr.R(http.StatusUnprocessableEntity, ErrValidation),
 	httperr.R(http.StatusPaymentRequired, ErrInsufficientFunds),
 	httperr.R(http.StatusBadGateway, ErrProvider),
-	httperr.R(http.StatusServiceUnavailable, ErrProviderUnavailable),
+	// 503 for both configuration facts: the provider is not wired, or the service being
+	// paid for has no price row. Neither is ever answered with a fabricated number.
+	httperr.R(http.StatusServiceUnavailable, ErrProviderUnavailable, ErrPriceNotConfigured),
 )
 
 func (h *Handler) fail(c *gin.Context, err error) {
@@ -69,6 +71,8 @@ func (h *Handler) fail(c *gin.Context, err error) {
 		body[keyError] = "a business with this registration number already exists"
 	case errors.Is(err, ErrProviderUnavailable):
 		body[keyError] = "business registry is not configured"
+	case errors.Is(err, ErrPriceNotConfigured):
+		body[keyError] = "this service has no configured price — an admin must set it in Operations > Business registry pricing"
 	case errors.Is(err, ErrProvider):
 		body[keyError] = "business registry provider error"
 	}
@@ -269,8 +273,70 @@ func (h *Handler) AdminReject(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": prof})
 }
 
+// Pricing GET /api/finance/business/pricing — the live price list a merchant is about to
+// pay. Nothing is cached and nothing is hardcoded here: an admin edit lands on the next
+// request, which is the point of the pricing table.
+func (h *Handler) Pricing(c *gin.Context) {
+	view, err := h.svc.PublicPricing(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": view})
+}
+
+// FeeQuote GET /api/finance/business/:id/fee-quote — what THIS draft costs, by its own
+// entity type, plus whether it is already paid.
+func (h *Handler) FeeQuote(c *gin.Context) {
+	q, err := h.svc.QuoteFee(c.Request.Context(), userID(c), c.Param("id"))
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": q})
+}
+
+// AdminPricing GET /api/business/admin/pricing — every row, active or retired.
+func (h *Handler) AdminPricing(c *gin.Context) {
+	list, err := h.svc.Pricing(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": list})
+}
+
+// AdminSetPrice PUT /api/business/admin/pricing — creates or edits one service price.
+// Applies to payments made AFTER this call; a profile that already paid keeps its frozen
+// amount (metadata.feeBreakdown), and a merchant mid-checkout keeps the amount the
+// checkout was opened at, so an edit cannot move money already taken.
+func (h *Handler) AdminSetPrice(c *gin.Context) {
+	var in AdminPriceInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{keyError: "invalid pricing body"})
+		return
+	}
+	p, err := h.svc.SetPrice(c.Request.Context(), userID(c), in)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	// Operator trail: who changed what, and to how much. The row itself carries
+	// updated_by/reason/updated_at; this line is what makes an unexplained balance
+	// question answerable from the deploy log alone.
+	log.Printf("[business] price updated service=%s priceKobo=%d platformFeeKobo=%d active=%v by=%s reason=%q",
+		p.ServiceKey, p.PriceKobo, p.PlatformFeeKobo, p.IsActive, p.UpdatedBy, p.Reason)
+	c.JSON(http.StatusOK, gin.H{"data": p})
+}
+
 // ReviewPermission is the RBAC slug gating the admin review/override endpoints.
 const ReviewPermission = "business.registry.review"
+
+// PricingPermission gates the registration pricing console. Seeded, and granted to
+// super-admin/system-admin, by 20272500000000_business_registry_prices.sql. Deliberately
+// distinct from ReviewPermission: approving an applicant and setting what applicants pay
+// are different jobs, and the review grant is held by a wider set of operations roles.
+const PricingPermission = "business.registry.pricing"
 
 // RouteDeps carries the collaborators to wire the business-registry routes.
 type RouteDeps struct {
@@ -313,12 +379,14 @@ func Register(member, admin *gin.RouterGroup, d RouteDeps) *Service {
 	b.POST("/name/reserve", h.ReserveName)
 	b.POST("/verify", h.VerifyExisting)
 	b.POST("/register", h.RegisterNew)
+	b.GET("/pricing", h.Pricing)                                   // live, admin-editable price list
 	b.POST("/:id/pay-fee", h.PayFee)                               // wallet money path — Idempotency-Key required
 	b.POST("/:id/pay-fee/paystack", h.PayFeePaystackInit)          // gateway: start Paystack checkout
 	b.POST("/:id/pay-fee/paystack/verify", h.PayFeePaystackVerify) // gateway: confirm + mark paid
 	b.POST("/:id/submit", h.Submit)                                // Idempotency-Key required
 	b.GET("/:id/status", h.Status)
 	b.GET("/:id/certificate", h.Certificate)
+	b.GET("/:id/fee-quote", h.FeeQuote) // what this draft costs, by its entity type
 	b.GET("/me", h.Me)
 	b.GET("/:id", h.GetOne)
 
@@ -329,8 +397,16 @@ func Register(member, admin *gin.RouterGroup, d RouteDeps) *Service {
 		review.GET("/:id", h.AdminGet)
 		review.POST("/:id/approve", h.AdminApprove)
 		review.POST("/:id/reject", h.AdminReject)
+
+		// Pricing console (business.registry.pricing). Separate gate, separate group:
+		// an operations role that can approve applicants must not inherit the ability to
+		// re-price what applicants pay.
+		pricing := admin.Group("")
+		pricing.Use(middleware.RequirePermission(d.RBAC, PricingPermission))
+		pricing.GET("/pricing", h.AdminPricing)
+		pricing.PUT("/pricing", h.AdminSetPrice)
 	}
 
-	log.Printf("[business] routes registered (provider=%s, feeKobo=%d, platformFeeKobo=%d) · pay-fee=wallet|paystack(init+verify) [build:platform-fee]", d.Provider.Name(), svc.feeKobo, svc.platformFeeKobo)
+	log.Printf("[business] routes registered (provider=%s, fallbackFeeKobo=%d, fallbackPlatformFeeKobo=%d) · pay-fee=wallet|paystack(init+verify) · prices=business_registry_prices [build:platform-fee]", d.Provider.Name(), svc.feeKobo, svc.platformFeeKobo)
 	return svc
 }

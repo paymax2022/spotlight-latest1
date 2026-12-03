@@ -11,6 +11,8 @@ import {
   checkName,
   getBusinessStatus,
   getCertificate,
+  getFeeQuote,
+  type FeeQuote,
   listMyBusinesses,
   payBusinessFee,
   initBusinessFeePaystack,
@@ -21,11 +23,11 @@ import {
   verifyBusiness,
 } from '@/src/lib/business/api';
 
-// CAC registration fee (₦15,000 in kobo). Used as a display fallback before the
-// backend stamps business.feeKobo at pay-time; the backend charge is authoritative.
-const CAC_FEE_KOBO = 1_500_000;      // CAC registration fee (pass-through)
-const PLATFORM_FEE_KOBO = 200_000;   // Paymax/Spotlight processing charge
-const TOTAL_FEE_KOBO = CAC_FEE_KOBO + PLATFORM_FEE_KOBO; // ₦17,000
+// No fee amount is compiled into this client. What the merchant pays comes from
+// GET /:id/fee-quote → public.business_registry_prices, which an admin can change at any
+// time, so a constant here would be a number the backend no longer charges. The quote
+// endpoint fails CLOSED (503 when the row is inactive or missing) and the wizard reflects
+// that: no quote, no payable button.
 
 const ENTITY_LABELS: Record<BusinessEntityType, string> = {
   business_name: 'Business Name',
@@ -476,6 +478,32 @@ function RegisterWizard({ onDone }: { onDone: () => void }) {
   const [payMethod, setPayMethod] = useState<'WALLET' | 'PAYSTACK'>('WALLET');
   const [psRef, setPsRef] = useState<string | null>(null);
 
+  // Live price for THIS draft, by its own entity type. Read once the draft exists, which
+  // is exactly when the review (fee) step becomes reachable — registerAndReview is the
+  // only path to step 'review', and it always leaves a business id behind.
+  const [quote, setQuote] = useState<FeeQuote | null>(null);
+  const [quoteError, setQuoteError] = useState('');
+
+  useEffect(() => {
+    const id = business?.id;
+    if (!id) return;
+    let active = true;
+    setQuote(null);
+    setQuoteError('');
+    void (async () => {
+      try {
+        const next = await getFeeQuote(id);
+        if (active) setQuote(next);
+      } catch (err) {
+        // Keep the backend's own words ("...configure the price in the admin console"):
+        // the operator needs to know the price row is missing, not that a number failed
+        // to render. A stale response from a superseded draft must not overwrite this.
+        if (active) setQuoteError(err instanceof Error ? err.message : 'Could not load the registration fee.');
+      }
+    })();
+    return () => { active = false; };
+  }, [business?.id]);
+
   async function runNameCheck() {
     setBusy(true);
     setError('');
@@ -839,15 +867,34 @@ function RegisterWizard({ onDone }: { onDone: () => void }) {
               {business?.status ? <StatusBadge status={business.status} /> : null}
             </div>
             <div className="mt-2 space-y-1 text-[13px]">
-              <div className="flex items-center justify-between text-foreground-dim">
-                <span>CAC registration fee</span><span>{formatNaira(CAC_FEE_KOBO)}</span>
-              </div>
-              <div className="flex items-center justify-between text-foreground-dim">
-                <span>Platform fee</span><span>{formatNaira(PLATFORM_FEE_KOBO)}</span>
-              </div>
-              <div className="flex items-center justify-between font-bold text-foreground pt-1 border-t border-foreground-dim/20">
-                <span>Total</span><span className="text-lg">{formatNaira(TOTAL_FEE_KOBO)}</span>
-              </div>
+              {quote ? (
+                <>
+                  <div className="flex items-center justify-between text-foreground-dim">
+                    <span>CAC registration fee</span><span>{formatNaira(quote.cacFeeKobo)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-foreground-dim">
+                    <span>Platform fee</span><span>{formatNaira(quote.platformFeeKobo)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold text-foreground pt-1 border-t border-foreground-dim/20">
+                    <span>Total payable</span><span className="text-lg">{formatNaira(quote.priceKobo)}</span>
+                  </div>
+                  {/* POLARITY guard for the reader: the two rows above are halves of this bill,
+                      not two charges added on top of it. */}
+                  <div className="text-[11px] text-foreground-dim">
+                    Live price for {quote.label}. The two rows above make up this total — they are
+                    not charged on top of it.
+                  </div>
+                  {quote.paid ? (
+                    <div className="text-[12px] text-primary pt-1">
+                      This fee is already paid — submitting will not charge it a second time.
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <div className={quoteError ? 'text-[12px] text-red-400' : 'text-foreground-dim'}>
+                  {quoteError || 'Loading the price for this registration…'}
+                </div>
+              )}
             </div>
           </div>
 
@@ -885,19 +932,27 @@ function RegisterWizard({ onDone }: { onDone: () => void }) {
               <button
                 type="button"
                 className="btn-primary py-2.5 px-4 text-[11px]"
-                disabled={busy}
+                disabled={busy || !quote}
                 onClick={() => void payAndSubmit()}
               >
-                {busy ? 'Processing…' : `Pay ${formatNaira(TOTAL_FEE_KOBO)} from wallet & submit`}
+                {busy
+                  ? 'Processing…'
+                  : quote
+                    ? `Pay ${formatNaira(quote.priceKobo)} from wallet & submit`
+                    : 'Confirming the fee…'}
               </button>
             ) : !psRef ? (
               <button
                 type="button"
                 className="btn-primary py-2.5 px-4 text-[11px]"
-                disabled={busy}
+                disabled={busy || !quote}
                 onClick={() => void startPaystack()}
               >
-                {busy ? 'Opening Paystack…' : `Pay ${formatNaira(TOTAL_FEE_KOBO)} with Paystack`}
+                {busy
+                  ? 'Opening Paystack…'
+                  : quote
+                    ? `Pay ${formatNaira(quote.priceKobo)} with Paystack`
+                    : 'Confirming the fee…'}
               </button>
             ) : (
               <button

@@ -188,6 +188,74 @@ export async function getCertificate(id: string): Promise<{ certificateUrl: stri
   return { certificateUrl: String(data.certificateUrl ?? '') };
 }
 
+/**
+ * Registration pricing — the live, admin-editable price list.
+ *
+ * POLARITY: priceKobo is the WHOLE amount the merchant pays. platformFeeKobo is Paymax's
+ * share carved OUT of it, and cacFeeKobo is the remainder owed onward to the registry, so
+ * cacFeeKobo + platformFeeKobo === priceKobo. Rendering them as two additions on top of a
+ * third total would overstate the bill.
+ *
+ * Nothing here is a compiled constant: an admin edit in the registry-pricing console lands
+ * on the next read. Both routes fail CLOSED — a retired service row falls through to the
+ * `default` row, and only a missing/inactive `default` too is a 503 naming the admin screen.
+ * So a caller must treat a failed quote as "cannot pay yet", not as "use the old number".
+ */
+export interface FeeQuote {
+  serviceKey: string;
+  label: string;
+  entityType: string;
+  /** Merchant-payable total, kobo. */
+  priceKobo: number;
+  /** Paymax's share OF priceKobo, kobo. */
+  platformFeeKobo: number;
+  /** priceKobo − platformFeeKobo — the pass-through leg, kobo. */
+  cacFeeKobo: number;
+  paid: boolean;
+  feeLedgerRef?: string;
+}
+
+export interface RegistryServicePrice {
+  serviceKey: string;
+  label: string;
+  priceKobo: number;
+  platformFeeKobo: number;
+  isActive: boolean;
+}
+
+function mapFeeQuote(raw: ApiRecord): FeeQuote {
+  return {
+    serviceKey:       String(raw.serviceKey ?? ''),
+    label:            String(raw.label ?? ''),
+    entityType:       String(raw.entityType ?? ''),
+    priceKobo:        Number(raw.priceKobo ?? 0),
+    platformFeeKobo:  Number(raw.platformFeeKobo ?? 0),
+    cacFeeKobo:       Number(raw.cacFeeKobo ?? 0),
+    paid:             Boolean(raw.paid),
+    feeLedgerRef:     (raw.feeLedgerRef as string | undefined) ?? undefined,
+  };
+}
+
+/** GET /:id/fee-quote — what THIS draft costs, by its own entity type, and if it is paid. */
+export async function getFeeQuote(id: string): Promise<FeeQuote> {
+  const res = await api.get(`${BASE}/${id}/fee-quote`);
+  return mapFeeQuote(unwrap<ApiRecord>(res.data));
+}
+
+/** GET /pricing — the active price list (uncached; an admin edit lands on the next read). */
+export async function getPricing(): Promise<RegistryServicePrice[]> {
+  const res = await api.get(`${BASE}/pricing`);
+  const view = unwrap<ApiRecord>(res.data);
+  const services = Array.isArray(view.services) ? (view.services as ApiRecord[]) : [];
+  return services.map((s) => ({
+    serviceKey:       String(s.serviceKey ?? ''),
+    label:            String(s.label ?? ''),
+    priceKobo:        Number(s.priceKobo ?? 0),
+    platformFeeKobo:  Number(s.platformFeeKobo ?? 0),
+    isActive:         Boolean(s.isActive),
+  }));
+}
+
 /** True when a business grants the user a merchant-eligible identity. */
 export function isBusinessActive(b: Pick<BusinessProfile, 'status'>): boolean {
   return b.status === 'registered' || b.status === 'verified';

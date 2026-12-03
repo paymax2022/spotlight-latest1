@@ -27,7 +27,12 @@ import {
   walletBalance,
 } from './helpers';
 
-const FEE_TOTAL = 1_700_000; // ₦15,000 CAC + ₦2,000 platform
+// No fee amount is hardcoded in this spec. The debit assertions below are compared against
+// GET /:id/fee-quote, which reads public.business_registry_prices — the same live row an admin
+// edits. Asserting a compiled ₦15,000 here would pass while charging a different amount, which
+// is exactly the failure this money path must not allow.
+
+type FeeQuote = { serviceKey: string; label: string; priceKobo: number; platformFeeKobo: number; cacFeeKobo: number; paid: boolean };
 
 test.describe('CMS-005 business registry: register → pay → submit → status → admin', () => {
   test('full register_new journey with real wallet fee legs', async ({ request }) => {
@@ -60,6 +65,7 @@ test.describe('CMS-005 business registry: register → pay → submit → status
     // retry candidates until one registers (each attempt is a fresh draft).
     let businessId = '';
     let finalStatus = '';
+    let quoted: FeeQuote | null = null;
     for (let attempt = 0; attempt < 6 && finalStatus !== 'registered'; attempt++) {
       const reg = await goFetch(request, '/api/finance/business/register', {
         method: 'POST',
@@ -90,6 +96,19 @@ test.describe('CMS-005 business registry: register → pay → submit → status
       expect(reserve.status).toBe(200);
       expect(reserve.body.data.status).toBe('name_reserved');
 
+      // The live price for THIS draft, before money moves. Two things are proven here:
+      // the polarity (priceKobo is the whole bill, cacFeeKobo + platformFeeKobo are its
+      // halves) and that the route answers 200 rather than fail-closing a 503, which would
+      // mean the seeded price row is missing from this database.
+      const quoteRes = await goFetch(request, `/api/finance/business/${id}/fee-quote`, { token });
+      expect(quoteRes.status).toBe(200);
+      const quote = quoteRes.body.data as FeeQuote;
+      expect(quote.serviceKey).toBe('bn_registration');
+      expect(quote.cacFeeKobo + quote.platformFeeKobo).toBe(quote.priceKobo);
+      expect(quote.priceKobo).toBeGreaterThan(0);
+      expect(quote.paid).toBe(false);
+      quoted = quote;
+
       // Fee: missing Idempotency-Key → 400 before money moves.
       const noKey = await goFetch(request, `/api/finance/business/${id}/pay-fee`, { method: 'POST', token });
       expect(noKey.status).toBe(400);
@@ -102,15 +121,32 @@ test.describe('CMS-005 business registry: register → pay → submit → status
       expect(fee.status).toBe(200);
 
       // Balanced money legs: CAC pass-through → provider_clearing, platform
-      // fee → paymax_revenue; both debit the member wallet.
+      // fee → paymax_revenue; both debit the member wallet. The amounts are the live
+      // quote's halves, so a price change moves the ledger and this spec together.
       const cacLegs = ledgerSums(`cac_registration_fee:${id}%`);
       const cacDebit = cacLegs.find((l) => l.accountType === 'user_wallet' && l.side === 'DEBIT');
       const cacCredit = cacLegs.find((l) => l.accountType === 'provider_clearing' && l.side === 'CREDIT');
-      expect(cacDebit?.total).toBe(1_500_000);
-      expect(cacCredit?.total).toBe(1_500_000);
+      expect(cacDebit?.total).toBe(quote.cacFeeKobo);
+      expect(cacCredit?.total).toBe(quote.cacFeeKobo);
       const platLegs = ledgerSums(`cac_platform_fee:${id}%`);
       const platCredit = platLegs.find((l) => l.accountType === 'paymax_revenue' && l.side === 'CREDIT');
-      expect(platCredit?.total).toBe(200_000);
+      expect(platCredit?.total).toBe(quote.platformFeeKobo);
+      // The wallet sees one debit of the whole bill, never two additive charges.
+      const walletDebits = [...cacLegs, ...platLegs]
+        .filter((l) => l.accountType === 'user_wallet' && l.side === 'DEBIT')
+        .reduce((s, l) => s + l.total, 0);
+      expect(walletDebits).toBe(quote.priceKobo);
+
+      // Paid receipt: the draft stores the pass-through leg and the frozen split, so the
+      // amount charged survives a later admin price edit.
+      expect(fee.body.data.feeKobo).toBe(quote.cacFeeKobo);
+      const breakdown = fee.body.data.metadata?.feeBreakdown as
+        | { totalKobo?: number; registrationFeeKobo?: number; platformFeeKobo?: number; serviceKey?: string }
+        | undefined;
+      expect(breakdown?.totalKobo).toBe(quote.priceKobo);
+      expect(breakdown?.registrationFeeKobo).toBe(quote.cacFeeKobo);
+      expect(breakdown?.platformFeeKobo).toBe(quote.platformFeeKobo);
+      expect(breakdown?.serviceKey).toBe('bn_registration');
 
       // Replay fee → idempotent no-op (fee_ledger_ref set → profile returned).
       const feeReplay = await goFetch(request, `/api/finance/business/${id}/pay-fee`, {
@@ -119,7 +155,13 @@ test.describe('CMS-005 business registry: register → pay → submit → status
         headers: { 'Idempotency-Key': idemKey(`bizfee${attempt}b`) },
       });
       expect(feeReplay.status).toBe(200);
-      expect(ledgerSums(`cac_registration_fee:${id}%`).filter((l) => l.side === 'DEBIT').reduce((s, l) => s + l.total, 0)).toBe(1_500_000);
+      expect(ledgerSums(`cac_registration_fee:${id}%`).filter((l) => l.side === 'DEBIT').reduce((s, l) => s + l.total, 0))
+        .toBe(quote.cacFeeKobo);
+
+      // The quote now reports the fee settled — this is what the review screen reads.
+      const quoteAfter = await goFetch(request, `/api/finance/business/${id}/fee-quote`, { token });
+      expect(quoteAfter.status).toBe(200);
+      expect((quoteAfter.body.data as FeeQuote).paid).toBe(true);
 
       // Submit before/after fee — ErrFeeNotPaid gate already passed; submit now.
       const submit = await goFetch(request, `/api/finance/business/${id}/submit`, {
@@ -178,6 +220,31 @@ test.describe('CMS-005 business registry: register → pay → submit → status
     expect(list.status).toBe(200);
     const aGet = await adminFetch(request, `/api/business/admin/${businessId}`);
     expect(aGet.status).toBe(200);
+
+    // ── Live pricing surface (the "admin can change the price" requirement) ──
+    // Three things are proven without mutating anything: the merchant list agrees with the
+    // per-draft quote the fee was charged at; a Business Name and an LLC are separate rows
+    // (so the rails cannot be showing one constant for every entity type); and the admin
+    // console reads the same table it edits.
+    expect(quoted, 'the fee-quote step above must have produced a quote').not.toBeNull();
+    const pricing = await goFetch(request, '/api/finance/business/pricing', { token });
+    expect(pricing.status).toBe(200);
+    const services = pricing.body.data.services as
+      | Array<{ serviceKey: string; priceKobo: number; platformFeeKobo: number }>
+      | undefined;
+    expect(Array.isArray(services)).toBe(true);
+    const listedBN = services?.find((s) => s.serviceKey === 'bn_registration');
+    expect(listedBN?.priceKobo).toBe(quoted?.priceKobo);
+    expect(listedBN?.platformFeeKobo).toBe(quoted?.platformFeeKobo);
+    const listedLLC = services?.find((s) => s.serviceKey === 'llc_registration');
+    expect(listedLLC?.serviceKey).toBe('llc_registration');
+    // Contract: the LLC bill is the larger one, and both are halves not additions.
+    expect((listedLLC?.priceKobo ?? 0)).toBeGreaterThan(quoted?.priceKobo ?? 0);
+
+    const adminPrices = await adminFetch(request, '/api/business/admin/pricing');
+    expect(adminPrices.status).toBe(200);
+    expect(Array.isArray(adminPrices.body.data)).toBe(true);
+    expect((adminPrices.body.data as unknown[]).length).toBeGreaterThanOrEqual(2);
   });
 
   test('fee insufficient → 402; admin reject → rejected', async ({ request }) => {
