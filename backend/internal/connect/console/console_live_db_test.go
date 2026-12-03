@@ -5,11 +5,13 @@ package connectconsole
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -301,10 +303,12 @@ func TestLive_UnderageQueueMapsStatusAndMasksTheDOB(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("%d %s", code, raw)
 	}
-	for _, leak := range []string{"2009-03-14", "2009", "03-14"} {
-		if strings.Contains(raw, leak) {
-			t.Fatalf("response leaks the date of birth (%q)", leak)
-		}
+	// Date-shaped, never a bare fragment. Run 46854225721 attempt 1 reddened this on a
+	// build that leaked nothing: "2009" is a substring of an unrelated row's UUID about
+	// once in ten 200-row bodies, and "03-14" of any created_at on 14 March. See
+	// TestDobLeakCheckIsNotALuckyDraw for the measurement and why stripping is not needed.
+	if leak := dobLeaked(raw, 2009, 3, 14); leak != "" {
+		t.Fatalf("response leaks the date of birth (%q)", leak)
 	}
 	var l struct {
 		Data []UnderageFlag `json:"data"`
@@ -329,6 +333,120 @@ func TestLive_UnderageQueueMapsStatusAndMasksTheDOB(t *testing.T) {
 	}
 	if code, _ := get(t, pool, nil, "/underage?status=bogus"); code != http.StatusBadRequest {
 		t.Fatalf("bad status -> %d", code)
+	}
+}
+
+// dobLeakTokens returns the spellings of a date of birth that a masked console body
+// must never contain. Bare fragments are deliberately absent: run 46854225721 attempt
+// 1 (PR #1113, 2026-12-02) reddened TestLive_UnderageQueueMapsStatusAndMasksTheDOB on
+// a build that leaked NOTHING, because "2009" and "03-14" are ordinary substrings of
+// unrelated rows — a 200-row body carries 400 UUIDs, and "2009" lands in one of them
+// about 16 % of runs. A date-shaped composite cannot collide: a UUID hyphenates only
+// at 8-4-4-4-12, so no substring of it holds two separators three characters apart,
+// and every created_at in a fresh queue is this run's date. That last clause is why
+// the year is pinned too: "03-14" alone would also trip in March on a developer
+// database whose rows were created on the 14th.
+func dobLeakTokens(y, m, d int) []string {
+	mon := time.Month(m).String()
+	return []string{
+		fmt.Sprintf("%04d-%02d-%02d", y, m, d),
+		fmt.Sprintf("%04d/%02d/%02d", y, m, d),
+		fmt.Sprintf("%02d-%02d-%04d", m, d, y),
+		fmt.Sprintf("%02d/%02d/%04d", m, d, y),
+		fmt.Sprintf("%02d-%02d-%04d", d, m, y),
+		fmt.Sprintf("%02d/%02d/%04d", d, m, y),
+		fmt.Sprintf("%s %d, %d", mon, d, y),
+		fmt.Sprintf("%d %s %d", d, mon, y),
+		fmt.Sprintf("%s %d, %d", mon[:3], d, y),
+	}
+}
+
+// dobLeaked reports the first leak spelling present in body, or "" when the body is
+// clean. The separator-free run (20090314) is not probed: no serializer in this
+// service emits a date that way, and an 8-digit run is the one shape that could
+// collide with a nanosecond fraction.
+func dobLeaked(body string, y, m, d int) string {
+	for _, tok := range dobLeakTokens(y, m, d) {
+		if strings.Contains(body, tok) {
+			return tok
+		}
+	}
+	return ""
+}
+
+// underageRowJSON renders one UnderageFlag exactly as Service.ListUnderage serialises
+// it for a correctly masked row: two UUIDs, the random "Minor"+uuid[:6] handle, the
+// mask, and an RFC3339 created_at.
+func underageRowJSON(at time.Time) string {
+	id, uid := uuid.NewString(), uuid.NewString()
+	return fmt.Sprintf(`{"id":%q,"user_id":%q,"handle":"Minor%s","signal":"dob_under_18",`+
+		`"declared_dob_masked":"20••-••-14","status":"open","case_id":null,"created_at":%q}`,
+		id, uid, uid[:6], at.Format(time.RFC3339))
+}
+
+// TestDobLeakCheckIsNotALuckyDraw pins the mechanism behind the flake instead of
+// proving it with reruns. 500 independent 200-row bodies, each the shape /underage
+// returns when masking works, go through both the old bare-token list and the new
+// check: the old one must still collide (so this test cannot go quietly vacuous), the
+// new one must stay silent.
+func TestDobLeakCheckIsNotALuckyDraw(t *testing.T) {
+	const draws, rows = 500, 200
+	now := time.Now().UTC()
+	legacy := []string{"2009-03-14", "2009", "03-14"}
+	legacyHits, newHits := 0, 0
+	for i := 0; i < draws; i++ {
+		parts := make([]string, rows)
+		for r := range parts {
+			parts[r] = underageRowJSON(now.Add(-time.Duration(r) * time.Minute))
+		}
+		body := `{"data":[` + strings.Join(parts, ",") + `],"has_more":false}`
+		if tok := dobLeaked(body, 2009, 3, 14); tok != "" {
+			newHits++
+			t.Errorf("draw %d: a correctly masked body was read as a leak (%q)", i, tok)
+		}
+		for _, l := range legacy {
+			if strings.Contains(body, l) {
+				legacyHits++
+				break
+			}
+		}
+	}
+	if legacyHits == 0 {
+		t.Fatal("the legacy bare-token list no longer collides with anything, so this test proves nothing")
+	}
+	t.Logf("legacy bare-token check false-positived on %d/%d bodies (%.2f %% per run); date-shaped check on %d/%d",
+		legacyHits, draws, 100*float64(legacyHits)/float64(draws), newHits, draws)
+}
+
+// TestDobLeakTokensCatchEveryLeakShape is the direction that keeps the guard honest:
+// every way an unmasked date of birth can reach the JSON must still be caught, and the
+// mask the handler is allowed to emit must stay invisible to the check.
+func TestDobLeakTokensCatchEveryLeakShape(t *testing.T) {
+	leaks := []string{
+		`{"declared_dob_masked":"2009-03-14"}`,
+		`{"declared_dob":"2009-03-14"}`,
+		`{"declared_dob":"2009-03-14T00:00:00Z"}`,
+		`{"declared_dob":"2009/03/14"}`,
+		`{"declared_dob":"03-14-2009"}`,
+		`{"declared_dob":"03/14/2009"}`,
+		`{"declared_dob":"14-03-2009"}`,
+		`{"declared_dob":"14/03/2009"}`,
+		`{"handle":"born March 14, 2009"}`,
+		`{"handle":"born 14 March 2009"}`,
+		`{"handle":"born Mar 14, 2009"}`,
+	}
+	for _, l := range leaks {
+		if dobLeaked(l, 2009, 3, 14) == "" {
+			t.Errorf("leak shape %s is not caught", l)
+		}
+	}
+	for _, clean := range []string{
+		`{"declared_dob_masked":"20••-••-14","created_at":"2026-12-02T12:49:25Z"}`,
+		`{"id":"2009a314-0000-4000-8000-000000000000","created_at":"2026-03-14T09:00:00Z"}`,
+	} {
+		if tok := dobLeaked(clean, 2009, 3, 14); tok != "" {
+			t.Errorf("correct output %s read as a leak (%q)", clean, tok)
+		}
 	}
 }
 
