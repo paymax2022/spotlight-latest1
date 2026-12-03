@@ -660,11 +660,12 @@ func (s *Service) StartVerifyExisting(ctx context.Context, userID string, req Ve
 		return nil, err
 	}
 	ver, err := s.provider.VerifyEntity(ctx, req.RCOrBNNumber)
-	if err != nil {
+	miss, fault := verifyLookupOutcome(ver, err)
+	if fault {
 		_ = s.repo.transition(ctx, id, StatusFailed, []Status{StatusSubmitted}, userID, "verify.failed", map[string]any{"error": err.Error()}, nil)
 		return nil, wrapProvider(err)
 	}
-	if !ver.Found {
+	if miss {
 		_ = s.repo.transition(ctx, id, StatusRejected, []Status{StatusSubmitted}, userID, "verify.not_found", map[string]any{"rcOrBnNumber": req.RCOrBNNumber}, nil)
 		return s.repo.GetProfile(ctx, id)
 	}
@@ -828,6 +829,28 @@ func wrapProvider(err error) error {
 		return errors.Join(ErrProviderUnavailable, err)
 	}
 	return errors.Join(ErrProvider, err)
+}
+
+// verifyLookupOutcome is the branch table StartVerifyExisting uses to tell "CAC has no such
+// registration" apart from "we could not ask CAC".
+//
+// The miss arrives two ways, and only one of them used to be handled: the sandbox answers a
+// found:false body, while the documented gateway answers HTTP 400 with "company not found", which
+// the provider normalises into cac.ErrNotFound (cac.go, and api_wire_test.go pins that an HTTP
+// 404 is deliberately NOT folded into the sentinel). The unhandled shape fell through to the
+// fault branch, so a member who mistyped an RC got 502 "business registry provider error" over a
+// `failed` row — an answer that says retry, for a lookup that will never succeed — while the same
+// fact on dev with the sandbox produced a readable `rejected` profile.
+//
+// Everything else stays a fault. An unwired rail, a rejected credential, a gateway 5xx or a
+// malformed number is not evidence that a business does not exist, and answering "not registered"
+// to those would be the fail-open direction the merchant would act on.
+func verifyLookupOutcome(ver cac.EntityVerification, err error) (miss, fault bool) {
+	if err == nil {
+		return !ver.Found, false
+	}
+	isMiss := errors.Is(err, cac.ErrNotFound)
+	return isMiss, !isMiss
 }
 
 // maskTail returns a masked identity tail (last 4 chars) e.g. '*******1234'. Empty
