@@ -359,6 +359,22 @@ jobs:
       # directions against fixtures, and an uninspectable lock must fail closed.
       - name: Test the lockfile-provenance guard
         run: python3 scripts/ci/test-lockfile-integrity.py
+      # The third question in the same family: the override guard pins WHICH version
+      # resolves, the provenance guard pins whether its bytes can be verified, and this
+      # pins whether the declaration itself is a range. A dependency written as a dist-tag
+      # (`"@react-native-community/cli": "latest"`, main since 638302acd) installs
+      # predictably under `npm ci` and unpredictably under `npm install`, which this repo
+      # does run when a workspace has drifted - the registry moved that tag to 21.1.1 on
+      # 2026-12-02 while our lock still carried 21.0.0.
+      - name: Check no dependency is declared as a dist-tag or wildcard
+        run: python3 scripts/ci/check-floating-specifiers.py
+      # The rule is a whole-string set test, so it can fail in the two silent directions:
+      # stop catching (`the set drifts`) and over-catch (a substring test would reject the
+      # honest pre-release range `^1.0.0-rc.1`). Each case asserts both sides, plus that
+      # discovery really excludes package-lock.json - `git ls-files -- '*package.json'`
+      # matches it - and that an uninspectable manifest fails closed at 2.
+      - name: Test the floating-specifier guard
+        run: python3 scripts/ci/test-floating-specifiers.py
       # The live-DB scope step in the `changes` job below decides whether the only
       # job that executes the live-DB suites runs, and an unresolvable diff used to
       # kill it outright instead of failing open. Executed for real here, in a
