@@ -733,7 +733,7 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   **This is the bullet the deploy overtook.** Train `46919011753` shipped production at 16:22:25Z, and
   the live binary has reported a post-removal tree at every read since: `0b84626b4` at 02:13:22Z
   (`started_at 00:42:06Z`, `uptime_seconds 5476` — the two add up to the same minute), and
-  **`3609c35a1` at the newest read** — 16:53:14Z, `started_at 16:25:30Z`, `uptime_seconds 1637` — after
+  **`3609c35a1` at the newest read of that window** — 16:53:14Z, `started_at 16:25:30Z`, `uptime_seconds 1637` — after
   `5d00e9e2c` at 16:01:37Z (`started_at 12:16:00Z`, `uptime_seconds 13538`), with the Go host, the
   Railway BFF and the cPanel proxy reporting one commit at each read. `c6cc15ed6` is an ancestor
   of each (`0b84626b4` via `a3f958631`, `5d00e9e2c` and `3609c35a1` direct; `merge-base --is-ancestor`
@@ -755,8 +755,9 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   no dues page (the scope finding below) and the mobile dues screen reached the invoice through a wallet
   top-up. **That second half is now closed in code** — PR #1234 made the mobile card rail charge the
   purchase directly through `onCard` (`squash a03ef02be`, 01:10:26Z), and `a03ef02be` is an ancestor of
-  the `3609c35a1` tree production runs, of `5d00e9e2c` before it, and of main's `92a967e32`
-  (`merge-base --is-ancestor` rc 0 for all three). What is *not* closed: the web plane still has no dues UI,
+  the `3609c35a1` tree production ran at that read, of `5d00e9e2c` before it, and of main's `92a967e32`
+  (`merge-base --is-ancestor` rc 0 for all three; §7.5 adds the current tip `9cd0db709`, which contains it
+  too). What is *not* closed: the web plane still has no dues UI,
   and no released build carries the fix, because the EAS lane has never run (§7.4) — so a handset on the
   store build still takes the top-up path. That last clause is now measured on the Expo side too, not just
   from CI logs: `docs/devops/mobile-eas-release.md` as of `92a967e32` records `update_groups = 0` on all
@@ -1168,8 +1169,109 @@ so mobile has no CI release lane; the sequence from §7.3 collapses to one remai
 owner-run EAS release against a build environment carrying the live `pk_live_…` (§6.4). Until then the
 direct charge is provable on the three hosts above and on the dev bundle, not on a store build.
 
-**What this leaves open, in the order it now blocks:** D7 (one Railway variable + redeploy, §6.3); D2,
-still data — re-measured at 00:33Z with a real active package id, `POST /api/v2/votes/paid/initiate`
+### 7.5 Two ships and three noops on the same rail (17:36Z → 23:37Z): production is on `9cd0db709`, and the job-count tell is now two-sided
+
+**This report's own landing printed the third `noop_docs_only`.** #1246 squash-merged as `40009be9d` at
+17:36:16Z — parent `92a967e32`, one file, blob `87eae4e47f736f5c5b5fcfb6d14b520c1ceef526` identical on the
+reviewed head and on main. The push started exactly the set §7.4 argued for: `Release` `47164298233`,
+`CI (Zero-Billing Optimized)` `47164298266` (`completed/success`), `security` `47164298276`, and
+`deploy` + the cPanel deploy `completed/skipped` — and **no `CI — CLAUDE.md gates` run and no
+`integration-verify` run**, which are the two names a code push adds. The train closed `completed/success`
+with **10 jobs**, and its `release outcome (per environment)` job `144463846399` (17:42:01 → 17:42:08Z)
+carries the notice
+
+```
+40009be9d verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted
+```
+
+**Two code landings after it print the other half of the record.** #1245 (`47641867b`, merged 19:19:40Z)
+ran train `47183765265` — **22** jobs, outcome job `144567785282` — and #1247 (`9cd0db709`, merged
+22:45:56Z) ran `47220779792` — **22** jobs, outcome job `144679692075` (23:16:47 → 23:16:58Z). Both
+notices read `verdict=proceed development=shipped staging=shipped production=shipped`, and the legs back
+them: on `9cd0db709`, `migrate production database / supabase db push (production)` 23:12:19 → 23:13:00Z,
+`deploy Production (backend)` 23:13:05 → 23:16:32Z, `deploy Production (frontend-web)` → 23:15:08Z,
+`deploy Production (frontend-admin)` → 23:14:29Z, and three `smoke Production (…, true)` legs closed by
+23:16:44Z. §7.4 inferred the 10-vs-22 job census from the gate's skip behaviour ("a skipped matrix leg
+never expands"); it is now measured from both ends — three docs landings at 10 jobs / `not-attempted ×3`,
+two code landings at 22 jobs / `shipped ×3` — which is what makes the count a usable tell.
+
+**Production's tip is `9cd0db709`, read twice five minutes apart.** 23:20:25Z and 23:25:22Z, the Go host,
+`www.spotlightng.com` and the Railway BFF all answer
+
+```
+{"commit":"9cd0db709851153747e08b4053841aa02f60a89c","source":"ldflags","started_at":"2026-12-03T23:16:19Z"}
+```
+
+with `uptime_seconds` 246/250 then 565/567. One `started_at` across both reads means one restart in the
+window, and it is the one `deploy Production (backend)` finished at 23:16:32Z. This supersedes the
+`3609c35a1` reads above: those are snapshots of 16:53–17:23Z, not the tip.
+
+**Ask 3 re-proved on the new binary, with its denominators printed.**
+`git ls-tree -r --name-only <ref> -- backend | grep -ci monnify` is **0** at `9cd0db709` over **2,666**
+backend paths, **0** at `47641867b` over 2,644, **0** at `40009be9d` over 2,642, against **2** at the
+control `f3b5b4142` over 2,643. The path counts go in the same sentence as the hit counts because a
+`grep -c` of 0 over an empty selection reads exactly like the answer — the mistake §7.4's provenance row
+corrects. Content, not just filenames: `git grep -c monnify 9cd0db709 -- backend` lists **0 files**. Live
+on the shipped binary in the 23:25:22Z sweep: `POST /api/webhooks/monnify/go` → **404**
+`No API route matches POST /api/webhooks/monnify/go` while `POST /api/webhooks/paystack/go` → **401**, so
+the 404 remains a removed route rather than a dead app.
+
+**A 56-file + 13-file release, and the payment board moved one hunk.** `bash scripts/prod-payment-recheck.sh`
+at blob `7b96eeb11cabe61527b45d82d2cb9b82184f217a` — the same blob as the 17:23:27Z sweep — was run at
+23:20:25Z and 23:25:22Z: rc 0, 47 lines, empty stderr each time, and `diff -u` between the 17:23:27Z and
+23:20:25Z files yields **exactly one hunk**, the two build-identity lines (`3609c35a1` → `9cd0db709`).
+Between the two reads five minutes apart the only difference is `uptime_seconds`. Every verdict reproduced
+on the third distinct production build: restaurant initiate, estate dues initiate and estate dues status
+**401** on Go, www and the Railway BFF; the four mounted controls (mobility initiate, wallet topup,
+utility initiate, virtual accounts) **401**; three live packages — Starter/Supporter/Super Fan at
+10/50/100 votes and 1000/5000/10000 kobo; `paid/initiate` **404** `Vote package not found or inactive` for
+a nil package and **404** `Contestant not found` for a real active id; and the contest still serving
+`{'votingEnabled': True, 'freeVotingEnabled': False, 'contestantCount': 0, 'totalVotes': 0, 'isLive': True}`.
+Neither ship carried a payment path — `git diff --name-only <ship>^ <ship> | grep -Ei
+'paystack|monnify|estate|restaurant|vote|wallet'` prints **0 lines** for both `47641867b` and `9cd0db709` —
+their content is the CAC business-registry surface (`backend/internal/business/*`,
+`backend/internal/provider/cac/*`), two new production migrations
+(`20272500000000_business_registry_prices.sql`, `20272500000001_business_registry_tasks.sql`) and registry
+UI. So asks 1–3 are acceptance-tested against three builds now (`0b84626b4`, `3609c35a1`, `9cd0db709`),
+not three reads of one, and `c6cc15ed6` / `a03ef02be` / `40009be9d` are each an ancestor of the tip
+(`merge-base --is-ancestor` rc 0).
+
+**D7 got the cleaner read it needed.** Railway BFF **500** `signature verification unavailable` against
+www **401** `invalid signature` at 23:25:22Z — with both front planes' `/api/v1/public/build` proxying the
+*same* Go commit `9cd0db709`. Earlier the differential could still be argued as a build skew between the
+two web deployments; it cannot be one now, which leaves §6.3's diagnosis (the Railway service's own
+`PAYSTACK_SECRET_KEY` absent, then a redeploy) as the only surviving cause.
+
+**Two mechanics worth carrying forward.**
+
+1. **A main-push `integration-verify` outlives the ship it verifies.** Run `47220779343` was created
+   22:46:00Z — the same push whose train shipped production at 23:16:19Z — and closed `completed/success`
+   only at **23:26:58Z**: 40m58s, four minutes after the deploy. A green `Release` run therefore does not
+   mean that commit's verify record has settled, which is why this report's merge rule tests
+   `actions/runs?event=push&branch=main` filtered to non-completed rather than the release run's own
+   status. Read 23:32:50Z that filter was empty — all eight push runs for `9cd0db709` completed.
+2. **The smoke job's fingerprint cannot date a web deploy, and I confirmed the blindness rather than
+   reading it as a result.** Both ships print `smoke Production (frontend-web, true, 1f6167e447e07a80)`,
+   and my own read at 23:34:43Z still returns `1f6167e447e07a80`; the admin leg's value did move, from the
+   pre-deploy `4affb141bc31041b` both trains printed to `4ca8e2aeedb27003`. That asymmetry is a property
+   of the probe: `scripts/ci/frontend-fingerprint.sh:23-29` hashes the chunk names referenced by **one
+   URL** (`release.yml:159` passes production web `/`, `:160` passes admin `/admin/login`), captured
+   **before** any deploy (`release.yml:143-146` says so in the step comment). #1247's web changes are in
+   `frontend-web/src/components/business/BusinessRegistryClient.tsx`, reached only through
+   `frontend-web/app/profile/page.tsx`, so a `/`-scoped digest cannot see them. I then tried to date the
+   bundle by content and that probe is blind too: the anonymous `/profile` response is an 18,378-byte
+   shell whose HTML references no `/_next/static/chunks/app/…` file at all, and none of its 12 JS chunks
+   contains `Could not load the registration fee` — the literal #1247 introduced (0 files at the parent, 1
+   at `9cd0db709`) — **nor** the older `'Opening Paystack…'` that predates it. A negative from a reader
+   that cannot see the component is not a finding, so the web-plane deploy stays recorded at the layer the
+   train reports it (`deploy Production (frontend-web)` success + its smoke leg) and not from bundle bytes.
+   An authenticated render of `/profile` — a logged-in browser session, which is owner-side work — is the
+   missing reader, and it is the same class of gap §7.4 records for store builds: what a client actually
+   mounts is only observable from a client session.
+
+**What this leaves open, in the order it now blocks:** D7 (one Railway variable + redeploy, §6.3, re-read
+23:25:22Z on `9cd0db709` — §7.5); D2, still data — re-measured at 00:33Z with a real active package id,
+`POST /api/v2/votes/paid/initiate`
 returns **404 `Contestant not found`**, which is the config gate passing, so §6.2 is the only thing
 between Open Mic and taking money on the web plane; row 17, one authenticated ₦ charge and refund; the
 §6.8 credential delete, whose current state is the table above; §6.7 (D9's two `pk_live_…` values); and
