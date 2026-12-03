@@ -876,13 +876,15 @@ owner-fired. Nothing in this report should be read as that being done.
 
 **D7 is still open, and the read above says why.** `POST https://frontend-web-production-9259.up.railway.app/api/webhooks/paystack`
 with a bogus signature answers **500** `{"error":"signature verification unavailable"}` at 00:46:07Z,
-while `www.spotlightng.com` answers **401** `invalid signature` for the same request. The production
+while `www.spotlightng.com` answers **401** `invalid signature` for the same request (both legs re-probed
+01:34:22Z, byte-identical answers, so nothing drifted while this section was being written). The production
 environment of the Railway BFF holds a `pk_live_***` and **no secret key at all**, so the fix is one
 variable plus a redeploy of that service — the `sk_test` copy on that service's *staging* environment is
 not what the shipped app talks to, and `eas.json:65` bakes the production host into every released build.
 
-**The two trains that halted before this one did so on a gate bug, not on red CI — and the bug can halt
-#1234's train too.** Train `46935202459` (main push `0b84626b4`) is the clean case. Its
+**Two trains halted on the same invented absence, and they are not the same story.** Train
+`46935202459` (main push `0b84626b4`) is the unambiguous one — that tree really was verified green:
+its
 `release gate` job (`143654866768`) ran 17:58:30Z → 18:03:58Z and printed the same waiting line ten times:
 
 ```
@@ -904,15 +906,47 @@ later than the verdict that said nothing verified this tree. The mechanism is in
 "settled, therefore absent, therefore failed". It is not queue lag: `run_started_at == created_at` on all
 three of these runs, and an in-flight `ci.yml` push run is visible through the same filter right now
 (`47004693531`, `aa702656a`). It is the endpoint. The sibling train `46933435466` (`d99186454`) printed
-the same ten lines and reached the same verdict — but that one's `ci.yml` run genuinely finished
-`failure` at 17:53:18Z, so it deployed nothing for a reason its own reason line never stated. **Do not
-read CI's state out of a gate reason.** The recovery that worked is
+the same ten lines and reached the same verdict, and on its own board that verdict held: its `ci.yml` run
+genuinely finished `failure` at 17:53:18Z, with `openapi (validate all contracts) / validate` red — a name
+that IS in `.github/required-checks.txt`'s `@main` set, so predicate #1 would have refused this commit even
+with a working absence read — and `integration-verify` (`46933435356`) `cancelled` at 17:58:41Z. But that
+board was lying in a second, unrelated way. `d99186454` is #1231's squash and moves three files: one
+workflow and two markdown, no contract. Every `yaml.safe_load` in the lane's parse step printed `OK`, and
+the `Process completed with exit code 1` belongs to
+`npx --yes @redocly/cli@1 lint`, whose install could not fetch
+`@babel/helper-validator-identifier@7.29.17` — `npm error 404 … is not in this registry`, repeated from
+17:29:29Z to 17:29:57Z. Nothing in this repo pins that tarball, and it answers **HTTP 200** today, so the
+registry blinked and a contract gate reported a broken contract. PR #1235 (squash `f3f293cec`, 01:23:23Z)
+took exactly that apart: the CLI is now pinned to `@redocly/cli@1.34.24`, installed once with retries
+before the six-file loop, and an unavailable tool exits 2 behind an `::error::` that names it as a
+registry fault instead of exiting 1 six times with lint-shaped output. So a train can be right for the
+wrong reason: the gate said "nothing verified this tree" while CI said "the spec is bad", and neither
+statement was about `d99186454`'s content. **Do not read CI's state out of a gate reason** — and do not read
+a red required lane as a verdict about your diff without opening its log. The recovery that worked is
 `gh workflow run release.yml --repo paymax2022/spotlight-latest1 --ref main` (`--ref` takes a branch or
 tag name, not a SHA), which is run `47004283234` above; hardening the gate — a second, commit-keyed read
 before declaring an absence — is still open.
 
-**Row 13's client half is PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice, not
-the wallet* (`feat/dues-card-direct` @ `47d47e503`, opened 00:32:19Z).
+**A train can complete `success` and ship nothing, and #1234's did.** Train `47009332990` (the push of
+`a03ef02be`) finished `completed/success` at 01:24:46Z — and its canonical record, the
+`release outcome (per environment)` annotation of job `143929214545`, reads:
+
+```
+a03ef02be verdict=superseded development=not-attempted staging=not-attempted production=not-attempted
+```
+
+Nothing deployed, because main moved twice while it ran: `ba96adce7` (#1226) landed 01:23:14Z and
+`f3f293cec` (#1235) 01:23:23Z, so the tip-drift rule retired this train rather than releasing a tree that
+was no longer main's tip. Read again at 01:34:22Z, production still reports
+`{"commit":"0b84626b4…","started_at":"2026-12-03T00:42:06Z","uptime_seconds":3137}` on both `$GO` and
+`www.spotlightng.com`. The carrier for everything above is now train `47011144793` (`f3f293cec`), and the
+only way to know what it shipped is that same annotation — never the run-level `success`.
+
+**Row 13's client half landed as PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice,
+not the wallet* — squash-merged 01:10:26Z as `a03ef02be` from head `47d47e503`. The landing was checked
+byte-wise, not by message: 7 of its 8 files are identical on `main`, and the eighth is
+`mobile-app/reactnative/package.json`, where main's 14 dependabot lines and this PR's one added line both
+survive and the result parses as JSON.
 `app/dues/index.tsx` now supplies `onCard`, so Pay-with-Card on a dues invoice calls
 `initiateDuesPaystack({estateId, invoiceId, idempotencyKey, email})` against the two proxies above and
 hands the user to `app/dues/paystack/[estateId]/[reference].tsx` to confirm; the wallet rail is untouched
@@ -922,11 +956,19 @@ the top-up route re-introduces the KYC tier gate the funded path exists to skip,
 in the wallet between credit and debit. Two structural guards in `mobile-app/reactnative/src/features/dues/__tests__/cardDirect.test.ts`
 (12 cases, re-run green on `47d47e503` at 00:52Z) fail if the wiring regresses to a top-up, if `onCard`
 disappears, or if the resolver route is unregistered, and each was mutation-proved red before the
-assertions were written. Board at 00:49Z:
-34 pass / 14 skipping / 3 pending / **2 fail** — both fails are main-tip baseline, not this change:
+assertions were written. Final board on `47d47e503`:
+37 pass / 14 skipping / 0 pending / **2 fail** — both fails are main-tip baseline, not this change:
 `npm audit (mobile-app/reactnative)` (2 new node-tar highs, `GHSA-xm6h-2993-3ch9`,
-`GHSA-9hmx-4f52-v64x`, red on `aa702656a` too, and not in `.github/required-checks.txt`) and the
+`GHSA-9hmx-4f52-v64x`, red on `aa702656a` and on the landed `a03ef02be` too, and not in
+`.github/required-checks.txt`) and the
 accepted `trivy` baseline from §7.3.
+
+**The restaurant half of ask 2 needed no client change, and that is worth stating so nobody re-opens it.**
+`app/food/checkout.tsx:332-336` already answers `onCard` with
+`paystackCheckout.start({domain: 'food_order'})` → `initiateFoodOrderPaystack`, handing off to
+`/food/paystack/<reference>` for the server-side verify-then-place, which is the same shape the dues rail
+was moved to. Both rails named in ask 2 therefore charge the purchase itself; neither is a wallet top-up
+followed by a spend.
 
 **Merging #1234 does not put this on a phone.** `vars.EAS_ENABLED` is unset and there is no `EXPO_TOKEN`,
 so mobile has no CI release lane; the sequence from §7.3 collapses to one remaining owner step — an
