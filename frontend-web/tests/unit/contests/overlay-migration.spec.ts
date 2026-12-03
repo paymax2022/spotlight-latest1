@@ -64,11 +64,20 @@ describe('template overlay rules migration', () => {
     expect(version).toBe('20272400000000');
     const sameVersion = readdirSync(dir).filter((f) => f.startsWith(version));
     expect(sameVersion, `files sharing version ${version}`).toEqual([PATH.split('/').pop()]);
-    // And it is the *newest*: the header's whole slotting argument is "highest existing is
-    // 20272300000000", which is a claim about the directory, so it is checked against every
-    // version in it rather than against one named neighbour.
-    const all = readdirSync(dir).map((f) => f.slice(0, 14)).filter((v) => /^[0-9]{14}$/.test(v));
-    expect(Math.max(...all.map(Number))).toBe(Number(version));
+    // And it took the *next free slot*: the header's slotting argument is "highest existing is
+    // 20272300000000", so the claim that survives the rest of this repository's history is that
+    // the named predecessor is really there and nothing was ever slotted between it and this
+    // file. The assertion here used to be "and it is the newest", which was true the day this
+    // landed and false for every migration added after it — `20272500000001_business_registry_tasks`
+    // reddened this spec from a package that changes nothing about overlay rules.
+    const all = readdirSync(dir)
+      .map((f) => f.slice(0, 14))
+      .filter((v) => /^[0-9]{14}$/.test(v))
+      .map(Number);
+    const PREVIOUS_HIGHEST = 20272300000000;
+    expect(all, `no migration occupies version ${PREVIOUS_HIGHEST}`).toContain(PREVIOUS_HIGHEST);
+    const between = all.filter((v) => v > PREVIOUS_HIGHEST && v < Number(version));
+    expect(between, `versions slotted between ${PREVIOUS_HIGHEST} and ${version}`).toEqual([]);
   });
 
   it('is additive only', () => {
