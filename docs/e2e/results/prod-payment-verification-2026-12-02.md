@@ -1053,7 +1053,11 @@ file-list scan of every `main` commit since 2026-12-01 found **0** others whose 
 under `docs/` — so it answers a question this section previously could only argue: a docs-only push to main
 starts `Release (main → development, staging, production)`, `security`, `CI (Zero-Billing Optimized)` and a
 *skipped* `Deploy to Namecheap cPanel (SSH)`, but **no `CI — CLAUDE.md gates` (ci.yml) and no
-`integration-verify` run** — neither name appears in `3a4625f21`'s run list. Two consequences, both
+`integration-verify` run** — neither name appears in `3a4625f21`'s run list. The asymmetry is deliberate and is written into `ci.yml`'s own comment: its `pull_request` trigger
+carries **no** `paths-ignore` precisely because a path-skipped *required* check reports as perpetually
+"Expected — waiting for status" rather than as passed, so docs PRs still run all nine ci.yml contexts (#1240
+reported 14/14 on its head) and only docs **pushes** are filtered to conserve Actions minutes. Two
+consequences, both
 measured rather than inferred. First, `6f3377ac5` (#1230) was never docs-only — it carried
 `.github/workflows/deploy-cpanel.yml` and `scripts/prod-payment-recheck.sh` beside the markdown, which is
 why it started a verify run and got it cancelled; a genuinely docs-only merge cannot enter that
