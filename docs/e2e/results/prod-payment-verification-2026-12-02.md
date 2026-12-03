@@ -723,21 +723,39 @@ all three environments is run `46876428970` on `f3b5b4142` (11:58Z):
 `verdict=proceed development=shipped staging=shipped production=shipped`. Every main push after it
 reads `verdict=superseded … not-attempted ×3` — `791c29370`, `04d6ce02c`, `370d018e9`, `c6cc15ed6`,
 `3c8a88b26`, the same starvation recorded for 2026-12-01 — and the sixth (`0fa789ca1`) got as far as
-development before the pooler refused. So production's Go service is running the `f3b5b4142` tree, and
-two things follow in opposite directions:
+development before the pooler refused. So as of this section's window (13:59–14:52Z) production's Go
+service was running the `f3b5b4142` tree, and two things followed in opposite directions:
 
 - **Ask 3 is not yet live where money moves.** `git merge-base --is-ancestor c6cc15ed6 f3b5b4142`
   fails, so Monnify's removal — 16 backend files, including `provider/monnify/monnify.go`,
   `disbursement/registry.go` and the webhook — is on the development backend only. The production
-  binary still registers it, which is what keeps §7.2's `MK_TEST_***` credential a live code path
-  until the §6.8 owner delete.
+  binary still registered it, which kept §7.2's `MK_TEST_***` credential a live code path.
+  **This is the bullet the deploy overtook.** Train `46919011753` shipped production at 16:22:25Z, and
+  the live binary has reported a post-removal tree at every read since: `0b84626b4` at 02:13:22Z
+  (`started_at 00:42:06Z`, `uptime_seconds 5476` — the two add up to the same minute), and
+  **`5d00e9e2c` now**, read 16:01:37Z as `started_at 12:16:00Z`, `uptime_seconds 13538`, with the Go
+  host, the Railway BFF and the cPanel proxy all reporting that one commit. `c6cc15ed6` is an ancestor
+  of each (`0b84626b4` via `a3f958631`, `5d00e9e2c` direct; `merge-base --is-ancestor` rc 0 both), and
+  the same census — `git ls-tree -r --name-only <ref> -- backend | grep -ci monnify` — is **0** at
+  `0b84626b4`, at `5d00e9e2c` and at the current tip `3609c35a1`, where it is **2** at `f3b5b4142`; and
+  `POST /api/webhooks/monnify/go` on the production Go host answers **404 `No API route matches`** while
+  `/api/webhooks/paystack/go` answers **401** in the same sweep, so the 404 is a removed route and not a
+  dead app. **Ask 3 is live where money moves.** What changes is §6.8's urgency, not its existence: all
+  four `MONNIFY_*` names are still SET on all four Railway targets, but no deployed code reads them any
+  more, so the owner delete is credential hygiene rather than closing a live payout path — and inert is
+  not revoked.
 - **Ask 2 needed no Railway leg, and its Go half was already in production.** The estate Paystack
   rail landed in `5f0917b1c` (2026-09-23), which *is* an ancestor of `f3b5b4142`, and §7.2 read
   `sk_live_***` plus `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED=true` on the deployed production
   backend. With cPanel deploy 117 having put the two BFF proxies on `www.spotlightng.com`, the chain
   `POST /api/v1/estate/<estateId>/dues/invoices/<invoiceId>/pay/paystack/initiate` → `proxyToGoBackend`
-  → Go → Paystack is open at both ends. What is missing is a client that calls it: the web plane has no
-  dues page (the scope finding below) and the mobile dues screen still reaches the invoice through a top-up.
+  → Go → Paystack is open at both ends. What was missing was a client that calls it: the web plane has
+  no dues page (the scope finding below) and the mobile dues screen reached the invoice through a wallet
+  top-up. **That second half is now closed in code** — PR #1234 made the mobile card rail charge the
+  purchase directly through `onCard` (`squash a03ef02be`, 01:10:26Z), and `a03ef02be` is an ancestor of
+  the `5d00e9e2c` tree production runs (rc 0). What is *not* closed: the web plane still has no dues UI,
+  and no released build carries the fix, because the EAS lane has never run (§7.4) — so a handset on the
+  store build still takes the top-up path.
 
 Because the connection limit is transient, the retry is automatic: the peer merge of #1228 at
 15:47:59Z moved `main` to `a3f958631` and fired train `46919011753`, which re-runs the whole chain
@@ -745,8 +763,11 @@ including `migrate staging`. The manual equivalent — `gh run rerun 46897339485
 is a production-deploying action and stays owner-fired.
 
 **Still open, untouched by the deploy:** row 17 (a ₦ charge credited end to end), D2's
-`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, §6.8, and the production
-backend leg described above.
+`contestantCount: 0` (data, not config), D3, §6.3, §6.4, §6.7 before §6.3, and §6.8 as re-scoped just
+above. **The production backend leg is no longer on this list** — `46919011753` shipped it and the
+02:13Z build identity is the proof. D2's blocker re-measured 02:13:16Z: `GET /api/v1/contests/<id>`
+answers **200 with 1,871 bytes on both** `www.spotlightng.com` and the Railway BFF, and both payloads
+read `votingEnabled: true, freeVotingEnabled: false, contestantCount: 0, totalVotes: 0, isLive: true`.
 
 **One scope finding that changes what row 13 can mean.** A census of `frontend-web/app/` (excluding
 `app/api/`) finds **no estate dues page at all** — dues exist on the web plane only as API routes, so
@@ -836,7 +857,12 @@ below. The carrier is run `47004283234`, a `workflow_dispatch` of `release.yml` 
 the one §7.3 needed and did not have.
 
 **Row 13's six probes, anonymous, nil UUIDs, measured 00:46:07Z** (`bash scripts/prod-payment-recheck.sh`,
-which now carries the status half too):
+which now carries the status half too. One caveat for whoever re-runs it: its public-contest read does a
+bare `json.load`, so one dropped response body aborts the tail of the sweep with a `JSONDecodeError`
+instead of reporting a production change. It fired on the sweep run shortly before 02:13Z; the same URL
+answered 200 with 1,871 bytes at 02:13:16Z, so it is a harness gap and not a defect. Guarding it is a
+code change, and it stays out of this docs-only commit deliberately: the gate's `noop_docs_only` verdict
+depends on the landing commit touching nothing outside `docs/**`):
 
 | request | Go origin | `www.spotlightng.com` | Railway BFF (`eas.json:65`) |
 |---|---|---|---|
@@ -876,13 +902,15 @@ owner-fired. Nothing in this report should be read as that being done.
 
 **D7 is still open, and the read above says why.** `POST https://frontend-web-production-9259.up.railway.app/api/webhooks/paystack`
 with a bogus signature answers **500** `{"error":"signature verification unavailable"}` at 00:46:07Z,
-while `www.spotlightng.com` answers **401** `invalid signature` for the same request. The production
+while `www.spotlightng.com` answers **401** `invalid signature` for the same request (both legs re-probed
+01:34:22Z, byte-identical answers, so nothing drifted while this section was being written). The production
 environment of the Railway BFF holds a `pk_live_***` and **no secret key at all**, so the fix is one
 variable plus a redeploy of that service — the `sk_test` copy on that service's *staging* environment is
 not what the shipped app talks to, and `eas.json:65` bakes the production host into every released build.
 
-**The two trains that halted before this one did so on a gate bug, not on red CI — and the bug can halt
-#1234's train too.** Train `46935202459` (main push `0b84626b4`) is the clean case. Its
+**Two trains halted on the same invented absence, and they are not the same story.** Train
+`46935202459` (main push `0b84626b4`) is the unambiguous one — that tree really was verified green:
+its
 `release gate` job (`143654866768`) ran 17:58:30Z → 18:03:58Z and printed the same waiting line ten times:
 
 ```
@@ -904,15 +932,122 @@ later than the verdict that said nothing verified this tree. The mechanism is in
 "settled, therefore absent, therefore failed". It is not queue lag: `run_started_at == created_at` on all
 three of these runs, and an in-flight `ci.yml` push run is visible through the same filter right now
 (`47004693531`, `aa702656a`). It is the endpoint. The sibling train `46933435466` (`d99186454`) printed
-the same ten lines and reached the same verdict — but that one's `ci.yml` run genuinely finished
-`failure` at 17:53:18Z, so it deployed nothing for a reason its own reason line never stated. **Do not
-read CI's state out of a gate reason.** The recovery that worked is
+the same ten lines and reached the same verdict, and on its own board that verdict held: its `ci.yml` run
+genuinely finished `failure` at 17:53:18Z, with `openapi (validate all contracts) / validate` red — a name
+that IS in `.github/required-checks.txt`'s `@main` set, so predicate #1 would have refused this commit even
+with a working absence read — and `integration-verify` (`46933435356`) `cancelled` at 17:58:41Z. But that
+board was lying in a second, unrelated way. `d99186454` is #1231's squash and moves three files: one
+workflow and two markdown, no contract. Every `yaml.safe_load` in the lane's parse step printed `OK`, and
+the `Process completed with exit code 1` belongs to
+`npx --yes @redocly/cli@1 lint`, whose install could not fetch
+`@babel/helper-validator-identifier@7.29.17` — `npm error 404 … is not in this registry`, repeated from
+17:29:29Z to 17:29:57Z. Nothing in this repo pins that tarball, and it answers **HTTP 200** today, so the
+registry blinked and a contract gate reported a broken contract. PR #1235 (squash `f3f293cec`, 01:23:23Z)
+took exactly that apart: the CLI is now pinned to `@redocly/cli@1.34.24`, installed once with retries
+before the six-file loop, and an unavailable tool exits 2 behind an `::error::` that names it as a
+registry fault instead of exiting 1 six times with lint-shaped output. So a train can be right for the
+wrong reason: the gate said "nothing verified this tree" while CI said "the spec is bad", and neither
+statement was about `d99186454`'s content. **Do not read CI's state out of a gate reason** — and do not read
+a red required lane as a verdict about your diff without opening its log. The recovery that worked is
 `gh workflow run release.yml --repo paymax2022/spotlight-latest1 --ref main` (`--ref` takes a branch or
-tag name, not a SHA), which is run `47004283234` above; hardening the gate — a second, commit-keyed read
-before declaring an absence — is still open.
+tag name, not a SHA), which is run `47004283234` above.
 
-**Row 13's client half is PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice, not
-the wallet* (`feat/dues-card-direct` @ `47d47e503`, opened 00:32:19Z).
+**The hardening that sentence left open landed while it was being written: PR #1237, squash `0811ec83a`,
+01:58:49Z.** `harvest_run_ids()` reads the run ids that workflow check-runs already print in their own
+`html_url` (`…/actions/runs/<run id>/job/<job id>`) — the same rows predicate #1 fetches at +0 s, so the
+repair costs nothing to source — and `find_missing_runs()` then asks `GET /repos/<repo>/actions/runs/{id}`,
+a primary-key read that never touches the index-backed `actions/runs?head_sha=` query that went blind for
+`0b84626b4`. It runs only while `latest_run(runs, CI_WORKFLOW)` is None, so a release whose list answers
+normally makes zero extra requests, and it decides nothing by itself: the recovered rows go through
+`latest_run`'s existing `path ==` and `event == "push"` filters, a row whose `head_sha` is not this commit is
+dropped, and an unreadable one is logged and dropped rather than granting a verdict. What it prints is
+`recovered run(s) the head_sha query did not list: #<id> <path> <status>/<conclusion>`. The gate suite was
+re-run here at 02:02:18Z against main's tip blobs and reports
+`ok — release-gates verdict logic pinned (14 required checks, 38 tree-reuse cases, 19 corroboration cases)`.
+Two of those nineteen are the ones worth reading: with no id fetcher available a blind list **still halts**
+the release, so this is an added proof rather than a loosened one, and a harvested `pull_request` `ci.yml`
+run cannot stand in for the push. Per-id caching keeps the cost bounded and does not freeze a moving fact —
+ids of runs the gate does not read are asked once, while `ci.yml` and `integration-verify` are re-read every
+poll, which is the `find_reusable` bug that cost train `46674958984` ten minutes, pinned this time. Landing
+proved by blob rather than message: `scripts/ci/release-gates.py` `710c9918d8…` and
+`scripts/ci/test-release-gates.py` `4688a52236…` are identical between head `f8db9e4b4` and `0811ec83a`
+(parent `56efe2eac`), two files, +315/−6.
+
+**A train can complete `success` and ship nothing, and #1234's did.** Train `47009332990` (the push of
+`a03ef02be`) finished `completed/success` at 01:24:46Z — and its canonical record, the
+`release outcome (per environment)` annotation of job `143929214545`, reads:
+
+```
+a03ef02be verdict=superseded development=not-attempted staging=not-attempted production=not-attempted
+```
+
+Nothing deployed, because main moved twice while it ran: `ba96adce7` (#1226) landed 01:23:14Z and
+`f3f293cec` (#1235) 01:23:23Z, so the tip-drift rule retired this train rather than releasing a tree that
+was no longer main's tip. Read again at 01:34:22Z, production still reports
+`{"commit":"0b84626b4…","started_at":"2026-12-03T00:42:06Z","uptime_seconds":3137}` on both `$GO` and
+`www.spotlightng.com`.
+
+**Five merges landed in twenty-one minutes and four trains shipped nothing; only the last ships.**
+`a03ef02be` (#1234) 01:10:26Z, `ba96adce7` (#1226) 01:23:14Z, `f3f293cec` (#1235) 01:23:23Z,
+`6f3377ac5` (#1230) 01:30:59Z, `56efe2eac` (#1233) 01:31:10Z. Later pushes took these workflows'
+ref-scoped concurrency group from earlier ones, so `47011123485` (`ba96adce7`) and `47012204913`
+(`6f3377ac5`) ended `completed/cancelled` at 01:23:28Z and 01:31:15Z, while the two trains that reached
+their own report said `superseded` — train `47011144793` (`f3f293cec`), `completed/success` at 01:31:58Z,
+gate job `143929635744`:
+
+```
+### Release gate: **superseded**
+- reason: the .github/workflows/ci.yml run was cancelled; main is now at 56efe2eac
+```
+
+whose outcome job `143932810732` then printed
+`f3f293cec verdict=superseded development=not-attempted staging=not-attempted production=not-attempted` —
+the same shape as `47009332990` above, and the second proof on this one night that a green run and a
+deployed release are different claims. Train `47011123485` (`ba96adce7`) and `47012204913` (`6f3377ac5`)
+were cancelled outright, at 01:23:28Z and 01:31:15Z. **And the cascade did not stop there:** PR #1237's
+merge at 01:58:49Z moved the tip to `0811ec83a`, which cancelled `47012230710`'s push
+`integration-verify` (`47012230674`, `completed/cancelled` at 01:59:09Z) after **all fourteen** of
+`56efe2eac`'s required contexts had reached `completed/success` — predicate #2 was the only gate still open,
+27m55s into a run that takes 30–47 min. That is the fifth train of the night to ship nothing, and it is the
+cost of merging anything while a train is mid-gate. The carrier is now train **`47015980832`**
+(`0811ec83a`), and the only way to know what it shipped is that same
+`release outcome (per environment)` annotation — never the run-level `success`.
+
+**It shipped.** `47015980832` closed `completed/success` at 02:57:33Z with 22 jobs, every one
+`completed/success`, and its `release outcome (per environment)` job `143971764435` printed:
+
+```
+0811ec83a verdict=proceed development=shipped staging=shipped production=shipped
+```
+
+Of the six trains named in this section, that is the only `proceed`. The legs behind the line are
+`migrate production database / supabase db push (production)` 02:52:53→02:53:25Z,
+`deploy Production (frontend-admin)` 02:53:31→02:54:23Z, `deploy Production (frontend-web)`
+02:53:30→02:54:47Z, `deploy Production (backend)` 02:53:31→02:56:58Z, then three
+`smoke Production (…, true)` legs green — so the gate hardening of #1237 is itself in production, and so
+is the mobile `onCard` fix from #1234. Three merges have landed since, and they show both sides of the
+mechanism: `592bc98e3` (#1236, train `47069318419`) printed
+`592bc98e3 verdict=superseded development=not-attempted staging=not-attempted production=not-attempted`
+at 08:57:17Z because #1239 landed 12 minutes into its gate, while `30c77b8bf` (#1239, `47071117594`) and
+`5d00e9e2c` (#1241, `47099241975`) each closed `verdict=proceed … production=shipped` at 09:38:44Z and
+12:17:00Z. A fourth, `3609c35a1` (#1242), merged at 16:00:52Z and its train `47145501722` was still
+mid-gate when this paragraph was written at 16:02Z — which is exactly why this docs branch was not merged
+into that window.
+
+**The post-deploy recheck is a one-line diff.** `bash scripts/prod-payment-recheck.sh` run 16:01:37→16:02:10Z,
+against the same script blob as the 01:43:46Z sweep (`diff -q` clean), 47 lines each, and `diff -u` yields
+**one hunk**: build identity `0b84626b4` → `5d00e9e2c`. Every other verdict survived two more production
+releases and a production migration — `monnify/go` **404** against `paystack/go` **401**, restaurant and
+estate initiate **401** on Go, www and the Railway BFF, paid/initiate 404 `Vote package not found or
+inactive` for a nil package and 404 `Contestant not found` for a real active one (three live packages:
+10/50/100 votes at 1000/5000/10000), `contestantCount: 0` unchanged, and **D7 still open** — the Railway
+BFF answers 500 `signature verification unavailable` while www answers 401 on the same build.
+
+**Row 13's client half landed as PR #1234** — *fix(mobile): estate-dues "Pay with Card" charges the invoice,
+not the wallet* — squash-merged 01:10:26Z as `a03ef02be` from head `47d47e503`. The landing was checked
+byte-wise, not by message: 7 of its 8 files are identical on `main`, and the eighth is
+`mobile-app/reactnative/package.json`, where main's 14 dependabot lines and this PR's one added line both
+survive and the result parses as JSON.
 `app/dues/index.tsx` now supplies `onCard`, so Pay-with-Card on a dues invoice calls
 `initiateDuesPaystack({estateId, invoiceId, idempotencyKey, email})` against the two proxies above and
 hands the user to `app/dues/paystack/[estateId]/[reference].tsx` to confirm; the wallet rail is untouched
@@ -922,11 +1057,39 @@ the top-up route re-introduces the KYC tier gate the funded path exists to skip,
 in the wallet between credit and debit. Two structural guards in `mobile-app/reactnative/src/features/dues/__tests__/cardDirect.test.ts`
 (12 cases, re-run green on `47d47e503` at 00:52Z) fail if the wiring regresses to a top-up, if `onCard`
 disappears, or if the resolver route is unregistered, and each was mutation-proved red before the
-assertions were written. Board at 00:49Z:
-34 pass / 14 skipping / 3 pending / **2 fail** — both fails are main-tip baseline, not this change:
+assertions were written. Final board on `47d47e503`:
+37 pass / 14 skipping / 0 pending / **2 fail** — both fails are main-tip baseline, not this change:
 `npm audit (mobile-app/reactnative)` (2 new node-tar highs, `GHSA-xm6h-2993-3ch9`,
-`GHSA-9hmx-4f52-v64x`, red on `aa702656a` too, and not in `.github/required-checks.txt`) and the
+`GHSA-9hmx-4f52-v64x`, red on `aa702656a` and on the landed `a03ef02be` too, and not in
+`.github/required-checks.txt`) and the
 accepted `trivy` baseline from §7.3.
+
+**Neither of those two reds survives on the current tip.** PR #1233 (squash `56efe2eac`, 01:31:10Z) changes
+exactly two files, +95/−2: it registers the 19 remaining `tar` identities in **both** ledgers —
+`.github/npm-audit-baseline/mobile-app-reactnative.json` and a new 81-line `tar` block in `.trivyignore` —
+and that is what turns `trivy (filesystem — deps + IaC misconfig)` and
+`npm audit (mobile-app/reactnative)` green, measured on `56efe2eac` itself. Two things in its own commit
+text need correcting against the tree, because the note was written before its base moved: the
+`tar 7.5.22 → 7.5.24` patch it says "this PR takes" was **already on main** — the lockfile resolves
+`7.5.24` identically at `a3f958631` (#1228, which §7.3 already records as "main is back on `tar 7.5.24`"),
+`0b84626b4`, `aa702656a` and `56efe2eac` — so #1233 moved no dependency, only the acceptance records. And
+its reason for accepting them holds regardless: the two new highs read `introduced: 0, fixed: 8.0.0`, so the
+only version clearing all 19 is `tar >= 8.0.2`, whose `engines: node >= 22` contradicts the Node-20 pins
+this repo declares for the audit job, the EAS lane and `npx expo export`. Forcing 8.x through `overrides` is
+not an untried shortcut — PR #1223 landed it, `expo prebuild` then died with
+`TypeError: extract needs input or file` in `@expo/cli`'s `npm.js` (tar 7's callback API), and #1227
+reverted it; `mobile (expo prebuild smoke)` — green on `56efe2eac` — is the lane that now catches that class
+of override. So §7.3's "accepted baseline, written down where the next reader will find it" is now the
+enforced state of both lanes rather than a red they carry, and the acceptance is still explicitly
+*unfixable-without-the-Expo-SDK-major*, not harmless: the baseline says to delete the entries when SDK 55
+drops `@expo/cli`'s `tar` dependency.
+
+**The restaurant half of ask 2 needed no client change, and that is worth stating so nobody re-opens it.**
+`app/food/checkout.tsx:332-336` already answers `onCard` with
+`paystackCheckout.start({domain: 'food_order'})` → `initiateFoodOrderPaystack`, handing off to
+`/food/paystack/<reference>` for the server-side verify-then-place, which is the same shape the dues rail
+was moved to. Both rails named in ask 2 therefore charge the purchase itself; neither is a wallet top-up
+followed by a spend.
 
 **Merging #1234 does not put this on a phone.** `vars.EAS_ENABLED` is unset and there is no `EXPO_TOKEN`,
 so mobile has no CI release lane; the sequence from §7.3 collapses to one remaining owner step — an
