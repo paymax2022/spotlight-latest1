@@ -318,11 +318,12 @@ func (h *Handler) RegistryTaskSubmit(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var body struct {
-		Priority bool `json:"priority"`
-	}
+	var body map[string]any
+	// The submit body may carry the proprietor's documents, for this call only — the same overlay
+	// a step body gets. sanitizeDraft replaces file fields with a marker, so a submission that
+	// relied on the stored row alone would forward "[omitted:file]" as a passport photograph.
 	_ = c.ShouldBindJSON(&body)
-	res, err := h.svc.SubmitApplication(c.Request.Context(), userID(c), c.Param("id"), idemKey)
+	res, err := h.svc.SubmitApplication(c.Request.Context(), userID(c), c.Param("id"), idemKey, body)
 	if err != nil {
 		h.fail(c, err)
 		return

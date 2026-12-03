@@ -401,11 +401,14 @@ type SubmitResult struct {
 // SubmitApplication is THE money gate for a registration: ₦20,000 (or whatever the bn row now
 // says) at the final submission of a BN, ₦100,000 (or the llc row) for an LLC.
 //
-// Order matters and is not negotiable: affordability and both ledger legs commit before CAC is
-// asked to spend from the Spotlight wallet. A replay under the same Idempotency-Key finds the
-// paid task and does not charge again; if the earlier attempt died before CAC answered, the
-// call is retried on the same row.
-func (s *Service) SubmitApplication(ctx context.Context, userID, id, idemKey string) (*SubmitResult, error) {
+// Order matters and is not negotiable: the draft is proven filable first, then affordability and
+// both ledger legs commit, and only then is CAC asked to spend from the Spotlight wallet. A replay
+// under the same Idempotency-Key finds the paid task and does not charge again; if the earlier
+// attempt died before CAC answered, the call is retried on the same row.
+//
+// body overlays the stored draft for this call only, exactly as RunStep does, so the proprietor's
+// photographs can reach CAC without ever being written to the row.
+func (s *Service) SubmitApplication(ctx context.Context, userID, id, idemKey string, body map[string]any) (*SubmitResult, error) {
 	task, err := s.ownedTask(ctx, userID, id)
 	if err != nil {
 		return nil, err
@@ -424,9 +427,17 @@ func (s *Service) SubmitApplication(ctx context.Context, userID, id, idemKey str
 	if err != nil {
 		return nil, err
 	}
-	merged, err := mergeDraft(task, nil)
+	merged, err := mergeDraft(task, body)
 	if err != nil {
 		return nil, err
+	}
+	// Ran BEFORE the debit on purpose. The stored draft carries markers where the photographs were,
+	// because a jsonb row must not hold megabytes of base64; a submission that never brought the
+	// files in its body would therefore pay ₦20,000 to send "[omitted:file]" to CAC as a passport.
+	if task.Engine == EngineBN {
+		if err := requireProprietorDocs(merged); err != nil {
+			return nil, err
+		}
 	}
 	if !task.Paid() {
 		price, err := s.priceWithDefault(ctx, key)
@@ -522,6 +533,44 @@ func (s *Service) submitLLC(ctx context.Context, userID string, task *RegistryTa
 func (s *Service) markFailed(ctx context.Context, userID, id string, cause error) error {
 	_, err := s.repo.PatchTask(ctx, userID, id, taskPatch{Status: TaskFailed, LastError: truncateErr(cause)})
 	return err
+}
+
+// placeholderDocKeys are the proprietor documents a business-name filing is not accepted without.
+// The other two (meansOfId, supportingDoc) are conditional on the trade and CAC says so in its own
+// refusal, so demanding them here would block filings that CAC would have taken.
+var placeholderDocKeys = []string{"passport", "signature"}
+
+// documentAbsent reports a field that cannot be sent as a file: empty, not a string, or one of the
+// markers sanitizeDraft left behind where the bytes were.
+func documentAbsent(v any) bool {
+	s, ok := v.(string)
+	if !ok {
+		return true
+	}
+	t := strings.TrimSpace(s)
+	return t == "" || strings.HasPrefix(t, fileOmittedMarker) || strings.HasPrefix(t, oversizedMarker)
+}
+
+// requireProprietorDocs turns an unfillable business-name draft into a named 422 instead of a
+// charge. CAC's own register endpoint takes the photographs as base64 in the body, and this app
+// deliberately does not persist those bytes, so a draft read back from the row alone can only ever
+// hold a placeholder.
+func requireProprietorDocs(merged map[string]any) error {
+	p, ok := merged["proprietor"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("%w: proprietor is required — a business name is registered to a person", ErrValidation)
+	}
+	var missing []string
+	for _, k := range placeholderDocKeys {
+		if documentAbsent(p[k]) {
+			missing = append(missing, "proprietor."+k)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: %s must be attached with the submission — the photograph is sent to CAC and never stored on the task",
+		ErrValidation, strings.Join(missing, " and "))
 }
 
 // taskFeeRefs derives the two ledger references for one application. Task-scoped (not key-

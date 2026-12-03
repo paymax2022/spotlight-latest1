@@ -335,7 +335,7 @@ func TestTaskRoutes_ReportNotFoundForForeignAndMalformedIdsAlike(t *testing.T) {
 		if _, err := s.RunStep(ctx, "u1", id, "validate", nil); !errors.Is(err, ErrNotFound) {
 			t.Errorf("RunStep(%q) err = %v, want ErrNotFound", id, err)
 		}
-		if _, err := s.SubmitApplication(ctx, "u1", id, "key-1"); !errors.Is(err, ErrNotFound) {
+		if _, err := s.SubmitApplication(ctx, "u1", id, "key-1", nil); !errors.Is(err, ErrNotFound) {
 			t.Errorf("SubmitApplication(%q) err = %v, want ErrNotFound", id, err)
 		}
 		if errMap.Code(ErrNotFound) != http.StatusNotFound {
@@ -421,6 +421,51 @@ func TestSanitizeDraft_RefusesUnboundedNesting(t *testing.T) {
 	// Arrays are bounded the same way — a 10 MB list is a DoS, not a form field.
 	if _, err := sanitizeValue([]any{map[string]any{"a": 1}}, 0); err != nil {
 		t.Fatalf("shallow array must pass: %v", err)
+	}
+}
+
+// TestSubmitGate_PlaceholderDocumentsAreNotAFiling is the money-side half of the document rule.
+// sanitizeDraft replaces every file field with "[omitted:file]", so a business-name draft read back
+// from its own row can only ever hold a placeholder — and SubmitApplication calls this BEFORE the
+// debit, so the answer is a named 422 rather than ₦20,000 spent on a submission CAC must reject.
+func TestSubmitGate_PlaceholderDocumentsAreNotAFiling(t *testing.T) {
+	realDoc := map[string]any{"proprietor": map[string]any{
+		"passport":  strings.Repeat("A", 512),
+		"signature": "data:image/png;base64,AAAA",
+	}}
+	if err := requireProprietorDocs(realDoc); err != nil {
+		t.Fatalf("a draft carrying real bytes must pass: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		merged map[string]any
+		field  string // the key the refusal must name, when one is missing
+	}{
+		{"no proprietor", map[string]any{"proposedName": "ACME"}, "proprietor"},
+		{"proprietor not an object", map[string]any{"proprietor": "ACME"}, "proprietor"},
+		{"never attached", map[string]any{"proprietor": map[string]any{"passport": "abc", "signature": ""}}, "proprietor.signature"},
+		{"sanitize marker", map[string]any{"proprietor": map[string]any{"passport": fileOmittedMarker, "signature": fileOmittedMarker}}, "proprietor.passport"},
+		{"oversize marker", map[string]any{"proprietor": map[string]any{"passport": oversizedMarker, "signature": strings.Repeat("B", 64)}}, "proprietor.passport"},
+	}
+	for _, tc := range cases {
+		err := requireProprietorDocs(tc.merged)
+		if !errors.Is(err, ErrValidation) {
+			t.Errorf("%s: err = %v, want ErrValidation", tc.name, err)
+			continue
+		}
+		// The message has to name the field: a member reading "invalid request" cannot tell which
+		// photograph the app lost.
+		if !strings.Contains(err.Error(), tc.field) {
+			t.Errorf("%s: refusal %q does not name %q", tc.name, err, tc.field)
+		}
+	}
+
+	// Conditional documents stay optional, or this gate would refuse filings CAC accepts.
+	if err := requireProprietorDocs(map[string]any{"proprietor": map[string]any{
+		"passport": "AAAA", "signature": "BBBB", "meansOfId": nil,
+	}}); err != nil {
+		t.Errorf("an absent meansOfId must not block the filing: %v", err)
 	}
 }
 

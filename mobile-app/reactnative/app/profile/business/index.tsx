@@ -141,6 +141,26 @@ export default function BusinessHubScreen() {
             </View>
             <ChevronRight size={18} color={Colors.outline} strokeWidth={2} />
           </Pressable>
+
+          {/* The registry hub is the read side of the same provider: searches, filings and
+              certified documents, none of which need a business profile of your own first. */}
+          <Pressable
+            onPress={() => router.push('/profile/business/registry' as never)}
+            style={({ pressed }) => [styles.cta, shadow1, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="CAC registry services"
+          >
+            <View style={[styles.ctaIcon, { backgroundColor: Colors.iconBgGold }]}>
+              <Landmark size={22} color={Colors.secondary} strokeWidth={2} />
+            </View>
+            <View style={styles.ctaBody}>
+              <Text style={styles.ctaTitle}>CAC registry services</Text>
+              <Text style={styles.ctaSub}>
+                Look up a company or a director, file annual returns, buy reports and certificates.
+              </Text>
+            </View>
+            <ChevronRight size={18} color={Colors.outline} strokeWidth={2} />
+          </Pressable>
         </ScrollView>
       )}
     </SafeAreaView>

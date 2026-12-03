@@ -73,7 +73,14 @@ func (s *Service) runLLCStep(ctx context.Context, v cac.VAS, task *RegistryTask,
 		if len(objects) == 0 {
 			return nil, nil, "", fmt.Errorf("%w: objectsOfMem is required for the pre-flight", ErrValidation)
 		}
-		res, err := v.AnalyseObjects(ctx, objects, stringField(merged, "principalActivity"))
+		// One draft key for one concept: CompanyRegistration decodes principalActivityDescription,
+		// so the pre-flight reads the same name (the older shorter key still works for a draft that
+		// was saved before this). CAC's analyse-objects body renames it internally.
+		activity := stringField(merged, "principalActivityDescription")
+		if activity == "" {
+			activity = stringField(merged, "principalActivity")
+		}
+		res, err := v.AnalyseObjects(ctx, objects, activity)
 		if err != nil {
 			return nil, nil, "", registryError(err)
 		}
