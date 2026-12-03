@@ -1090,7 +1090,12 @@ real push, not the offline replay of it quoted earlier in this section. And noth
 after that close, the Go host, www and the Railway BFF all still answer `commit 3609c35a1…` with the *same*
 `started_at 2026-12-03T16:25:30Z` and `uptime_seconds` grown from 1637 to 1936. The process was never
 restarted, so "merging a docs-only PR deploys nothing" is now a measurement rather than a reading of the
-gate source.
+gate source. It repeated on the next landing: #1244 pushed `92a967e32` (`docs/devops/mobile-eas-release.md`,
+one markdown file) at 16:59:19Z, its train `47157122257` closed with 10 jobs and outcome job
+`144439719015` printed
+`92a967e32 verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted`,
+and that push is also what cancelled `1ef351f31`'s `security` run — the same `cancel-in-progress` group, this
+time with the code push as the victim.
 
 **The post-deploy recheck is a one-line diff.** `bash scripts/prod-payment-recheck.sh` run 16:01:37→16:02:10Z,
 against the same script blob as the 01:43:46Z sweep (`diff -q` clean), 47 lines each, and `diff -u` yields
