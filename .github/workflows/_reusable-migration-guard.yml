@@ -72,18 +72,41 @@ jobs:
 
       - name: Determine changed migration files
         id: changed
+        env:
+          # Passed in rather than interpolated into the script: identical value, but the
+          # body becomes runnable as a unit so scripts/ci/test-optimized-ci-fail-open.py can
+          # exercise its failure paths (the `${{ }}` form is text-substituted before bash
+          # ever sees it, so a test would be executing `${{ … }}` as a command).
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -e
           BASE=""
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-          elif [ -n "${{ github.event.before }}" ] && \
-               git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
-            BASE="${{ github.event.before }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE"
+          elif [ -n "$PUSH_BEFORE" ] && \
+               git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            BASE="$PUSH_BEFORE"
+          fi
+          # A PR base is an object the runner clone does not always hold (a rewritten
+          # history leaves github.event.pull_request.base.sha orphaned), and until now this
+          # branch took the SHA on faith. `git cat-file -e` is the existence test the push
+          # branch already uses, so use it on both.
+          if [ -n "$BASE" ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE="$(git rev-parse --verify --quiet 'HEAD^' 2>/dev/null || true)"
           fi
 
           if [ -n "$BASE" ]; then
-            FILES=$(git diff --name-only --diff-filter=AM "$BASE" -- 'supabase/migrations/*.sql' || true)
+            # No `|| true`. Train 46468538482 (2026-11-30) is the proof: `git diff` exits
+            # 128 with `fatal: bad object` when a range is not in the object database, and
+            # swallowing that leaves FILES empty - which the next step reads as
+            # "No changed migrations. Guard passes." A guard that greens itself when its own
+            # diff failed is the failure mode this file exists to prevent, so say so and die.
+            if ! FILES=$(git diff --name-only --diff-filter=AM "$BASE" -- 'supabase/migrations/*.sql'); then
+              echo "::error::git diff $BASE failed, so the destructive-DDL check did not run - refusing to pass on an empty file list"
+              exit 1
+            fi
           else
             echo "No diff base — scanning all migrations."
             FILES=$(ls supabase/migrations/*.sql 2>/dev/null || true)
