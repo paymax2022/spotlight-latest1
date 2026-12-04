@@ -107,3 +107,47 @@ describe('voting settings -> contest sync', () => {
     expect(values).toMatchObject({ voting_starts_at: null, voting_ends_at: null, leaderboard_freeze_at: null });
   });
 });
+
+/**
+ * D8's write-side residual: the column's own CHECK still accepts three rails that have
+ * no adapter, and `paid-vote.service.ts` stamps `voting_settings.payment_provider` onto
+ * every `vote_transactions` row while charging Paystack unconditionally. So the label can
+ * claim a rail that never took the money — the transfers-table bug, reachable from here.
+ * These lock the boundary instead of the type, because a TS union cannot refuse a request.
+ */
+describe('voting settings -> payment_provider allowlist', () => {
+  beforeEach(() => {
+    contestUpdate.mockReset().mockResolvedValue({ error: null });
+    settingsUpsert.mockReset();
+  });
+
+  it.each(['monnify', 'flutterwave', 'squad', 'PAYSTACK', 'paystack ', 42, {}])(
+    'refuses payment_provider=%p rather than persisting an unimplemented rail',
+    async (value) => {
+      const res = await POST(save({ paymentProvider: value }));
+
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('paymentProvider must be one of: paystack');
+      // A refusal must not half-apply: neither row gets written.
+      expect(settingsUpsert).not.toHaveBeenCalled();
+      expect(contestUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts paystack explicitly', async () => {
+    const res = await POST(save({ paymentProvider: 'paystack' }));
+
+    expect(res.status).toBe(200);
+    expect(settingsUpsert.mock.calls[0][0]).toMatchObject({ payment_provider: 'paystack' });
+  });
+
+  it('keeps the column default when the field is omitted or blank', async () => {
+    for (const body of [{}, { paymentProvider: null }, { paymentProvider: '' }]) {
+      settingsUpsert.mockReset();
+      const res = await POST(save(body));
+
+      expect(res.status).toBe(200);
+      expect(settingsUpsert.mock.calls[0][0]).toMatchObject({ payment_provider: 'paystack' });
+    }
+  });
+});

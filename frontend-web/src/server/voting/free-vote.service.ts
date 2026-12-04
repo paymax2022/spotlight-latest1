@@ -9,6 +9,7 @@ import type {
   FraudStatus,
 } from '@/src/features/voting/types';
 import { scoreFreeFraud } from './fraud.service';
+import { toSettingsPaymentProvider } from '@/src/features/voting/payment-provider';
 import { appendAuditLog } from './audit.service';
 import { incrementVoteTotals } from './totals.service';
 
@@ -439,7 +440,7 @@ function mapSettingsRow(row: Record<string, unknown>): VotingSettings {
     maxFailedAttempts: Number(row.max_failed_attempts ?? 10),
     paidVotingEnabled: Boolean(row.paid_voting_enabled),
     currency: (row.currency as string) ?? 'NGN',
-    paymentProvider: (row.payment_provider as string) as VotingSettings['paymentProvider'],
+    paymentProvider: toSettingsPaymentProvider(row.payment_provider),
     allowCustomVoteQuantity: Boolean(row.allow_custom_vote_quantity),
     minPaidVotes: Number(row.min_paid_votes ?? 1),
     maxPaidVotesPerTxn: Number(row.max_paid_votes_per_txn ?? 10000),

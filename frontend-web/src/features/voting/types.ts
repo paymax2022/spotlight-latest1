@@ -1,11 +1,13 @@
 // UNIVERSAL VOTING ENGINE — TypeScript Types
+import type { SettingsPaymentProvider, TransactionPaymentProvider } from './payment-provider';
 
 // Enums / union literals
 export type VotingType = 'free' | 'paid' | 'hybrid';
 export type VoteLimitScope = 'user' | 'email' | 'phone' | 'device' | 'ip' | 'session';
-// Documents the historical values vote_transactions.payment_provider can hold
-// (its DB CHECK still admits them) — NOT the providers the platform supports today.
-export type PaymentProvider = 'paystack' | 'flutterwave' | 'monnify' | 'squad';
+// `payment_provider` is NOT one union: the settings column is a rail the BFF can refuse,
+// the transactions column is a ledger label with no CHECK and a live 'wallet' writer. The
+// two types and the reasoning live in ./payment-provider.ts.
+export type { SettingsPaymentProvider, TransactionPaymentProvider };
 export type VotingStatus = 'draft' | 'active' | 'paused' | 'closed';
 
 export type VoteType =
@@ -96,7 +98,7 @@ export interface VotingSettings {
   // Paid voting
   paidVotingEnabled: boolean;
   currency: string;
-  paymentProvider: PaymentProvider;
+  paymentProvider: SettingsPaymentProvider;
   allowCustomVoteQuantity: boolean;
   minPaidVotes: number;
   maxPaidVotesPerTxn: number;
@@ -207,7 +209,7 @@ export interface VoteTransaction {
   voterProfileId: string | null;
   voterUserId: string | null;
   votePackageId: string | null;
-  paymentProvider: PaymentProvider;
+  paymentProvider: TransactionPaymentProvider;
   paymentReference: string;
   providerReference: string | null;
   amountExpected: number;

@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22' # Node 20 has no Map.groupBy; vitest 5.1's formatErrorAttempts calls it, so any failed suite here crashed the reporter and printed no reason (see docs/e2e/results/prod-payment-verification-2026-12-02.md §7.14). Also the engine floor npm itself warns about for @supabase/* 2.119.2. ci.yml already uses '22'.
           cache: npm
           cache-dependency-path: frontend-web/package-lock.json
 
@@ -96,6 +96,39 @@ jobs:
       # selects tests/unit/voting-bridge; those are voting wiring too and wanted.
       - name: Contest and voting guards (prize projection, settings sync, bridge)
         run: npx vitest run tests/unit/contests tests/unit/voting
+
+      # Same blind spot a fourth time, and the widest one: tests/unit/openmic is 33
+      # spec files covering the Open Mic hand-in, the beat file route, the applicant
+      # queue, standings visibility and the eligibility windows — none of it executed
+      # by any lane. Verified on this tree: `grep -rq tests/unit/openmic
+      # .github/workflows` answers rc=1, and no workflow anywhere runs vitest
+      # unfiltered, so "the CI tick is green" said nothing about this feature.
+      #
+      # It was withheld for one concrete reason, now fixed: a spec in that directory
+      # asserted `window_closed` against a hardcoded 2026-12-01 window opening while
+      # reading the wall clock instead of the `nowMs` seam `classifyEligibility`
+      # already accepts. Adding this step before that landed would have turned a
+      # pre-existing red into a required-lane failure on every run from 2026-12-01
+      # onward. #1252 gave the spec its own clock, so the directory is now safe to
+      # gate on — and this step is the proof it stays that way.
+      #
+      # Measured on this tree (919e1346b, node 24, macOS): 33 files / 320 tests,
+      # green, 2.73 s reported by vitest.
+      #
+      # Mutation-proved with the step's OWN command: restoring the pre-#1252 copy of
+      # tests/unit/openmic/song-upload-request.test.ts makes
+      # `npx vitest run tests/unit/openmic` exit 1 with exactly
+      # `1 failed | 319 passed (320)` on that test name, and the file returns
+      # byte-identically (sha256 737e7542…). So the step runs the directory rather
+      # than matching zero files.
+      #
+      # NOTE FOR THE NEXT EDITOR, because this line and the next step share a list:
+      # PR #1250 adds a `Storage guards` step immediately after the Locality step
+      # below. This one is deliberately placed a step earlier so the two hunks never
+      # conflict; whichever lands second needs no rebase of the other. Both are plain
+      # directory runs with no shared fixture or setup.
+      - name: Open Mic guards (hand-in, beats, eligibility windows, standings)
+        run: npx vitest run tests/unit/openmic
 
       # Same blind spot a third time: tests/unit/registration is 38 files and no
       # lane above runs it, so the locality cascade (state -> LGA -> village, and

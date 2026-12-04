@@ -44,6 +44,15 @@ name: deploy-railway-action
 # from a branch that no longer receives work. Left as-is on purpose: it is a dark,
 # manual escape hatch, not part of the release path, and re-targeting its gate
 # would be an unrequested change to a workflow nothing calls.
+#
+# 2026-12-04, PR #1259: one step was added to this job — the retired-rail audit — so that if
+# the switch above is ever set, this lane cannot become the door that ships origin/prod's
+# Monnify integration to production. That day's measurements, all read-only: the
+# RAILWAY_ACTION_DEPLOY_ENABLED variable is absent from `gh variable list`, `gh run list
+# --workflow deploy-railway-action.yml` returns zero runs, and `railway service list
+# -p <spotlight-platform> -e production --json` shows source=null on all three app services,
+# i.e. Railway triggers nothing from any branch on production. The lane stays exactly as dark
+# as before; the new step is inert until someone enables it.
 
 on:
   workflow_dispatch:
@@ -68,6 +77,11 @@ on:
         description: 'Type DEPLOY to confirm'
         required: true
         type: string
+      allow_pre_removal_tree:
+        description: 'Escape hatch only: ship a tree that still carries a retired money rail (see scripts/ci/retired-rail-guard.sh)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -158,6 +172,42 @@ jobs:
             exit 1
           fi
           echo "  token resolves $ENVIRONMENT / $SERVICE"
+
+      # D13, measured 2026-12-04 ~05:28Z with `railway service list -p <spotlight-platform>
+      # -e production --json` and `railway api "{ deployment(id: …) { meta } }"`: none of the
+      # three production service instances has a Git source (source=null) and their last
+      # deploy is a CLI upload stamped meta.cliMessage=24a8968d… — a main-lineage SHA, so
+      # production today serves the post-removal backend. That makes this lane, not Railway,
+      # the only remaining door to a prod-lineage production deploy, and its branch gate
+      # above still demands refs/heads/prod, which carries 4 retired paths + 3 wiring lines
+      # (origin/prod's internal/app/finance_routes.go registers disbursement.NewLive("monnify",
+      # …) and mounts POST /api/webhooks/monnify/go). So the same audit ops-railway-upload.yml
+      # runs has to apply here too, otherwise enabling RAILWAY_ACTION_DEPLOY_ENABLED walks
+      # around #1259. Position matters: it must sit BEFORE "Re-root the workspace", which
+      # deletes every path outside the service directory.
+      #
+      # A dispatched tree with no guard file is itself the finding — that branch predates this
+      # PR — so absence refuses for production instead of reading as clean. The practical
+      # consequence is deliberate: because the gate above requires refs/heads/prod (frozen
+      # 2026-11-15), turning this lane on for production means porting the guard to that branch
+      # or re-targeting its gate. Both are owner decisions; nothing here silently ships the
+      # retired rail. Contrast ops-railway-upload.yml, which separates the two refs — tooling
+      # from the dispatch ref, content from inputs.sha — so a pre-#1259 rollback SHA is still
+      # audited by the current guard.
+      - name: Refuse a retired money rail in the uploaded service
+        env:
+          ALLOW_PRE_REMOVAL_TREE: ${{ inputs.allow_pre_removal_tree }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/ci/retired-rail-guard.sh ]; then
+            if [ "$ENVIRONMENT" = production ]; then
+              echo "::error::$GITHUB_REF has no scripts/ci/retired-rail-guard.sh, so the tree predates #1259 and cannot be audited. Refusing a production upload of an unauditable lineage."
+              exit 1
+            fi
+            echo "::warning::no retired-rail guard on $GITHUB_REF (predates #1259) — $ENVIRONMENT is not refused"
+            exit 0
+          fi
+          bash scripts/ci/retired-rail-guard.sh --environment "$ENVIRONMENT" --service "$SERVICE" --root .
 
       - name: Re-root the workspace at the service directory
         run: |

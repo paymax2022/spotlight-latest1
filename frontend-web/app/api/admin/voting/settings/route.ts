@@ -2,6 +2,40 @@ import { errorResponse, handleApiError, successResponse } from '@/src/lib/api/re
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { appendAuditLog } from '@/src/server/voting/audit.service';
+import {
+  IMPLEMENTABLE_PAYMENT_PROVIDERS as SHARED_IMPLEMENTABLE_PAYMENT_PROVIDERS,
+} from '@/src/features/voting/payment-provider';
+
+/**
+ * D8's write-side residual, found while censusing the Monnify removal on 2026-12-04.
+ *
+ * `voting_settings.payment_provider` is constrained by a checksum-guarded migration
+ * (20260602100000_universal_voting_engine.sql:39-40) to
+ * `IN ('paystack','flutterwave','monnify','squad')`, and this route passed
+ * `body.paymentProvider` straight into the upsert. So a caller holding `votes:manage`
+ * could persist a rail that has no adapter — and `paid-vote.service.ts:122` charges
+ * through Paystack regardless, then copies that label onto every
+ * `vote_transactions.payment_provider` row it creates. The money is real; the recorded
+ * rail is fictional. That is exactly the defect class D8 reported for transfers (a row
+ * naming an unregistered provider), reachable here through the voting table.
+ *
+ * `SettingsPaymentProvider` in `src/features/voting/payment-provider.ts` cannot prevent
+ * this: a TS type is erased at runtime and `request.json()` is unvalidated. So the
+ * allowlist is enforced here, at the boundary — but the set itself is not duplicated: it
+ * is imported from that module, so the compile-time union and the runtime refusal cannot
+ * drift apart. Nothing in the admin UI submits this field today (it is API-only), which is
+ * why the 400 names the accepted set rather than redirecting to a picker.
+ */
+const IMPLEMENTABLE_PAYMENT_PROVIDERS =
+  SHARED_IMPLEMENTABLE_PAYMENT_PROVIDERS as readonly string[];
+
+/** An omitted field keeps the column default; anything not implemented is refused. */
+function resolvePaymentProvider(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return 'paystack';
+  return typeof value === 'string' && IMPLEMENTABLE_PAYMENT_PROVIDERS.includes(value)
+    ? value
+    : null;
+}
 
 /**
  * A datetime-local input submits '' when left blank, and `?? null` catches only
@@ -161,6 +195,16 @@ export async function POST(request: Request) {
 
     if (!body.contestId) return errorResponse('contestId is required', 400);
 
+    // Resolved before the client exists so a refusal cannot half-apply: the upsert
+    // below writes the settings row and syncContestVotingState writes the contest row.
+    const paymentProvider = resolvePaymentProvider(body.paymentProvider);
+    if (paymentProvider === null) {
+      return errorResponse(
+        `paymentProvider must be one of: ${IMPLEMENTABLE_PAYMENT_PROVIDERS.join(', ')}`,
+        400,
+      );
+    }
+
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('voting_settings')
@@ -179,7 +223,7 @@ export async function POST(request: Request) {
           vote_cooldown_seconds: body.voteCooldownSeconds ?? 0,
           paid_voting_enabled: body.paidVotingEnabled ?? false,
           currency: body.currency ?? 'NGN',
-          payment_provider: body.paymentProvider ?? 'paystack',
+          payment_provider: paymentProvider,
           payment_ref_prefix: body.paymentRefPrefix ?? 'SPT-VOTE',
           show_public_vote_count: body.showPublicVoteCount ?? true,
           show_public_leaderboard: body.showPublicLeaderboard ?? true,

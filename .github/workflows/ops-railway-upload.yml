@@ -23,10 +23,10 @@ name: Ops - Railway upload (one service)
 # fault documented in docs/devops/railway-upload-fault-report.md), which cascade-skipped
 # every production leg. So the only commit that can reach production through that
 # graph is one that got all three staging uploads accepted first, and that same wave
-# also runs `deploy Production (backend)` — which ships main's `backend/**` over the
-# lineage production actually runs (13 files under backend/ exist on `prod` and not on
-# `main`, including all of backend/internal/finance/maplerad/,
-# backend/internal/orchestration/adapters/maplerad.go and backend/internal/provider/maplerad/).
+# also runs `deploy Production (backend)` — which shipped main's `backend/**` over what used to be
+# the lineage production actually ran (16 files under backend/ exist on `prod` and not on `main`:
+# 12 maplerad, 2 monnify, 2 tests — three more than the 13 named here before, and production runs
+# `main` since #1122 / b9c21b534, 2026-11-21, which is why the retired-rail guard step exists).
 # This workflow cannot do that: it deploys exactly one service, and it runs no
 # migrations at all.
 #
@@ -42,7 +42,7 @@ name: Ops - Railway upload (one service)
 #   * `concurrency` without cancel-in-progress: a half-uploaded 113 MB archive is not
 #     something to abort mid-flight.
 #   * The upload SHA is chosen at dispatch, so the operator decides which commit ships
-#     — this file never implies "main tip".
+#     — never implied "main tip"; for production the tree is audited for a retired rail first.
 #   * The upload shape is DERIVED from each instance's live `rootDirectory`
 #     (scripts/ci/railway-root-shape.sh, pinned by scripts/ci/test-railway-root-shape.sh)
 #     rather than copied from a comment, because guessing it produces a green run that
@@ -90,6 +90,11 @@ on:
         description: "Type UPLOAD-<environment>-<service>, e.g. UPLOAD-production-frontend-web"
         required: true
         type: string
+      allow_pre_removal_tree:
+        description: 'PRODUCTION ONLY: ship a tree that predates the monnify/maplerad removals (a genuine old rollback). Left false, such a SHA is refused.'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -168,7 +173,7 @@ jobs:
           # railway-smoke.sh sources railway-urls.sh the same way, so the whole
           # directory travels - but a half-copied harness fails as a mystery, so
           # name every file this job is about to call.
-          for f in railway-root-shape.sh railway-deploy.sh railway-smoke.sh railway-urls.sh with-retry.sh; do
+          for f in railway-root-shape.sh railway-deploy.sh railway-smoke.sh railway-urls.sh with-retry.sh retired-rail-guard.sh; do
             [ -f "/tmp/ops-ci/$f" ] || { echo "::error::$f is missing from $(git rev-parse --short HEAD); this ref cannot run Command 6"; exit 1; }
           done
           echo "  tooling parked from $(git rev-parse --short HEAD): $(ls /tmp/ops-ci | wc -l) files"
@@ -179,6 +184,27 @@ jobs:
           ref: ${{ inputs.sha }}
           fetch-depth: 1
           clean: true
+
+      # RETIRED-RAIL GUARD. `inputs.sha` is validated for length only, so any SHA can name any
+      # tree — including the `prod` lineage, which still registers monnify in the disbursement
+      # registry (backend/internal/app/finance_routes.go:279) and still mounts
+      # POST /api/webhooks/monnify/go (:941-950), and which still carries all of maplerad.
+      # The rule is CONTENT, not ancestry: the 2026-11-30 purge left the lane's own successful
+      # production uploads (f3407986d, 1002ec24e) outside main's reachability, so a
+      # merge-base --is-ancestor gate would reject the rollbacks this file exists to perform.
+      # Pre-removal SHAs are refused for PRODUCTION ONLY, and allow_pre_removal_tree opens
+      # that door loudly, because rolling back to an older known-good build is the point here.
+      # The rule is also scoped to inputs.service: `railway up <service> --path-as-root` ships one
+      # directory, so backend/ content cannot ride along in a frontend-web upload. Draft 1 ignored
+      # that and refused both recorded production runs above; --service now reports those out-of-
+      # scope hits as a warning instead (test cases 9 and 10).
+      # Measured counts and the reasoning: docs/e2e/results/prod-payment-verification-2026-12-02.md
+      # D13 / §7.18. Behaviour is pinned by scripts/ci/test-retired-rail-guard.sh, which runs in
+      # the required hygiene lane.
+      - name: Refuse a tree that still carries a retired money rail
+        env:
+          ALLOW_PRE_REMOVAL_TREE: ${{ inputs.allow_pre_removal_tree }}
+        run: /tmp/ops-ci/retired-rail-guard.sh --environment "$ENVIRONMENT" --service "$SERVICE" --root .
 
       - name: Resolve the per-environment Railway token
         env:

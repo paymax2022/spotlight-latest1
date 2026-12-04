@@ -273,6 +273,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash scripts/ci/check-history-paths.sh
+      # The manual production upload lane (ops-railway-upload.yml) takes any 40-hex SHA and ships
+      # the tree it names, so its only defence against re-deploying a retired money rail is the
+      # content audit it runs. That audit is a script, so it gets a gate here: monnify is 0 files
+      # on main and 15 on origin/prod, maplerad likewise survives only on the old lineage, and the
+      # guard must keep refusing production trees that still carry either. Mutation-checked both
+      # ways — deleting the monnify path entry and breaking the wiring regex (an unescaped "(" in
+      # grep -E is an ERROR, and draft 1 of that regex reported "0 hits" over a tree that has
+      # disbursement.NewLive("monnify", …)) each redden this step.
+      # Proof: docs/e2e/results/prod-payment-verification-2026-12-02.md D13 / §7.18.
+      - name: Gate the retired-rail guard (mutation-checked)
+        run: bash scripts/ci/test-retired-rail-guard.sh
       # No Go test may read DATABASE_URL — it is the production pooler, and the
       # live-DB suites insert fixtures and move money.
       - name: Check live-DB tests gate on TEST_DATABASE_URL only
