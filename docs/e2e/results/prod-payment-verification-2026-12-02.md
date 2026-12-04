@@ -502,7 +502,16 @@ SQL above is what closes the rest.
 ## 6. Owner actions, in order
 
 Everything here is either a credential I cannot read from a probe, a business row, or a deploy.
-The code and flag-file halves of D1/D4/D5/D7/D8 are in these two branches, not in production yet.
+**The sentence that used to follow this one is superseded, and stale prose in a report that measures
+itself on being current is its own defect:** as of 03:48Z the code and flag-file halves of D1/D4/D5/D7/D8
+are on `main` **and** shipped — #1222 (`0fa789ca1`), #1252 (`919e1346b`), #1254 (`566b1ce0f`) and #1256
+(`de0d6bad6`) are each ancestors of `origin/main` (`merge-base --is-ancestor`, run per sha), and the
+per-destination proof is rows 12, 15, 16, 22 and 23 plus §7.3 (cPanel deploy 117), §7.4 (`0b84626b4`)
+and §7.7/§7.10 (`919e1346b`). D4's interlock is `mobile-app/reactnative/scripts/check-paystack-key.mjs`,
+blob `bebdcfc23`, read off `origin/main` with `git ls-tree` rather than from a local checkout — the
+checkout in `main/` sits on a main that predates `de0d6bad6`. What this list still genuinely needs an
+owner for: §6.1's SSH half, the rows in §6.2, the four `MONNIFY_*` deletes in §6.8, the CAC credential in
+§6.9, and the two dashboard questions in §6.4 and §6.7.
 
 1. **Read the two deployed key classes (read-only, masked).** `PAYSTACK_SECRET_KEY` on the Go
    service, and — because of D7 — the same name on `frontend-web-production-9259`. `railway` here
