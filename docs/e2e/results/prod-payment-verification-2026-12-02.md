@@ -33,7 +33,9 @@ report and `scripts/prod-payment-recheck.sh`. PR **#1224** `fix(finance): remove
 D8. **Both merged** — `c6cc15ed6` at 13:46:13Z and `0fa789ca1` at 13:58:37Z — and the web plane
 redeployed on both, so the cPanel 503 in §6.5 is closed (§7.3). D2's remaining blocker is
 unaffected by a merge: it is `contestantCount: 0`, a data gap (§6.2). D6's sandbox finding and D9
-are configuration and dashboard facts — no branch can carry them; they are §6.1–§6.8.
+are configuration and dashboard facts — no branch can carry them; they are §6.1–§6.8. **D10 is the one
+defect that could not have been found on 2026-12-02**: it shipped with #1247 on 2026-12-03, and §7.5 records
+how a false claim in this report ("neither ship carried a payment path") led to it.
 
 ## 0. What was and was not done
 
@@ -95,6 +97,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
+| 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -288,6 +291,110 @@ the other service to it. Ordering matters: fix this **before** the ₦1,000 auth
 (§6.6), because a charge that succeeds against the wrong integration looks like a success here and
 only shows up as an unverifiable transaction later.
 
+**D10 — #1247 shipped a live fee rail into production that this report never covered.** Found while
+correcting a false claim in §7.5 (that section now carries the measurement trail): the commit shipped
+`9cd0db709`, whose added lines mention Paystack 36× and wallet 98×. What the code does:
+
+- `backend/internal/business/charge.go:1-5` describes itself as "the module's single money primitive" — one
+  user-wallet debit carved into **two balanced ledger legs**, the CAC pass-through into `provider_clearing`
+  and Paymax's share into `paymax_revenue`, posted under separate idempotency keys (`IdemKey`,
+  `IdemKey+":platform"`, `charge.go:33-36`), after a tier-cap read
+  (`tiers.EnforceWalletDebitLimit`, `:100`) with `wallet.Debit → DebitGated` as the authority (`:107`, `:120`).
+- `backend/internal/business/handler.go:403-405` mounts that primitive behind **two** rails:
+  `POST /api/finance/business/:id/pay-fee` (wallet) and
+  `POST /api/finance/business/:id/pay-fee/paystack` + `…/paystack/verify`
+  (`PayFeePaystackInit` / `PayFeePaystackVerify`, `handler.go:148-178`). This is a Paystack rail this report's
+  board has never probed; the same config census also found
+  `FEATURE_TRANSPORT_PAYSTACK_CHECKOUT_ENABLED=true`, and §7 tests mobility initiate only as a *mounted*
+  control, never as a charge. **Both of these two are gated on the profile already being `name_reserved`**
+  (`service.go:257` wallet, `service.go:375` card), and `name_reserved` is written in exactly one place —
+  `service.go:234`, after `provider.ReserveName` returns successfully at `:221`. So a broken credential keeps a
+  merchant from ever *reaching* these two fees: they answer 409 `ErrConflict`, not a debit.
+- The rails that do take money before CAC answers are on the widened registry surface, mounted at
+  `handler_registry.go:40` and `:47`: `POST /api/finance/business/registry/purchases` and
+  `POST /api/finance/business/registry/tasks/:id/submit`. `registry_purchase.go:137` names its own order —
+  "price → charge → call → record" — and the code follows it: `s.post(...)` at `:184`, the row marked
+  `TaskPaid` at `:193`, and only then `runRail` → `dispatch` → the CAC call at `:217`. When that call fails the
+  comment at `:219-222` is explicit — "*Money is captured (decision 3 in the header)*" — the task is marked
+  `failed` and the debit stands. The application rail is the same shape: `registry_apply.go:448` posts the fee,
+  `:484` calls `v.BNRegister`, and a failure at `:486` runs `markFailed` without returning the money.
+- Pricing left the constants. `supabase/migrations/20272500000000_business_registry_prices.sql:44-47` and
+  `:81-83` seed `public.business_registry_prices` with ₦20,000 (Business Name) and ₦100,000 (LLC),
+  `platform_fee_kobo BETWEEN 0 AND price_kobo`, editable by any role holding `business.registry.pricing`
+  (`handler.go:428-432`). The migration header states that "the LLC rail debits our CAC wallet at
+  `POST /api/vas/llc/register` for a much larger amount than the BN rail" (`:10-11`) — so one merchant payment
+  can trigger a second, larger outbound debit on our own account.
+
+Whether production took that branch is readable without touching money, and I read it. The running container's
+boot line (`railway logs --service backend`, 2026-12-03 23:16:19) prints
+`[business] routes registered (provider=cac-vas, fallbackFeeKobo=1500000, fallbackPlatformFeeKobo=200000) ·
+pay-fee=wallet|paystack(init+verify) · prices=business_registry_prices [build:platform-fee]`.
+`provider=cac-vas` is the `httpProvider` (`cac.go:216`), **not** the fail-closed `disabledProvider`. That is
+worth saying out loud because `finance_routes.go:2996-2997` reads like the deployed state — "in production
+missing creds select the fail-closed disabledProvider (every call → 503)" — and it is the shape of the answer
+this report would have written without the log line. Production has a credential, so that branch was not taken.
+The rails are mounted, gated only by
+`FEATURE_BUSINESS_REGISTRY_ENABLED=true` (measured 23:51:26Z against the 134-key production set, 57 of them
+`FEATURE_*`, names and booleans only), and pointed at the real origin `https://vasapp.cac.gov.ng`: no
+`CAC_VAS_BASE_URL` is set, so `config.go:1010-1018` takes the production default.
+
+**The deployed credential is a corrupted copy of the one that works.** Measured 23:58:11Z, hashes compared and
+never printed (`058563c5388c…` vs `364d706f1d88…`): production's `CAC_VAS_API_KEY` is **61** characters, the
+local `backend/.env` `CAC_API_KEY` that `cac_vas_wire_test.go:249-256` measured as *accepted* by that same
+gateway is **60**, and **`deployed[0:60] == local` exactly** — the working key plus one appended character. The
+extra character is not whitespace (`deployed != deployed.strip()` is **false**), so `cac.go:197`'s
+`strings.TrimSpace` will not forgive it. Both values carry the same `$2a$10` header, which is why this is *not* a
+format finding: my first read of the bcrypt prefix as the anomaly was wrong, and the local accepted key has the
+identical prefix — a credential of that shape is what CAC issues here. The defect is length: a digest verifies
+by exact string, so the deployed value cannot be the credential the gateway accepted, and every provider call
+should answer `cac.go:161` `ErrUnauthorized` ("wrong key for this host").
+
+**What that produces is not silence, and my first draft of this entry said it wrong.** `wrapProvider`
+(`service.go:822-832`) folds anything that is not `ErrUnavailable` into `ErrProvider`, and `handler.go:76-77`
+renders `ErrProvider` as **502 `business registry provider error`** — so the free reads, the name check and the
+reserve all fail *loudly*, and the two `pay-fee` rails never get far enough to charge. The money-shaped failure
+mode this report keeps meeting — paid, not delivered — is real here, but it lives on the two charge-before-call
+rails above (`/registry/purchases`, `/registry/tasks/:id/submit`), where the debit is deliberately **not**
+conditional on the CAC call. The client there gets a 502 that names neither the cause nor the amount, and the
+wallet stays reduced.
+
+**Nobody has hit it yet, in the window I can see.** The same 120-line log window (23:16:19 → 23:44:21) carries
+**11** GIN hits under the business paths: **10 × 401**, **1 × 404**, all anonymous — no authenticated request
+has reached the rails since the deploy. That is a starting line for the fix, not an all-time census: Railway's
+log retention here is short, and §7.4 already records that the shipped app's users reach Go directly.
+
+Why this report cannot close it — and where it can. **Mounting is decodable anonymously**, because this engine
+discriminates: measured 23:54:42–23:55:05Z, `POST /api/finance/business/<nil-uuid>/pay-fee/paystack`,
+`…/paystack/verify` and `…/pay-fee` each answer **401 `missing bearer token`**, while
+`…/pay-fee/paystack/zz-nope` and `POST /api/finance/wallet/topup` answer
+**404 `No API route matches …`**. Two 404s in the same shape family are the control that keeps the 401 reading
+non-vacuous: 401 means a route *matched* and `finance.Use(middleware.RequireAuthContext…)` refused it before any
+handler ran, so no wallet was touched and no checkout was created. One caveat for anyone reusing 401 as an
+existence test under this prefix: `GET /api/finance/business/zz-not-a-route` also answers 401, because
+`GET /api/finance/business/:id` (`handler.go:411`) swallows it — param routes leak into the reading.
+The two charge-before-call rails are mounted too, measured the same way at 00:13:31–00:13:36Z (8 calls: the four
+401s, three 404s in this family, plus the `wallet/topup` control from the paragraph above — and every 404 body
+quoted rather than assumed): `POST /api/finance/business/registry/purchases`,
+`…/registry/tasks`, `…/registry/tasks/<nil-uuid>/submit`, `…/registry/tasks/<nil-uuid>/steps` each answer
+**401 `missing bearer token`**, while `POST …/registry/entity` (registered GET-only, `handler_registry.go:31`),
+`POST …/registry/purchases/zz-nope` and `POST …/registry/nope` answer **404 `No API route matches …`** — three
+404 controls in the family, one of which is a real path at the wrong verb.
+
+What anonymous probing **cannot** reach is the money: the captured amount, the two ledger legs, and what happens
+when CAC refuses after capture. But the credential question itself **has a zero-money authenticated test**, and it
+should be run first: the validation-plane reads are free by design (`handler_registry.go:30-38`, and
+`RegistryLookup` reaches CAC through the same `s.vas()` client), so one
+`GET /api/finance/business/registry/entity?rc=<any known RC>` with a member token answers the whole D10 credential
+claim — **502 `business registry provider error`** means the deployed key is refused, **200 or a 404 from
+`ErrNotFound`** means it works. No task row, no debit, no checkout.
+Then close the money from an authenticated session (or a staging account with funded wallet) by walking
+`GET /api/finance/business/pricing` →
+`POST …/:id/pay-fee/paystack` → `…/paystack/verify` and confirming three things: the captured amount equals the
+`business_registry_prices` row for that entity type and **not** the ₦15,000 fallback the boot line still
+carries; both ledger legs post and the wallet delta equals the merchant total; and a CAC failure *after*
+capture does not keep the money. Until then this rail belongs in the same open bucket as D9 — live,
+money-shaped, and unverified.
+
 **One thing the CI gates caught that this report did not.** #1222's first head went red on the
 required `frontend-web (regression + money + contract + tsc + lint)` lane and on
 `Visitor & Election CI / contract-check`, both for the same reason: `contract-check.mjs` walks
@@ -417,6 +524,44 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    four report `NOT SET`.
    Separately, the rows any past Monnify payout wrote still carry `provider='monnify'` and now fail
    closed (§4 D8) — that is a data reconciliation with the funds position in hand, not a merge.
+
+9. **Walk the CAC registry rails from an authenticated session (D10).** This is owner-side work for the same
+   reason row 17 is: anonymously the rails are provably *mounted* (401 against 404 controls, 23:55:02Z and
+   00:13:31–00:13:36Z) and the auth middleware stops there. But the walk has a **free first step**, and it comes
+   before anything that can move money: `GET /api/finance/business/registry/entity?rc=<known RC>` reaches CAC
+   through the same `s.vas()` client that every paid rail uses (`registry_lookup.go:98` → `:52-53`), and it posts
+   nothing. **502 `business registry provider error`** settles the credential question outright; **200**, or a 404
+   folded from `cac.ErrNotFound` by `registry_lookup.go:38-39`, clears it.
+   Then, in this order — `GET /api/finance/business/pricing` (read the live price list; compare it to the
+   `business_registry_prices` seed and to the ₦15,000 `fallbackFeeKobo` the boot line still carries), then the two
+   rails that **debit before they call CAC**: `POST /api/finance/business/registry/purchases` and
+   `POST /api/finance/business/registry/tasks/:id/submit`. Their own comments state the order and the consequence
+   (`registry_purchase.go:137`, `:219-222`; `registry_apply.go:448` then `:484`), so the pass/fail question on
+   those is not "did the debit happen" but whether a refused call leaves the merchant with a re-runnable task row
+   (`failed` + `last_error`) and a path to a refund. The `pay-fee` pair is the **safe** one and comes last: both
+   halves require `name_reserved` (`service.go:257`, `:375`), which only a successful CAC reserve writes
+   (`service.go:234`), so a dead key answers 409 there rather than taking money. Once the reserve works, walk
+   `POST /api/finance/business/:id/pay-fee/paystack` for a draft, pay the smallest live amount,
+   `POST …/pay-fee/paystack/verify`, and read back the wallet balance plus the two ledger legs
+   (`provider_clearing`, `paymax_revenue`). Do **not** substitute a probe of the
+   `/api/vas/**` rails: those debit the CAC wallet. The credential is the first thing to fix and it is a one-key
+   job: production's `CAC_VAS_API_KEY` is the 60-character key the wire test measured as gateway-accepted
+   **with one character appended** — `deployed[0:60] == local`, 61 vs 60, hashes `058563c5388c…` vs
+   `364d706f1d88…`, and no surrounding whitespace for `cac.go:197`'s `TrimSpace` to remove. Re-set it from the
+   same source the accepted key came from, piping the value on stdin so it never lands in a shell history line,
+   then read it back through §6 step 1's masked projector and expect **len=60**:
+
+   ```bash
+   # --skip-deploys keeps a credential fix from restarting the service that is taking payments;
+   # the value arrives on stdin, never on the command line.
+   printf '%s' "$CAC_KEY" | railway variable set CAC_VAS_API_KEY --stdin --skip-deploys \
+     --project e7dca861-3667-4d9a-8090-6d2f4d179ec2 --environment production --service backend
+   ```
+
+   Both `--stdin` and `--skip-deploys` are real 5.71.0 flags (`railway variable --help`, whose own example is
+   `echo "secret" | railway variable set API_KEY --stdin --skip-deploys --json`), and the key is positional. If
+   the intent was a rotated credential rather than a paste artifact, confirm with CAC/Oasis which value
+   production should hold — a shared 60-character prefix makes an independently issued key implausible.
 
 Reproduce any row of the scorecard, or the whole §7 re-check, with:
 
@@ -733,7 +878,7 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   **This is the bullet the deploy overtook.** Train `46919011753` shipped production at 16:22:25Z, and
   the live binary has reported a post-removal tree at every read since: `0b84626b4` at 02:13:22Z
   (`started_at 00:42:06Z`, `uptime_seconds 5476` — the two add up to the same minute), and
-  **`3609c35a1` at the newest read** — 16:53:14Z, `started_at 16:25:30Z`, `uptime_seconds 1637` — after
+  **`3609c35a1` at the newest read of that window** — 16:53:14Z, `started_at 16:25:30Z`, `uptime_seconds 1637` — after
   `5d00e9e2c` at 16:01:37Z (`started_at 12:16:00Z`, `uptime_seconds 13538`), with the Go host, the
   Railway BFF and the cPanel proxy reporting one commit at each read. `c6cc15ed6` is an ancestor
   of each (`0b84626b4` via `a3f958631`, `5d00e9e2c` and `3609c35a1` direct; `merge-base --is-ancestor`
@@ -755,8 +900,9 @@ service was running the `f3b5b4142` tree, and two things followed in opposite di
   no dues page (the scope finding below) and the mobile dues screen reached the invoice through a wallet
   top-up. **That second half is now closed in code** — PR #1234 made the mobile card rail charge the
   purchase directly through `onCard` (`squash a03ef02be`, 01:10:26Z), and `a03ef02be` is an ancestor of
-  the `3609c35a1` tree production runs, of `5d00e9e2c` before it, and of main's `92a967e32`
-  (`merge-base --is-ancestor` rc 0 for all three). What is *not* closed: the web plane still has no dues UI,
+  the `3609c35a1` tree production ran at that read, of `5d00e9e2c` before it, and of main's `92a967e32`
+  (`merge-base --is-ancestor` rc 0 for all three; §7.5 adds the current tip `9cd0db709`, which contains it
+  too). What is *not* closed: the web plane still has no dues UI,
   and no released build carries the fix, because the EAS lane has never run (§7.4) — so a handset on the
   store build still takes the top-up path. That last clause is now measured on the Expo side too, not just
   from CI logs: `docs/devops/mobile-eas-release.md` as of `92a967e32` records `update_groups = 0` on all
@@ -1168,11 +1314,130 @@ so mobile has no CI release lane; the sequence from §7.3 collapses to one remai
 owner-run EAS release against a build environment carrying the live `pk_live_…` (§6.4). Until then the
 direct charge is provable on the three hosts above and on the dev bundle, not on a store build.
 
-**What this leaves open, in the order it now blocks:** D7 (one Railway variable + redeploy, §6.3); D2,
-still data — re-measured at 00:33Z with a real active package id, `POST /api/v2/votes/paid/initiate`
+### 7.5 Two ships and three noops on the same rail (17:36Z → 23:37Z): production is on `9cd0db709`, and the job-count tell is now two-sided
+
+**This report's own landing printed the third `noop_docs_only`.** #1246 squash-merged as `40009be9d` at
+17:36:16Z — parent `92a967e32`, one file, blob `87eae4e47f736f5c5b5fcfb6d14b520c1ceef526` identical on the
+reviewed head and on main. The push started four runs: `Release` `47164298233`,
+`CI (Zero-Billing Optimized)` `47164298266` (`completed/success`), `security` `47164298276`
+(`completed/success`) and the cPanel deploy (`completed/skipped`) — and **no `CI — CLAUDE.md gates` run
+and no `integration-verify` run**, the two every code push in this window did start. The train closed `completed/success`
+with **10 jobs**, and its `release outcome (per environment)` job `144463846399` (17:42:01 → 17:42:08Z)
+carries the notice
+
+```
+40009be9d verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted
+```
+
+**Two code landings after it print the other half of the record.** #1245 (`47641867b`, merged 19:19:40Z)
+ran train `47183765265` — **22** jobs, outcome job `144567785282` — and #1247 (`9cd0db709`, merged
+22:45:56Z) ran `47220779792` — **22** jobs, outcome job `144679692075` (23:16:47 → 23:16:58Z). Both
+notices read `verdict=proceed development=shipped staging=shipped production=shipped`, and the legs back
+them: on `9cd0db709`, `migrate production database / supabase db push (production)` 23:12:19 → 23:13:00Z,
+`deploy Production (backend)` 23:13:05 → 23:16:32Z, `deploy Production (frontend-web)` → 23:15:08Z,
+`deploy Production (frontend-admin)` → 23:14:29Z, and three `smoke Production (…, true)` legs closed by
+23:16:44Z. §7.4 inferred the 10-vs-22 job census from the gate's skip behaviour ("a skipped matrix leg
+never expands"); it is now measured from both ends — three docs landings at 10 jobs / `not-attempted ×3`,
+two code landings at 22 jobs / `shipped ×3` — which is what makes the count a usable tell.
+
+**Production's tip is `9cd0db709`, read twice five minutes apart.** 23:20:25Z and 23:25:22Z, the Go host,
+`www.spotlightng.com` and the Railway BFF all answer
+
+```
+{"commit":"9cd0db709851153747e08b4053841aa02f60a89c","source":"ldflags","started_at":"2026-12-03T23:16:19Z"}
+```
+
+with `uptime_seconds` 246/250 then 565/567. One `started_at` across both reads means one restart in the
+window, and it is the one `deploy Production (backend)` finished at 23:16:32Z. This supersedes the
+`3609c35a1` reads above: those are snapshots of 16:53–17:23Z, not the tip.
+
+**Ask 3 re-proved on the new binary, with its denominators printed.**
+`git ls-tree -r --name-only <ref> -- backend | grep -ci monnify` is **0** at `9cd0db709` over **2,666**
+backend paths, **0** at `47641867b` over 2,644, **0** at `40009be9d` over 2,642, against **2** at the
+control `f3b5b4142` over 2,643. The path counts go in the same sentence as the hit counts because a
+`grep -c` of 0 over an empty selection reads exactly like the answer — the mistake §7.4's provenance row
+corrects. Content, not just filenames: `git grep -c monnify 9cd0db709 -- backend` lists **0 files**. Live
+on the shipped binary in the 23:25:22Z sweep: `POST /api/webhooks/monnify/go` → **404**
+`No API route matches POST /api/webhooks/monnify/go` while `POST /api/webhooks/paystack/go` → **401**, so
+the 404 remains a removed route rather than a dead app.
+
+**A 56-file + 13-file release, and the payment board moved one hunk.** `bash scripts/prod-payment-recheck.sh`
+at blob `7b96eeb11cabe61527b45d82d2cb9b82184f217a` — the same blob as the 17:23:27Z sweep — was run at
+23:20:25Z and 23:25:22Z: rc 0, 47 lines, empty stderr each time, and `diff -u` between the 17:23:27Z and
+23:20:25Z files yields **exactly one hunk**, the two build-identity lines (`3609c35a1` → `9cd0db709`).
+Between the two reads five minutes apart the only difference is `uptime_seconds`. Every verdict reproduced
+on the third distinct production build: restaurant initiate, estate dues initiate and estate dues status
+**401** on Go, www and the Railway BFF; the four mounted controls (mobility initiate, wallet topup,
+utility initiate, virtual accounts) **401**; three live packages — Starter/Supporter/Super Fan at
+10/50/100 votes and 1000/5000/10000 kobo; `paid/initiate` **404** `Vote package not found or inactive` for
+a nil package and **404** `Contestant not found` for a real active id; and the contest still serving
+`{'votingEnabled': True, 'freeVotingEnabled': False, 'contestantCount': 0, 'totalVotes': 0, 'isLive': True}`.
+**What the two ships carried is the CAC business-registry surface, and part of that surface takes money.**
+Both legs touched `backend/internal/business/*`, `backend/internal/provider/cac/*`, two new production
+migrations (`20272500000000_business_registry_prices.sql`, `20272500000001_business_registry_tasks.sql`) and
+registry UI. My first draft of this section asserted "neither ship carried a payment path", argued from
+`git diff --name-only <ship>^ <ship> | grep -Ei 'paystack|monnify|estate|restaurant|vote|wallet'` printing
+**0 lines** for both — and that grep reads *file paths*, not content, so it was the wrong instrument. Counting
+**added lines** instead: `47641867b` adds 1 line mentioning Paystack and 1 mentioning wallet, while
+`9cd0db709` (#1247) adds **36** Paystack and **98** wallet lines. No keyword path filter could match them
+because the files are `charge.go`, `handler.go`, `pricing.go`. That content is a new production money rail and
+it is recorded as **D10** and scored as row 21, which §7's board does not probe. What §7 does cover still holds: asks
+1–3 are acceptance-tested against three builds now (`0b84626b4`, `3609c35a1`, `9cd0db709`),
+not three reads of one, and `c6cc15ed6` / `a03ef02be` / `40009be9d` are each an ancestor of the tip
+(`merge-base --is-ancestor` rc 0).
+
+**D7 got the cleaner read it needed.** Railway BFF **500** `signature verification unavailable` against
+www **401** `invalid signature` at 23:25:22Z — with both front planes' `/api/v1/public/build` proxying the
+*same* Go commit `9cd0db709`. Earlier the differential could still be argued as a build skew between the
+two web deployments; it cannot be one now, which leaves §6.3's diagnosis (the Railway service's own
+`PAYSTACK_SECRET_KEY` absent, then a redeploy) as the only surviving cause.
+
+**Three mechanics worth carrying forward.**
+
+1. **A main-push `integration-verify` outlives the ship it verifies.** Run `47220779343` was created
+   22:46:00Z — the same push whose train shipped production at 23:16:19Z — and closed `completed/success`
+   only at **23:26:58Z**: 40m58s, four minutes after the deploy. A green `Release` run therefore does not
+   mean that commit's verify record has settled, which is why this report's merge rule tests
+   `actions/runs?event=push&branch=main` filtered to non-completed rather than the release run's own
+   status. Read 23:32:50Z that filter was empty — all eight push runs for `9cd0db709` completed.
+2. **The smoke job's fingerprint cannot date a web deploy, and I confirmed the blindness rather than
+   reading it as a result.** Both ships print `smoke Production (frontend-web, true, 1f6167e447e07a80)`,
+   and my own read at 23:34:43Z still returns `1f6167e447e07a80`; the admin leg's value did move, from the
+   pre-deploy `4affb141bc31041b` both trains printed to `4ca8e2aeedb27003`. That asymmetry is a property
+   of the probe: `scripts/ci/frontend-fingerprint.sh:23-29` hashes the chunk names referenced by **one
+   URL** (`release.yml:159` passes production web `/`, `:160` passes admin `/admin/login`), captured
+   **before** any deploy (`release.yml:143-146` says so in the step comment). #1247's web changes are in
+   `frontend-web/src/components/business/BusinessRegistryClient.tsx`, reached only through
+   `frontend-web/app/profile/page.tsx`, so a `/`-scoped digest cannot see them. I then tried to date the
+   bundle by content and that probe is blind too: the anonymous `/profile` response is an 18,378-byte
+   shell whose HTML references no `/_next/static/chunks/app/…` file at all, and none of its 12 JS chunks
+   contains `Could not load the registration fee` — the literal #1247 introduced (0 files at the parent, 1
+   at `9cd0db709`) — **nor** the older `'Opening Paystack…'` that predates it. A negative from a reader
+   that cannot see the component is not a finding, so the web-plane deploy stays recorded at the layer the
+   train reports it (`deploy Production (frontend-web)` success + its smoke leg) and not from bundle bytes.
+   An authenticated render of `/profile` — a logged-in browser session, which is owner-side work — is the
+   missing reader, and it is the same class of gap §7.4 records for store builds: what a client actually
+   mounts is only observable from a client session.
+3. **A deployed startup log line settles what a masked variable read cannot.** §7.2's variable projector answers
+   "is this key set, how long is it, what class is its prefix" — deliberately, because printing values is
+   forbidden. It cannot answer *which branch the code took*, and here the branch is the whole question: the same
+   credential set yields either a fail-closed `disabledProvider` (every registry call 503) or a live
+   `httpProvider` pointed at `https://vasapp.cac.gov.ng`. `railway logs --service backend` printed the deciding
+   line at 23:16:19 — `[business] routes registered (provider=cac-vas, fallbackFeeKobo=1500000,
+   fallbackPlatformFeeKobo=200000) …` — which is a value-free self-report of the mount. Two cautions the log
+   itself teaches: it is the *last boot's* line, so pair it with `/api/v1/public/build` before attributing it to
+   a commit, and 35 other modules print their own `routes registered` line, so grep the tag rather than the
+   phrase. Where a log is unavailable, the HTTP differential still works: invented 404 vs mounted 401, with the
+   invented path chosen in a shape no param route swallows (D10's `/:id` caveat).
+
+**What this leaves open, in the order it now blocks:** D7 (one Railway variable + redeploy, §6.3, re-read
+23:25:22Z on `9cd0db709` — §7.5); D2, still data — re-measured at 00:33Z with a real active package id,
+`POST /api/v2/votes/paid/initiate`
 returns **404 `Contestant not found`**, which is the config gate passing, so §6.2 is the only thing
 between Open Mic and taking money on the web plane; row 17, one authenticated ₦ charge and refund; the
-§6.8 credential delete, whose current state is the table above; §6.7 (D9's two `pk_live_…` values); and
-the mobile EAS release.
+§6.8 credential delete, whose current state is the table above — re-read 23:51:26Z, all four `MONNIFY_*`
+names are still set on production `backend` (key names and the 134-key denominator only, values not read);
+§6.7 (D9's two `pk_live_…` values); the mobile EAS release; and **D10**, the #1247 fee rails and their §6.9
+walk, which entered this list only when the paragraph above was corrected.
 
 
