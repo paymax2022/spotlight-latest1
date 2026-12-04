@@ -423,6 +423,13 @@ func (s *Service) InitiateBankTransfer(ctx context.Context, userID string, req B
 	if s.registry == nil {
 		return nil, ErrProviderUnavailable
 	}
+	// The preferred rail is written to bank_transfers.provider by the reserve
+	// below, so it has to be a name registry.ByName can resolve on the retry and
+	// webhook paths — otherwise the row is unroutable while its debit sits in
+	// suspense. Checked here, before the idempotency lookup touches the pool.
+	if !ProviderIsRoutable(s.registry.Names(), req.Provider) {
+		return nil, ErrUnknownProvider
+	}
 
 	// Idempotency replay — CALLER-SCOPED: only this user's prior transfer
 	// under the key short-circuits. Replaying on key alone would hand the
@@ -820,6 +827,10 @@ func (s *Service) InitiateBankToBank(ctx context.Context, userID string, req Ban
 	}
 	if s.registry == nil {
 		return nil, ErrProviderUnavailable
+	}
+	// Same rule as the wallet→bank rail: the name is persisted on the row.
+	if !ProviderIsRoutable(s.registry.Names(), req.Provider) {
+		return nil, ErrUnknownProvider
 	}
 
 	// Idempotency replay — caller-scoped (same rule as the wallet→bank rail):

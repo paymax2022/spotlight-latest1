@@ -73,6 +73,16 @@ var (
 	// sending the 4-digit fragment would wedge or misroute the payout, so the
 	// row stays held for manual reconciliation (409).
 	ErrPayoutAccountMissing = errors.New("transfers: full destination account number is not on file — held for reconciliation")
+	// ErrUnknownProvider — the request named a payout rail the registry does not
+	// have (400). This is a malformed request, not a lookup miss: bank_transfers
+	// has a CHECK that still admits the retired 'monnify' value and
+	// bank_transfer_recipients has no constraint on the column at all, so an
+	// unguarded write persists a rail nothing can route. A stored provider the
+	// registry cannot resolve makes service.go's payout re-fire refuse
+	// permanently, with the debit already parked in suspense. The contracts
+	// (openapi.yaml:3576, :3602) promise the API never writes such a value; this
+	// sentinel is how that promise is kept.
+	ErrUnknownProvider = errors.New("transfers: requested payment provider is not configured")
 )
 
 // errMap maps a money-path error to its acceptance-gate HTTP status (locked by
@@ -83,7 +93,7 @@ var errMap = httperr.New(http.StatusInternalServerError, // 500 — fail closed
 	httperr.R(http.StatusForbidden, tiers.ErrWalletDisabled, tiers.ErrDailyLimitExceeded),                                                                  // 403
 	httperr.R(http.StatusNotFound, ErrRecipientNotFound, ErrInvalidAccount),                                                                                // 404
 	httperr.R(http.StatusConflict, ErrAmbiguousRecipient, ErrIdempotencyKeyConflict, ErrPayoutLegInFlight, ErrPayoutAlreadyFired, ErrPayoutAccountMissing), // 409 — refuse, do not guess
-	httperr.R(http.StatusBadRequest, ErrMissingIdempotencyKey, ErrInvalidAmount, ErrInvalidAccountNumber),                                                  // 400
+	httperr.R(http.StatusBadRequest, ErrMissingIdempotencyKey, ErrInvalidAmount, ErrInvalidAccountNumber, ErrUnknownProvider),                              // 400
 	httperr.R(http.StatusForbidden, ErrPinNotSet, ErrPinInvalid),                                                                                           // 403
 	httperr.R(http.StatusBadRequest, ErrPinCurrentRequired),                                                                                                // 400 — malformed request, NOT a failed guess
 	httperr.R(http.StatusForbidden, ErrPinLocked),                                                                                                          // 403
@@ -135,6 +145,8 @@ func ErrorCode(err error) string {
 		return "pin_locked"
 	case errors.Is(err, ErrProviderUnavailable):
 		return "provider_unavailable"
+	case errors.Is(err, ErrUnknownProvider):
+		return "unknown_provider"
 	default:
 		return "internal_error"
 	}
@@ -168,6 +180,29 @@ func ValidateBankTransferRequest(req BankTransferRequest) error {
 		return ErrInvalidAccountNumber
 	}
 	return nil
+}
+
+// ProviderIsRoutable decides whether a caller-supplied rail name may be used and
+// therefore persisted. "" means "no preference — take the registry default" and is
+// always allowed, so the money rails keep working for every client that omits the
+// field. Any other spelling must be an exact match for a registered provider:
+// disbursement.failoverOrder skips names it does not know, so an unregistered
+// preferred rail does not fail the payout — it silently mislabels it. That is why
+// the name is refused at the door instead of being normalized away.
+//
+// The comparison is deliberately strict (no TrimSpace, no EqualFold): a value
+// written to the column has to round-trip back through registry.ByName on the
+// payout and webhook paths, and a stored ' Paystack' would not.
+func ProviderIsRoutable(registered []string, preferred string) bool {
+	if preferred == "" {
+		return true
+	}
+	for _, name := range registered {
+		if name == preferred {
+			return true
+		}
+	}
+	return false
 }
 
 // looksLikeNUBAN does the cheap structural check (10 numeric digits). Full
