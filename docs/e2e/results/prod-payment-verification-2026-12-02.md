@@ -697,6 +697,33 @@ probe POST "$GO/api/finance/restaurant/00000000-0000-4000-8000-000000000000/orde
 # 401 = mounted (flag ON); 404 = OFF
 ```
 
+10. **Three ship-path decisions §7.14 surfaced, none of them mine to fire.**
+
+    (a) **Land #1257 or not.** One value, `_reusable-frontend-web.yml:36` `'20'` → `'22'`. Nothing
+    production-facing changes; the only effect is that a red frontend-web suite prints its failure
+    reason instead of `TypeError: Map.groupBy is not a function`, because vitest 5.1's
+    `formatErrorAttempts` calls that method unconditionally and Node 20 does not have it. The exit
+    code — and therefore the gate — behaves identically today; only the diagnosis is missing.
+
+    (b) **Whether the mirror should carry more than `frontend-web/`.** `paymax2022/spotlight-latest`
+    holds **314 of main's 768** `supabase/migrations` files (its tree API answers `truncated=false`), and
+    its gates were red on both merges checked — `02d90e74e` and `9b0f00bb3` — while
+    `Deploy to Namecheap cPanel (SSH)` kept succeeding (03:18:29Z for `a31ccdf63`, 02:00:32Z for
+    `9b0f00bb3`). §7.14 resolves each red lane to its own cause, and only one of the three is the sync
+    scope: `Money invariants` is the missing `supabase/` file; `Migrations apply cleanly (real Postgres)`
+    is that repo's own `integration-verify.yml:24` still declaring `image: postgres:16`, which cannot
+    satisfy `CREATE EXTENSION postgis`; and the Redocly lane is its copy of
+    `_reusable-openapi-validate.yml:23,37` still linting all 46 contract files instead of the six this
+    repo whitelisted. Either carry `supabase/` plus those two workflow files across, or write into
+    `docs/devops/deployment-matrix.md` that the mirror's CI lanes are non-authoritative — right now a
+    reader can watch two red lanes and a green deploy on the same commit and cannot tell which one to
+    trust.
+
+    (c) **Do not relax `account-plane.spec.ts` to tolerate a missing migration.** Its third read is a
+    root-level SQL file on purpose: the guard exists to fail loudly when the wallet-plane migration and
+    the code disagree. Making it skip when the file is absent would turn a money-plane contract into a
+    no-op on precisely the plane where nobody runs it.
+
 
 ## 7. Post-fix re-verification (2026-12-02 ~12:20–12:35 UTC)
 
@@ -2122,9 +2149,11 @@ carried #1256's bytes:
 | `integration-verify` | 47257806732 | failure |
 
 The bytes reached the host **while the mirror's own gates were red**, and that is not a
-one-off: the previous merge `9b0f00bb3` (runs 47247645538 and 47247645539) failed the same
-two lanes. So the red is not caused by #1256, and `deploy-cpanel.yml` does not gate on
-those jobs. Failing steps, verbatim from `/jobs`:
+one-off: the previous merge `9b0f00bb3` failed the same three lanes — runs 47247645538 printed
+`Money invariants (ledger / idempotency / limits)` and `OpenAPI structural validation (Redocly)` as its
+failing steps, run 47247645539 printed `Migrations apply cleanly (real Postgres)`. So the red is not
+caused by #1256, and `deploy-cpanel.yml` does not gate on those jobs. Failing steps, verbatim from
+`/jobs` on `02d90e74e`:
 
 - `frontend-web (regression + money + contract + tsc + lint) / verify` → step `Money invariants (ledger / idempotency / limits)`
 - `openapi (validate all contracts) / validate` → step `OpenAPI structural validation (Redocly)`
@@ -2166,12 +2195,38 @@ Four measurements turn that into a cause:
    `2.119.2` at `required: { node: '>=22.0.0' }` — the client that reaches the money database. The CI
    Node is below its own dependency's declared floor.
 
+**The other two lanes have their own causes, and neither is the sync scope.** Both are workflow files
+the mirror has not taken, and each is proven against this repo's copy of the same file:
+
+- `integration-verify / verify` → `Migrations apply cleanly (real Postgres)` stops inside the first
+  migration: `psql:supabase/migrations/20260101000000_enable_extensions.sql:17: ERROR: extension
+  "postgis" is not available`, then `##[error]Process completed with exit code 2.` (job 144789443619,
+  36,750 b). That migration file **is** one of the mirror's 314, so it is not a missing-file failure.
+  Its `integration-verify.yml:24` declares `image: postgres:16`; this repo deleted that `services:`
+  block and starts `postgis/postgis:17-3.4` from a retried step instead (`integration-verify.yml:62`),
+  and this repo's own comment at `:57-59` states the rule the mirror is breaking: "the very first
+  migration … runs CREATE EXTENSION postgis, which a plain postgres image can't satisfy."
+- `openapi (validate all contracts) / validate` → `OpenAPI structural validation (Redocly)` (job
+  144789443818, 125,465 b) prints `❌ Validation failed with 8 errors and 2 warnings.` for
+  `contracts/transfers.openapi.yaml` and `❌ Validation failed with 1 error and 6 warnings.` for
+  `contracts/voting.openapi.yaml`. The mirror lints `files=(contracts/*.yaml contracts/*.yml)` wholesale
+  — its `_reusable-openapi-validate.yml:23` and `:37`. This repo narrowed the same loop to a documented
+  six-file whitelist on 2026-12-02 (`openapi.yaml`, `voting`, `estate`, `restaurant`, `doctor`,
+  `associations`), whose header already records the size of the rest: "measured 2026-12-02 with this
+  pinned CLI, 26 of the 46 yaml files under `contracts/` fail `redocly lint`". `transfers` is not in
+  that set at all, and main's `voting.openapi.yaml` is a newer blob than the mirror's (`b87dd565d` vs
+  `2fee3773f`), which is why the lane is green here on the very content the mirror rejects:
+  `openapi (validate all contracts)` is `completed/success` in run 47257754533 at `de0d6bad6`.
+
+So the split is one lane out of sync scope (money), two out of stale workflow files (migrations,
+Redocly), and zero out of #1256.
+
 **What this does to the claims above it.** §7.13's hop (a) stands, and is now built on the new file
 rather than an edited one: at 03:23:36Z `payment-provider.ts 752e26143`,
 `free-vote.service.ts d4caf0e51` and `payment-provider-contract.spec.ts 8f6764d22` each match the
 mirror blob-for-blob, and the first cannot have matched anything before #1256, so the equality is not
 vacuous. What hop (a) does **not** buy is verification: the cPanel leg fires off `deploy-cpanel.yml`
-irrespective of the mirror's gates, which are red on every merge and one of them technically
+irrespective of the mirror's gates, which are red on both merges checked and one of them technically
 unreadable. The risk this leaves in *our* lanes is not a false green — the exit code survives, the log
 ends `Process completed with exit code 1` — it is a false **mystery**: if a money suite ever failed to
 collect here, this section would be reading `Unhandled Error` and nothing else.
@@ -2184,10 +2239,14 @@ outside `.github/` asserts on `node-version`. It is **not landed**: 29 rollup ch
 at 03:30:59Z, and landing anything on `main` while `de0d6bad6`'s train is mid-flight cancels that CI
 (§7.7), so it waits for the same settle as #1253.
 
-**Left alone on purpose.** Three options are open and all three are the owner's call, not mine: widen
-`sync-frontend-web.yml` so the mirror carries `supabase/` (and `contracts/`, which is what the Redocly
-step needs); move the mirror's own workflows to Node 22; or make `account-plane.spec.ts` tolerate an
-absent migration — the last of which is the wrong fix, because that guard exists to fail loudly.
+**Left alone on purpose.** Three options are open and all three are the owner's call, not mine. Widening
+the sync — `sync-frontend-web.yml` takes only `source/frontend-web/` (rsync into `destination/`, then
+`git add -A` limited to that path), so the mirror's `supabase/` and its own `.github/workflows/` are
+hand-maintained there:
+carrying `supabase/` fixes the money lane, and copying this repo's `integration-verify.yml` and
+`_reusable-openapi-validate.yml` across fixes the other two. Moving the mirror's own Node pin to 22, or
+landing #1257 here and letting the next manual copy carry it. Or making `account-plane.spec.ts` tolerate
+an absent migration — the last of which is the wrong fix, because that guard exists to fail loudly.
 
 **Two reads that go with this section.** The anonymous board re-run at 03:20:49Z printed
 `paymentProvider='paystack'@votingSettings`, `paidVotingEnabled=True`, `contestantCount=0` and
