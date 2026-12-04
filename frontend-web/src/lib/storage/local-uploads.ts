@@ -5,6 +5,15 @@
 // work end-to-end without any cloud credentials. Files live outside the repo in
 // `~/.spotlight/registration-uploads/<key>` by default so OS temp cleanup cannot
 // invalidate persisted upload URLs. `LOCAL_UPLOAD_DIR` can override that root.
+//
+// A key becomes a real filesystem path here, so this module owns the containment
+// contract: `resolveLocalPath` rejects empty, oversized, absolute, NUL-bearing and
+// `..`-bearing keys and requires the result to be strictly inside the root, and
+// `assertOnDiskContainment` re-proves the same thing against `fs.realpath` so a
+// symlink placed inside the root cannot read or overwrite disk outside it. Callers
+// add their own prefix allow-list (`registration/`, `crowdfunding/covers/`,
+// `openmic-beats/`); this module deliberately does not know those names, so any new
+// caller is contained even if it forgets to check a prefix.
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
@@ -30,15 +39,81 @@ export function getLocalUploadRoot(): string {
   return process.env.LOCAL_UPLOAD_DIR || path.join(os.homedir(), '.spotlight', 'registration-uploads');
 }
 
-// Resolve a key to an absolute path, refusing anything that escapes the root.
+// A key is a server-built, slash-separated object name (`registration/<userId>/<uuid>.jpg`).
+// Anything longer than this is not an upload key we ever minted.
+const MAX_UPLOAD_KEY_LENGTH = 1024;
+
+function invalidKey(): never {
+  throw new Error('Invalid upload key');
+}
+
+/**
+ * Is `target` strictly *below* `root`?
+ *
+ * Strict, not `>=`: the previous guard accepted `target === absoluteRoot`, so a key
+ * of `''` or `'.'` reached the filesystem as the root directory itself and the write
+ * path then operated on `path.dirname(root)` — the parent of the sandbox.
+ */
+function isInsideRoot(target: string, absoluteRoot: string): boolean {
+  const rootWithSep = absoluteRoot.endsWith(path.sep) ? absoluteRoot : absoluteRoot + path.sep;
+  return target.length >= rootWithSep.length && target.startsWith(rootWithSep);
+}
+
+/**
+ * Resolve a key to an absolute path, refusing anything that escapes the root.
+ *
+ * Three layers, because this is the one place an upload key becomes a filesystem
+ * path and every caller already has to remember to check the prefix:
+ *   1. shape — non-empty, bounded, no NUL, not absolute, no leading `~`, no drive spec;
+ *   2. segments — no `..` (and no `.`) as its own path segment;
+ *   3. containment — after normalisation the result must be strictly inside the root.
+ * Layer 3 alone was the old guard. It is correct for the strings `path.resolve`
+ * understands, but it accepted the root itself and it cannot see a symlink, which
+ * `assertOnDiskContainment` handles.
+ */
 function resolveLocalPath(key: string, root = getLocalUploadRoot()): string {
+  if (typeof key !== 'string' || key.length === 0 || key.length > MAX_UPLOAD_KEY_LENGTH) invalidKey();
+  if (key.includes('\0')) invalidKey();
+  // Only a leading `~` is an expansion risk; a tilde inside a generated slug must stay legal.
+  if (key === '~' || key.startsWith('~/') || path.isAbsolute(key) || /^[a-zA-Z]:[\\/]/.test(key)) invalidKey();
+  if (key.split('/').some((segment) => segment === '..' || segment === '.')) invalidKey();
   const absoluteRoot = path.resolve(root);
   const target = path.resolve(absoluteRoot, key);
-  const rootWithSep = absoluteRoot.endsWith(path.sep) ? absoluteRoot : absoluteRoot + path.sep;
-  if (target !== absoluteRoot && !target.startsWith(rootWithSep)) {
-    throw new Error('Invalid upload key');
-  }
+  if (!isInsideRoot(target, absoluteRoot)) invalidKey();
   return target;
+}
+
+/**
+ * Re-check containment against the real filesystem, not the string.
+ *
+ * A lexical guard cannot see a symlink, and the root is a developer-writable
+ * directory that survives across runs: one link placed inside it points every read
+ * and write at any path the process can reach. Walking up to the deepest component
+ * that exists and comparing `fs.realpath` output against the *real* root covers both
+ * directions of the usual false positive — the link is followed on each side, so a
+ * legitimate root under `/tmp` → `/private/tmp` (macOS) still compares equal.
+ *
+ * A component that does not exist yet cannot escape anywhere, which is what makes
+ * this usable on the write path.
+ */
+async function assertOnDiskContainment(target: string, absoluteRoot: string): Promise<boolean> {
+  let realRoot: string;
+  try {
+    realRoot = await fs.realpath(absoluteRoot);
+  } catch {
+    return true; // the root itself is absent: nothing below it exists to escape from
+  }
+  let probe = target;
+  for (;;) {
+    try {
+      const real = await fs.realpath(probe);
+      return real === realRoot || isInsideRoot(real, realRoot);
+    } catch {
+      const parent = path.dirname(probe);
+      if (parent === probe) return true;
+      probe = parent;
+    }
+  }
 }
 
 export function contentTypeForKey(key: string): string {
@@ -49,6 +124,7 @@ export function contentTypeForKey(key: string): string {
 export async function saveLocalUpload(key: string, buffer: Buffer): Promise<void> {
   const root = path.resolve(getLocalUploadRoot());
   const target = resolveLocalPath(key);
+  if (!(await assertOnDiskContainment(target, root))) invalidKey();
   await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
   if (!process.env.LOCAL_UPLOAD_DIR) {
     await fs.chmod(root, 0o700);
@@ -60,6 +136,8 @@ export async function saveLocalUpload(key: string, buffer: Buffer): Promise<void
 
 async function isFile(target: string): Promise<boolean> {
   try {
+    // codeql[js/path-injection] `target` is produced by resolveLocalPath + assertOnDiskContainment,
+    // which reject absolute keys, `..` segments and any path whose realpath leaves the upload root.
     return (await fs.stat(target)).isFile();
   } catch {
     return false;
@@ -94,12 +172,19 @@ function candidateRoots(): string[] {
  */
 async function promoteToDurableRoot(key: string, source: string): Promise<void> {
   const target = resolveLocalPath(key);
+  const durableRoot = path.resolve(getLocalUploadRoot());
+  if (!(await assertOnDiskContainment(target, durableRoot))) return;
   try {
     const dir = path.dirname(target);
+    // codeql[js/path-injection] dir is derived from resolveLocalPath + assertOnDiskContainment
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    await fs.chmod(path.resolve(getLocalUploadRoot()), 0o700);
+    // codeql[js/path-injection] durableRoot is configuration (LOCAL_UPLOAD_DIR / homedir), not a key
+    await fs.chmod(durableRoot, 0o700);
+    // codeql[js/path-injection] see the mkdir guard above
     await fs.chmod(dir, 0o700);
+    // codeql[js/path-injection] `source` is a path resolveStoredPath already proved is a file inside a candidate root
     await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
+    // codeql[js/path-injection] see the mkdir guard above
     await fs.chmod(target, 0o600);
   } catch {
     /* already promoted, raced with another request, or not writable — the read below still works */
@@ -126,6 +211,10 @@ async function resolveStoredPath(key: string): Promise<{ file: string } | null> 
       return null; // a key that escapes the root is invalid, not misplaced
     }
     if (await isFile(target)) {
+      // A name that exists is not automatically ours: if it is a symlink whose
+      // target sits outside the candidate root, serving it would read arbitrary
+      // disk. Treat that exactly like the invalid key it is.
+      if (!(await assertOnDiskContainment(target, candidate))) return null;
       if (candidate !== root) await promoteToDurableRoot(key, target);
       return { file: target };
     }
@@ -153,6 +242,8 @@ export async function statLocalUpload(key: string): Promise<{ sizeBytes: number 
   const found = await resolveStoredPath(key);
   if (!found) return null;
   try {
+    // codeql[js/path-injection] found.file comes from resolveStoredPath, which rejects keys that
+    // leave the root and re-checks the resolved path with fs.realpath before returning it
     return { sizeBytes: (await fs.stat(found.file)).size };
   } catch {
     return null;

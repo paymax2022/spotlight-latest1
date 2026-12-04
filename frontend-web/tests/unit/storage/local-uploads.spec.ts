@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getLocalUploadRoot, readLocalUpload, readLocalUploadRange, saveLocalUpload, statLocalUpload } from '../../../src/lib/storage/local-uploads';
@@ -92,5 +92,89 @@ describe('local upload storage', () => {
     // again the next time the OS or the container cleans up.
     await expect(readFile(path.join(home, '.spotlight', 'registration-uploads', key)))
       .resolves.toEqual(Buffer.alloc(1234, 9));
+  });
+});
+
+// Why a whole block exists for one function: `resolveLocalPath` is the only thing
+// between a URL path segment and `fs.writeFile`, and eight CodeQL path-injection
+// alerts sat on this file because nothing proved the guard worked. Every key below is
+// one the retrieval routes actually receive (`app/api/*/uploads/[fileKey]` base64url-
+// decodes the segment and hands it straight here), and the assertion is the contract:
+// refuse, do not write, do not read, do not leak existence.
+describe('local upload key containment', () => {
+  async function rootWithSecretOutside(): Promise<{ root: string; secret: string }> {
+    const base = await makeTempRoot();
+    const root = path.join(base, 'uploads');
+    const secret = path.join(base, 'outside-the-root.txt');
+    vi.stubEnv('LOCAL_UPLOAD_DIR', root);
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    await writeFile(secret, Buffer.from('do-not-read'), { mode: 0o600 });
+    tempRoots.push(root);
+    return { root, secret };
+  }
+
+  const rejectedKeys = [
+    ['parent escape', '../outside.txt'],
+    ['nested parent escape', 'registration/../../outside.txt'],
+    ['absolute path', '/etc/passwd'],
+    ['home-relative', '~/outside.txt'],
+    ['windows drive', 'C:\\outside\\secret.txt'],
+    ['NUL byte', 'registration/x\0.jpg'],
+    ['empty key', ''],
+    ['current directory', '.'],
+    ['parent directory', '..'],
+    ['over-long key', `registration/${'a'.repeat(2000)}.jpg`],
+  ] as const;
+
+  it.each(rejectedKeys)('refuses to write a %s', async (_label, key) => {
+    const { root } = await rootWithSecretOutside();
+    await expect(saveLocalUpload(key, Buffer.from('payload'))).rejects.toThrow('Invalid upload key');
+    expect(await readFile(path.join(root, 'outside.txt')).catch(() => null)).toBeNull();
+  });
+
+  it.each(rejectedKeys)('refuses to read a %s', async (_label, key) => {
+    await rootWithSecretOutside();
+    await expect(readLocalUpload(key)).resolves.toBeNull();
+    await expect(statLocalUpload(key)).resolves.toBeNull();
+    await expect(readLocalUploadRange(key, { start: 0, end: 10 })).resolves.toBeNull();
+  });
+
+  it('a root-equal key never reaches the parent directory of the sandbox', async () => {
+    // The old guard allowed `target === absoluteRoot`, so `.` resolved to the root
+    // itself and the write path then chmod'ed and tried to write `path.dirname(root)`.
+    const { root } = await rootWithSecretOutside();
+    await expect(saveLocalUpload('.', Buffer.from('payload'))).rejects.toThrow('Invalid upload key');
+    await expect(saveLocalUpload('', Buffer.from('payload'))).rejects.toThrow('Invalid upload key');
+    expect(await stat(path.dirname(root)).then((s) => s.isDirectory())).toBe(true);
+  });
+
+  it('refuses an object whose path leaves the root through a symlink', async () => {
+    const { root, secret } = await rootWithSecretOutside();
+    const linkedDir = path.join(root, 'registration', 'user-1');
+    await mkdir(linkedDir, { recursive: true, mode: 0o700 });
+    await symlink(path.dirname(secret), path.join(root, 'registration', 'escape'));
+    const key = 'registration/escape/outside-the-root.txt';
+
+    await expect(readLocalUpload(key)).resolves.toBeNull();
+    await expect(statLocalUpload(key)).resolves.toBeNull();
+    await expect(saveLocalUpload(key, Buffer.from('overwrite'))).rejects.toThrow('Invalid upload key');
+    expect(await readFile(secret)).toEqual(Buffer.from('do-not-read'));
+  });
+
+  it('still serves an ordinary nested key, and one whose root is reached through a symlink', async () => {
+    const base = await makeTempRoot();
+    const realRoot = path.join(base, 'real-uploads');
+    await mkdir(realRoot, { recursive: true, mode: 0o700 });
+    const linkedRoot = path.join(base, 'linked-uploads');
+    await symlink(realRoot, linkedRoot);
+    vi.stubEnv('LOCAL_UPLOAD_DIR', linkedRoot);
+
+    const key = 'registration/user-2/8f4c1d2a-0000-4000-8000-000000000001.jpg';
+    await saveLocalUpload(key, Buffer.from('photo'));
+    await expect(readLocalUpload(key)).resolves.toEqual(Buffer.from('photo'));
+    await expect(statLocalUpload(key)).resolves.toEqual({ sizeBytes: 5 });
+    // Written through the symlinked root, found under the real one — containment
+    // compares realpath against realpath, so this must not regress into a 404.
+    expect(await readFile(path.join(realRoot, key))).toEqual(Buffer.from('photo'));
   });
 });
