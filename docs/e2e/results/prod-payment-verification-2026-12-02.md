@@ -3245,8 +3245,64 @@ verdict rather than a cancellation — but the mechanism was wrong, and a report
 should say so in the file rather than only in a body. That sentence is corrected above, in place.
 
 **What this settles.** The report is now the artifact on `main`, not a branch: §7.8–§7.20, scorecard rows 23–25 and
-D12/D13 are the repository's record of this arc, and the four `noop_docs_only` trains are why keeping that record
-current costs Actions minutes but never production churn. **What it does not settle.** Nothing that #1253 could
+D12/D13 are the repository's record of this arc, and the `noop_docs_only` trains recorded in §7.4, §7.5, §7.21 and
+§7.22 are why keeping that record current costs Actions minutes but never production churn. **What it does not settle.** Nothing that #1253 could
 settle: #1259 still waits on your word, §6.2's enrolment, §6.3/D7's secret, §6.8's seven variables, §6.9's CAC
 credential, §6.4's live key and §6.7/D9's dashboard reconciliation are all owner-side, and row 17 (one real charge
 credited) is still ⛔ not proven.
+
+### 7.22 The correction branch printed the fifth `noop_docs_only`; the ordinal is dated, because the next docs landing would otherwise refute it (07:13Z → 07:20Z)
+
+**The merge.** #1260 — one markdown file, `+91 / −2`, parent `bfd161c27` — squash-merged as
+`868f01ff08417855e557676044665309beeb146a` at **07:13:32Z**, `mergedBy specng-patrick`, under the same guards §7.21
+lists: live `head.sha` equal to the reviewed `d65b56d4b`, 14 required contexts on `main`, two identical check censuses
+(46 rows = 30 `success` + 16 `skipped`, `non-green lanes: [none]`), `mergeable_state: clean`, and a per-path blob
+proof. Read again independently at 07:25:06Z, twelve minutes after the write: `origin/main` answers `868f01ff0…`, and
+this file's blob on that tip is `4697ec5e3a1d2b77a88adebfc7db295415f7db0f` at 292,544 bytes. Which is also why the
+sentence ending §7.21 no longer says "four": a rule that fires on every `docs/**`-only landing counts four and then
+makes five itself. Every ordinal below is therefore a dated observation, not a total.
+
+**The train, stated from the run rather than predicted from it.** The push started exactly four runs —
+`Release (main → development, staging, production)` `47287493225`, `CI (Zero-Billing Optimized)` `47287493146`,
+`security` `47287493273`, and `Deploy to Namecheap cPanel (SSH)` `47287493246` `completed/skipped` — and the train
+closed `completed/success`, first read as completed at 07:19:58Z, with **10 job rows: 2 `success`, 8 `skipped`**. The
+eight skips are the six matrix legs (`deploy` and `smoke` × development/staging/production, which never expand once
+skipped) and both `migrate … database` lanes. The survivors are `release gate (CI green for this commit)` job
+`144887594691` (14,569 log bytes), printing
+
+```
+### Release gate: **noop_docs_only**
+- reason: no .github/workflows/ci.yml run because all 1 file(s) this commit changed sit inside its own
+  paths-ignore ['**.md', 'docs/**']: `docs/e2e/results/prod-payment-verification-2026-12-02.md`.
+  Nothing to build, nothing to deploy.
+```
+
+and `release outcome (per environment)` job `144890070047` (07:19:17Z → 07:19:28Z) annotated
+
+```
+868f01ff0 verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted
+```
+
+Merge to close is under 6 m 26 s; the outcome job is 11 s of it, and §7.21's 5 m 30 s gate is the same arm measured
+once more. The runner's `warning: Node.js 20 is deprecated … actions/checkout@v4 …` line again sits *above* the
+`notice:` verdict in that annotation list, so anchoring on `notice:` stays the correct read. Unlike #1253, #1260's PR
+body asserted this shape from §7.21's measurement instead of from a trigger YAML with no `paths:` key — and the
+measurement held, which is the only kind of forecast this rail deserves.
+
+**Nothing restarted.** `/api/v1/public/build`, read at 07:20:14Z:
+
+| host | commit | `started_at` | uptime |
+|---|---|---|---|
+| `backend-development-502c` | `45a9a181f` | 05:51:12Z (unchanged) | 5,343 s |
+| `backend-staging-new` | `45a9a181f` | 05:51:42Z (unchanged) | 5,314 s |
+| `backend-production-1b33d` | `45a9a181f` | 05:56:19Z (unchanged) | 5,037 s |
+| `www.spotlightng.com` (proxied) | `45a9a181f` | 05:56:19Z (unchanged) | 5,043 s |
+
+Four hosts, one commit, and the same four process starts §7.20 caught — the staging answer still `"source":"env"`
+while development and production answer `"source":"ldflags"`. `bash scripts/prod-payment-recheck.sh` at 07:20Z:
+`rc 0`, 8,062 bytes, 66 lines, 31 `OK`, 23 `401` rows (24 lines contain `401`; one is the `###` legend), **0 `DIFF`**.
+Diffed against §7.20's 05:57:14Z capture and against §7.21's 06:42Z capture, the movers are the same two `public/build`
+rows and only their `uptime_seconds`: GO 55 → 5,044 and WWW 56 → 5,045 against the earlier file, 2,785 → 5,044 and
+2,786 → 5,045 against the later one. Five docs landings, zero production events, four
+unchanged containers: the rail's behaviour is now a pattern with five independent observations, and that is the reason
+to keep correcting this file cheaply rather than leaving it confidently wrong.
