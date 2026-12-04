@@ -591,8 +591,9 @@ checkout in `main/` sits on a main that predates `de0d6bad6`. What this list sti
 owner for: §6.1's SSH half, the rows in §6.2, the `MONNIFY_*` deletes in §6.8 — **seven** names in that loop since
 §7.19's 05:38Z re-measure (the four `MONNIFY_*` plus `MAPLERAD_PUBLIC_KEY`, `MAPLERAD_SECRET_KEY`, and
 production-backend's `MAPLERAD_PROD`), so an owner working from the four-key sentence below would leave three live
-credentials behind — the CAC credential in §6.9, the two dashboard questions in §6.4 and §6.7, and since §7.17–§7.18
-the merge of #1259, which is what closes row 25's `prod`-lineage half of D13.
+credentials behind — the CAC credential in §6.9, the two dashboard questions in §6.4 and §6.7, and the merge of #1259
+(filed in §7.18, re-scoped in §7.19, still awaiting its merge per §7.21), which is what closes row 25's `prod`-lineage
+half of D13.
 
 1. **Read the two deployed key classes (read-only, masked).** `PAYSTACK_SECRET_KEY` on the Go
    service, and — because of D7 — the same name on `frontend-web-production-9259`. `railway` here
@@ -3306,6 +3307,8 @@ while development and production answer `"source":"ldflags"`. `bash scripts/prod
 `rc 0`, 8,062 bytes, 66 lines, 31 `OK`, 23 `401` rows (24 lines contain `401`; one is the `###` legend), **0 `DIFF`**.
 Diffed against §7.20's 05:57:14Z capture and against §7.21's 06:42Z capture, the movers are the same two `public/build`
 rows and only their `uptime_seconds`: GO 55 → 5,044 and WWW 56 → 5,045 against the earlier file, 2,785 → 5,044 and
-2,786 → 5,045 against the later one. Five docs landings, zero production events, four
-unchanged containers: the rail's behaviour is now a pattern with five independent observations, and that is the reason
-to keep correcting this file cheaply rather than leaving it confidently wrong.
+2,786 → 5,045 against the later one. Five noop instances measured up to 07:20Z — `3a4625f21` and `92a967e32` (§7.4),
+`40009be9d` (§7.5), `bfd161c27` (§7.21) and `868f01ff0` (this section) — zero production events in any of them, and the
+same four containers still running: the rail's behaviour is a pattern with five dated observations, and a sixth landing
+would extend that list rather than refute it, which is the whole reason the sentence ends at a timestamp instead of at
+"all". Keeping this file cheaply correct is what those five measurements bought.
