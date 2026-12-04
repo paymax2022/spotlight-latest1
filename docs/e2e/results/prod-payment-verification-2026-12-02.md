@@ -2004,4 +2004,51 @@ revealing either. The consequence is unchanged from §4/D9 and is a business one
 the BFF lands in a different merchant account from the one the Go backend reconciles against, so the settlement
 reconciliation has to be run across both integrations before §6.3 can be called closed.
 
+### 7.12 What still *names* a rail at `715e2a7ea`, bucketed — so "Monnify removed from the codebase" can be audited (03:10Z → 03:11Z)
+
+The removal ask was "remove Monnify from the codebase". A reader who runs `git grep -i monnify` on the head of #1256
+finds hits and is right to doubt the sentence, so the three rail words were censused over non-test source and every hit
+put in one of six buckets. The point of bucketing is that "gone" does not mean "zero grep hits"; it means **no adapter,
+no route, no writer, no runtime branch**, and that is checkable per hit.
+
+```bash
+# from any checkout; run against the PR head, not the working tree
+git grep -in -E 'monnify|flutterwave|squad' 715e2a7ea -- '*.ts' '*.tsx' '*.go' '*.yaml' '*.sql' \
+  | grep -vE '(test|spec|__tests__|/tests/)'
+# and the writer question, which is the one that actually matters:
+git grep -n -E "(provider|Provider)[^=]{0,20}=\s*['\"](monnify|flutterwave|squad)['\"]|['\"](monnify|flutterwave|squad)['\"]\s*[,:]" \
+  715e2a7ea -- '*.ts' '*.tsx' '*.go' | grep -vE '(test|spec|__tests__|/tests/|networking/|service-details/|about/page|payment-provider\.ts)'
+```
+
+The second command returned **two lines, both comments** (`transfersAdmin.ts:7`, `settings/route.ts:14`) at 03:10:53Z —
+that is the load-bearing result. Its filter is disclosed rather than trusted: it drops the paths the table below accounts
+for by name — `networking/`, `service-details/`, `about/page`, test/spec files, and `payment-provider.ts` itself, whose
+quoted members are the **read-side** union this PR introduces and which compile away. A match surviving that filter would
+therefore be a writer the table has not explained. The first command's hits divide as follows.
+
+| Bucket | Where | Why it stays |
+|---|---|---|
+| Contract enums | `contracts/openapi.yaml:3575` (`provider`), `:3602` (beneficiary `provider`), plus the two twins at `contracts/transfers.openapi.yaml:139` and `:167` | They keep `[paystack, monnify]` **deliberately**, so a row persisted before 2026-12-02 is still representable. Each carries its own description: "Only paystack is routable today … the API never writes it" (`openapi.yaml:3576`) and "Legacy rows may still read monnify; the API accepts only paystack on write" (`:3602`, and the same two sentences verbatim in the transfers twin). |
+| Immutable migrations | `supabase/migrations/20260602100000_universal_voting_engine.sql:39-40` (`IN ('paystack','flutterwave','monnify','squad')`), `20260819000000_transfer_bank_multiprovider.sql:38` (`IN ('paystack','monnify')`) | A migration is history, not configuration — the repo's rule is retire-never-delete, and narrowing a `CHECK` that is already applied would replay differently on every plane. §7.9 measured that **no row exercises them**, and D11 (#1251, landed `37c3ded07`) closes the write path instead. |
+| Comments only | `frontend-admin/src/types/transfersAdmin.ts:6-8`, `frontend-admin/app/admin/finance/transfers/statusBadge.tsx:25-27`, `frontend-admin/src/services/transfersAdminService.ts:192-193`, `frontend-web/app/api/admin/voting/settings/route.ts:14`, and the header of `frontend-web/src/features/voting/payment-provider.ts` | No behaviour. Read what sits next to the first one: `transfersAdmin.ts:9` declares `export type TransferProvider = 'paystack';` — **one member**; `statusBadge.tsx:28` keys `PROVIDER_COLORS` as `Record<string, …>` *because* a legacy value must fall through to the neutral badge; `transfersAdminService.ts:195` lists exactly one healthy provider, `paystack`. |
+| The harness that proves the absence | `scripts/prod-payment-recheck.sh:88` | `probe POST "$GO/api/webhooks/monnify/go" '{}' '… (D8: must be 404)' 404` — the name survives precisely as the **negative assertion** that the route is gone. |
+| Not rails at all | `frontend-web/app/service-details/sports/page.tsx` (10 hits), `frontend-web/app/about/page.tsx:74`, `mobile-app/reactnative/src/features/connect/networking/**/api.ts`, `frontend-admin/src/services/connectNetworkAdminService.ts:61,110` | **False positives.** `Flutterwave` is an employer name in seeded job/company-profile mock data; `squad` is the English word in sports copy ("Build your squad", "Squad entry", "sample squads"). An unfiltered count over these words over-reports the removal by twenty-plus files. |
+| Narrative docs | 11 markdown files: `docs/adr/ADR-011…`, `ADR-012…`, `ADR-PR276…`, `docs/audit/01-erd.md`, `PHASE-1-FINTECH-PLATFORM-AUDIT.md`, `docs/devops/production-migration-ledger.md`, `docs/full_audit.md`, `docs/qa/platform-uat/cluster-platform.md`, `docs/runbooks/SECRET-ROTATION.md`, `docs/superpowers/specs/2026-10-17-eversend…`, and this report | History and instructions. `git grep -il monnify` returns **23 files** at this head, of which these 11 are prose — which is why the denominators are printed here rather than a bare "0 hits" claim. |
+
+
+So the honest closure sentence for part 3 is: at `715e2a7ea` the only payment-rail *names* left in non-test source live in
+two contract schemas (as legacy-value admissions), two frozen migrations (as `CHECK` history), and comments; there is no
+adapter, no registry entry, no webhook, no config field, and **no writer**. The live writers of
+`vote_transactions.payment_provider` are exactly two, both re-read at 03:10:53Z — `app/api/votes/paid/wallet/route.ts:156`
+and `src/server/voting-bridge/wallet-credit.ts:113`, each writing `payment_provider: 'wallet'` — plus
+`paid-vote.service.ts:102`, which stamps the settings rail and can now only ever hold `paystack`.
+
+That lets §7.9's hedge be stated flatly instead: `TransactionPaymentProvider`'s `wallet | flutterwave | monnify | squad`
+members exist **for reading pre-2026-12-02 rows**, not because code can still produce them. Two scope limits stay on the
+record: **2 test files** still name the legacy rails — `frontend-web/tests/unit/voting/payment-provider-contract.spec.ts`
+and `settings-contest-sync.spec.ts` — legitimately, because that is how the D11 refusal is asserted and how the mutation
+proof of #1251 made 5 reds. And this census is a source-tree read: the deployed *databases* were queried separately in
+§7.9, and the deployed **environment** still holds the four `MONNIFY_*` variables (§7.8) until §6.8's owner-run deletes
+finish the job. Nothing in this section is a code change; #1256 is the last code PR of the arc.
+
 
