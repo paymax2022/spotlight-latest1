@@ -274,8 +274,12 @@ applied migration's `CHECK (provider IN ('paystack','monnify'))` stays (checksum
 row already persisted as `provider='monnify'` now fails closed with "provider not registered"
 while still holding funds — that needs a data reconciliation, not a merge.
 
-**The grep census behind that claim, measured 01:05Z** (`git grep -ic monnify` over tracked non-docs paths:
-**9 files, 16 lines**) — so the sentence can be checked instead of trusted. Six lines sit in the two transfer
+**The grep census behind that claim, measured 01:26:20Z** (`git grep -ic monnify` over tracked non-docs paths:
+**11 files, 19 lines**) — of which 3 lines in 2 files are *this PR's own* D11 comment
+(`frontend-web/app/api/admin/voting/settings/route.ts:7,11`) and its refusal test
+(`…/settings-contest-sync.spec.ts:124`), so what the removal left behind is **9 files / 16 lines**. Stating both
+numbers is the point: the census moved because the fix mentioned the word, which is the same way
+`scripts/prod-payment-recheck.sh`'s D8 probe row already counted in it. Itemised: six lines sit in the two transfer
 contracts, and they are the two enums #1224 *kept on purpose* (transfer `provider` and beneficiary `provider`, in
 each of `contracts/openapi.yaml` and `contracts/transfers.openapi.yaml`) together with the descriptions that
 justify keeping them; every other `enum: [paystack, monnify]` in those files was deleted (18 lines changed per
@@ -427,7 +431,7 @@ the local `tsc` + vitest runs proved nothing about it. Fixed in `fa644fd8e`, and
 is two commands: `node scripts/contract-check.mjs` from `frontend-web/`, and
 `npx @redocly/cli@1 lint contracts/estate.openapi.yaml --config redocly.yaml` for the six-file set.
 
-**D11 — the admin voting-settings API could persist a payment rail that has no adapter.** Found at 02:15Z while
+**D11 — the admin voting-settings API could persist a payment rail that has no adapter.** Found while
 censusing D8's leftovers, and it is the reason the D8 sentence "no code path can now write `monnify`" had to be
 retracted. `POST /api/admin/voting/settings` read `request.json()` — unvalidated — and passed
 `payment_provider: body.paymentProvider ?? 'paystack'` straight into the upsert, while the column's own CHECK
@@ -460,7 +464,9 @@ production row already holds a non-`paystack` value is the same deferred read as
 `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1`; existing rows are unaffected by this guard,
 which only refuses new writes.
 
-**How much of that is readable from here, measured 01:24:5xZ.** More than expected, because the same pass-through
+**How much of that is readable from here, measured 01:22:56Z–01:23:10Z** (response-file mtimes; this machine's
+clock is WAT, so the local `02:2x` printed by `stat` is one hour behind these UTC stamps). More than expected,
+because the same pass-through
 that makes the union useless also makes the column observable: `mapSettingsRow`
 (`free-vote.service.ts:442`) assigns the raw `row.payment_provider` into the public payload, and
 `app/api/v1/contests/[id]/route.ts:105` serves it under `votingSettings`. So
