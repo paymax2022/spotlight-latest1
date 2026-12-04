@@ -87,6 +87,7 @@ export async function signInAdmin(username: string, password: string) {
     // cookie; server validates it on every request. Client-side RBAC rendering only.
     localStorage.setItem(
       ADMIN_USER_KEY,
+      // codeql[js/clear-text-storage-of-sensitive-data] persists only id/email/roles/permissions — the bearer token stays in the HttpOnly `sb-admin-token` cookie.
       JSON.stringify({
         id: data.user.id,
         email: data.user.email,
