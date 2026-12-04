@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22' # Node 20 has no Map.groupBy; vitest 5.1's formatErrorAttempts calls it, so any failed suite here crashed the reporter and printed no reason (see docs/e2e/results/prod-payment-verification-2026-12-02.md §7.14). Also the engine floor npm itself warns about for @supabase/* 2.119.2. ci.yml already uses '22'.
           cache: npm
           cache-dependency-path: frontend-web/package-lock.json
 
