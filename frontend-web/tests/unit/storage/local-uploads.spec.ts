@@ -96,8 +96,8 @@ describe('local upload storage', () => {
 });
 
 // Why a whole block exists for one function: `resolveLocalPath` is the only thing
-// between a URL path segment and `fs.writeFile`, and eight CodeQL path-injection
-// alerts sat on this file because nothing proved the guard worked. Every key below is
+// between a URL path segment and `fs.writeFile`, and the seven CodeQL path-injection
+// alerts #269-#275 sat on its module because nothing proved the guard worked. Every key below is
 // one the retrieval routes actually receive (`app/api/*/uploads/[fileKey]` base64url-
 // decodes the segment and hands it straight here), and the assertion is the contract:
 // refuse, do not write, do not read, do not leak existence.
