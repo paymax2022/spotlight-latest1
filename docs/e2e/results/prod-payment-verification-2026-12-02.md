@@ -98,7 +98,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
-| 22 | Voting-settings rail allowlist | ✅ **fixed in this PR** (new, D11) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows**: `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1` is the owner read that says whether anything is already mislabelled |
+| 22 | Voting-settings rail allowlist | ✅ **fixed in this PR** (new, D11) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows**: `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1` is the owner read that says whether anything is already mislabelled, and `scripts/prod-payment-recheck.sh` already prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes) |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -446,7 +446,11 @@ Fixed in this PR: `IMPLEMENTABLE_PAYMENT_PROVIDERS: ['paystack']` resolved by `r
 boundary, *before* `createAdminClient()`, so a 400 cannot half-apply the settings row and the contest mirror.
 `voting_type` was checked for the same shape and does not need it — that column has
 `CHECK (voting_type IN ('free','paid','hybrid'))` (`:17-18`), so a bad value fails closed in Postgres; it
-surfaces as a 500 rather than a 400, which is a legibility follow-up, not a money defect. Proven by
+surfaces as a 500 rather than a 400, which is a legibility follow-up, not a money defect. The same route reads
+`currency: body.currency ?? 'NGN'` with **no** CHECK on the column either (`:38`), and that value goes straight
+into `initializePaystackPayment` — so an arbitrary string there fails at charge time, in the voter's session,
+rather than at the save. Noted, not fixed: no allowlist is defensible without deciding which Paystack currencies
+this product supports, and inventing one is a bigger change than guarding a rail with zero implementations. Proven by
 `tests/unit/voting/settings-contest-sync.spec.ts` (14/14: seven refusals including `'PAYSTACK'`, `'paystack '`,
 `42`, `{}` — each also asserting neither write happened — plus explicit-`paystack` accept and the
 omitted/null/blank default), with the mutation proof the tests deserve: changing the predicate's `&&` to `||`
@@ -455,6 +459,18 @@ refuses them), and the file was restored to sha256 `4a00c5df01d514…` before th
 production row already holds a non-`paystack` value is the same deferred read as D8's** — one owner-run query,
 `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1`; existing rows are unaffected by this guard,
 which only refuses new writes.
+
+**How much of that is readable from here, measured 01:24:5xZ.** More than expected, because the same pass-through
+that makes the union useless also makes the column observable: `mapSettingsRow`
+(`free-vote.service.ts:442`) assigns the raw `row.payment_provider` into the public payload, and
+`app/api/v1/contests/[id]/route.ts:105` serves it under `votingSettings`. So
+`GET /api/v1/contests/<id>` answers the *stored* label, not a default. Both BFF planes — `www.spotlightng.com`
+and `frontend-web-production-9259` — report **`paymentProvider='paystack'`** for the contest
+`d0067d41-6d28-4295-841b-b2ba79b0a21b`, alongside `currency='NGN'`, `paidVotingEnabled=true`. The limit is
+coverage, not confidence: the public list endpoint returns exactly **one** contest (216 bytes, a 1-element array
+whose keys are the summary fields), and every other contest's settings row is reachable only through
+`GET /api/admin/voting/settings`, which needs the bearer this report never carries. One row verified clean; the
+SQL above is what closes the rest.
 
 ## 5. What remains unprovable from here
 
