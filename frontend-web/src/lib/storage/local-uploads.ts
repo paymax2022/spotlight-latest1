@@ -106,6 +106,9 @@ async function assertOnDiskContainment(target: string, absoluteRoot: string): Pr
   let probe = target;
   for (;;) {
     try {
+      // `probe` is a component of a path resolveLocalPath already confined to the root, and
+      // this realpath call IS the containment check — it returns a boolean, never bytes.
+      // codeql[js/path-injection]
       const real = await fs.realpath(probe);
       return real === realRoot || isInsideRoot(real, realRoot);
     } catch {
@@ -136,8 +139,9 @@ export async function saveLocalUpload(key: string, buffer: Buffer): Promise<void
 
 async function isFile(target: string): Promise<boolean> {
   try {
-    // codeql[js/path-injection] `target` is produced by resolveLocalPath + assertOnDiskContainment,
-    // which reject absolute keys, `..` segments and any path whose realpath leaves the upload root.
+    // `target` is produced by resolveLocalPath + assertOnDiskContainment, which reject absolute
+    // keys, `..` segments and any path whose realpath leaves the upload root.
+    // codeql[js/path-injection]
     return (await fs.stat(target)).isFile();
   } catch {
     return false;
@@ -242,8 +246,9 @@ export async function statLocalUpload(key: string): Promise<{ sizeBytes: number 
   const found = await resolveStoredPath(key);
   if (!found) return null;
   try {
-    // codeql[js/path-injection] found.file comes from resolveStoredPath, which rejects keys that
-    // leave the root and re-checks the resolved path with fs.realpath before returning it
+    // found.file comes from resolveStoredPath, which rejects keys that leave the root and
+    // re-checks the resolved path with fs.realpath before returning it.
+    // codeql[js/path-injection]
     return { sizeBytes: (await fs.stat(found.file)).size };
   } catch {
     return null;
