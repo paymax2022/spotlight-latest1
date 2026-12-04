@@ -31,17 +31,121 @@ jobs:
         include:
           - language: go
             build-mode: autobuild
+            # No `packs:` entry on purpose. The action reads this input with
+            # getOptionalInput (src/actions-util.ts of codeql-action v4: "Wrapper
+            # around core.getInput that converts empty inputs to undefined"), so an
+            # unset matrix value is byte-for-byte the same as the input being absent
+            # today — the Go analysis resolves exactly the queries it resolves now.
+            # Also measured: `codeql resolve queries codeql/go-queries:AlertSuppression.ql`
+            # exits 2 with "Query pack … cannot be found", so the Go pack does not ship
+            # the file under that name and adding it here would break the job.
           - language: javascript-typescript
             build-mode: none
+            # The pack's own alert-suppression query. THIS is what makes a
+            # `// codeql[js/…]` comment in the source do anything: CodeQL fills SARIF
+            # `result.suppressions[]` only from a query of @kind alert-suppression, and
+            # the default resolved set for this repo does not contain it. Re-measured on
+            # the run of THIS workflow for PR #1254 (run 47249560124, job 144761490515,
+            # log 2,725,980 bytes): 89 distinct `Starting evaluation of
+            # codeql/javascript-queries/…ql` lines, and `grep -c AlertSuppression` over
+            # that log answers 0. Verified locally with the versions CI pins
+            # (CLI 2.27.6, javascript-queries 2.5.2):
+            #   codeql resolve queries codeql/javascript-queries:AlertSuppression.ql
+            #     -> ~/.codeql/packages/codeql/javascript-queries/2.5.2/AlertSuppression.ql
+            # and re-analysing the same database with that query added turns the
+            # js/path-injection result for local-uploads.ts:116 into
+            # `suppressions: [{kind: "inSource"}]` (9 of 17 results, the 8 unmarked
+            # sinks staying). Form reference, measured as a A/B on one variant pair:
+            # the same file with the marker moved off the realpath sink's preceding line
+            # gives 8 inSource suppressions and leaves :116 live; with it directly above,
+            # 9 and :116 carries `kind: inSource`. So `// codeql[r]` covers the single
+            # line BELOW it and `// lgtm[r]` the SAME line — which is why the markers in
+            # PR #1250 use the preceding-line form: a same-line comment changes the sink
+            # line's content, and code scanning fingerprints an alert partly by that
+            # line, so it closes the old alert and opens a duplicate. Note the existing
+            # `lgtm[…]` comments in frontend-admin/src/features/auth/adminAuth.ts sit on
+            # lines 78 and 85 while alert #170 reports line 90, so this change does not
+            # close #170; that needs a marker on line 89 or an owner dismissal.
+            packs: codeql/javascript-queries:AlertSuppression.ql
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-      - uses: github/codeql-action/analyze@v4
+          packs: ${{ matrix.packs }}
+      - id: analyze
+        uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          # Keep a workspace copy so the dismiss step can read the same SARIF the
+          # server ingested (analyze still uploads it: `upload` defaults to always).
+          output: sarif-results
+
+      # GitHub's ingest stores `suppressions[]` but does not act on it, so the markers
+      # need this step to become alert state (github/codeql discussion #10940, and
+      # advanced-security/dismiss-alerts' own README for the flow). It PATCHes each
+      # alert whose result carries a suppression to state=dismissed,
+      # dismissed_reason=won't_fix, dismissed_comment="Suppressed via SARIF", and
+      # RE-OPENS any alert previously dismissed with that comment whose result is no
+      # longer suppressed — i.e. deleting a marker brings the alert back, which is the
+      # property a bare API dismissal does not have.
+      #
+      # main-only is REQUIRED, not tidiness: dismissal state is a property of the alert,
+      # not of the ref, so running this on a pull_request event would dismiss alerts on
+      # the default branch from code that has not merged.
+      - name: Dismiss alerts whose suppression comment lives in the source
+        if: github.ref == 'refs/heads/main'
+        uses: advanced-security/dismiss-alerts@v2.0.3
+        with:
+          sarif-id: ${{ steps.analyze.outputs.sarif-id }}
+          sarif-file: sarif-results
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # This job is `continue-on-error: true`, so a step that silently does nothing is
+      # indistinguishable from a step that worked — the exact failure mode the gitleaks
+      # job below documents. This census is the read-back: it prints how many
+      # code-scanning alerts are open for the CodeQL tool after the analysis above, so
+      # "the markers finally work" is a number in the log rather than a hope.
+      - name: Report the open-alert census after the suppression pass
+        if: github.ref == 'refs/heads/main' && always()
+        run: |
+          page=$(curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&per_page=100&tool_name=CodeQL")
+          # Schema read from the LIVE payload, not assumed, because a census that
+          # silently prints "? :?" for every row is the false-zero failure mode this
+          # step exists to avoid. Three facts the intuitive shape gets wrong:
+          #   - most_recent_instance.location is FLAT ({path, start_line, start_column}),
+          #     NOT the SARIF-nested physical_location.artifact_location.uri.
+          #   - there is no top-level rule_id; the rule is an object at alert.rule.id
+          #     (most_recent_instance.rule exists but is empty in the list response).
+          #   - alert.state is null for an alert whose only instance is on a PR ref, so
+          #     the instance ref is printed instead of relying on state.
+          # Verified against 8 live rows (#269-#275, #170) with the same program.
+          echo "$page" | python3 -c '
+          import json,sys
+          try:
+              rows=json.load(sys.stdin)
+          except Exception as e:
+              print("::warning::alert census did not parse (%s) — this is a broken probe, not a clean board" % e)
+              sys.exit(0)
+          if not isinstance(rows,list):
+              print("::warning::alert census returned an object, not a list: %s" % str(rows)[:200]); sys.exit(0)
+          print("open CodeQL alerts on page 1: %d%s" % (len(rows), " (page is FULL, more pages exist — treat as a lower bound)" if len(rows)==100 else ""))
+          for a in rows:
+              m=a.get("most_recent_instance") or {}
+              loc=m.get("location") or {}
+              rule=a.get("rule") or {}
+              print("  #%s %s %s:%s [%s] %s" % (a.get("number"), rule.get("id") or "?",
+                  loc.get("path") or "?", loc.get("start_line") or "?",
+                  a.get("security_severity_level") or rule.get("security_severity_level") or rule.get("severity") or "?",
+                  (m.get("ref") or "?").replace("refs/heads/","head=").replace("refs/pull/","pr=")))
+          '
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
 
   govulncheck:
     name: govulncheck (Go)
