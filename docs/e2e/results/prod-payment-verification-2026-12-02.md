@@ -102,7 +102,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 | 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) — **and live on all three planes**: cPanel via mirror merge `a31ccdf63` 03:15:29Z and that repo's deploy success 03:18:29Z, all nine Railway targets reading `de0d6bad6` at 03:54:31Z, and the running Go binary `de0d6bad6` since 03:57:12Z on both hosts (§7.15) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
-| 24 | A **request body** could still name the retired rail, so "no writer" was false | ✅ **LANDED**: PR #1258 @ `2968bb401` squash-merged as `45a9a181f` 05:09:24Z (14/14 required contexts green, 4/4 files byte-identical on main) — §7.17 | Row 23 audited *literals*, and a value arriving from outside the source tree has none. Four Gin binds (`handler.go:135/170/218/261`) put a caller-supplied `provider` straight into `strutil.Or(req.Provider, s.registry.Default())` (`service.go:558`, `:881`); the request structs carry no `binding:` rule (`service.go:1519/1533/1554/1561`); the DB half-enforces it only as `CHECK (provider IN ('paystack','monnify'))` (`20260819000000_transfer_bank_multiprovider.sql:36-39`) and not at all on `bank_transfer_recipients` (`:61`). The contracts already promised the truth — request-side `enum: [paystack]` at `transfers.openapi.yaml:106/122/177/185` — and Gin does not read them. Harm is not cosmetic: `disbursement/registry.go:90-92` **silently discards** an unknown preferred name, so the payout fires on the live rail while the row claims a dead one, and `reconcileFiredLeg` (`service.go:694`) then refuses to verify or re-fire it ⇒ moved money, wedged accounting. Fix = pure `ProviderIsRoutable(registered, preferred)` (`""` ⇒ default, so untuned clients are untouched) wired before every DB/provider call, new `ErrUnknownProvider` → **400 `unknown_provider`**. Red-first, and the reds are the reachability proof: pre-fix `panic … nil pointer` at `service.go:434` inside `InitiateBankTransfer`, and `404 transfers: invalid account` where the contract says 400 on the beneficiary path. Post-fix green with an anti-blanket-refusal case. **Unproven deliberately:** no live-DB `SELECT` (nothing listening on 5432/54322 here) and no production POST — per this row's own D11 lesson, a `401` from the mounted transfers group proves the route exists, not that a labelled row is creatable, and `POST /api/vas/**` is off-limits |
+| 24 | A **request body** could still name the retired rail, so "no writer" was false | ✅ **LANDED and LIVE**: PR #1258 @ `2968bb401` squash-merged as `45a9a181f` 05:09:24Z (14/14 required contexts green, 4/4 files byte-identical on main); production's Go process has reported `45a9a181f` since 05:56:19Z, all 22 train legs non-red, and 64 of the 66 lines of the read-only board are byte-identical across the flip — the only two that move are the `public/build` rows, and they move *to* this commit (§7.20 states the diff) — §7.17 §7.20 | Row 23 audited *literals*, and a value arriving from outside the source tree has none. Four Gin binds (`handler.go:135/170/218/261`) put a caller-supplied `provider` straight into `strutil.Or(req.Provider, s.registry.Default())` (`service.go:558`, `:881`); the request structs carry no `binding:` rule (`service.go:1519/1533/1554/1561`); the DB half-enforces it only as `CHECK (provider IN ('paystack','monnify'))` (`20260819000000_transfer_bank_multiprovider.sql:36-39`) and not at all on `bank_transfer_recipients` (`:61`). The contracts already promised the truth — request-side `enum: [paystack]` at `transfers.openapi.yaml:106/122/177/185` — and Gin does not read them. Harm is not cosmetic: `disbursement/registry.go:90-92` **silently discards** an unknown preferred name, so the payout fires on the live rail while the row claims a dead one, and `reconcileFiredLeg` (`service.go:694`) then refuses to verify or re-fire it ⇒ moved money, wedged accounting. Fix = pure `ProviderIsRoutable(registered, preferred)` (`""` ⇒ default, so untuned clients are untouched) wired before every DB/provider call, new `ErrUnknownProvider` → **400 `unknown_provider`**. Red-first, and the reds are the reachability proof: pre-fix `panic … nil pointer` at `service.go:434` inside `InitiateBankTransfer`, and `404 transfers: invalid account` where the contract says 400 on the beneficiary path. Post-fix green with an anti-blanket-refusal case. **Unproven deliberately:** no live-DB `SELECT` (nothing listening on 5432/54322 here) and no production POST — per this row's own D11 lesson, a `401` from the mounted transfers group proves the route exists, not that a labelled row is creatable, and `POST /api/vas/**` is off-limits |
 | 25 | Monnify and maplerad are deleted on `main` and **fully intact on `origin/prod`**, which the manual upload lane will ship to production | ⚠️ **guard filed as #1259 — now covering both production doors — Railway lookup DONE (§7.19), merge owner-side** (new, D13) — §7.18 §7.19 | `git grep -il monnify` over `backend/` = **15 files on `origin/prod`** vs **2 on `origin/main`**, and §7.18 corrects my first draft's "0 files on `main`": both main hits are inert (#1258's own rejection test plus one comment), while the rule that matters — retired paths and wiring call shapes — reads **4 paths + 3 wiring lines** on `prod` against **0 + 0** on `main`. The prod hits include `finance_routes.go:272-279` (`disbursement.NewLive("monnify", …)`), the mount `POST /api/webhooks/monnify/go` (`:941-950`), five `MONNIFY_*` fields in `config.go:135-140`, a real `MonnifyHandler` in `webhooks.go:79-86`, and the five variables still advertised in `backend/.env.example:237-241`. (The two `restaurant/*.go` grep hits are doc comments listing example providers, **not** routing — §7.18 withdraws my first draft's wording.) `prod` forked at `f41feb2bd` (2026-10-15), is **1,060 behind / 20 ahead**, and has taken nothing since `0ac591e65` (2026-11-21T20:29:34+01:00), four hours after #1122 automated the production backend from main. **Not a live defect:** `release.yml` triggers on `push: [main]` and resolves from `refs/heads/main`; of the 55 workflow files exactly one mentions the branch — `deploy-railway-action.yml:99` maps `production) expected=refs/heads/prod` is gated on `vars.RAILWAY_ACTION_DEPLOY_ENABLED`, which the repo-variables API returns **404** for. The exposure is `ops-railway-upload.yml`: `inputs.sha` is checked for **length only** (in the `Refuse a mismatched confirmation instead of silently skipping` step), checked out verbatim (`Check out the tree that will be uploaded`), and no lineage or content test exists, so a `prod` SHA reaches the production service behind one confirm string. An `--is-ancestor` guard is the wrong fix — the lane's two successful production uploads (`f3407986d`, `1002ec24e`) are pre-purge SHAs it would reject, and so are pre-December main SHAs that simply predate the removals — so §7.18's guard reads the tree instead and is **filed as PR #1259** (production-scoped refusal + `allow_pre_removal_tree` override + a mutation-checked pin in the required hygiene lane). Round 3 of that PR extended the same step to `deploy-railway-action.yml`, the only other writer of a production Railway deploy, whose gate demands `refs/heads/prod`. §6.11(a)'s Railway-side check is no longer an open owner action: §7.19 measured `source=null` on all three production app services and ran this guard against the commit actually serving production (`24a8968d6`) — 0 paths + 0 wiring. What remains owner-side is the merge |
 
 ## 3. Paid voting: four blockers in series, three now cleared
@@ -514,6 +514,11 @@ reachability proof. No contract, migration or client change, and the caller cens
 sender (`beneficiaries.api.ts:91` and the BFF omit the field; `transfersAdminService.ts`'s
 `provider: 'paystack'` strings are fixtures), so the only requests this turns red are ones naming a rail the
 platform does not run — which is what `contracts/transfers.openapi.yaml:106/122/177/185` already promised.
+
+**Live 05:56:19Z**, measured in §7.20: the production Go process reports `45a9a181f`, the `migrate production database`
+leg executed `supabase db push --linked` and answered `Remote database is up to date.` — so "no migration change" is now
+a read outcome, not a claim — and every unauthenticated rail on the board answers exactly as it did 10 minutes before
+the cutover.
 
 **D13 — Monnify and maplerad are deleted from `main` and intact on the `prod` lineage, and the manual upload lane
 will ship either to production.** `git grep -il monnify` over `backend/` returns **15 files on `origin/prod`** against
@@ -2932,7 +2937,9 @@ about, seen from the server side.
 **The live commit is #1257's squash, and it is clean under the guard.** `24a8968d6` is §7.16's `24a8968d6`, i.e.
 `refs/heads/main` at 04:13:50Z. Ancestry: an ancestor of `origin/main` **yes**, of `origin/prod` **no**; a
 descendant of `c6cc15ed6` (#1224) **yes**, of `37c3ded07` (#1251) **yes**, of `de0d6bad6` (#1256) **yes**; of
-`45a9a181f` (#1258) not yet — the train that carries it was still running at 05:36Z. Then, on the exact tree:
+`45a9a181f` (#1258) not yet — the train that carries it was still running at 05:36Z. It has since shipped: §7.20 reads
+production's own process reporting `45a9a181f` from 05:56:19Z, and re-runs this audit on that exact tree with
+denominators. Then, on the exact tree:
 
 ```
 $ git archive 24a8968d6 backend frontend-web | tar -x -C /tmp/prod-live
@@ -3008,3 +3015,147 @@ production `frontend-web` carries `FEATURE_RESTAURANT_PAYSTACK_CHECKOUT_ENABLED`
 `FEATURE_VOTE_BRIDGE_ENABLED` and `FEATURE_VIRTUAL_ACCOUNTS_ENABLED` as *present* names, and production `backend`
 carries `PAYSTACK_SECRET_KEY` and `CAC_VAS_API_KEY`. Presence is all this method proves — the values were never
 printed, and the behaviour those flags produce is what §7's live probes tested, not what this table claims.
+
+### 7.20 The #1258 train shipped to all three environments, and not one rail on the board moved (05:09Z → 05:57Z)
+
+§7.19 closed with the released commit still `24a8968d6` and this train's gate unresolved. It resolved with the whole
+wait inside one step: **`release gate (CI green for this commit)` completed 05:47:48Z** (38 m 18 s, all
+of it inside its `Wait for CI` step — the steps table read
+`Set up job / checkout / Resolve the commit being released = completed:success`, `Wait for CI = in_progress`, and the
+two remaining steps still `pending` at 05:43Z), because the thing it waits on is not a required lane but
+`integration-verify` run `47271755494`, whose single job `verify` ran 05:09:31Z → **05:47:24Z** (37 m 53 s) and the
+gate cleared 24 seconds later.
+
+**How much of that is normal.** The only two gate durations recorded earlier in this report are §7.4's: one `release
+gate` that "polled 15:48:25Z → 16:10:26Z — it waited 22 minutes for the push's own `ci.yml`", and job 143654866768
+that ran 17:58:30Z → 18:03:58Z (5 m 28 s) because the lanes had already closed. So 38 m 18 s is the longest of the
+three, and the variable is when the train starts relative to its own `integration-verify`, not a fixed pipeline
+overhead. That is the reason a merge and its ship are never the same minute.
+
+**The legs, in the order they actually finished** (read from `…/runs/47271755470/jobs`, which is the only endpoint that
+expands an in-flight run — the run endpoint reported `jobs=0` and `.jobs` null at 05:41Z):
+
+| leg | outcome |
+|---|---|
+| `release gate (CI green for this commit)` | completed/success, 05:47:48Z |
+| `migrate staging database / supabase db push (staging)` | completed/success, 05:48:28Z |
+| `deploy Development (frontend-admin)` | completed/success, 05:48:43Z |
+| `deploy Development (frontend-web)` | completed/success, 05:49:06Z |
+| `deploy Staging (frontend-admin)` | completed/success, 05:49:35Z |
+| `deploy Staging (frontend-web)` | completed/success, 05:50:08Z |
+| `deploy Development (backend)` | completed/success, 05:51:23Z, then `smoke Development` ×3 all success by 05:51:49Z |
+| `deploy Staging (backend)` | completed/success, 05:51:56Z, then `smoke Staging` ×3 all success by 05:52:14Z |
+| `migrate production database / supabase db push (production)` | completed/success, 05:52:52Z |
+| `deploy Production (frontend-admin)` | completed/success, 05:53:48Z |
+| `deploy Production (frontend-web)` | completed/success, 05:54:11Z |
+| `deploy Production (backend)` | completed/success, 05:56:40Z, then `smoke Production` ×3 all success by 05:56:58Z |
+| `release outcome (per environment)` | completed/success, and it is the only job that says what shipped: `45a9a181f verdict=proceed development=shipped staging=shipped production=shipped` (05:57:10Z) |
+
+Run-level: `completed/success`, **22 jobs, 0 non-success** — the projection
+`.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .name` printed
+nothing. The `smoke Production` job names carry the fingerprint the gate captured *before* the deploy, and §7.5 already
+measured what that value can and cannot prove: `scripts/ci/frontend-fingerprint.sh:23-29` digests the chunk names
+referenced by **one URL**, so `frontend-web 1f6167e447e07a80` here is the same digest §7.5 read at 23:34:43Z — identical
+across development, staging and production because all three legs are handed `/`, not because nothing changed. The
+admin leg is the informative one: production prints `4ca8e2aeedb27003`, the value §7.5 recorded as the post-#1247
+digest, while development prints `24219afa1c21e424` for the same commit — different host, different digest. Since
+#1258 touched no `frontend-*/src/**` file, an unchanged web and admin digest is the expected result, and it is worth
+exactly that much.
+
+**The migration legs proved their own work, and #1258 owed the schema nothing.** `migrate production database` ran
+`supabase db push --linked` and the step answered `Connecting to remote database...` → **`Remote database is up to
+date.`**, with 0 `Applying migration` lines in the 1,268-line log. That job is the applied-migration proof, so this is
+the absence measured rather than assumed, and it matches the change (#1258 is Go + tests + contracts, no migration).
+One trap worth writing down, because this log has it: the workflow's `##[group] Inputs` block echoes an input named
+`skip_reason: not main tip — an older supabase/migrations tree makes db push abort with remote-versions-not-found`,
+which is a *message*, not a verdict — the same block says `skip_apply: false`. Grepping this log for `skip` reads as
+"the apply was skipped". It was not.
+
+**Build identity, read from the running processes, three times.** Before the flip (05:50:46Z) all three Railway
+backends still served #1257's squash:
+
+| host | 05:50:46Z | after |
+|---|---|---|
+| `backend-development-502c` | `24a8968d6`, started 04:43:25Z | `45a9a181f`, started **05:51:12Z** |
+| `backend-staging-new` | `24a8968d6`, started 04:41:31Z | `45a9a181f`, started **05:51:42Z** |
+| `backend-production-1b33d` | `24a8968d6`, started 04:46:30Z, up 4093 s | `45a9a181f`, started **05:56:19Z** (read 05:56:59Z, up 40 s) |
+| `www.spotlightng.com` (proxied) | `24a8968d6` | `45a9a181f`, started **05:56:19Z**, up 42 s — one and the same process, since §7.4 established that both front hosts proxy `/api/v1/public/build` to the Go service, so this row pins the backend tree and says nothing about which Next build cPanel is serving |
+
+The `started_at` field is what makes this a ship proof instead of a version string: a process that began at 05:51:12Z
+cannot be the one that began at 04:43:25Z, so the redeploy happened and the new binary is the one answering.
+
+**The board, run twice across the flip.** `bash scripts/prod-payment-recheck.sh` at 05:46:22Z (before) and at 05:57:14Z
+(after), unmodified, unauthenticated, every body `{}` or a nil UUID:
+
+- baseline verdict: **0 DIFF**, and the lines that matter for this report's four parts — restaurant, estate-dues
+  initiate and status, mobility, wallet top-up, utility, virtual accounts all `401` on their correct plane;
+  `GO /api/webhooks/monnify/go` → `404 No API route matches`; `RAILWAY Next /api/webhooks/paystack` → the `500
+  signature verification unavailable` that is D7's evidence; production contest = `votingType='paid'`,
+  `paidVotingEnabled=True`, `contestantCount=0`; paid/initiate with a **real** package id → `404 Contestant not found`,
+  i.e. the config gate passed.
+- post-deploy verdict, run 05:57:14Z — 55 s after the new process started: **0 DIFF**, and stronger than a matching
+  count. Both captures are 66 lines with **31 `OK` assertions and 23 `401` rows** apiece, and the two differ in
+  exactly two lines — the `public/build` rows, where the commit, `started_at` and uptime live, and which moved *to*
+  `45a9a181f` / 05:56:19Z as expected. With those two rows dropped, `diff` prints **nothing, rc 0**. So the same
+  401s on the same rails, the same `404` for `POST /api/webhooks/monnify/go`, the same `500 signature verification
+  unavailable` on the Railway BFF that is D7's evidence, the same contest body (`paidVotingEnabled=True`,
+  `contestantCount=0`), the same real-package `404 Contestant not found`.
+
+The point of running it on both sides is that #1258 changed the behaviour of a money path — a caller-supplied
+`provider` that used to fall back silently now answers **400 `unknown_provider`**. Nothing on this board can observe
+that, because every rail it touches is refused at the bearer guard *before* the handler runs. So the honest statement
+is: the board proves **no unauthenticated behaviour changed**, and the 400 itself is proven by the test suite in
+`backend/internal/finance/transfers/provider_guard_test.go` (the red-first pair §7.17 records: a `panic … nil pointer`
+at `service.go:434` and a `404 transfers: invalid account` before, both green after). A live 400 would need an admin
+token and a real payout attempt, which is exactly the thing this report refuses to do to production.
+
+**The guard, run against the tree that is now serving production.** Same method as §7.19, new SHA, and this time with
+real denominators so a broken probe cannot masquerade as a clean audit:
+
+```
+$ git archive 45a9a181f backend frontend-web | tar -x -C /tmp/main-45a9b
+  backend/*.go files: 2643      frontend-web files: 2290
+$ bash scripts/ci/retired-rail-guard.sh --environment production --service backend      --root /tmp/main-45a9b
+retired-rail audit (root=/tmp/main-45a9b environment=production service=backend): 0 retired path(s), 0 retired wiring line(s)
+retired-rail audit: clean — no monnify/maplerad adapter directory and no registry or webhook wiring      (rc 0)
+$ bash scripts/ci/retired-rail-guard.sh --environment production --service frontend-web --root /tmp/main-45a9b   (rc 0, 0 + 0)
+$ git grep -il monnify 45a9a181f -- backend
+45a9a181f:backend/internal/finance/transfers/decision.go            <- a comment listing example providers
+45a9a181f:backend/internal/finance/transfers/provider_guard_test.go  <- #1258's own rejection test
+```
+
+**One limitation of the guard that this exercise surfaced, and why it is not a hole.** The script checks that `--root`
+exists (`retired-rail-guard.sh:109`) but never that the *service* directory does: measured, a root containing only
+`scripts/ci/` audits `backend` as `0 retired path(s), 0 retired wiring line(s)` with rc 0. My first run of this section
+fell into exactly that — I archived `backend scripts/ci` and asked about `frontend-web`, so that audit was vacuous, and
+the numbers above are the re-run with the directory actually present. It is not a ship risk, because a tree with no
+service directory cannot be uploaded: `deploy-railway-action.yml` fails on its `backend/go.mod is missing` marker, and
+`scripts/ci/railway-deploy.sh:195` asserts the archive subdir with `git ls-tree -d --name-only "$SHA"` before
+uploading. The guard's contract is "if the code is here, refuse"; the uploader's is "if the code is not here, there is
+nothing to ship". Recorded so the next reader does not mistake a 0 for a proof of existence.
+
+**Merge to live, end to end: 46 m 55 s.** `45a9a181f` was created by the squash at 05:09:24Z; the production Go process
+that reports it started at 05:56:19Z. The split is 38 m 18 s inside one job — `release gate`'s `Wait for CI`, waiting
+on `integration-verify` — then 8 m 31 s for everything the pipeline actually does: both `db push` legs, nine deploys,
+six smoke legs, and the container coming up (dev frontends 05:48:43Z/05:49:06Z → staging frontends 05:49:35Z/05:50:08Z
+→ dev backend 05:51:23Z → staging backend 05:51:56Z → production migrate 05:52:52Z → production frontends
+05:53:48Z/05:54:11Z → production backend 05:56:40Z). The number a reader should carry is the first one: on this
+repository a merge is not a deploy, and the difference is the verify window, not the deploy machinery.
+
+**That 46 m 55 s is measured the same way as #1256's, and is slower, not faster.** §7.15 anchors `de0d6bad6` on the
+same two objects — squash 03:15:06Z and `/api/v1/public/build` `started_at 03:57:12Z` — which is **42 m 06 s**, 4 m 49
+s under this train. Both were dominated by the gate, and both carry §7.15's caveat: Railway's deployment list proved a
+deployment *created*, not *serving*, and for `de0d6bad6` the two hops disagreed for almost three minutes (03:54:31Z vs
+03:57:12Z). Here they agree: the `deploy Production (backend)` leg closed at 05:56:40Z, 21 s after the process that
+reports `45a9a181f` started, so the leg table and the build endpoint tell one story rather than two.
+
+**What this settles.** Production, staging and development now run `45a9a181f`, so D12's fix — the last way any code
+could still name `monnify` as a rail — is live, and the deployed production binary is Monnify-free *and*
+caller-guard-free in the same artifact. Scorecard row 24's "live on production" half is no longer pending.
+
+**What it does not settle.** Row 25 stays ⚠️: this train ships `main`, and the exposure it guards is the `origin/prod`
+*lineage*, reachable only through the two manual lanes — so the risk closes when #1259 merges, not when this train
+finishes. §6.8's seven retired-rail variables are still parked (a deploy does not delete a credential). §6.11(c)'s
+branch hygiene is still open. And nothing here reaches a handset: `mobile` has no CI release lane
+(`vars.EAS_ENABLED` unset and no `EXPO_TOKEN`, §7.4), so every mobile change in this arc — #1234's estate-dues caller
+included — still waits on the owner-run EAS release, which is §6.4 and not something a merge can ship.
