@@ -103,7 +103,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 | 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) — **and live on all three planes**: cPanel via mirror merge `a31ccdf63` 03:15:29Z and that repo's deploy success 03:18:29Z, all nine Railway targets reading `de0d6bad6` at 03:54:31Z, and the running Go binary `de0d6bad6` since 03:57:12Z on both hosts (§7.15) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
 | 24 | A **request body** could still name the retired rail, so "no writer" was false | ✅ **LANDED**: PR #1258 @ `2968bb401` squash-merged as `45a9a181f` 05:09:24Z (14/14 required contexts green, 4/4 files byte-identical on main) — §7.17 | Row 23 audited *literals*, and a value arriving from outside the source tree has none. Four Gin binds (`handler.go:135/170/218/261`) put a caller-supplied `provider` straight into `strutil.Or(req.Provider, s.registry.Default())` (`service.go:558`, `:881`); the request structs carry no `binding:` rule (`service.go:1519/1533/1554/1561`); the DB half-enforces it only as `CHECK (provider IN ('paystack','monnify'))` (`20260819000000_transfer_bank_multiprovider.sql:36-39`) and not at all on `bank_transfer_recipients` (`:61`). The contracts already promised the truth — request-side `enum: [paystack]` at `transfers.openapi.yaml:106/122/177/185` — and Gin does not read them. Harm is not cosmetic: `disbursement/registry.go:90-92` **silently discards** an unknown preferred name, so the payout fires on the live rail while the row claims a dead one, and `reconcileFiredLeg` (`service.go:694`) then refuses to verify or re-fire it ⇒ moved money, wedged accounting. Fix = pure `ProviderIsRoutable(registered, preferred)` (`""` ⇒ default, so untuned clients are untouched) wired before every DB/provider call, new `ErrUnknownProvider` → **400 `unknown_provider`**. Red-first, and the reds are the reachability proof: pre-fix `panic … nil pointer` at `service.go:434` inside `InitiateBankTransfer`, and `404 transfers: invalid account` where the contract says 400 on the beneficiary path. Post-fix green with an anti-blanket-refusal case. **Unproven deliberately:** no live-DB `SELECT` (nothing listening on 5432/54322 here) and no production POST — per this row's own D11 lesson, a `401` from the mounted transfers group proves the route exists, not that a labelled row is creatable, and `POST /api/vas/**` is off-limits |
-| 25 | Monnify and maplerad are deleted on `main` and **fully intact on `origin/prod`**, which the manual upload lane will ship to production | ⚠️ **guard filed (#1259), merge + Railway check owner-side (§6.11)** (new, D13) — §7.18 | `git grep -il monnify` over `backend/` = **15 files on `origin/prod`** vs **2 on `origin/main`**, and §7.18 corrects my first draft's "0 files on `main`": both main hits are inert (#1258's own rejection test plus one comment), while the rule that matters — retired paths and wiring call shapes — reads **4 paths + 3 wiring lines** on `prod` against **0 + 0** on `main`. The prod hits include `finance_routes.go:272-279` (`disbursement.NewLive("monnify", …)`), the mount `POST /api/webhooks/monnify/go` (`:941-950`), five `MONNIFY_*` fields in `config.go:135-140`, a real `MonnifyHandler` in `webhooks.go:79-86`, and the five variables still advertised in `backend/.env.example:237-241`. (The two `restaurant/*.go` grep hits are doc comments listing example providers, **not** routing — §7.18 withdraws my first draft's wording.) `prod` forked at `f41feb2bd` (2026-10-15), is **1,060 behind / 20 ahead**, and has taken nothing since `0ac591e65` (2026-11-21T20:29:34+01:00), four hours after #1122 automated the production backend from main. **Not a live defect:** `release.yml` triggers on `push: [main]` and resolves from `refs/heads/main`; of the 55 workflow files exactly one mentions the branch — `deploy-railway-action.yml:99` maps `production) expected=refs/heads/prod` is gated on `vars.RAILWAY_ACTION_DEPLOY_ENABLED`, which the repo-variables API returns **404** for. The exposure is `ops-railway-upload.yml`: `inputs.sha` is checked for **length only** (in the `Refuse a mismatched confirmation instead of silently skipping` step), checked out verbatim (`Check out the tree that will be uploaded`), and no lineage or content test exists, so a `prod` SHA reaches the production service behind one confirm string. An `--is-ancestor` guard is the wrong fix — the lane's two successful production uploads (`f3407986d`, `1002ec24e`) are pre-purge SHAs it would reject, and so are pre-December main SHAs that simply predate the removals — so §7.18's guard reads the tree instead and is **filed as PR #1259** (production-scoped refusal + `allow_pre_removal_tree` override + a mutation-checked pin in the required hygiene lane); only its merge, and §6.11's Railway-side check, are owner-side |
+| 25 | Monnify and maplerad are deleted on `main` and **fully intact on `origin/prod`**, which the manual upload lane will ship to production | ⚠️ **guard filed as #1259 — now covering both production doors — Railway lookup DONE (§7.19), merge owner-side** (new, D13) — §7.18 §7.19 | `git grep -il monnify` over `backend/` = **15 files on `origin/prod`** vs **2 on `origin/main`**, and §7.18 corrects my first draft's "0 files on `main`": both main hits are inert (#1258's own rejection test plus one comment), while the rule that matters — retired paths and wiring call shapes — reads **4 paths + 3 wiring lines** on `prod` against **0 + 0** on `main`. The prod hits include `finance_routes.go:272-279` (`disbursement.NewLive("monnify", …)`), the mount `POST /api/webhooks/monnify/go` (`:941-950`), five `MONNIFY_*` fields in `config.go:135-140`, a real `MonnifyHandler` in `webhooks.go:79-86`, and the five variables still advertised in `backend/.env.example:237-241`. (The two `restaurant/*.go` grep hits are doc comments listing example providers, **not** routing — §7.18 withdraws my first draft's wording.) `prod` forked at `f41feb2bd` (2026-10-15), is **1,060 behind / 20 ahead**, and has taken nothing since `0ac591e65` (2026-11-21T20:29:34+01:00), four hours after #1122 automated the production backend from main. **Not a live defect:** `release.yml` triggers on `push: [main]` and resolves from `refs/heads/main`; of the 55 workflow files exactly one mentions the branch — `deploy-railway-action.yml:99` maps `production) expected=refs/heads/prod` is gated on `vars.RAILWAY_ACTION_DEPLOY_ENABLED`, which the repo-variables API returns **404** for. The exposure is `ops-railway-upload.yml`: `inputs.sha` is checked for **length only** (in the `Refuse a mismatched confirmation instead of silently skipping` step), checked out verbatim (`Check out the tree that will be uploaded`), and no lineage or content test exists, so a `prod` SHA reaches the production service behind one confirm string. An `--is-ancestor` guard is the wrong fix — the lane's two successful production uploads (`f3407986d`, `1002ec24e`) are pre-purge SHAs it would reject, and so are pre-December main SHAs that simply predate the removals — so §7.18's guard reads the tree instead and is **filed as PR #1259** (production-scoped refusal + `allow_pre_removal_tree` override + a mutation-checked pin in the required hygiene lane). Round 3 of that PR extended the same step to `deploy-railway-action.yml`, the only other writer of a production Railway deploy, whose gate demands `refs/heads/prod`. §6.11(a)'s Railway-side check is no longer an open owner action: §7.19 measured `source=null` on all three production app services and ran this guard against the commit actually serving production (`24a8968d6`) — 0 paths + 0 wiring. What remains owner-side is the merge |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -820,9 +820,15 @@ probe POST "$GO/api/finance/restaurant/00000000-0000-4000-8000-000000000000/orde
 
     (a) **Confirm the Railway side before treating "the gate variable is absent" as "nothing uses it"** — a service
     can be configured to auto-deploy a branch outside GitHub Actions, and `deploy-railway-action.yml` is one
-    `gh variable set` away from deploying `prod` again. Owner-side: check the source branch recorded for `backend`
-    in the production Railway project; this session's `railway` access reads variables, not service config, so I
-    cannot.
+    `gh variable set` away from deploying `prod` again. **Done 05:22–05:36Z, and this sub-item is closed; §7.19 has the
+    measurements.** The concern was legitimate, the claimed inability was not: I had written "this session's `railway`
+    access reads variables, not service config, so I cannot" without trying the command that does —
+    `railway service list --json` reports each instance's `source`, and on this project's production environment it is
+    **`null` for backend, frontend-web and frontend-admin**, so no branch, `prod` included, triggers a production
+    deploy inside Railway. `remarkable-determination` in the same account shows `source.repo` populated for its LiveKit
+    services, which is the control that makes those nulls mean what they say. The commit actually serving production is
+    `24a8968d6` (main lineage; the guard reads it 0 paths + 0 wiring). Nothing in §6.11 now waits on a Railway lookup:
+    (b) is filed, (c) is a GitHub-side hygiene call, and both are gated only on your word.
     (b) **Add the content guard** — **done as PR #1259** (`scripts/ci/retired-rail-guard.sh` + its mutation-checked pin
     wired into the required hygiene lane + the workflow step), so what is left here is only the merge decision. It is
     *not* behaviour-neutral, which my first draft of this item claimed: measured before writing the step,
@@ -2850,9 +2856,14 @@ back, so section 9 is proven to test that branch rather than something incidenta
 `git show origin/main:.github/workflows/$f` on `git ls-tree --name-only` output that already included the directory,
 so it produced 55 `fatal: path … does not exist` lines and no matches, which reads identically to a true negative —
 the same failure shape as the pathspec above. The corrected `git grep` is what found `deploy-railway-action.yml:99`.
-(ii) The `prod` branch may still be load-bearing in Railway itself — the production service can be configured to
-auto-deploy a branch outside GitHub Actions, and this session's `railway` access reads variables, not service
-source, so "CI does not deploy it" is proven from the workflows and not from Railway's config. (iii) I **did** open a
+(ii) "The `prod` branch may still be load-bearing in Railway itself" — **withdrawn; §7.19 measures it.** What the
+claimed was that `railway` access here reads variables and not service source, so "CI does not deploy `prod`" was
+proven from the workflows only. The claim about the tooling was false: `railway service list --json` does report
+`source`, and measured at 05:24Z it is `null` on all three production app services, while the same account's
+`remarkable-determination` project reports `source.repo` populated — so production has no branch trigger to worry
+about, and the two independent arguments (workflow triggers, Railway sources) now agree instead of one being
+unavailable. The limit that *remains* is narrower: the branch **filter** on the connected `staging` and `staging-Old`
+environments is not exposed by this surface, so §7.19 reasons from deployed commits rather than from filter config. (iii) I **did** open a
 PR against that lane (#1259), which reverses what this paragraph said when I first wrote it — my reason for staying
 out of it was that a fail-closed change could block a rollback a human needs at 3 a.m., and measuring the lane's own
 rollback targets showed that objection was correct about the *bare* refusal, not about the guard: hence the
@@ -2861,6 +2872,97 @@ exercise `railway up` from here and the lane is the emergency door. (iv) The map
 is on `prod` too, so that retirement never reached that lineage either. (v) `prod..main` file counts are path-set
 deltas, not content deltas; the maplerad/monnify paths listed above are absent from `main` as *paths*, which is the
 claim being made.
+
+### 7.19 The Railway control plane answers §6.11(a) — production has no Git source at all, and the commit serving it is a main SHA (05:22Z → 05:36Z)
+
+This report said twice that I could not ask Railway what it deploys: §6.11(a), "this session's `railway` access
+reads variables, not service config, so I cannot", and §7.18 Limits (ii), "…reads variables, not service source,
+so 'CI does not deploy it' is proven from the workflows and not from Railway's config". **Both were wrong, and both
+were wrong for the same reason: I had only tried `railway variable list`.** `railway service list --json` reports
+each service instance's **`source`**, and `railway api` is a plain GraphQL client on the same API. Re-run
+05:22–05:36Z, read-only (`project list`, one `project { environments }` query, `service list`, and
+`deployment(id:…) { meta }`), `railway` 5.71.0, account `spec.ng@gmail.com`. No `variable list` was called, so no
+secret was in scope, and nothing was written.
+
+**Every project this account can see, and what is wired to a repository.** `railway project list` returns four:
+
+| project | environments | production services, as `name:source` |
+|---|---|---|
+| `spotlight-platform` `e7dca861-3667-4d9a-8090-6d2f4d179ec2` | staging, development, staging-Old, production | `backend:null` `frontend-admin:null` `frontend-web:null` `Redis:image` |
+| `Spotlight-Latest` `7e3a8970-d23c-41ee-a7bb-6e8b44900b28` | Staging, production | `Redis-BpEl:image` and nothing else; last deployed 2026-11-02 |
+| `remarkable-determination` `e0b75c1d-6e61-4cae-bf80-9db652d0883e` | production | `Egress:repo=gridalpha/livekit-railway` `LiveKit:repo=gridalpha/livekit-railway` `Redis:image` |
+| `courteous-reprieve` `bfdf1339-80dd-475d-a204-11046ac979e2` | production, staging | `No services found in environment 'production'` |
+
+Row three is the control that makes row one mean anything: **`source` is populated when a service really is
+repo-connected**, so the three `null`s on the app's production environment are a fact about those services and not
+an artifact of what the CLI prints. (That repo is not this codebase; it is a LiveKit egress service.) Row two is the
+Redis-only project §7.2 ruled out when it pinned the three ids, and row four is empty.
+
+**What each environment last served, read from the deployment records.** All seven app-service instances in
+`spotlight-platform` name the *same* commit, in whichever meta field their transport writes:
+
+| environment | service | last deploy (UTC) | commit field | value | `rootDirectory` |
+|---|---|---|---|---|---|
+| production | backend | 2026-12-04T04:43:33.842Z | `meta.cliMessage` | `24a8968d648ef39b84710592834823fd74d0bb58` | null |
+| production | frontend-admin | 04:43:33.366Z | `meta.cliMessage` | same | null |
+| production | frontend-web | 04:43:35.702Z | `meta.cliMessage` | same | null |
+| development | all three | 04:40:30.5Z – 04:40:34.8Z | `meta.cliMessage` | same | null |
+| staging | backend | 04:41:06.706Z | `meta.commitHash` | same | null |
+| staging | frontend-web | 04:41:09.984Z | `meta.commitHash` | same | `frontend-web` |
+| staging | frontend-admin | 04:41:10.471Z | `meta.commitHash` | same | `frontend-admin` |
+
+That split is the mechanism §7.7 recorded for the commit *key* (`cliMessage` for `railway up`, `commitHash` for the
+`serviceInstanceDeploy` ones) now confirmed a second time, and it is not guesswork: `scripts/ci/railway-deploy.sh`
+documents "SHA … used as the deployment `--message`" in its own header and selects its poll result "by
+`meta.cliMessage`". The `rootDirectory` column is the same field `deploy-railway-action.yml`'s re-root caveat warns
+about, seen from the server side.
+
+**The live commit is #1257's squash, and it is clean under the guard.** `24a8968d6` is §7.16's `24a8968d6`, i.e.
+`refs/heads/main` at 04:13:50Z. Ancestry: an ancestor of `origin/main` **yes**, of `origin/prod` **no**; a
+descendant of `c6cc15ed6` (#1224) **yes**, of `37c3ded07` (#1251) **yes**, of `de0d6bad6` (#1256) **yes**; of
+`45a9a181f` (#1258) not yet — the train that carries it was still running at 05:36Z. Then, on the exact tree:
+
+```
+$ git archive 24a8968d6 backend frontend-web | tar -x -C /tmp/prod-live
+$ bash scripts/ci/retired-rail-guard.sh --environment production --service backend --root /tmp/prod-live
+retired-rail audit (root=/tmp/prod-live environment=production service=backend): 0 retired path(s), 0 retired wiring line(s)
+retired-rail audit: clean — no monnify/maplerad adapter directory and no registry or webhook wiring   (rc 0)
+```
+
+and the identical answer for `--service frontend-web`. So the sentence this section exists to write — *the tree
+production is serving right now contains no Monnify adapter and no `NewLive("monnify", …)`* — is measured on the
+artifact that is serving, not inferred from `release.yml`'s trigger list.
+
+**What that settles.** (i) §6.11(a) is answered for this account: no production service in the app project has a
+source attached, so **no branch — `prod` included — can auto-deploy to production from inside Railway**. The
+writers are CI's `railway up` (whose commits the `cliMessage` field names) and the manual lane, which is exactly
+the set §7.18 assumed. (ii) `staging` is the only Git-connected environment for this repo, and what it serves is a
+main-only commit, so its trigger filter is demonstrably not what is feeding today's deploys. (iii) D13's severity
+is confirmed at the layer it was asserted at: latent, not live — with the difference that this copy of the claim
+was checked rather than derived. (iv) §6.11(c) loses its precondition. It was written "Retire or re-point the
+branch **only after (a)**"; (a) is now done, and the branch's only remaining consumers are the two GitHub lanes.
+
+**What it does not settle.** (i) The *branch filter* on the two connected environments is not exposed by this
+surface — `service list` answers which repo, not which branches. Everything here is therefore evidence from what
+was deployed, which is stronger than a config screenshot of a filter but does not describe the filter. (ii)
+`staging-Old` also has the repo connected on all three app services and has not deployed since
+**2026-11-18T11:36Z** (`meta.commitHash` = `98bb394d0…`, the pre-purge #1089 head, an ancestor of neither `main`
+nor `prod` today). A forgotten, still-connected environment of this repo is itself a finding worth an owner glance
+— if its filter matches a live branch, a push would deploy 16-day-old code there. (iii) The census is scoped to
+what `spec.ng@gmail.com` can list; a different Railway account could hold services this session cannot enumerate.
+
+**It changed #1259 (round 3, `0e54fcf37`).** Asking "is `prod` load-bearing" is what surfaced the second door in
+full: `deploy-railway-action.yml`'s `Gate - promotion branch and valid target` step maps
+`production) expected=refs/heads/prod`, so the one workflow permitted to name a production target *requires* the one
+branch carrying the rail — and against `git archive origin/prod backend`, this PR's own guard reads **4 retired
+paths + 3 wiring lines**. #1259 therefore now runs the same audit there, positioned **before**
+`Re-root the workspace at the service directory` (which copies the service dir over `/github/workspace` and deletes
+the rest, so a `--root .` audit run after it would be blind), with a matching `allow_pre_removal_tree` input. That
+lane stays dark — the variable is still absent and `gh run list --workflow deploy-railway-action.yml` returns zero
+runs — so nothing about today's behavior changed; the step is inert until someone flips the switch. Because this
+lane checks out **one** ref for both tooling and content, a dispatched tree with no
+`scripts/ci/retired-rail-guard.sh` is treated as the finding it is: exit 1 on production, `::warning::` elsewhere.
+The five executions of the extracted `run:` block, and the 27-check pin result, are in the PR body.
 
 
 
