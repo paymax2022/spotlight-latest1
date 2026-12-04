@@ -1883,8 +1883,9 @@ observed history — the honest wording is "a reader must accept these because c
 them", not "these values are in the table".
 
 The census was then widened beyond those two columns, on production: every `text`/`varchar` column in `public` whose name
-matches `%provider%`, `%rail%`, `%gateway%` or `%channel%` was scanned for the four rail words. **147 columns, 221 rows
-scanned, and the hits are `monnify` 0, `flutterwave` 0, `squad` 0, `paystack` 5** — those 5 being precisely the
+matches `%provider%`, `%rail%`, `%gateway%` or `%channel%` was scanned for the four rail words. **147 columns, 221
+column-row visits** (the sum of `count(*)` over the scanned columns, so a table contributes once per scanned column),
+**and the hits are `monnify` 0, `flutterwave` 0, `squad` 0, `paystack` 5** — those 5 being precisely the
 `voting_settings` rows above, so no other table in the production schema mentions any rail at all. The scope limit is the
 column-name filter: a rail word stored inside a JSONB document (the `form_data` shape) or in a differently-named column
 would not appear here.
