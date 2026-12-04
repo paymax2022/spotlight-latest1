@@ -107,15 +107,13 @@ async function assertOnDiskContainment(target: string, absoluteRoot: string): Pr
   for (;;) {
     try {
       // `probe` is a component of a path resolveLocalPath already confined to the root, and
-      // this realpath call IS the containment check — it returns a boolean, never bytes. A
-      // symlink escape can only be detected by handing the user-derived path to the filesystem,
-      // so this sink is unavoidable and is the guard rather than the leak. The directive is
-      // trailing on purpose: upstream CodeQL's AlertSuppression fixture shows a `codeql[...]`
-      // comment covers only the *following* line and a `// codeql[...]` at the end of a code
-      // line yields no range at all, while `lgtm[...]` covers its own line as a full region.
-      // tests/unit/storage/local-uploads.spec.ts proves both directions: an escape through a
-      // symlink is refused, and a root reached through a symlink is still served.
-      const real = await fs.realpath(probe); // lgtm[js/path-injection]
+      // this realpath call IS the containment check: it returns a boolean, never bytes. A
+      // symlink escape can only be detected by handing the user-derived path to the
+      // filesystem, so this sink is the guard rather than the leak. tests/unit/storage/
+      // local-uploads.spec.ts proves both directions — an escape through a symlink is
+      // refused, and a root reached through a symlink is still served.
+      // codeql[js/path-injection]
+      const real = await fs.realpath(probe);
       return real === realRoot || isInsideRoot(real, realRoot);
     } catch {
       const parent = path.dirname(probe);
