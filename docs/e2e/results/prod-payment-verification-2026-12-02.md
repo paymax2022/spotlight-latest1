@@ -1783,4 +1783,21 @@ authenticated differential can be run against www *now*, and only after the trai
 `assertAdminPermission(…, 'votes:manage')`, so an unauthenticated call answers 401 on the old build and the new one
 alike, which is why the blob + build-identity proof above is the substitute until an admin token is used.
 
+**Regression sweep of the newly shipped cPanel build, 02:18:18Z — no rail moved.** Because `www.spotlightng.com`
+deployed 18 minutes *before* the Railway side, it was the live domain that carried the new code alone, so the whole
+anonymous payment surface was re-run against it: `bash scripts/prod-payment-recheck.sh`, exit 0, 66 lines of output.
+Every verdict is unchanged from §7.5/§7.6 — restaurant and estate `initiate`/`status` **401** on Go, www and the
+Railway BFF; the seven CAC rails **401** with the four invented sub-paths **404** (D10's mounting differential intact,
+and `registry/entity` still GET-only); the webhook split **www 401 `invalid signature`** vs **Railway BFF 500
+`signature verification unavailable`**, which is D7 re-confirmed rather than fixed; `GET /api/v1/public/build` on both
+Go and the www proxy still `9cd0db709…` with `uptime_seconds: 10920`, i.e. the **Go plane has not restarted at all**
+and the two frontends diverged without the API doing anything; and the contest payload still serves
+`paidVotingEnabled=True`, `paymentProvider='paystack'`, `contestantCount=0` with the three active packages
+(₦1,000 / ₦5,000 / ₦10,000) and `paid/initiate` on a real id answering **404 `Contestant not found`** on both hosts.
+So the D11 build is on the customer domain **without a single changed answer on any money rail**, which is the
+expected result for a boundary validation added ahead of an upsert. What this sweep still cannot do is name the
+frontend build: `frontend-web` has no `/api/v1/public/build` twin, which is the gap the residuals list already
+carries — the guard's presence there is proved from the mirror's blob and the deploy lane's own probe, not from the
+served site.
+
 
