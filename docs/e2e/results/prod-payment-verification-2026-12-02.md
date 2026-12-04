@@ -102,6 +102,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 | 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) — **and live on all three planes**: cPanel via mirror merge `a31ccdf63` 03:15:29Z and that repo's deploy success 03:18:29Z, all nine Railway targets reading `de0d6bad6` at 03:54:31Z, and the running Go binary `de0d6bad6` since 03:57:12Z on both hosts (§7.15) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
+| 24 | A **request body** could still name the retired rail, so "no writer" was false | 🟡 **fix open in #1258** (`fix/transfers-provider-guard` @ `2968bb401`, 4 files +259/−1) — §7.17 | Row 23 audited *literals*, and a value arriving from outside the source tree has none. Four Gin binds (`handler.go:135/170/218/261`) put a caller-supplied `provider` straight into `strutil.Or(req.Provider, s.registry.Default())` (`service.go:558`, `:881`); the request structs carry no `binding:` rule (`service.go:1519/1533/1554/1561`); the DB half-enforces it only as `CHECK (provider IN ('paystack','monnify'))` (`20260819000000_transfer_bank_multiprovider.sql:36-39`) and not at all on `bank_transfer_recipients` (`:61`). The contracts already promised the truth — request-side `enum: [paystack]` at `transfers.openapi.yaml:106/122/177/185` — and Gin does not read them. Harm is not cosmetic: `registry.go:187-194` **skips** an unknown preferred name, so the payout fires on the live rail while the row claims a dead one, and `reconcileFiredLeg` (`service.go:694`) then refuses to verify or re-fire it ⇒ moved money, wedged accounting. Fix = pure `ProviderIsRoutable(registered, preferred)` (`""` ⇒ default, so untuned clients are untouched) wired before every DB/provider call, new `ErrUnknownProvider` → **400 `unknown_provider`**. Red-first, and the reds are the reachability proof: pre-fix `panic … nil pointer` at `service.go:434` inside `InitiateBankTransfer`, and `404 transfers: invalid account` where the contract says 400 on the beneficiary path. Post-fix green with an anti-blanket-refusal case. **Unproven deliberately:** no live-DB `SELECT` (nothing listening on 5432/54322 here) and no production POST — per this row's own D11 lesson, a `401` from the mounted transfers group proves the route exists, not that a labelled row is creatable, and `POST /api/vas/**` is off-limits |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -706,13 +707,15 @@ probe POST "$GO/api/finance/restaurant/00000000-0000-4000-8000-000000000000/orde
 # 401 = mounted (flag ON); 404 = OFF
 ```
 
-10. **Three ship-path decisions §7.14 surfaced, none of them mine to fire.**
+10. **Three ship-path decisions §7.14 surfaced. (a) has since been fired; (b) and (c) are not mine to fire.**
 
-    (a) **Land #1257 or not.** One value, `_reusable-frontend-web.yml:36` `'20'` → `'22'`. Nothing
-    production-facing changes; the only effect is that a red frontend-web suite prints its failure
-    reason instead of `TypeError: Map.groupBy is not a function`, because vitest 5.1's
-    `formatErrorAttempts` calls that method unconditionally and Node 20 does not have it. The exit
-    code — and therefore the gate — behaves identically today; only the diagnosis is missing.
+    (a) **Done — landed `24a8968d6` at 04:13:50Z** (§7.16). One value, `_reusable-frontend-web.yml:36`
+    `'20'` → `'22'`. Nothing production-facing changed, exactly as predicted: the only effect is that a
+    red frontend-web suite prints its failure reason instead of `TypeError: Map.groupBy is not a
+    function`, because vitest 5.1's `formatErrorAttempts` calls that method unconditionally and Node 20
+    does not have it. The exit code — and therefore the gate — behaves identically; only the diagnosis
+    was missing. §7.16 adds the one thing the prediction did not have: the two *different* Node pins
+    that frontend-web CI carries, and which of them this moved.
 
     (b) **Whether the mirror should carry more than `frontend-web/`.** `paymax2022/spotlight-latest`
     holds **314 of main's 768** `supabase/migrations` files (its tree API answers `truncated=false`), and
@@ -2081,6 +2084,15 @@ adapter, no registry entry, no webhook, no config field, and **no writer**. The 
 and `src/server/voting-bridge/wallet-credit.ts:113`, each writing `payment_provider: 'wallet'` — plus
 `paid-vote.service.ts:102`, which stamps the settings rail and can now only ever hold `paystack`.
 
+**Correction, added at 04:20Z: the `no writer` clause was too strong.** It was scoped to
+`vote_transactions.payment_provider`, and its instrument was the literal-assignment grep shown above —
+`= ['\"]monnify['\"]` — which correctly found nothing. A value that arrives from a **request body** has
+no literal, and the transfers API takes four of them. `POST /finance/transfers/bank` carrying
+`{"provider":"monnify"}` wrote the retired rail into `bank_transfers.provider` *today*, because
+migration `20260819000000` leaves `CHECK (provider IN ('paystack','monnify'))` in place and no layer
+validated the field. §7.17 measures that path end to end, and #1258 closes it. The rest of this section
+stands: no adapter, no registry entry, no webhook, no config field.
+
 That lets §7.9's hedge be stated flatly instead: `TransactionPaymentProvider`'s `wallet | flutterwave | monnify | squad`
 members exist **for reading pre-2026-12-02 rows**, not because code can still produce them. Two scope limits stay on the
 record: **2 test files** still name the legacy rails — `frontend-web/tests/unit/voting/payment-provider-contract.spec.ts`
@@ -2244,9 +2256,10 @@ collect here, this section would be reading `Unhandled Error` and nothing else.
 trailing comment so the file stays 173 lines. Node 22 is precedent in this repo —
 `ci.yml:143`, `:162`, `:175` — and `docs/superpowers/plans/2026-11-15-auto-deploy-release-pipeline.md:23`
 records `'20'` as that plan's action-pin convention, which #1257 deviates from on purpose. Nothing
-outside `.github/` asserts on `node-version`. It is **not landed**: 29 rollup checks were still pending
-at 03:30:59Z, and landing anything on `main` while `de0d6bad6`'s train is mid-flight cancels that CI
-(§7.7), so it waits for the same settle as #1253. **The blast radius is one line, not five pins** — the
+outside `.github/` asserts on `node-version`. It **landed as `24a8968d6` at 04:13:50Z** (§7.16), and the
+wait was the point: 29 rollup checks were still pending at 03:30:59Z, and landing anything on `main`
+while `de0d6bad6`'s train is mid-flight cancels that CI (§7.7), so it went in only after
+`MAIN-TRAIN-DONE-de0d6bad6` at 03:59:00Z. **The blast radius is one line, not five pins** — the
 other Node-20 setups run no vitest, so `formatErrorAttempts` is never reached there:
 `integration-verify.yml:69` sets up Node only for `Full tsc --noEmit (both frontends)` (`:186`),
 `ci-optimized.yml:27,63` run `npm run lint` and `npm run type-check`, `_reusable-openapi-validate.yml:31`
@@ -2338,6 +2351,155 @@ caveat is closed rather than left open.
 **One limit, stated.** #1256 is a reader-side change with no anonymous differential (§7.14), so hop (c)
 proves *which build is serving*, not that the normalisation altered any response. It is the blob table
 plus the running build that carry the claim.
+
+### 7.16 #1257 landed as `24a8968d6`: the wait was the gate, and the pre-merge census was lying (04:11Z → 04:22Z)
+
+**What went in.** One line — `.github/workflows/_reusable-frontend-web.yml:36` `'20'` → `'22'` — after
+the §7.14 prediction was re-read against the file one last time. The CAS guard's own record:
+
+```
+pre: pr=1257 live_head=b1b172163 expected=b1b172163 base=main mergeable_state=clean files=1
+required contexts on main: 14
+non-green lanes: [none]
+merged=true at=2026-12-04T04:13:50Z
+new main tip: 24a8968d648ef39b84710592834823fd74d0bb58
+  .github/workflows/_reusable-frontend-web.yml                            MATCH 5c1fb8d99
+branch left in place (no delete).
+```
+
+The head I had verified at 03:30Z was still the head at 04:13Z, which is the whole point of the CAS read:
+nothing re-verified silently merged a moved tree. The wait was not ceremony — at 03:30:59Z **29** of that
+PR's rollup checks were still pending, and §7.7 shows `ci.yml`'s concurrency group is
+`ci-${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: true`, i.e. ref-scoped, so a PR
+push was always safe but anything landing on `main` would have cancelled `de0d6bad6`'s train mid-flight.
+The landing waited for `MAIN-TRAIN-DONE-de0d6bad6` at 03:59:00Z, then for its own last lane: `verify`
+(`integration-verify` run 47259762621, job 144796017865) closed **completed/success at 04:11:25Z**, two
+minutes before the merge.
+
+**The two Node pins that frontend-web CI carries — the thing §7.14's prediction did not have.** Reading
+`_reusable-frontend-web.yml` proves *where* the version lives; it does not prove how many pins exist. A
+completed-job log does, because the setup-node step prints its own input and its resolved toolchain:
+
+| job | owning workflow (from the run) | log line | vitest |
+|---|---|---|---|
+| 144796017094 `frontend-web` | `CI (Zero-Billing Optimized)` / `ci-optimized.yml` | `with: node-version: 20` → `node: v20.20.2` | none — 0 `Test Files` summaries |
+| 144796018530 `frontend-web (regression + money + contract + tsc + lint) / verify` | `CI — CLAUDE.md gates` / `ci.yml` → the reusable | `with: node-version: 22` → `node: v22.23.5` | six runs, `10/26/33/5/8/89` test files **passed** = **171 files, 1,874 tests** |
+| 144796017865 `verify` | `integration-verify` / `integration-verify.yml` | `with: node-version: 20` | `tsc --noEmit` only |
+
+So the claim "blast radius is one line, not five pins" is now log-proven, not inferred: `ci-optimized.yml`
+carries its own `node-version: 20` and runs no vitest at all, so it was never going to fail on
+`Map.groupBy`; `integration-verify.yml` pins 20 for a type-check-only job and still does. The one that
+would have failed — and did fail at 02:58Z, §7.14 — is the reusable, and it is on 22 with **0 occurrences of
+`Map.groupBy is not a function`** across a 1,237,209-byte ANSI-stripped log. Grepping an absence was only
+honest because the byte count was printed first: the same job returns a *partial or empty* body while
+in flight, and an absence grep over that reads as a pass (§7.12's tooling note).
+
+**What the landing fired, and why the expensive lanes still ran.** Six workflows on `24a8968d6` at
+04:22:44Z: `CI — CLAUDE.md gates` (47265022219), `integration-verify` (47265022268) and
+`Release (main → development, staging, production)` (47265022272) in progress; `CI (Zero-Billing
+Optimized)` (47265022305) and `security` (47265022217) already success; `Deploy to Namecheap cPanel (SSH)`
+(47265022220) **skipped** — the PR touched no `frontend-web/` path, which is §7.14's mirror-scope rule
+working as documented and the reason this landing does *not* need a mirror merge.
+
+A one-line workflow change still triggered `live-DB suites (Postgres + migrations)`, and the reason is in
+the ship-scope step's own text (job log of 47265022219, 04:14:08Z):
+
+```
+changed files: 1
+  .github/workflows/_reusable-frontend-web.yml
+module lanes:  skip ×15 (association … visitor-election)
+if printf '%s\n' "$FILES" | grep -qE '^(backend/|supabase/migrations/|Makefile|scripts/ci/|[.]github/workflows/)'; then
+  echo "hit=true" >> "$GITHUB_OUTPUT"
+```
+
+`[.]github/workflows/` is in the `live_db` hit list *by design*, with the comment "so a change to the
+machinery exercises it, rather than shipping an unrun job" — raising a CI Node pin is exactly machinery.
+Note the `::warning::could not determine changed files` string visible in that log block is the **fallback
+branch being echoed as source**, not an emitted warning: the `changed files: 1` print above it proves the
+`git diff --name-only $BEFORE $GITHUB_SHA` path was taken, with `BEFORE: de0d6bad6…`. Reading an echoed
+`run:` block for warnings without checking which branch printed is the same trap as reading an absence
+grep without a byte count.
+
+**The guard's census was wrong, and it did not affect the decision.** Both `pass 1` / `pass 2` lines
+printed twelve buckets summing to 46 rows for a 47-row commit, each bucket naming one arbitrary check —
+`15x CodeQL success` stood in for fifteen different lanes. The cause was mine and is a general jq trap:
+the filter built strings first (`"\(.name)\t\(.conclusion // .status)"`) and then did `group_by(.[1])`,
+and on a **string** `.[1]` is the byte at index 1, so the buckets were keyed by the second character of the
+check name. Fixed to group over `{n, c}` objects, which makes the same head read
+`rows=…; 16x skipped; 29x success; 1x in_progress` and prints a full sorted name census alongside.
+**The merge decision was never resting on the display**: the safety filter is a separate expression
+operating on objects — `select((.conclusion // "") | test("^(success|skipped|neutral)$") | not)` — and its
+`[none]` is independently re-producible from the 47-row table printed above. Still, a gate whose *human
+readout* hides names is a gate someone can talk themselves past, so it is fixed in the script rather than
+annotated.
+
+**Limit.** At 04:22:44Z the `24a8968d6` release train was still in flight, so §7.16 records the landing,
+the pin and the fired set — **not** a ship claim. The Node-22 evidence is a *green lane on the PR head*,
+which is the right layer for "the pin is correct" and the wrong layer for "main deployed".
+
+### 7.17 "No writer" was wrong: the transfers API took the rail from the request body (04:04Z → 04:20Z)
+
+§7.12 bucketed every *literal* that still says `monnify` and concluded the code side of the removal was
+done except for enums. That conclusion had a hole, and it is the standard hole in a literal-based audit:
+a value that arrives from **outside** the source tree has no literal. `POST /api/v1/finance/transfers/bank`
+with `{"provider":"monnify"}` wrote the retired rail into a money table today.
+
+**The chain, on `origin/main` as of `24a8968d6`.** Four request bodies carry the field and none of them
+constrains it:
+
+- `handler.go` `InitiateBank:135`, `InitiateBankToBank:170`, `ResolveAccount:218`, `SaveBeneficiary:261`
+  — all `c.ShouldBindJSON(&req)` with no `binding:` rule on the `Provider` field of the four request structs
+  (`service.go:1519`, `:1533`, `:1554`, `:1561`; the persisted row struct is `BankTransfer.Provider`, `:1501`).
+- `ValidateBankTransferRequest` (`decision.go`) checks the idempotency key, amount and NUBAN shape only.
+- `service.go:558` and `:881` then persist `Provider: strutil.Or(req.Provider, s.registry.Default())` —
+  a caller-supplied string, verbatim, into `bank_transfers.provider`.
+- Gin does not enforce OpenAPI. And the contract *did* say no: `transfers.openapi.yaml:106, 122, 177, 185`
+  and `openapi.yaml:3544, 3559, 3607` all declare request-side `enum: [paystack]`, while the response
+  descriptions assert "the API accepts only paystack on write" and "the API never writes it"
+  (`openapi.yaml:3576`, `:3602`). The spec was right; the code ignored it.
+- The database half-agreed with the code, not the spec:
+  `20260819000000_transfer_bank_multiprovider.sql:36-39` adds
+  `CHECK (provider IN ('paystack','monnify'))` to `bank_transfers` — the retired rail is an *allowed
+  value* — and `:61` adds `provider TEXT NOT NULL DEFAULT 'paystack'` to `bank_transfer_recipients` with
+  **no CHECK at all**, so `flutterwave` or `squad` pass there too.
+
+**Why a bad value is not merely ugly.** `failoverOrder`/`registry.go:187-194` `continue` past a name the
+registry does not have, so a `monnify`-labelled payout *still fires* over Paystack while the row claims a
+rail that no longer exists — the label and the money diverge silently. Then
+`reconcileFiredLeg` (`service.go:694-696` on main) refuses to re-fire or verify any transfer whose stored
+rail is unregistered, so the row wedges at `provider_initiated` pending manual reconciliation. A caller who
+pins a retired rail gets the money moved **and** the accounting stuck.
+
+**Fixed in #1258** (`fix/transfers-provider-guard` @ `2968bb401`, 4 files +259/−1): a pure predicate
+`ProviderIsRoutable(registered, preferred)` in `decision.go` — `""` means "no preference, route the
+default", so the guard cannot break the untuned client path — wired at all four entry points *before* any
+DB or provider call, returning a new `ErrUnknownProvider` sentinel mapped to **400** and code
+`unknown_provider`. `SaveBeneficiary` is guarded before `prov := strutil.Or(...)` because that column is
+the one with no CHECK. Test-first, and both pre-fix reds are the reachability proof, not a style choice:
+
+```
+panic: runtime error: invalid memory address or nil pointer dereference
+    spotlight/backend/internal/finance/transfers.(*Service).InitiateBankTransfer
+        .../transfers-provider-guard/backend/internal/finance/transfers/service.go:434 +0x9d8
+```
+
+— a `nil` pool reached the idempotency query, i.e. the request body's `provider` got that far with zero
+validation. And on the beneficiaries path the same suite read `404 transfers: invalid account` where the
+contract promises `400`: a malformed *request* was being answered as a lookup that found nothing. Post-fix
+the suite passes, and it also carries an anti-blanket-refusal case (`flutterwave` refused *and* a registered
+rail still reaching `ResolveAccountFailover`, with a call counter asserting the provider was **not**
+invoked for refused rails) so the guard cannot silently become "reject everything".
+
+**Limits, stated.** (i) Not exercised against a live database — nothing is listening on 5432/54322 on this
+machine at 04:16Z, so "the row is written" rests on the INSERT's argv (`bt.Provider` ← `strutil.Or`) plus
+the pre-fix panic reaching `service.go:434`, not on a `SELECT` that returned a `monnify` row. (ii) Applying
+§7.12's own D11 lesson: I did **not** POST a money mutation to production to prove this. `api.spotlightng.com`
+answers `401` on the mounted transfers group, which proves the route exists and nothing about whether a
+labelled row can be created — inside a mounted Gin group every invented sub-path also answers `401`, so
+this defect is unprovable by anonymous differential and is proven from source + test instead. (iii) Existing
+rows are untouched: `bank_transfers.provider` may still legitimately hold `monnify` from before the rail was
+retired, which is what the response-side enums admit. #1258 closes the **write**, which is what the
+contracts already promised.
 
 
 
