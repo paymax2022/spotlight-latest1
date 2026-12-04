@@ -3150,8 +3150,9 @@ deployment *created*, not *serving*, and for `de0d6bad6` the two hops disagreed 
 reports `45a9a181f` started, so the leg table and the build endpoint tell one story rather than two.
 
 **What this settles.** Production, staging and development now run `45a9a181f`, so D12's fix — the last way any code
-could still name `monnify` as a rail — is live, and the deployed production binary is Monnify-free *and*
-caller-guard-free in the same artifact. Scorecard row 24's "live on production" half is no longer pending.
+could still name `monnify` as a rail — is live, and the deployed production binary carries both halves of it in one
+artifact: the Monnify deletion from #1256, and the refusal that makes a caller-supplied `provider` value a 400 instead
+of a silent fallback. Scorecard row 24's "live on production" half is no longer pending.
 
 **What it does not settle.** Row 25 stays ⚠️: this train ships `main`, and the exposure it guards is the `origin/prod`
 *lineage*, reachable only through the two manual lanes — so the risk closes when #1259 merges, not when this train
