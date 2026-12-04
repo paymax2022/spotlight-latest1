@@ -2,6 +2,9 @@ import { errorResponse, handleApiError, successResponse } from '@/src/lib/api/re
 import { assertAdminPermission } from '@/src/server/admin/auth';
 import { createAdminClient } from '@/lib/supabase/server';
 import { appendAuditLog } from '@/src/server/voting/audit.service';
+import {
+  IMPLEMENTABLE_PAYMENT_PROVIDERS as SHARED_IMPLEMENTABLE_PAYMENT_PROVIDERS,
+} from '@/src/features/voting/payment-provider';
 
 /**
  * D8's write-side residual, found while censusing the Monnify removal on 2026-12-04.
@@ -16,13 +19,15 @@ import { appendAuditLog } from '@/src/server/voting/audit.service';
  * rail is fictional. That is exactly the defect class D8 reported for transfers (a row
  * naming an unregistered provider), reachable here through the voting table.
  *
- * `PaymentProvider` in `src/features/voting/types.ts` cannot prevent this: a TS type is
- * erased at runtime and `request.json()` is unvalidated. So the allowlist lives here, at
- * the boundary, and holds only the one rail with an implementation. Nothing in the admin
- * UI submits this field today (it is API-only), which is why the 400 names the accepted
- * set rather than redirecting to a picker.
+ * `SettingsPaymentProvider` in `src/features/voting/payment-provider.ts` cannot prevent
+ * this: a TS type is erased at runtime and `request.json()` is unvalidated. So the
+ * allowlist is enforced here, at the boundary — but the set itself is not duplicated: it
+ * is imported from that module, so the compile-time union and the runtime refusal cannot
+ * drift apart. Nothing in the admin UI submits this field today (it is API-only), which is
+ * why the 400 names the accepted set rather than redirecting to a picker.
  */
-const IMPLEMENTABLE_PAYMENT_PROVIDERS: readonly string[] = ['paystack'];
+const IMPLEMENTABLE_PAYMENT_PROVIDERS =
+  SHARED_IMPLEMENTABLE_PAYMENT_PROVIDERS as readonly string[];
 
 /** An omitted field keeps the column default; anything not implemented is refused. */
 function resolvePaymentProvider(value: unknown): string | null {
