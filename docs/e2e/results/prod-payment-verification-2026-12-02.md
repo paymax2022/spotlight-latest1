@@ -1440,4 +1440,58 @@ names are still set on production `backend` (key names and the 134-key denominat
 §6.7 (D9's two `pk_live_…` values); the mobile EAS release; and **D10**, the #1247 fee rails and their §6.9
 walk, which entered this list only when the paragraph above was corrected.
 
+### 7.6 The §7 board became a check instead of a printout (00:40Z → 00:59Z) — and it retired one of my own cautions
+
+`scripts/prod-payment-recheck.sh` re-ran §7 by hand and printed status codes. Two of its parsers were
+bare `json.load`, so on a plane answering HTML the script raised mid-board, bash carried on, and the
+operator read the truncated output as production's answer; worse, it then still POSTed
+`{"packageId":""}` under the label *paid/initiate real package* — the one probe §6.2/D2 uses to tell a
+closed **config** gate from a closed **data** gate. Empty table and empty string looked identical.
+
+The rewritten board takes an expected code per row (`probe METHOD URL BODY LABEL [EXPECT]`) and prints
+`OK` / `DIFF(want n)`: **31 of its 37 rows are assertions**, not numbers to compare from memory. The six
+without an expectation are deliberate — the two `/api/v1/public/build` rows and the two `vote-packages` rows
+carry information rather than a verdict (the package list is parsed below), and the two Next
+`/api/webhooks/paystack` rows are **D7's symptom**: encoding a defect as the expected answer alarms exactly
+when an owner fixes it.
+
+Three findings from building it:
+
+1. **The report was right and my first machine version was wrong.** Guessing the D10 URL shapes from the
+   prose (`/business/pay-fee`, `registry/steps`) produced 4 DIFFs against healthy production: `handler.go:403-405`
+   mounts `POST /api/finance/business/:id/pay-fee`, so the bare form is a 404 by **segment count**, and the
+   steps rail is `registry/tasks/:id/steps`. Expanding the placeholder with the all-zero UUID — what the
+   23:55Z and 00:13Z batteries used — reproduced §2 row 21 and D10 exactly.
+2. **§3's flags are not top-level.** Both BFF hosts nest `votingType`, `paidVotingEnabled`,
+   `paymentProvider`, `currency`, `paymentRefPrefix`, `minPaidVotes`, `maxPaidVotesPerTxn` (and `status`)
+   inside `votingSettings`. A flat read reports them *absent*, which reads like a retraction of ask 1, so the
+   board now prints the container each value came from (`paidVotingEnabled=True@votingSettings`).
+3. **"Don't re-fire the real-package POST — it creates a live Paystack session" was my own false caution, and
+   the board disproves it.** Re-run 00:58:25 → 00:59:03Z on `9cd0db709` (`uptime_seconds` 6126, the same
+   container §7.5 timed): the package table holds three live rows — Starter Pack (votes 10, `amount: 1000`),
+   Supporter Pack (50, `5000`), Super Fan Pack (100, `10000`), all `currency: "NGN"`, `isActive: true` — and
+   `POST /api/v2/votes/paid/initiate` with a real package id answers
+   **404 `Contestant not found` on both hosts**, i.e. it dies at the contestant lookup before any session
+   exists. The board is therefore safe to replay as often as needed, which is what a re-verification tool has
+   to be. Full result: **31 OK / 0 DIFF over 37 rows, empty stderr.**
+
+The negative control is a local fixture that replays production's own refusal bodies (mounted → 401
+`missing bearer token`, absent → 404 `No API route matches …`, `POST` on the GET-only
+`registry/entity` → 404): healthy plane **31 OK / 0 DIFF**, degraded plane (HTML 502 for the contest, a dict
+instead of a package list, every rail 404) **9 OK / 22 DIFF with a complete, self-labelled board and no
+stderr** — the degraded run is also what proves the `SKIPPED: no package id …` branch, which is the fix for
+the `{"packageId":""}` bug above. Mutation proof of the assertion column itself: flipping one expectation moves
+that sub-board 15 OK / 0 DIFF → 14 OK / 1 DIFF on the mutated row only. Hosts became
+`${GO:-…}`/`${W:-…}`/`${RB:-…}` so the board can be tested without editing it.
+
+**Why this half landed as a code PR and not under the docs rule.** `release-gates.py`'s `all_docs()`
+recognises `**.md` and `docs/**`; a `scripts/` path is *deployable*, so the gate on such a push returns
+`proceed`, and every deploy leg in `release.yml` is gated on `needs.gates.outputs.verdict == 'proceed'`
+(`:166`, `:343`, `:519`) — a one-file verification-script merge rebuilds and redeploys backend, frontend-web
+and frontend-admin on all three environments. Precedent measured here: `0811ec83a` (two files, both `scripts/ci/`)
+ran train `47015980832` with all 22 legs including `deploy Production (backend)`, while the 10-leg trains in
+§7.5 were docs landings (plus `1ef351f31`, whose skip shape is `superseded`, not scope). The script fix is
+worth landing; three production redeploys of unchanged service code to carry it is an owner call, so that PR
+stops at green.
+
 
