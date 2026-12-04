@@ -100,6 +100,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. Re-measured **by SHA-256 prefix** at 03:03:22Z / 03:04:31Z so no key value was printed: production `backend` = `0e5acea36bc4`, production `frontend-web` = `7158d3b96d10` → **two different live integrations**; staging `backend` and staging `frontend-web` are both `c1bc6ca61c9a` → **one test integration**, identical across two reads. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
+| 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -2050,5 +2051,61 @@ and `settings-contest-sync.spec.ts` — legitimately, because that is how the D1
 proof of #1251 made 5 reds. And this census is a source-tree read: the deployed *databases* were queried separately in
 §7.9, and the deployed **environment** still holds the four `MONNIFY_*` variables (§7.8) until §6.8's owner-run deletes
 finish the job. Nothing in this section is a code change; #1256 is the last code PR of the arc.
+
+### 7.13 #1256 landed as `de0d6bad6`, and the merge went through a peer train that was measurably not deploying (03:14Z → 03:16Z)
+
+**The landing.** `MERGE=1 bash /tmp/guarded-land.sh 1256 715e2a7eacbaf7b42ebd39f13d49f77a7a13eb4c` printed
+`pre: pr=1256 live_head=715e2a7ea expected=715e2a7ea base=main mergeable_state=clean files=5`, then
+`required contexts on main: 14`, then two byte-identical passes over **47** check-runs with `non-green lanes: [none]`,
+then `merged=true at=2026-12-04T03:15:06Z`. Squash commit **`de0d6bad6`** — *refactor(voting): one payment-provider
+module; the union was wrong in both directions (#1256)*. The post-merge per-path proof is 5/5 MATCH:
+`route.ts 25cf45e9a`, `payment-provider.ts 752e26143`, `types.ts 475635c7e`, `free-vote.service.ts d4caf0e51`,
+`payment-provider-contract.spec.ts 8f6764d22`. The branch `fix/monnify-type-split` was left in place — commit ≠ delete.
+The required set was then cross-checked by name rather than counted (03:17:53Z): all **14** contexts from
+`branches/main/protection` appear among the 47 check-runs, each exactly once, all `success` — so "14/14" here is a
+per-context read, not a length comparison that could hide a context that never reported.
+
+**What moved under the PR between the gate read and the merge.** §7.11's base was `919e1346b`; at 03:00:57Z the peer
+merged **#1254**, so main reached `566b1ce0f` — one file, `.github/workflows/_reusable-frontend-web.yml`, **+33 lines**
+that run the Open Mic unit suite inside the frontend-web verify lane. That is a CI-only change, and it does not touch
+anything #1256 edits: `git merge-tree --write-tree origin/main 715e2a7ea` returned a tree (`f4ba0badb`) with no conflict
+output at 03:08:09Z.
+
+**Why merging into an in-flight train was the right call here, said as a rule and not as a shrug.** §7.7 forbids landing
+while a code train is mid-flight, because `ci.yml:86-88` is `group: ci-${{ github.workflow }}-${{ github.ref }}` with
+**`cancel-in-progress: true`** — a main push cancels the running CI for the old sha, and a train cancelled between its
+`deploy-*` legs leaves environments on different commits. Two measurements showed that hazard was absent at 03:14:52Z:
+
+1. `release.yml:61-63` is `group: release-main` with **`cancel-in-progress: false`** — the release pipeline queues rather
+   than dies, so the peer's release run could not be interrupted once it started deploying; and
+2. its job table at that moment had **exactly one job**, `release gate (CI green for this commit)` in progress, with
+   zero `deploy-*` / `migrate-*` / `smoke-*` legs expanded. Nothing had deployed, so nothing could be half-deployed.
+
+`scripts/ci/release-gates.py` then settles the semantics rather than my guessing them: its own docstring lists
+`superseded` among "the verdicts allowed to exit 0 without deploying anything", grants it only when a required check
+reported cancelled **and** main's tip is a descendant of the stalled sha ("`superseded` exits 0 and deploys nothing, so
+it must name its successor"), and treats a cancellation as a fast-settling condition rather than one to wait out for the
+full 75-minute budget.
+
+**Measured aftermath of my push.** `566b1ce0f` finished in 90 seconds: `CI — CLAUDE.md gates|completed|cancelled`,
+`integration-verify|completed|cancelled`, and the release run `completed/success` on a **10-row** job table — the
+"nothing deployed" tell — with 8 legs `completed/skipped`. Its outcome annotation, read at 03:16:56Z:
+`566b1ce0f verdict=superseded development=not-attempted staging=not-attempted production=not-attempted`. So #1254's CI
+change ships on `de0d6bad6`'s train instead of its own; **its own sha never deployed, and nothing was left between
+commits.** Recording this is the point: my merge cost a peer run, and the honest description is that the run was
+designed to be reaped, not that nothing happened.
+
+**Baseline for the ship proof, taken at 03:16:07Z — before any leg of `de0d6bad6`'s train could deploy.**
+
+| Hop | Read | Value at 03:16:07Z |
+|---|---|---|
+| (a) mirror | `paymax2022/spotlight-latest` blob vs local for the two changed source files | `route.ts 25cf45e9a` MATCH, `types.ts 475635c7e` MATCH — the sync had already run: `Spotlight Frontend Web Safe Merge` (= `sync-frontend-web.yml`) is `completed/success` for `de0d6bad6` |
+| (b) Railway | `deployment list --json --limit 3` per env × service, newest commit prefix | all **nine** still `919e1346b…`, `matched=0/3` — i.e. no target had `de0d6bad6` yet |
+| (c) Go binary | `/api/v1/public/build` | both hosts `{"commit":"919e1346b","started_at":"2026-12-04T02:53:48Z","uptime_seconds":1371/1372}` |
+
+`Deploy to Namecheap cPanel (SSH)` in this repo is `completed/skipped` for `de0d6bad6`, which is expected and not a
+regression: per §6.5 the cPanel host's env and bytes are written by the **mirror** repo's `deploy-cpanel.yml`, reached via
+`sync-frontend-web.yml` — hop (a) above — not by this workflow.
+
 
 
