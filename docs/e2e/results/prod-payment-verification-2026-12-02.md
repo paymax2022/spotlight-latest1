@@ -2108,5 +2108,94 @@ designed to be reaped, not that nothing happened.
 regression: per §6.5 the cPanel host's env and bytes are written by the **mirror** repo's `deploy-cpanel.yml`, reached via
 `sync-frontend-web.yml` — hop (a) above — not by this workflow.
 
+### 7.14 The cPanel hop ships past chronically red mirror gates, and one of them cannot print a reason (03:22Z → 03:31Z)
+
+Hop (a) in §7.13 is a **content** proof. The sentence readers infer from it — "and the
+cPanel path verified it" — is a separate claim, so I read the mirror repo's own runs for
+`a31ccdf63` ("merge: update frontend-web from spotlight-latest1"), the merge commit that
+carried #1256's bytes:
+
+| Mirror run in `paymax2022/spotlight-latest` | id | conclusion |
+|---|---|---|
+| `Deploy to Namecheap cPanel (SSH)` | 47257806705 | **success**, closed 03:18:29Z |
+| `CI — CLAUDE.md gates` | 47257806614 | failure |
+| `integration-verify` | 47257806732 | failure |
+
+The bytes reached the host **while the mirror's own gates were red**, and that is not a
+one-off: the previous merge `9b0f00bb3` (runs 47247645538 and 47247645539) failed the same
+two lanes. So the red is not caused by #1256, and `deploy-cpanel.yml` does not gate on
+those jobs. Failing steps, verbatim from `/jobs`:
+
+- `frontend-web (regression + money + contract + tsc + lint) / verify` → step `Money invariants (ledger / idempotency / limits)`
+- `openapi (validate all contracts) / validate` → step `OpenAPI structural validation (Redocly)`
+- `integration-verify / verify` → step `Migrations apply cleanly (real Postgres)`
+
+**The money step is red with no reason printed**, and that is the part which belongs to this
+repo as much as the mirror. From `gh api …/actions/jobs/144789443612/logs` (58,005 bytes):
+
+```
+❯ tests/unit/wallet/account-plane.spec.ts (0 test)
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯
+TypeError: Map.groupBy is not a function or its return value is not iterable
+  ❯ formatErrorAttempts node_modules/vitest/dist/chunks/cli-api.D6E8EtSi.js:9347:17
+  ❯ DefaultReporter.printTaskErrors node_modules/vitest/dist/chunks/cli-api.D6E8EtSi.js:9321:26
+##[error]Process completed with exit code 1.
+```
+
+Four measurements turn that into a cause:
+
+1. The runner is Node `v20.20.2` (log: input `node-version: 20` at 03:16:01, then `node: v20.20.2`
+   at 03:16:08). The mirror's `_reusable-frontend-web.yml:35` pins `'20'` — and **this repo's own
+   `_reusable-frontend-web.yml:36` pins `'20'`**, so the crash path is ours, not mirror drift.
+2. vitest's reporter calls `Map.groupBy` unconditionally. In the vitest installed in this checkout
+   (`node_modules/vitest/dist/chunks/cli-api.COfZo8lK.js`, version 5.1.0), line 9184 reads
+   `return [...Map.groupBy(attempts, (attempt) => attempt)]` inside `function formatErrorAttempts`.
+   The lockfile-pinned build is vitest `5.1.1`, and `frontend-web/package-lock.json` is blob
+   `56b241bf3` in **both** repos, so the same code runs here.
+3. The masked suite fails for a reason the mirror cannot see: `account-plane.spec.ts:74` reads
+   `../supabase/migrations/20261209000100_consolidate_wallet_planes.sql` — a path **outside**
+   `frontend-web/`. The mirror has no such file anywhere. `GET /repos/…/git/trees/main?recursive=1`
+   answers `truncated=false` with **314** entries under `supabase/migrations/` against main's **768**
+   (`comm -23` over the two sorted name lists: 458 local-only), and zero paths in the whole mirror
+   tree match `consolidate_wallet_planes`. Meanwhile the spec (`93cc76115`, 4,422 b) and its only
+   import `src/server/wallet/account-type.ts` (`2e874e945`, 1,560 b) are byte-identical across the
+   two repos — so this is a sync-scope gap, not a code difference: a `readFileSync` ENOENT inside a
+   source-contract spec, which vitest reports as a suite that collected 0 tests.
+4. The same `npm ci` printed `Unsupported engine` for **8** packages, including `@supabase/supabase-js`
+   `2.119.2` at `required: { node: '>=22.0.0' }` — the client that reaches the money database. The CI
+   Node is below its own dependency's declared floor.
+
+**What this does to the claims above it.** §7.13's hop (a) stands, and is now built on the new file
+rather than an edited one: at 03:23:36Z `payment-provider.ts 752e26143`,
+`free-vote.service.ts d4caf0e51` and `payment-provider-contract.spec.ts 8f6764d22` each match the
+mirror blob-for-blob, and the first cannot have matched anything before #1256, so the equality is not
+vacuous. What hop (a) does **not** buy is verification: the cPanel leg fires off `deploy-cpanel.yml`
+irrespective of the mirror's gates, which are red on every merge and one of them technically
+unreadable. The risk this leaves in *our* lanes is not a false green — the exit code survives, the log
+ends `Process completed with exit code 1` — it is a false **mystery**: if a money suite ever failed to
+collect here, this section would be reading `Unhandled Error` and nothing else.
+
+**Fixed, in a PR.** #1257 (`b1b172163`) changes that one value to `'22'` and leaves the reason as a
+trailing comment so the file stays 173 lines. Node 22 is precedent in this repo —
+`ci.yml:143`, `:162`, `:175` — and `docs/superpowers/plans/2026-11-15-auto-deploy-release-pipeline.md:23`
+records `'20'` as that plan's action-pin convention, which #1257 deviates from on purpose. Nothing
+outside `.github/` asserts on `node-version`. It is **not landed**: 29 rollup checks were still pending
+at 03:30:59Z, and landing anything on `main` while `de0d6bad6`'s train is mid-flight cancels that CI
+(§7.7), so it waits for the same settle as #1253.
+
+**Left alone on purpose.** Three options are open and all three are the owner's call, not mine: widen
+`sync-frontend-web.yml` so the mirror carries `supabase/` (and `contracts/`, which is what the Redocly
+step needs); move the mirror's own workflows to Node 22; or make `account-plane.spec.ts` tolerate an
+absent migration — the last of which is the wrong fix, because that guard exists to fail loudly.
+
+**Two reads that go with this section.** The anonymous board re-run at 03:20:49Z printed
+`paymentProvider='paystack'@votingSettings`, `paidVotingEnabled=True`, `contestantCount=0` and
+`paid/initiate real package → 404 "Contestant not found"` on both planes — identical to 02:58:11Z.
+That is expected, not a miss: #1256 changes what the reader does with a **legacy** rail label, and
+§7.9 found no legacy row to translate, so there is no live differential for it and its proof is the
+blob table. The mid-train ship probe at 03:22:43Z still read `919e1346b` on all nine Railway targets
+(`matched=0/3`) with both Go hosts at `uptime_seconds` 1762/1764, i.e. hop (b)/(c) had not moved yet.
+
 
 
