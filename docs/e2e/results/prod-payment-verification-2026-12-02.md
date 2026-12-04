@@ -91,13 +91,14 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 12 | Restaurant card checkout | ✅ **green on all three planes** | Go → **401** (mounted); Railway BFF → **401**; www/cPanel → **503 → 401** at 14:10:34Z, after mirror deploy 117 shipped this branch's `production-module-flags.env` (§7.3) |
 | 13 | Estate-dues card checkout | ✅ **rails live on all three planes; caller merged-pending** | 401 on `…/dues/invoices/<id>/pay/paystack/initiate` **and** on `GET …/dues/paystack/<ref>/status` for Go, `www` **and the Railway BFF** at 18:05Z, re-measured 00:46:07Z on the shipped `0b84626b4` build (§7.4) — the Railway half is what §7.3 measured as 404 at 16:09Z, before the train shipped. The mobile card rail no longer tops up and spends: PR **#1234** wires `onCard` to these two proxies, with a resolver screen for the confirm half. There is still no web dues screen at all, and #1234 reaches a device only after an owner-run EAS release (§7.4) |
 | 14 | Academy application fee | ⚠️ configured-paid, zero price | fee is `0` → the initiate self-errors before Paystack |
-| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed, and LIVE in production** | `POST /api/webhooks/monnify/go` → **404** at 18:03Z while `POST /api/webhooks/paystack/go` → 401 in the same run, so the 404 is "route gone" and not "app down" (was already absent in practice: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums. **§7.3's "codebase-level only so far" is superseded**: train `46919011753` completed `verdict=proceed development=shipped staging=shipped production=shipped` at 16:22:25Z (22/22 jobs success), and `/api/v1/public/build` on the production hosts now reads `commit: 0b84626b4` — descendant of `a3f958631`, itself a descendant of `c6cc15ed6` (`merge-base --is-ancestor` rc 0 both hops, §7.4). The §6.8 owner delete of the deployed credential is what remains, and it has **not** been run: all four names still read SET on all four Railway targets (§7.4) |
+| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed, and LIVE in production** | `POST /api/webhooks/monnify/go` → **404** at 18:03Z while `POST /api/webhooks/paystack/go` → 401 in the same run, so the 404 is "route gone" and not "app down" (was already absent in practice: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums — qualified here, because a reader who greps `monnify` in `contracts/` will find it and rightly doubt the sentence: two transfer-side enums deliberately keep the name (`contracts/openapi.yaml`, the transfer `provider` and beneficiary `provider` schemas, plus their `contracts/transfers.openapi.yaml` twins) so legacy rows stay representable, and each carries its own description saying the API never writes it. **§7.3's "codebase-level only so far" is superseded**: train `46919011753` completed `verdict=proceed development=shipped staging=shipped production=shipped` at 16:22:25Z (22/22 jobs success), and `/api/v1/public/build` on the production hosts now reads `commit: 0b84626b4` — descendant of `a3f958631`, itself a descendant of `c6cc15ed6` (`merge-base --is-ancestor` rc 0 both hops, §7.4). The §6.8 owner delete of the deployed credential is what remains, and it has **not** been run: all four names still read SET on all four Railway targets (§7.4) |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
 | 17 | A real ₦ charge credited | ⛔ **not proven** | needs one authenticated live charge + refund, or the Paystack dashboard |
 | 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
+| 22 | Voting-settings rail allowlist | ✅ **fixed in this PR** (new, D11) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows**: `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1` is the owner read that says whether anything is already mislabelled |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -273,6 +274,27 @@ applied migration's `CHECK (provider IN ('paystack','monnify'))` stays (checksum
 row already persisted as `provider='monnify'` now fails closed with "provider not registered"
 while still holding funds — that needs a data reconciliation, not a merge.
 
+**The grep census behind that claim, measured 01:05Z** (`git grep -ic monnify` over tracked non-docs paths:
+**9 files, 16 lines**) — so the sentence can be checked instead of trusted. Six lines sit in the two transfer
+contracts, and they are the two enums #1224 *kept on purpose* (transfer `provider` and beneficiary `provider`, in
+each of `contracts/openapi.yaml` and `contracts/transfers.openapi.yaml`) together with the descriptions that
+justify keeping them; every other `enum: [paystack, monnify]` in those files was deleted (18 lines changed per
+file). Four lines are in the two migrations, which a checksum guard forbids editing: the transfer
+`CHECK (provider IN ('paystack','monnify'))` above plus two header comments naming it, and
+`20260602100000_universal_voting_engine.sql:39-40`
+(`CHECK (payment_provider IN ('paystack','flutterwave','monnify','squad'))`) — the *voting* column can store
+three rails no adapter implements, which is why a paid-vote row's provider is worth reading before any
+reconciliation. Four are explanatory comments in the admin console (`statusBadge.tsx:25`,
+`transfersAdminService.ts:193`, `transfersAdmin.ts:6-7`), and one is this report's own recheck probe
+(`scripts/prod-payment-recheck.sh:88`, which asserts the 404).
+
+The last line was the one I read wrong. `frontend-web/src/features/voting/types.ts:8` is not a dead declaration:
+the alias types `VotingSettings.paymentProvider` (consumed by seven files) and
+`VoteTransaction.paymentProvider`, and `free-vote.service.ts:442` reaches it through a cast —
+`row.payment_provider as string as VotingSettings['paymentProvider']` — so a legacy `'monnify'` row is
+represented in the live client model, not rejected by it. Which is how the claim I wrote two lines earlier,
+"no code path can now *write* `monnify`", turned out to be false: see **D11**.
+
 **D9 — the two production Railway services hold *different* live Paystack public keys.** Read
 masked from the deployed variables (§7.2): `backend` and `frontend-web` each carry a
 `PAYSTACK_PUBLIC_KEY` of length 48 with the `pk_live_` class, and **the two values are not equal**.
@@ -405,6 +427,35 @@ the local `tsc` + vitest runs proved nothing about it. Fixed in `fa644fd8e`, and
 is two commands: `node scripts/contract-check.mjs` from `frontend-web/`, and
 `npx @redocly/cli@1 lint contracts/estate.openapi.yaml --config redocly.yaml` for the six-file set.
 
+**D11 — the admin voting-settings API could persist a payment rail that has no adapter.** Found at 02:15Z while
+censusing D8's leftovers, and it is the reason the D8 sentence "no code path can now write `monnify`" had to be
+retracted. `POST /api/admin/voting/settings` read `request.json()` — unvalidated — and passed
+`payment_provider: body.paymentProvider ?? 'paystack'` straight into the upsert, while the column's own CHECK
+accepts `paystack|flutterwave|monnify|squad`. So a caller with `votes:manage` could store a rail with no
+implementation, and `paid-vote.service.ts:122` then charges **Paystack regardless** (`initializePaystackPayment`
+is unconditional) while `:102` copies that label onto every `vote_transactions.payment_provider` row it inserts.
+The money is real; the recorded rail is fictional — D8's defect class, rebuilt in the voting table instead of the
+transfers one. Two limits keep it short of an incident: nothing in the admin UI submits the field (repo-wide grep
+finds no caller outside the route), and `flutterwave`/`squad` are just as unimplemented, so this is an
+allowlist-shape bug rather than a Monnify-specific one. `vote_transactions.payment_provider` has **no** CHECK,
+which is not an oversight — that is how `'wallet'` is legitimately written
+(`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`), and the guard below
+therefore does not touch wallet votes.
+
+Fixed in this PR: `IMPLEMENTABLE_PAYMENT_PROVIDERS: ['paystack']` resolved by `resolvePaymentProvider()` at the
+boundary, *before* `createAdminClient()`, so a 400 cannot half-apply the settings row and the contest mirror.
+`voting_type` was checked for the same shape and does not need it — that column has
+`CHECK (voting_type IN ('free','paid','hybrid'))` (`:17-18`), so a bad value fails closed in Postgres; it
+surfaces as a 500 rather than a 400, which is a legibility follow-up, not a money defect. Proven by
+`tests/unit/voting/settings-contest-sync.spec.ts` (14/14: seven refusals including `'PAYSTACK'`, `'paystack '`,
+`42`, `{}` — each also asserting neither write happened — plus explicit-`paystack` accept and the
+omitted/null/blank default), with the mutation proof the tests deserve: changing the predicate's `&&` to `||`
+makes exactly the five string cases red and leaves the two non-string cases green (the `typeof` branch still
+refuses them), and the file was restored to sha256 `4a00c5df01d514…` before the green run. **Whether any
+production row already holds a non-`paystack` value is the same deferred read as D8's** — one owner-run query,
+`SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1`; existing rows are unaffected by this guard,
+which only refuses new writes.
+
 ## 5. What remains unprovable from here
 
 1. **Whether the live key is *valid*, and what class the cPanel host holds.** Narrowed by §7.2: the
@@ -524,6 +575,11 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    four report `NOT SET`.
    Separately, the rows any past Monnify payout wrote still carry `provider='monnify'` and now fail
    closed (§4 D8) — that is a data reconciliation with the funds position in hand, not a merge.
+   **D11 adds one read to the same sitting.** The allowlist merged in this PR refuses *new* writes only, so
+   whether the voting table was ever mislabelled is still open:
+   `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1`, and the same aggregate on
+   `vote_transactions`. Any non-`paystack` value there means paid votes carry a rail that never took the money,
+   and the fix is the same shape as the transfers reconciliation above — update the label, do not move funds.
 
 9. **Walk the CAC registry rails from an authenticated session (D10).** This is owner-side work for the same
    reason row 17 is: anonymously the rails are provably *mounted* (401 against 404 controls, 23:55:02Z and
@@ -717,7 +773,7 @@ variables themselves are an owner delete (§6.8).
 
 | PR | squash | merged (UTC) | what it carried |
 |---|---|---|---|
-| #1224 | `c6cc15ed6` | 13:46:13 | D8 — Monnify deleted: adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums |
+| #1224 | `c6cc15ed6` | 13:46:13 | D8 — Monnify deleted: adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums (except two transfer-side enums that keep the name for legacy rows, as §2 row 15 now records) |
 | #1222 | `0fa789ca1` | 13:58:37 | D1 (server-side flag guard on the card button), D4 (publishable-key interlock), D5 (`paystackApiBase()` as the only origin), the two estate BFF proxies, and `FEATURE_RESTAURANT_PAYSTACK_CHECKOUT_ENABLED` + `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED` promoted to `true` |
 
 **The web-plane chain fired on both commits.** This is the leg that matters for D1 and for the
