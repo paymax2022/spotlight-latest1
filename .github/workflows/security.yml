@@ -95,14 +95,16 @@ jobs:
       # not of the ref, so running this on a pull_request event would dismiss alerts on
       # the default branch from code that has not merged.
       #
-      # `steps.analyze.outcome == 'success'` is the other half of that gate, and it is
-      # here for the RE-OPEN property described above. This job is
-      # `continue-on-error: true`, so an analysis that dies (autobuild failure, pack
-      # resolution failure, quota) still leaves the job green — and with no SARIF the
-      # dismiss pass has nothing that says "this alert is suppressed in source", which is
-      # exactly the input that un-dismisses the alerts the markers earned. Absence of
-      # evidence must not be allowed to act as evidence of absence, so dismissal requires
-      # a completed analysis on the default branch.
+      # `steps.analyze.outcome == 'success'` restores a guard that the explicit `if:` above
+      # silently removed: a step-level `if` REPLACES the implicit `success()` condition, so
+      # as written this step also runs when `analyze` failed. It is not dangerous today —
+      # the action reads `sarif-id` as a REQUIRED input and throws before it reaches any
+      # PATCH (advanced-security/dismiss-alerts v2.0.3, src/main.ts:449), and
+      # `getSarifFilePaths` throws again at :473 if `output:` wrote nothing — so the
+      # measured consequence is a red step inside a `continue-on-error: true` job, not a
+      # wrong dismissal. Requiring the outcome turns that into a clean skip and keeps the
+      # step fail-closed if the action ever stops rejecting an empty SARIF, since the
+      # RE-OPEN pass described above is the thing that must never act on absent evidence.
       - name: Dismiss alerts whose suppression comment lives in the source
         if: github.ref == 'refs/heads/main' && steps.analyze.outcome == 'success'
         uses: advanced-security/dismiss-alerts@v2.0.3
