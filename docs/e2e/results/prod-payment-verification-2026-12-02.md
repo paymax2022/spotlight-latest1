@@ -1919,4 +1919,46 @@ Two harness facts from this, both of the "silently looks like a negative" family
   this section therefore prints its denominator in the same statement, exactly as §7.8's six config reads each printed
   their key count.
 
+### 7.10 `919e1346b` cleared the gate and shipped to all three environments; the board was re-run 90 seconds later (02:54Z → 02:58Z)
+
+Train `47247584334` — the one §7.7 watched get superseded twice — finished `completed/success` with **22/22 jobs
+success, 0 red**, and its reporting job (`release outcome (per environment)`, job `144780427111`) annotated at
+02:54:31Z:
+
+```
+919e1346b verdict=proceed development=shipped staging=shipped production=shipped
+```
+
+The per-destination proof §7.7 set up ran as a before/after pair, and only two of its three hops actually moved:
+
+| Hop | 02:41:54Z (baseline) | 02:55:54Z (after) | reading |
+|---|---|---|---|
+| (a) mirror `paymax2022/spotlight-latest` blobs | both D11 paths `MATCH` | both still `MATCH` | **no-op** — hop 1 had already carried `37c3ded07` at 02:00:27Z, and this train changed neither file. Confirmatory, not new evidence |
+| (b) Railway deployments, 9 services × 3 envs | 0 of 9 pointed at the sha | **9 of 9** newest row = the full sha, `matched=1/3` | one deploy each, no churn |
+| (c) Go binary identity | `9cd0db709`, uptime 12365 s | `919e1346bb13001c017164fae1e6532b7d45c33c`, `source: ldflags`, `started_at 02:53:48Z`, uptime 155 s — on `backend-production-1b33d` **and** `www.spotlightng.com` | production really runs `main`, which is what the `prod-frontend-runs-main-backend-runs-prod` fix was for |
+
+`matched=1/3` is the denominator, and it is the part that used to be ambiguous: the earlier label printed the literal
+word `OURSHA` beside a row count, so "3 rows" read as though three deploys matched when the projection had only tested
+the first. Railway's `meta.cliMessage` carries the **full** sha, so the comparison must be a 9-char `startswith`, not
+equality against a short sha — `==` answers 0/3 on every service and looks exactly like "nothing deployed".
+
+`scripts/prod-payment-recheck.sh` then ran against the new build (02:57:36Z → 02:58:11Z): **31 OK assertions, 0
+failures**, with the two residuals reproduced rather than assumed.
+
+- **§6.3 / D7 is still open and is now the only 500-class answer on the board.** `WWW /api/webhooks/paystack` →
+  **401** `invalid signature` (key present) while `RAILWAY /api/webhooks/paystack` → **500** `signature verification
+  unavailable` (key absent) — same body shape, different code, so the differential is about `PAYSTACK_SECRET_KEY` on the
+  BFF and not about the route.
+- **§6.2 is still the binding residual, and it is data.** The public contest payload reads `votingType='paid'`,
+  `paidVotingEnabled=True`, `paymentProvider='paystack'@votingSettings`, `currency='NGN'`, and
+  **`contestantCount=0`**; `paid/initiate` with a real active package returns **404 `Contestant not found`**, which is
+  the proof that the paid-voting config gate *passed* (`paid-vote.service.ts:50` answers 400 first when it is closed).
+  §7.9's `vote_transactions = 0` is the same fact from the other side.
+- The Monnify webhook is still absent on the new binary: `POST /api/webhooks/monnify/go` → **404** while
+  `/api/webhooks/paystack/go` → 401 in the same run.
+
+Nothing was merged to land this: `919e1346b` was already main's tip. #1256 and #1253 stay open until their own lanes
+close, and §7.7's rule about landing while a train is mid-flight is why the code PR goes first and the docs PR only
+after its verdict is read.
+
 
