@@ -88,17 +88,24 @@ describe('songObjectKeyFor / songUploadDescriptor', () => {
 
 describe('eligibilityForbiddenResponse', () => {
   it('is a 403 carrying the reason and the dates, and no internals', async () => {
+    // The window is the thing under test, so the clock belongs in the fixture.
+    // `classifyEligibility` takes `nowMs` for exactly this reason, and this call
+    // omitted it: the spec asserted `window_closed` against a hardcoded
+    // 2026-12-01T00:00:00Z opening while reading the wall clock, so it passed
+    // until that instant arrived and then reddened on an untouched main.
+    const opensAt = '2026-12-01T00:00:00.000Z';
     const verdict = classifyEligibility({
-      contest: { id: 'cid', slug: 's', beat: {}, status: 'published', submissionStartAt: '2026-12-01T00:00:00.000Z' },
+      contest: { id: 'cid', slug: 's', beat: {}, status: 'published', submissionStartAt: opensAt },
       userId: ARTIST,
       promoted: false,
       enrollment: false,
       registration: true,
+      nowMs: Date.parse(opensAt) - 60_000,
     });
     const response = eligibilityForbiddenResponse(verdict);
     expect(response.status).toBe(403);
     const body = await response.json();
-    expect(body).toMatchObject({ success: false, code: 'window_closed', reason: 'window_closed', submissionOpensAt: '2026-12-01T00:00:00.000Z' });
+    expect(body).toMatchObject({ success: false, code: 'window_closed', reason: 'window_closed', submissionOpensAt: opensAt });
     expect(body.error).toMatch(/closed/i);
     expect(JSON.stringify(body)).not.toMatch(/openmic\/|Bearer|at \w/);
   });
