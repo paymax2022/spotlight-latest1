@@ -2269,6 +2269,12 @@ That is expected, not a miss: #1256 changes what the reader does with a **legacy
 §7.9 found no legacy row to translate, so there is no live differential for it and its proof is the
 blob table. The mid-train ship probe at 03:22:43Z still read `919e1346b` on all nine Railway targets
 (`matched=0/3`) with both Go hosts at `uptime_seconds` 1762/1764, i.e. hop (b)/(c) had not moved yet.
+**And the flat board read is not the wrong plane.** The chain is verifiable in the source:
+`app/api/v1/contests/[id]/route.ts:3` imports `mapSettingsRow` from
+`src/server/voting/free-vote.service.ts`, whose `:443` is now
+`paymentProvider: toSettingsPaymentProvider(row.payment_provider)` — the same field the recheck script
+prints, on the frontend-web bundle the cPanel hop deploys. So the probe does exercise #1256's new line;
+it just has no legacy row to translate.
 
 
 
