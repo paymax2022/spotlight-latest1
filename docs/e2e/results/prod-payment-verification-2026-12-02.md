@@ -663,24 +663,36 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    authorized against the wrong integration looks like a success in this report's probes and only
    shows up later as a transaction nobody can verify.
 
-8. **Delete the Monnify variables once #1224 lands.** `MONNIFY_API_KEY` (`MK_TEST_***`),
-   `MONNIFY_SECCRET_KEY`, `MONNIFY_BASE_URL` (`https://sandbox.monnify.com`) and
-   `MONNIFY_WALLET_ACCOUNT_NUMBER` are set on production **and** staging, on both services — a
-   test-class payout credential parked in production. #1224 removes the reader, not the value:
+8. **Delete the retired-rail variables once #1224 lands — seven keys, not four, on the same four service
+   instances §7.8 counted.** `MONNIFY_API_KEY` (`MK_TEST_***`), `MONNIFY_SECCRET_KEY` (misspelt, and there is no
+   correctly spelled sibling), `MONNIFY_BASE_URL` (`https://sandbox.monnify.com`) and
+   `MONNIFY_WALLET_ACCOUNT_NUMBER` are set on production **and** staging, on both services — a test-class payout
+   credential parked in production (the value shown is the sandbox host, which is what makes it a credential-class
+   leftover rather than a config choice). Re-measured by name only at 05:38Z (§7.19) the same dump also carries, on those same four instances,
+   `MAPLERAD_PUBLIC_KEY`, `MAPLERAD_SECRET_KEY` and, on production backend only, `MAPLERAD_PROD`: maplerad was
+   retired by `ADR-PR884-remove-maplerad.md` and has 0 files under `backend/` on `main`, so its credentials are
+   the same class of leftovers. `development` has **none** of the seven and `frontend-admin` has none on either plane, so the (environment,
+   service) scope stays exactly the four pairs §7.8 measured — what grows is the key list per pair. #1224 removes the reader, not the value:
 
    ```bash
-   for k in MONNIFY_API_KEY MONNIFY_SECCRET_KEY MONNIFY_BASE_URL MONNIFY_WALLET_ACCOUNT_NUMBER; do
+   for k in MONNIFY_API_KEY MONNIFY_SECCRET_KEY MONNIFY_BASE_URL MONNIFY_WALLET_ACCOUNT_NUMBER \
+                MAPLERAD_PUBLIC_KEY MAPLERAD_SECRET_KEY MAPLERAD_PROD; do
      railway variable delete "$k" \
        --project e7dca861-3667-4d9a-8090-6d2f4d179ec2 \
        --environment production --service backend
    done
    ```
 
-   Repeat the loop for `--service frontend-web`, and for `--environment staging` on both services.
+   Repeat the loop for `--service frontend-web`, and for `--environment staging` on both services, minus the
+   three `MAPLERAD_*` keys on the frontend pairs — measured: maplerad sits on `backend` only, and `MAPLERAD_PROD`
+   on production's backend only, so staging/backend takes six keys and each frontend pair takes the four Monnify
+   ones. A delete of an absent name is an error line, not a rollback, so trimming the list keeps the output legible.
    The verb takes **one positional key per invocation** (`railway variable delete <KEY>`; there is
    no `--key` flag, verified against 5.71.0's `--help`), so the loop is the shape, not a convenience.
-   Delete the same names from the cPanel env too. Verify with the masked reader from step 1 that all
-   four report `NOT SET`. Scope, re-measured by name at 02:34:07Z (§7.8): **four targets, not six** —
+   Delete the same names from the cPanel env too. Verify with the masked reader from step 1 that all seven
+   report `NOT SET`, and expect the `keys=` denominator to stay non-zero while you do it (§7.19: that reader
+   returns an object of `NAME: value`, so a projector aimed at `.[].name` prints nothing and looks identical to a
+   completed deletion). Scope, re-measured by name at 02:34:07Z (§7.8): **four targets, not six** —
    `development` carries zero `MONNIFY_*` on either service, so adding it to the loop only generates
    four no-op errors. And delete `MONNIFY_SECCRET_KEY` **as spelt**; a loop written from the intended
    `MONNIFY_SECRET_KEY` would succeed three times, miss the real key, and then its own verification
@@ -2964,5 +2976,33 @@ lane checks out **one** ref for both tooling and content, a dispatched tree with
 `scripts/ci/retired-rail-guard.sh` is treated as the finding it is: exit 1 on production, `::warning::` elsewhere.
 The five executions of the extracted `run:` block, and the 27-check pin result, are in the PR body.
 
+**The same access re-measures §6.8, and the delete list was short three keys.** With the source question closed I
+went back over the retired-rail *variables* by name — never value, and the projector below is the whole reason that
+distinction needs stating: `railway variable list --json` answers an **object of `NAME: value` pairs**, not an array
+of `{name,…}` records, so the obvious `[.[].name]` prints nothing at all and reads exactly like "no Monnify keys
+anywhere". The census therefore projects `keys | join(",")` and prints the total beside the match, so a broken probe
+cannot be mistaken for a negative. Measured 05:38Z in `spotlight-platform`:
 
+| environment / service | keys | retired-rail names present |
+|---|---|---|
+| production / backend | 134 | `MONNIFY_API_KEY` `MONNIFY_BASE_URL` `MONNIFY_SECCRET_KEY` `MONNIFY_WALLET_ACCOUNT_NUMBER` `MAPLERAD_PROD` `MAPLERAD_PUBLIC_KEY` `MAPLERAD_SECRET_KEY` |
+| production / frontend-web | 103 | the same four `MONNIFY_*`, no maplerad |
+| production / frontend-admin | 22 | none |
+| staging / backend | 144 | four `MONNIFY_*` + `MAPLERAD_PUBLIC_KEY` `MAPLERAD_SECRET_KEY` |
+| staging / frontend-web | 100 | the same four `MONNIFY_*` |
+| staging / frontend-admin | 24 | none |
+| development / all three | 80 · 26 · 18 | **none** |
 
+Three things follow. §6.8's "set on production **and** staging, on both services" is confirmed, and development is
+already clean, so the loop covers six (environment, service) pairs rather than the four the item implies. The
+`MAPLERAD_*` trio belongs on that list — maplerad was retired by `ADR-PR884-remove-maplerad.md`, has **0 files**
+under `backend/` on `main`, and its production credentials are still parked beside the Monnify ones, which §7.18
+noted as a code finding without checking the config plane. And the misspelling is real and singular: the key is
+`MONNIFY_SECCRET_KEY`, and there is no correctly spelled sibling to delete by accident.
+
+**One more names-only observation from the same dump**, because it touches parts 1 and 2 of this exercise:
+production `frontend-web` carries `FEATURE_RESTAURANT_PAYSTACK_CHECKOUT_ENABLED`,
+`FEATURE_TRANSPORT_PAYSTACK_CHECKOUT_ENABLED`, `FEATURE_ESTATE_DUES_PAYSTACK_CHECKOUT_ENABLED`,
+`FEATURE_VOTE_BRIDGE_ENABLED` and `FEATURE_VIRTUAL_ACCOUNTS_ENABLED` as *present* names, and production `backend`
+carries `PAYSTACK_SECRET_KEY` and `CAC_VAS_API_KEY`. Presence is all this method proves — the values were never
+printed, and the behaviour those flags produce is what §7's live probes tested, not what this table claims.
