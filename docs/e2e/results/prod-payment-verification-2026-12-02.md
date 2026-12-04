@@ -3049,7 +3049,7 @@ expands an in-flight run — the run endpoint reported `jobs=0` and `.jobs` null
 | `deploy Production (frontend-admin)` | completed/success, 05:53:48Z |
 | `deploy Production (frontend-web)` | completed/success, 05:54:11Z |
 | `deploy Production (backend)` | completed/success, 05:56:40Z, then `smoke Production` ×3 all success by 05:56:58Z |
-| `release outcome (per environment)` | completed/success, and it is the only job that says what shipped: `45a9a181f verdict=proceed development=shipped staging=shipped production=shipped` (05:57:10Z) |
+| `release outcome (per environment)` | completed/success, and it is the only job that says what shipped: `45a9a181f verdict=proceed development=shipped staging=shipped production=shipped` (job ran 05:57:01Z → 05:57:12Z) |
 
 Run-level: `completed/success`, **22 jobs, 0 non-success** — the projection
 `.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .name` printed
@@ -3136,8 +3136,9 @@ nothing to ship". Recorded so the next reader does not mistake a 0 for a proof o
 
 **Merge to live, end to end: 46 m 55 s.** `45a9a181f` was created by the squash at 05:09:24Z; the production Go process
 that reports it started at 05:56:19Z. The split is 38 m 18 s inside one job — `release gate`'s `Wait for CI`, waiting
-on `integration-verify` — then 8 m 31 s for everything the pipeline actually does: both `db push` legs, nine deploys,
-six smoke legs, and the container coming up (dev frontends 05:48:43Z/05:49:06Z → staging frontends 05:49:35Z/05:50:08Z
+on `integration-verify` — then 8 m 31 s for everything the pipeline actually does: the 22 jobs read as one gate, two
+`db push` legs, nine deploys, nine smokes and one outcome line (`gh api …/runs/47271755470/jobs` → 22 jobs, 22
+`success`, 0 `skipped`), and the container coming up (dev frontends 05:48:43Z/05:49:06Z → staging frontends 05:49:35Z/05:50:08Z
 → dev backend 05:51:23Z → staging backend 05:51:56Z → production migrate 05:52:52Z → production frontends
 05:53:48Z/05:54:11Z → production backend 05:56:40Z). The number a reader should carry is the first one: on this
 repository a merge is not a deploy, and the difference is the verify window, not the deploy machinery.
