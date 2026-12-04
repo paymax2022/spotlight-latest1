@@ -45,6 +45,7 @@ how a false claim in this report ("neither ship carried a payment path") led to 
 | Behavioural differential (503-message vs 401) to read feature flags | No production env var written by me except the two card-checkout flags, via the owner's own `workflow_dispatch` run `46874128508` on `prod-module-flags.yml` (actor `specng-patrick`, 11:44:12Z) — see §7 |
 | Live build identity + ancestry check | No Paystack dashboard access |
 | Source read of every gate on the money paths | No service-role key used, no DB writes |
+| Direct **read-only** SQL on both remote databases (§7.9): production via the Railway `DATABASE_URL` with `default_transaction_read_only=on` + a statement timeout, staging via `supabase db query --linked`. Only the URL's username and host were ever printed; the password went to libpq and nowhere else | No row inserted, updated or deleted on any plane — every statement was a `SELECT`, and the aggregate census (§7.9) touched 147 columns / 221 rows without a write |
 | Served-bundle crawl (16 chunks, 993,433 bytes) | No card tokenized, no refund issued |
 | Masked read of deployed Railway variables, 3 environments × 2 services (`railway variable list --json` piped straight into a projector that prints name/length/prefix-class only) | No raw variable value printed, redirected, or written to a file — including the failure branches |
 | Two outbound authenticated reads of the gateway (`GET api.paystack.co/integration`, `/balance`) with the deployed Go secret, plus a bogus-key control | No Paystack account data returned — both answered 403 for the real key **and** the bogus one, which is why §4 D9 stays open |
@@ -98,7 +99,10 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
-| 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, Railway BFF still on `9cd0db709` pending train `47247584334` (per-destination proof in §7.7) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows**: `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1` is the owner read that says whether anything is already mislabelled, and `scripts/prod-payment-recheck.sh` already prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
+| 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, Railway BFF still on `9cd0db709` pending train `47247584334` (per-destination proof in §7.7) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production
+`voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**,
+so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the
+one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -602,11 +606,13 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    would print `NOT SET` for the name it asked about.
    Separately, the rows any past Monnify payout wrote still carry `provider='monnify'` and now fail
    closed (§4 D8) — that is a data reconciliation with the funds position in hand, not a merge.
-   **D11 adds one read to the same sitting.** The allowlist merged in this PR refuses *new* writes only, so
-   whether the voting table was ever mislabelled is still open:
-   `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1`, and the same aggregate on
-   `vote_transactions`. Any non-`paystack` value there means paid votes carry a rail that never took the money,
-   and the fix is the same shape as the transfers reconciliation above — update the label, do not move funds.
+   **D11 adds one read to the same sitting — and that read is now done (§7.9).** The allowlist merged in this PR
+   refuses *new* writes only, so whether the voting table was ever mislabelled was open. Measured 02:48–02:53Z on both
+   remote planes, read-only: production `voting_settings` is **5 rows, all `paystack`**; staging is **11 rows, all
+   `paystack`**; `vote_transactions` is **0 rows on both**. Nothing is mislabelled, so no label repair is owed — D11 was
+   a hole nobody had fallen through. The aggregate stays here as the after-the-fact check on §6.2: once paid votes exist,
+   re-run it, and any non-`paystack` value means votes carry a rail that never took the money. The fix is then the same
+   shape as the transfers reconciliation above — update the label, do not move funds.
 
    **Proving D11 shipped needs a credential, and one safe differential.** The guard sits *after*
    `assertAdminPermission(request, 'votes:manage')` (`route.ts:187`), so an anonymous `POST` reads **401 on both
@@ -1857,5 +1863,60 @@ negative finding. Every row above therefore carries its denominator, and every o
 removes the last Monnify-shaped thing left in the source — the single `PaymentProvider` union in
 `frontend-web/src/features/voting/types.ts` that documented both `payment_provider` columns and fitted neither. It is
 **open, not merged**, deliberately: merging is a main push, and §7.7's predicate says what that does to an in-flight train.
+
+### 7.9 Asking the **data** the question §7.8 asked the config (02:48Z → 02:53Z)
+
+§7.8 counted deployed variable *names*. The sibling question — does any **row** still name a rail this codebase cannot
+execute — had been left as an owner read (§6.8). Both remote planes were then queried read-only, and the answer is that
+nothing is mislabelled:
+
+| Plane | read | result |
+|---|---|---|
+| production `nmseefdlliejmdbxytej` | `voting_settings` grouped by `payment_provider`, with the table's row count beside it | `paystack` = 5, `total_rows` = 5 |
+| staging `wnicsubiznmishkmunsv` | same | `paystack` = 11, `total_rows` = 11 |
+| production | `vote_transactions` row count, distinct providers, table existence | `total_tx=0`, `distinct_providers=0`, `table_exists=1` |
+| staging | same | `total=0`, `distinct=0` |
+
+Three things follow. The CHECK's three adapter-less names have no live carrier, so D11's write-boundary hole had never
+been fallen through — it is closed before first damage, not after. `paid-vote.service.ts:102` has never stamped a wrong
+rail onto a row that exists, because no rows exist: **production has not recorded a single paid vote**, which is the data
+half of why §6.2 is still the binding residual and not merely a config gap. And #1256's extra `TransactionPaymentProvider`
+members (`wallet`, `flutterwave`, `monnify`, `squad`) are justified by the *writers* its header comment names, not by
+observed history — the honest wording is "a reader must accept these because code can still produce or once have produced
+them", not "these values are in the table".
+
+The census was then widened beyond those two columns, on production: every `text`/`varchar` column in `public` whose name
+matches `%provider%`, `%rail%`, `%gateway%` or `%channel%` was scanned for the four rail words. **147 columns, 221 rows
+scanned, and the hits are `monnify` 0, `flutterwave` 0, `squad` 0, `paystack` 5** — those 5 being precisely the
+`voting_settings` rows above, so no other table in the production schema mentions any rail at all. The scope limit is the
+column-name filter: a rail word stored inside a JSONB document (the `form_data` shape) or in a differently-named column
+would not appear here.
+
+```bash
+# production, without ever printing the secret. The pooler USERNAME carries the project ref, which is how the
+# read proves it hit prod rather than staging — the host is identical for both.
+URL=$(railway variable list -p e7dca861-3667-4d9a-8090-6d2f4d179ec2 -e production -s backend --json | jq -r .DATABASE_URL)
+python3 -c 'import urllib.parse as u,sys;p=u.urlparse(sys.argv[1]);print(p.username,p.hostname)' "$URL"
+#   postgres.nmseefdlliejmdbxytej aws-0-eu-north-1.pooler.supabase.com
+PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=240000' psql "$URL" -Atq -c "
+  SELECT coalesce(payment_provider,'<null>') AS provider, count(*) AS rows,
+         (SELECT count(*) FROM voting_settings) AS total_rows
+  FROM voting_settings GROUP BY 1 ORDER BY 2 DESC;"
+# staging takes no connection string at all — the linked project IS staging (`supabase projects list` marks it ●, and
+# §7.3 already recorded that `--linked` resolves through the staging pool), and `db query` goes through the Management API:
+supabase db query --linked -o csv --agent=no \
+  "SELECT coalesce(payment_provider,'<null>') p, count(*) FROM voting_settings GROUP BY 1;"
+```
+
+Two harness facts from this, both of the "silently looks like a negative" family:
+
+- `supabase db query` **2.98.1 has no `--project-ref`**. Passing one prints its own usage block on stdout and exits
+  **rc 0**, so a scripted `--project-ref <prod>` reads as "query ran, returned nothing". Switch planes by changing the
+  connection (Railway's `DATABASE_URL` for production, `--linked` for staging), and assert on output bytes, not rc.
+- `GROUP BY` over an empty table emits **zero rows**. The first `vote_transactions` attempt printed nothing at all, which
+  is the same shape as a failed query; only the second attempt, which carried a scalar subquery in the projection, turned
+  that blank into a measurement — `total_tx=0|distinct_providers=0|table_exists=1`. Every "no such value exists" claim in
+  this section therefore prints its denominator in the same statement, exactly as §7.8's six config reads each printed
+  their key count.
 
 
