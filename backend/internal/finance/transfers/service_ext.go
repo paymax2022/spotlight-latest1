@@ -145,6 +145,12 @@ func (s *Service) ResolveAccount(ctx context.Context, req ResolveAccountRequest)
 	if s.registry == nil {
 		return nil, ErrProviderUnavailable
 	}
+	// Resolve is read-only, but it answers for the rail the caller will later
+	// save: asking about a rail this platform no longer runs is a malformed
+	// request (400), not a lookup that found nothing (404).
+	if !ProviderIsRoutable(s.registry.Names(), req.Provider) {
+		return nil, ErrUnknownProvider
+	}
 	res, _, err := s.registry.ResolveAccountFailover(ctx, req.Provider, req.BankCode, req.AccountNumber)
 	if err != nil || res == nil {
 		return nil, ErrInvalidAccount
@@ -184,6 +190,13 @@ func (s *Service) SaveBeneficiary(ctx context.Context, userID string, req SaveBe
 	}
 	if s.registry == nil {
 		return nil, ErrProviderUnavailable
+	}
+	// A saved beneficiary's provider column is written from this field, and
+	// bank_transfer_recipients has no CHECK constraining it. Refuse a rail the
+	// registry cannot route rather than storing a label that later payout and
+	// webhook lookups reject.
+	if !ProviderIsRoutable(s.registry.Names(), req.Provider) {
+		return nil, ErrUnknownProvider
 	}
 	prov := strutil.Or(req.Provider, s.registry.Default())
 	res, _, err := s.registry.ResolveAccountFailover(ctx, req.Provider, req.BankCode, req.AccountNumber)
