@@ -1514,8 +1514,14 @@ for a markdown change, and `3a4625f21`'s `security` run (`47155450409`) ended `c
 #1243 (`1ef351f31`) reached `main` at 16:56:29Z and `security.yml` sets `cancel-in-progress: true` on group
 `security-${{ github.workflow }}-${{ github.ref }}`. `CI (Zero-Billing Optimized)` still closed
 `completed/success`, and so did the train — for a reason worth separating from the `verdict=superseded`
-rows above: `release.yml` declares **no `concurrency:` block at all**, so GitHub never cancels a running
-train. `superseded` is a verdict `release-gates.py` computes when it sees a later `main` commit; it is not a
+rows above. `release.yml` does declare a concurrency block, and §7.21 corrects the sentence I first wrote
+here: **`release.yml:61-63` is `concurrency: {group: release-main, cancel-in-progress: false}`**, under a
+comment that says the choice out loud ("`NOT cancel-in-progress`. ci.yml's group is `ci-<workflow>-<ref>` with
+cancel-in-progress: true, which can kill a deploy mid-upload; a release that the next push can cancel leaves a
+service half-updated. Runs queue instead."). So GitHub never cancels a running train because the group is
+**non-cancelling**, not because it is absent — and since the group name is a literal rather than a
+ref-scoped expression, two pushes to `main` *queue* one behind the other instead of racing.
+`superseded` is a verdict `release-gates.py` computes when it sees a later `main` commit; it is not a
 cancellation, and the two mechanisms are independent.
 
 **The docs train printed the predicted verdict.** Run `47155451052` closed `completed/success` with 10 jobs
@@ -3161,3 +3167,86 @@ finishes. §6.8's seven retired-rail variables are still parked (a deploy does n
 branch hygiene is still open. And nothing here reaches a handset: `mobile` has no CI release lane
 (`vars.EAS_ENABLED` unset and no `EXPO_TOKEN`, §7.4), so every mobile change in this arc — #1234's estate-dues caller
 included — still waits on the owner-run EAS release, which is §6.4 and not something a merge can ship.
+
+### 7.21 This report landed, printed the fourth `noop_docs_only`, and caught me contradicting it in a PR body (06:19Z → 06:43Z)
+
+**The merge.** #1253 — this branch, 33 commits, `+1,585 / −19`, one file — squash-merged as
+`bfd161c27f786cf5f72db40157f1e53c8a9f95ae` at **06:36:35Z**, `mergedBy specng-patrick`. Guards, in the order they
+ran: live `head.sha` equal to the reviewed `e76ebb4d9c7fb61032305b6316a2e0cc673bfec0` (CAS), 14 required contexts on
+`main`, the check-run census taken **twice** and identical both times (46 rows = 30 `success` + 16 `skipped`,
+`non-green lanes: [none]`), `mergeable_state: clean`, and after the write a per-path blob proof —
+`docs/e2e/results/prod-payment-verification-2026-12-02.md` is `08dd9302b…` on the new `origin/main` tip, byte-identical
+to the branch head, against `c90f97ffcc…` on the old one. The branch and worktree stayed; commit ≠ push ≠ merge ≠ delete.
+
+**The train, and why it deployed nothing.** The merge fired four runs in the same second
+(`gh run list --json databaseId,name,event,status,conclusion,headSha` filtered to this sha returns exactly four:
+`CI (Zero-Billing Optimized)` `47282657765` `completed/success`, `Release (main → development, staging, production)`
+`47282657723`, `security` `47282657706` `completed/success`, and `Deploy to Namecheap cPanel (SSH)` `47282657719`
+`completed/skipped` — the last is §7.4's `paths:` claim measured rather than quoted, and the *absence* of a
+`CI — CLAUDE.md gates` and an `integration-verify` row in that census of four is the same signature §7.5 recorded for
+`40009be9d`). The train closed `completed/success` at 06:42:22Z with **10 job rows: 2 `success`, 8 `skipped`**.
+The two that ran are the gate
+and the reporter: `release gate (CI green for this commit)` job `144871758203` ran 06:36:42Z → 06:42:12Z and printed
+
+```
+### Release gate: **noop_docs_only**
+- reason: no .github/workflows/ci.yml run because all 1 file(s) this commit changed sit inside its own
+  paths-ignore ['**.md', 'docs/**']: `docs/e2e/results/prod-payment-verification-2026-12-02.md`.
+  Nothing to build, nothing to deploy.
+```
+
+and `release outcome (per environment)` job `144874110522` (06:42:15Z → 06:42:21Z) carries
+
+```
+bfd161c27 verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted
+```
+
+That is the `all_docs()` arm of `scripts/ci/release-gates.py` again — the third recorded instance was this report's
+own earlier landing `40009be9d` (§7.5), `3a4625f21` and `92a967e32` before it, and this is the **fourth**. Note the
+shape of the 5 m 30 s gate: it never waited on `integration-verify` at all, because a docs **push** starts no
+`ci.yml` run and no verify run (§7.4's history of the two `paths-ignore` edits explains why the *pull_request* side
+is deliberately unfiltered). The 38 m 18 s of §7.20 is a code-train cost, not a train cost.
+
+**Nothing restarted, proved by process identity rather than by the skip flags.** Read at 06:42:4xZ, after that close:
+
+| host | commit | `started_at` | uptime |
+|---|---|---|---|
+| `backend-development-502c` | `45a9a181f` | 05:51:12Z (unchanged from §7.20) | 3,089 s |
+| `backend-staging-new` | `45a9a181f` | 05:51:42Z (unchanged) | 3,059 s |
+| `backend-production-1b33d` | `45a9a181f` | 05:56:19Z (unchanged) | 2,783 s |
+| `www.spotlightng.com` (proxied) | `45a9a181f` | 05:56:19Z (unchanged) | 2,784 s |
+
+Same four processes §7.20 caught starting, with their uptime digits grown and their commit still #1258's squash —
+so "a docs-only merge deploys nothing" is re-measured here instead of re-asserted. One detail worth carrying: the
+staging backend answers `"source":"env"` where development and production answer `"source":"ldflags"`. The commit
+*value* is the same on all three, but staging takes it from the environment rather than the linker, so a
+build-identity comparison across planes is comparing two injection paths as well as two binaries.
+
+**The board, unchanged by it.** `bash scripts/prod-payment-recheck.sh` at 06:39:46Z (before the close) and 06:43Z
+(after): `rc 0`, 66 lines, 31 `OK`, 23 `401` rows (24 lines contain `401`; one is the `###` legend), and
+**0 `DIFF`** against its own expectation — and the after-capture differs from §7.20's 05:57:14Z capture by exactly
+4 diff-lines, i.e. the same two `public/build` rows, with only `uptime_seconds` moving (55 → 2,785). Every rail
+assertion is untouched, as it must be for a commit whose only added line is markdown.
+
+**The correction this section exists for, and it is mine.** When I filed #1253 I wrote in its **PR body** that
+because `release.yml` has no `paths:` filter, landing it "fires a full 22-leg release train — the three production
+services redeploy identical code and their containers restart", and that the gate "will not reuse this PR's
+`integration-verify`… so expect the same ~38-minute wait". Both halves are false, and §7.4 and §7.5 of the very
+document I was landing refute them: the matrix legs are skipped by the `all_docs()` arm, so the train is 10 rows and
+deploys nothing, and the gate is 5 m 30 s because a docs push starts no verify run to wait for. I read
+`sed -n '1,70p' .github/workflows/release.yml`, saw the missing `paths:` key, and reasoned to the deploy outcome
+without consulting the gate script two directories away — an inference where a measurement was available. The PR
+body was rewritten from the train's own job table within the hour (a body edit requeues zero lanes, unlike the same
+correction as a commit), and the claim never entered the file, so no prose in §7.1–§7.20 needs unwinding. What *did*
+need unwinding was in §7.4: I had written there that "`release.yml` declares **no `concurrency:` block at all**".
+It declares one, at `:61-63`, with `cancel-in-progress: false` and a comment explaining the choice. The conclusion
+that sentence leaned on is unchanged — GitHub does not cancel a running train, and `superseded` remains a computed
+verdict rather than a cancellation — but the mechanism was wrong, and a report that measures itself on being current
+should say so in the file rather than only in a body. That sentence is corrected above, in place.
+
+**What this settles.** The report is now the artifact on `main`, not a branch: §7.8–§7.20, scorecard rows 23–25 and
+D12/D13 are the repository's record of this arc, and the four `noop_docs_only` trains are why keeping that record
+current costs Actions minutes but never production churn. **What it does not settle.** Nothing that #1253 could
+settle: #1259 still waits on your word, §6.2's enrolment, §6.3/D7's secret, §6.8's seven variables, §6.9's CAC
+credential, §6.4's live key and §6.7/D9's dashboard reconciliation are all owner-side, and row 17 (one real charge
+credited) is still ⛔ not proven.
