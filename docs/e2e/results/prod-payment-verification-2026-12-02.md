@@ -50,7 +50,7 @@ how a false claim in this report ("neither ship carried a payment path") led to 
 | Masked read of deployed Railway variables, 3 environments × 2 services (`railway variable list --json` piped straight into a projector that prints name/length/prefix-class only) | No raw variable value printed, redirected, or written to a file — including the failure branches |
 | Two outbound authenticated reads of the gateway (`GET api.paystack.co/integration`, `/balance`) with the deployed Go secret, plus a bogus-key control | No Paystack account data returned — both answered 403 for the real key **and** the bogus one, which is why §4 D9 stays open |
 | | No Railway variable written, rotated or deleted by me; §6.8's deletes are owner-run |
-| **One merge I performed and can prove from my own tool output: #1256 → squash `de0d6bad6` at 03:15:06Z**, with a CAS guard on the live head, the 14 required contexts read twice, `mergeable_state=clean`, and a 5/5 per-path blob proof after landing (§7.13). Attribution limit, stated rather than papered over: `merged_by.login` is `specng-patrick` for **all five** merged PRs of this arc — #1224, #1234, #1251, #1252, #1256 — because that is the single account both I and the peer session sign as, so GitHub metadata cannot say who landed the earlier four | Not a branch deleted, not a force-push, not an EAS release, not a Railway variable, not a `Production` GitHub-environment approval. The deploys this report measures are the pipeline's own response to a merge, and each is re-read from the shipped artifact (`/api/v1/public/build`, `railway deployment list`, mirror blobs) rather than asserted from the commit message |
+| **Two merges I performed and can prove from my own tool output: #1256 → squash `de0d6bad6` at 03:15:06Z** (§7.13) **and #1258 → squash `45a9a181f` at 05:09:24Z** (§7.17), each with a CAS guard on the live head read in the same command as the merge, the 14 required contexts read twice, `mergeable_state=clean`, and a per-path blob proof after landing (5/5 files for #1256, 4/4 for #1258). Attribution limit, stated rather than papered over: `merged_by.login` is `specng-patrick` for **all six** merged PRs of this arc — #1224, #1234, #1251, #1252, #1256, #1258, re-read from `gh pr view --json mergedBy` at 05:43Z — because that is the single account both I and the peer session sign as, so GitHub metadata cannot say who landed the earlier four | Not a branch deleted, not a force-push, not an EAS release, not a Railway variable, not a `Production` GitHub-environment approval. The deploys this report measures are the pipeline's own response to a merge, and each is re-read from the shipped artifact (`/api/v1/public/build`, `railway deployment list`, mirror blobs) rather than asserted from the commit message |
 
 Every probe used `{}` or a nil UUID body, so nothing was chargeable. The one initiate that
 reached business logic (`/api/v2/votes/paid/initiate`) failed at the config gate **before**
@@ -663,8 +663,8 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    authorized against the wrong integration looks like a success in this report's probes and only
    shows up later as a transaction nobody can verify.
 
-8. **Delete the retired-rail variables once #1224 lands — seven keys, not four, on the same four service
-   instances §7.8 counted.** `MONNIFY_API_KEY` (`MK_TEST_***`), `MONNIFY_SECCRET_KEY` (misspelt, and there is no
+8. **Delete the retired-rail variables once #1224 lands — seven keys, not four, on the same four of the six
+   Railway targets §7.8 read.** `MONNIFY_API_KEY` (`MK_TEST_***`), `MONNIFY_SECCRET_KEY` (misspelt, and there is no
    correctly spelled sibling), `MONNIFY_BASE_URL` (`https://sandbox.monnify.com`) and
    `MONNIFY_WALLET_ACCOUNT_NUMBER` are set on production **and** staging, on both services — a test-class payout
    credential parked in production (the value shown is the sandbox host, which is what makes it a credential-class
@@ -2994,7 +2994,9 @@ cannot be mistaken for a negative. Measured 05:38Z in `spotlight-platform`:
 | development / all three | 80 · 26 · 18 | **none** |
 
 Three things follow. §6.8's "set on production **and** staging, on both services" is confirmed, and development is
-already clean, so the loop covers six (environment, service) pairs rather than the four the item implies. The
+already clean, so the number of targets does not move: the loop stays the **four** (environment, service) pairs §6.8
+already names, and §6.8's own "four targets, not six" scope note stands. What widens is the key list per pair,
+not the pair list. The
 `MAPLERAD_*` trio belongs on that list — maplerad was retired by `ADR-PR884-remove-maplerad.md`, has **0 files**
 under `backend/` on `main`, and its production credentials are still parked beside the Monnify ones, which §7.18
 noted as a code finding without checking the config plane. And the misspelling is real and singular: the key is
