@@ -603,6 +603,28 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    `vote_transactions`. Any non-`paystack` value there means paid votes carry a rail that never took the money,
    and the fix is the same shape as the transfers reconciliation above — update the label, do not move funds.
 
+   **Proving D11 shipped needs a credential, and one safe differential.** The guard sits *after*
+   `assertAdminPermission(request, 'votes:manage')` (`route.ts:187`), so an anonymous `POST` reads **401 on both
+   the old and the new build** — this is the row-21 lesson again: a handler registered inside an authorised group
+   is unprovable unauthenticated, and none of §7's 31 board assertions can confirm D11 is live. The differential
+   that *is* safe uses an impossible contest id, because `voting_settings.contest_id` is
+   `uuid NOT NULL REFERENCES public.contests(id) ON DELETE CASCADE`
+   (`20260602100000_universal_voting_engine.sql:15`) — so the unfixed code reaches PostgREST and loses the insert,
+   and **neither build writes a row**:
+
+   ```bash
+   curl -s -o /tmp/d11.json -w '%{http_code}\n' -X POST \
+     https://frontend-web-production-9259.up.railway.app/api/admin/voting/settings \
+     -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+     -d '{"contestId":"00000000-0000-0000-0000-000000000000","paymentProvider":"monnify"}'
+   cat /tmp/d11.json
+   ```
+
+   Expect **`400`** with `paymentProvider must be one of: paystack` (the guard ran, no client was created).
+   **`500 Failed to save voting settings`** means the fix is not deployed — the request reached the upsert and the
+   FK refused it. Do **not** swap in a real contest id to "see it work": on the unfixed build that is the defect
+   itself, and it would persist `payment_provider='monnify'` on a live contest.
+
 9. **Walk the CAC registry rails from an authenticated session (D10).** This is owner-side work for the same
    reason row 17 is: anonymously the rails are provably *mounted* (401 against 404 controls, 23:55:02Z and
    00:13:31–00:13:36Z) and the auth middleware stops there. But the walk has a **free first step**, and it comes
