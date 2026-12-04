@@ -3076,9 +3076,9 @@ backends still served #1257's squash:
 
 | host | 05:50:46Z | after |
 |---|---|---|
-| `backend-development-502c` | `24a8968d6`, started 04:43:25Z | `45a9a181f`, started **05:51:12Z** |
-| `backend-staging-new` | `24a8968d6`, started 04:41:31Z | `45a9a181f`, started **05:51:42Z** |
-| `backend-production-1b33d` | `24a8968d6`, started 04:46:30Z, up 4093 s | `45a9a181f`, started **05:56:19Z** (read 05:56:59Z, up 40 s) |
+| `backend-development-502c` | `24a8968d6`, started 04:43:25Z, up 4040 s | `45a9a181f`, started **05:51:12Z** |
+| `backend-staging-new` | `24a8968d6`, started 04:41:31Z, up 4154 s | `45a9a181f`, started **05:51:42Z** |
+| `backend-production-1b33d` | `24a8968d6`, started 04:46:30Z, up 3856 s | `45a9a181f`, started **05:56:19Z** (read 05:56:59Z, up 40 s) |
 | `www.spotlightng.com` (proxied) | `24a8968d6` | `45a9a181f`, started **05:56:19Z**, up 42 s — one and the same process, since §7.4 established that both front hosts proxy `/api/v1/public/build` to the Go service, so this row pins the backend tree and says nothing about which Next build cPanel is serving |
 
 The `started_at` field is what makes this a ship proof instead of a version string: a process that began at 05:51:12Z
