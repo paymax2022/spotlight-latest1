@@ -194,13 +194,17 @@ jobs:
       # merge-base --is-ancestor gate would reject the rollbacks this file exists to perform.
       # Pre-removal SHAs are refused for PRODUCTION ONLY, and allow_pre_removal_tree opens
       # that door loudly, because rolling back to an older known-good build is the point here.
+      # The rule is also scoped to inputs.service: `railway up <service> --path-as-root` ships one
+      # directory, so backend/ content cannot ride along in a frontend-web upload. Draft 1 ignored
+      # that and refused both recorded production runs above; --service now reports those out-of-
+      # scope hits as a warning instead (test cases 9 and 10).
       # Measured counts and the reasoning: docs/e2e/results/prod-payment-verification-2026-12-02.md
       # D13 / §7.18. Behaviour is pinned by scripts/ci/test-retired-rail-guard.sh, which runs in
       # the required hygiene lane.
       - name: Refuse a tree that still carries a retired money rail
         env:
           ALLOW_PRE_REMOVAL_TREE: ${{ inputs.allow_pre_removal_tree }}
-        run: /tmp/ops-ci/retired-rail-guard.sh --environment "$ENVIRONMENT" --root .
+        run: /tmp/ops-ci/retired-rail-guard.sh --environment "$ENVIRONMENT" --service "$SERVICE" --root .
 
       - name: Resolve the per-environment Railway token
         env:

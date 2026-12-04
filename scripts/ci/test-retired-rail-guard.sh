@@ -210,6 +210,68 @@ else
   fi
 fi
 
+echo "== 9: the rule is scoped to the uploaded service =="
+# `railway up <service> --path-as-root` ships ONE directory, so a backend/ hit must not refuse a
+# frontend-web rollback. Draft 1 asked the question of the whole tree, which refuses BOTH of the lane's
+# recorded successful production uploads (runs 45178191329 / 45022257571: frontend-web @ f3407986d /
+# 1002ec24e, trees whose backend/ still carries the adapter) — a gate that blocks the lane's own stated
+# use is the same defect as no gate, so it is pinned in both directions here and mutated in case 10.
+run "frontend-web + production + a backend rail present: ships, and says why" 0 'not applicable to service=frontend-web' \
+  -- bash "$GUARD" --environment production --service frontend-web --root "$WORK/paths"
+run "the same tree with service=backend still refuses" 1 'refusing to ship a tree' \
+  -- bash "$GUARD" --environment production --service backend --root "$WORK/paths"
+run "unknown --service is an error, not a silent skip" 2 'must be backend' \
+  -- bash "$GUARD" --environment production --service frontend-webx --root "$WORK/clean"
+checks=$((checks + 1))
+out=$(bash "$GUARD" --environment production --service frontend-admin --root "$WORK/both" 2>&1); rc=$?
+if [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '::warning::retired rail present in this tree' \
+   && printf '%s\n' "$out" | grep -q 'the upload is frontend-admin'; then
+  ok "the out-of-scope pass is a named warning, never silence"
+else
+  bad "out-of-scope pass was silent or wrong (rc=$rc): $(printf '%s\n' "$out" | head -2)"
+fi
+# The lane's real recorded use, as a pair: same tree, two services, two verdicts.
+for spec in f3407986d 1002ec24e; do
+  checks=$((checks + 1))
+  if ! git cat-file -e "${spec}^{tree}" 2>/dev/null; then
+    printf '  SKIP %s: object absent (shallow checkout)\n' "$spec"; continue
+  fi
+  d="$WORK/lane-$spec"; mkdir -p "$d"
+  if ! git archive "$spec" backend frontend-web 2>/dev/null | tar -x -C "$d" 2>/dev/null; then
+    printf '  SKIP %s: git archive failed\n' "$spec"; continue
+  fi
+  out_fw=$(bash "$GUARD" --environment production --service frontend-web --root "$d" 2>&1); rc_fw=$?
+  out_bk=$(bash "$GUARD" --environment production --service backend --root "$d" 2>&1); rc_bk=$?
+  if [ "$rc_fw" = 0 ] && [ "$rc_bk" = 1 ]; then
+    ok "$spec: frontend-web ships (rc=0), backend refused (rc=1) — the upload shape decides, as designed"
+  else
+    bad "$spec: frontend-web rc=$rc_fw want 0, backend rc=$rc_bk want 1 — $(printf '%s\n' "$out_fw" | head -2)"
+  fi
+done
+
+echo "== 10: mutation — delete the service-scope branch and the recorded rollbacks must break =="
+checks=$((checks + 1))
+python3 - "$GUARD" "$WORK/mut-noscope.sh" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+t = open(src, encoding="utf-8").read()
+start = t.index('# Scope: ')
+end = t.index('if [ "$ENVIRONMENT" != "production" ]')
+assert start < end, "anchors out of order"
+open(dst, "w", encoding="utf-8").write(t[:start] + t[end:])
+print("mutation 10: removed the service-scope branch")
+PY
+if diff -q "$GUARD" "$WORK/mut-noscope.sh" >/dev/null; then
+  bad "mutation 10 left the file identical — the surgery was inert, so this case proves nothing"
+else
+  out=$(bash "$WORK/mut-noscope.sh" --environment production --service frontend-web --root "$WORK/paths" 2>&1); rc=$?
+  if [ "$rc" = 1 ]; then
+    ok "without the scope branch the same frontend-web upload is refused — so case 9 really tests it"
+  else
+    bad "mutant returned rc=$rc, want 1 (the refusal should come back): $(printf '%s\n' "$out" | head -2)"
+  fi
+fi
+
 echo
 printf 'checks: %s, failures: %s\n' "$checks" "$fails"
 [ "$fails" -eq 0 ] || { echo "retired-rail-guard pin is RED"; exit 1; }

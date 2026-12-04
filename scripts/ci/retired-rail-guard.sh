@@ -5,10 +5,11 @@
 # WHY THIS EXISTS
 # docs/e2e/results/prod-payment-verification-2026-12-02.md, D13 and §7.18, measured
 # 2026-12-04 ~04:45Z:
-#   * `git grep -iln monnify` over backend/ returns 0 files on origin/main and 15 on
-#     origin/prod. The prod branch still registers the rail in the disbursement registry
-#     (internal/app/finance_routes.go:279) and still serves POST /api/webhooks/monnify/go
-#     (:941-950), and it still carries 12 maplerad files.
+#   * `git grep -il monnify` over backend/ returns 15 files on origin/prod and 0 on origin/main as of
+#     2026-12-04 ~04:45Z — today main reports 2, and both are #1258's own provider_guard_test.go and a
+#     comment in decision.go, i.e. code that REJECTS the rail. The prod lineage still registers it in the
+#     disbursement registry (internal/app/finance_routes.go:279) and still serves
+#     POST /api/webhooks/monnify/go (:941-950), and it still carries 12 maplerad files.
 #   * Production ships main (release.yml triggers on push:[main] and resolves refs/heads/main),
 #     so that lineage is a latent hazard, not a live one.
 #   * The door next to it is ops-railway-upload.yml: workflow_dispatch, `inputs.sha`
@@ -24,22 +25,47 @@
 # only durable fact, so this script reads the tree.
 #
 # WHY AN OVERRIDE EXISTS INSTEAD OF A HARD REFUSAL
-# Measured with git ls-tree: f3407986d (2026-11-23) carries 2 retired paths, and b9c21b534
-# (2026-11-21) carries 13. So a rule that only refuses would make every pre-2026-12-02 main SHA
-# unshippable — and rolling back to a known-good older build is the lane's stated purpose. The
-# default is therefore refuse, and ALLOW_PRE_REMOVAL_TREE=true turns that into a loud, logged
-# warning. Two deliberate inputs (the typed confirm plus this flag) stay between the operator and
-# a production tree that contains a dead rail; one accidental paste does not.
+# Measured with the rule below (git archive + this script, not a word grep): f3407986d (2026-11-23) carries
+# 1 retired path + 2 wiring lines, b9c21b534 (2026-11-21) 4 + 3, origin/prod 4 + 3, origin/main 0 + 0.
+# So a rule that only refuses would make every pre-2026-12-02 main SHA unshippable — and rolling back to a
+# known-good older build is the lane's stated purpose. The default is therefore refuse, and
+# ALLOW_PRE_REMOVAL_TREE=true turns that into a loud, logged warning. Two deliberate inputs (the typed
+# confirm plus this flag) stay between the operator and a production tree that contains a dead rail; one
+# accidental paste does not.
+#
+# WHY THE RULE IS SCOPED TO THE UPLOADED SERVICE
+# `railway up "$SERVICE" --path-as-root --no-gitignore` ships one directory, not the repo, so the only
+# question the gate may ask is whether THAT directory carries the rail. The first draft of this script asked
+# it of the whole tree, which would have refused both of the lane's two recorded successful production
+# uploads — run 45178191329 and 45022257571, each `frontend-web -> production` from a pre-removal SHA whose
+# backend/ does contain the adapter. Those Go bytes never left the runner.
+#
+# The asymmetry is deliberate, and so is the "informational" answer for the frontend planes. Measured
+# 2026-12-04 ~05:10Z with `git grep -il monnify` per directory:
+#   origin/main   backend=2  frontend-web=4  frontend-admin=3   (all inert: 1 comment, 1 rejection test —
+#                 #1258's own provider_guard_test.go — plus read-only legacy unions, route comments, and
+#                 two specs that assert the value is REJECTED)
+#   origin/prod   backend=15 frontend-web=1  frontend-admin=5   (the executable rail: adapter, registry
+#                 wiring, webhook mount, config fields, .env.example)
+# A content rule cannot separate "the app may still DISPLAY provider='monnify' on a legacy row" from a bug,
+# because main keeps that union on purpose (frontend-web/src/features/voting/payment-provider.ts:41,
+# commented "Read only"; frontend-admin renders it through statusBadge.tsx:25). On prod the same name also
+# appears in fixture arrays and in a filter <select> (app/admin/finance/transfers/page.tsx:21 rendered at
+# :91) — never in a payout request builder. So refusing a frontend upload would block correct builds on both
+# lineages. The gate therefore enforces on service=backend and reports, without a verdict, on the others.
 #
 # USAGE
-#   retired-rail-guard.sh --environment <development|staging|production> [--root <dir>]
+#   retired-rail-guard.sh --environment <development|staging|production>
+#                         [--service <backend|frontend-web|frontend-admin|mobile-app>] [--root <dir>]
 #   ALLOW_PRE_REMOVAL_TREE=true  optional, production only
+#   --service omitted = unscoped, i.e. the backend rule still applies (fail closed).
 #
 # EXIT CODES
-#   0  clean tree, or a retired tree on a non-production environment, or a production
-#      retired tree with the override set — in the last two cases a warning is printed
-#   1  production environment, retired rail present, no override (fail closed)
-#   2  usage error, or the audit could not run (unknown environment, unreadable root).
+#   0  clean tree, or a retired rail outside the uploaded service, or a retired tree on a non-production
+#      environment, or a production retired tree with the override set — in the last three cases a warning
+#      is printed
+#   1  production environment, backend upload, retired rail present, no override (fail closed)
+#   2  usage error, or the audit could not run (unknown environment or service, unreadable root).
 #      2 is deliberately distinct from 0: a broken probe must not read as a clean tree.
 #
 # Pinned by scripts/ci/test-retired-rail-guard.sh, which runs in the required
@@ -49,17 +75,19 @@
 set -uo pipefail
 
 ENVIRONMENT=""
+SERVICE=""
 ROOT="."
 OVERRIDE="${ALLOW_PRE_REMOVAL_TREE:-false}"
 
 usage() {
-  printf 'usage: %s --environment <development|staging|production> [--root <dir>]\n' "$0" >&2
+  printf 'usage: %s --environment <development|staging|production> [--service <backend|frontend-web|frontend-admin|mobile-app>] [--root <dir>]\n' "$0" >&2
   printf '       ALLOW_PRE_REMOVAL_TREE=true to ship a retired tree to production anyway\n' >&2
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --environment) ENVIRONMENT="${2:-}"; shift 2 ;;
+    --service) SERVICE="${2:-}"; shift 2 ;;
     --root) ROOT="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 2 ;;
     *) printf 'retired-rail-guard: unknown argument %s\n' "$1" >&2; usage; exit 2 ;;
@@ -69,6 +97,13 @@ done
 case "$ENVIRONMENT" in
   development|staging|production) ;;
   *) printf 'retired-rail-guard: --environment must be development|staging|production, got "%s"\n' "$ENVIRONMENT" >&2; exit 2 ;;
+esac
+
+# "" means the caller did not say, which is treated as the backend rule (fail closed) rather than as a
+# free pass. An unknown service is an error, not a skip: a typo in that field must not disable the gate.
+case "$SERVICE" in
+  ""|backend|frontend-web|frontend-admin|mobile-app) ;;
+  *) printf 'retired-rail-guard: --service must be backend|frontend-web|frontend-admin|mobile-app (or omitted), got "%s"\n' "$SERVICE" >&2; exit 2 ;;
 esac
 
 if [ ! -d "$ROOT" ]; then
@@ -142,8 +177,8 @@ fi
 
 total=$((path_count + wiring_count))
 
-printf 'retired-rail audit (root=%s environment=%s): %s retired path(s), %s retired wiring line(s)\n' \
-  "$ROOT" "$ENVIRONMENT" "$path_count" "$wiring_count"
+printf 'retired-rail audit (root=%s environment=%s service=%s): %s retired path(s), %s retired wiring line(s)\n' \
+  "$ROOT" "$ENVIRONMENT" "${SERVICE:-unscoped}" "$path_count" "$wiring_count"
 
 if [ "$total" -eq 0 ]; then
   echo "retired-rail audit: clean — no monnify/maplerad adapter directory and no registry or webhook wiring"
@@ -156,6 +191,17 @@ fi
 if [ -n "$wiring_hits" ]; then
   printf '%s\n' "$wiring_hits" | sed -e 's#^#  wiring: #' -e "s#$ROOT/##"
 fi
+
+# Scope: `railway up <service> --path-as-root` ships one directory. Everything above lives under
+# backend/, so for any other service it is context, not the artifact. Warn rather than stay silent —
+# the operator should still learn the lineage they picked carries a dead Go rail.
+case "$SERVICE" in
+  frontend-web|frontend-admin|mobile-app)
+    echo "::warning::retired rail present in this tree's backend/ (paths=$path_count wiring=$wiring_count) but the upload is $SERVICE, which ships $SERVICE/ only — not refused. If the intent is to roll the Go backend back too, that is a separate service=backend run and it will need ALLOW_PRE_REMOVAL_TREE=true."
+    echo "retired-rail audit: not applicable to service=$SERVICE (rule scopes to the uploaded directory)"
+    exit 0
+    ;;
+esac
 
 if [ "$ENVIRONMENT" != "production" ]; then
   echo "::warning::retired rail present in the tree for $ENVIRONMENT (paths=$path_count wiring=$wiring_count) — non-production, so not refused"
