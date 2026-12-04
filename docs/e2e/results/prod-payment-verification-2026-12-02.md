@@ -95,9 +95,9 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed, and LIVE in production** | `POST /api/webhooks/monnify/go` → **404** at 18:03Z while `POST /api/webhooks/paystack/go` → 401 in the same run, so the 404 is "route gone" and not "app down" (was already absent in practice: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums — qualified here, because a reader who greps `monnify` in `contracts/` will find it and rightly doubt the sentence: two transfer-side enums deliberately keep the name (`contracts/openapi.yaml`, the transfer `provider` and beneficiary `provider` schemas, plus their `contracts/transfers.openapi.yaml` twins) so legacy rows stay representable, and each carries its own description saying the API never writes it. **§7.3's "codebase-level only so far" is superseded**: train `46919011753` completed `verdict=proceed development=shipped staging=shipped production=shipped` at 16:22:25Z (22/22 jobs success), and `/api/v1/public/build` on the production hosts now reads `commit: 0b84626b4` — descendant of `a3f958631`, itself a descendant of `c6cc15ed6` (`merge-base --is-ancestor` rc 0 both hops, §7.4). The §6.8 owner delete of the deployed credential is what remains, and it has **not** been run: all four names still read SET on all four Railway targets (§7.4, re-confirmed by *name* at 02:34:07Z in §7.8 — with denominators, and **zero** `MONNIFY_*` on development) |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
 | 17 | A real ₦ charge credited | ⛔ **not proven** | needs one authenticated live charge + refund, or the Paystack dashboard |
-| 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
+| 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one. **§7.11 turns it into one owner command** — the live secret is already on production `backend`, so it can be piped across without ever being displayed — and records the trap (staging's copy is `sk_test_***`, so a staging→production copy would verify signatures against the wrong account) plus the scope: **15 runtime modules** in `frontend-web` read that name |
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
-| 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
+| 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. Re-measured **by SHA-256 prefix** at 03:03:22Z / 03:04:31Z so no key value was printed: production `backend` = `0e5acea36bc4`, production `frontend-web` = `7158d3b96d10` → **two different live integrations**; staging `backend` and staging `frontend-web` are both `c1bc6ca61c9a` → **one test integration**, identical across two reads. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 
@@ -1958,5 +1958,50 @@ failures**, with the two residuals reproduced rather than assumed.
 Nothing was merged to land this: `919e1346b` was already main's tip. #1256 and #1253 stay open until their own lanes
 close, and §7.7's rule about landing while a train is mid-flight is why the code PR goes first and the docs PR only
 after its verdict is read.
+
+### 7.11 D7 narrowed to one variable name, and D9 proved without comparing a single key value (03:02Z → 03:03Z)
+
+Both owner rows were re-read by name, then by hash — masked `railway variable list --json | jq` projections only, so no
+value was ever printed, redirected, or placed in a filename.
+
+| Target | `PAYSTACK_SECRET_KEY` | `PAYSTACK_PUBLIC_KEY` |
+|---|---|---|
+| production / `backend` | **`sk_live_***`**, len 48 | `pk_live_***`, sha256 `0e5acea36bc4…` |
+| production / `frontend-web` | **absent** | `pk_live_***`, sha256 `7158d3b96d10…` |
+| staging / `backend` | `sk_test_***`, len 48 | `pk_test_***`, sha256 `c1bc6ca61c9a…` |
+| staging / `frontend-web` | `sk_test_***`, len 48 | `pk_test_***` |
+| development / both services | absent | absent |
+
+**D7 is now one command, and one trap.** The 500 `signature verification unavailable` the BFF returned at 02:58:11Z has
+exactly one cause: production's `frontend-web` service has no `PAYSTACK_SECRET_KEY` while its public key *is* set. The
+blast radius is wider than the one webhook that answered — that name is read by **15 runtime modules** in
+`frontend-web`: `app/api/webhooks/paystack/route.ts` and `utility-handler.ts`, `instrumentation.ts`,
+`src/lib/config/index.ts`, `src/lib/payments/index.ts`, `src/server/voting/payment/paystack.ts`,
+`src/server/wallet/{verify,webhook,service}.ts`, `src/server/transfers/{bank,bank-webhook,bank-settle}.ts` and
+`src/server/virtual-accounts/{service,webhook,reconcile}.ts` (`grep -rln` over `*.ts`: 25 files / 36 occurrences, of
+which 15 are non-test). None of it is observable anonymously — the wallet and transfer routes answer **401** before
+reaching the key — so the missing variable is proven by the webhook's 500 and by the config read, not by behaviour.
+The trap is that the obvious shortcut is wrong: staging holds `sk_test_***`, so copying the staging value
+into production would put a **test** secret behind a live integration and the webhook would then verify signatures
+against the wrong account. The live secret is already deployed on production `backend`, so the owner move is to pipe it
+across rather than paste it — with no `--skip-deploys`, because the running process has to restart to read it:
+
+```bash
+P=e7dca861-3667-4d9a-8090-6d2f4d179ec2
+railway variable list -p $P -e production -s backend --json | jq -r .PAYSTACK_SECRET_KEY \
+  | railway variable set PAYSTACK_SECRET_KEY --stdin -p $P -e production -s frontend-web
+# acceptance: this flips 500 -> 401 (the same body shape, different code = key present, signature wrong)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  https://frontend-web-production-9259.up.railway.app/api/webhooks/paystack
+```
+
+**D9 is confirmed cryptographically instead of by eyeball.** The two production services each carry a 48-character
+`pk_live_…`, and their SHA-256 prefixes differ (`0e5acea36bc4` vs `7158d3b96d10`), so they are two different Paystack
+integrations rather than one key written twice. Hashing is the method worth keeping here: comparing values would have
+meant printing a credential, and comparing only lengths or prefixes would have been inconclusive — a length-equality
+check says "both look like Paystack keys", and a sha256 comparison says "these are or are not the same secret" without
+revealing either. The consequence is unchanged from §4/D9 and is a business one, not a code one: a card charged through
+the BFF lands in a different merchant account from the one the Go backend reconciles against, so the settlement
+reconciliation has to be run across both integrations before §6.3 can be called closed.
 
 
