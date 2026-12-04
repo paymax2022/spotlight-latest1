@@ -94,8 +94,17 @@ jobs:
       # main-only is REQUIRED, not tidiness: dismissal state is a property of the alert,
       # not of the ref, so running this on a pull_request event would dismiss alerts on
       # the default branch from code that has not merged.
+      #
+      # `steps.analyze.outcome == 'success'` is the other half of that gate, and it is
+      # here for the RE-OPEN property described above. This job is
+      # `continue-on-error: true`, so an analysis that dies (autobuild failure, pack
+      # resolution failure, quota) still leaves the job green — and with no SARIF the
+      # dismiss pass has nothing that says "this alert is suppressed in source", which is
+      # exactly the input that un-dismisses the alerts the markers earned. Absence of
+      # evidence must not be allowed to act as evidence of absence, so dismissal requires
+      # a completed analysis on the default branch.
       - name: Dismiss alerts whose suppression comment lives in the source
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.analyze.outcome == 'success'
         uses: advanced-security/dismiss-alerts@v2.0.3
         with:
           sarif-id: ${{ steps.analyze.outputs.sarif-id }}
