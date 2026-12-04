@@ -97,7 +97,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
-| 21 | The #1247 CAC registry fee rails (wallet **and** Paystack) charge, post and deliver | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the rail is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), two money POSTs at `/api/finance/business/:id/pay-fee{,/paystack}`, admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: those three POSTs answer 401 while two invented paths answer 404 (23:55:02Z), so the routes exist and auth refused before any handler ran. What remains unproven is the money, which needs one authenticated walk (§4 D10, §6.9) |
+| 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02Z and 00:13:31–00:13:36Z, 8 probes), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -306,7 +306,18 @@ correcting a false claim in §7.5 (that section now carries the measurement trai
   (`PayFeePaystackInit` / `PayFeePaystackVerify`, `handler.go:148-178`). This is a Paystack rail this report's
   board has never probed; the same config census also found
   `FEATURE_TRANSPORT_PAYSTACK_CHECKOUT_ENABLED=true`, and §7 tests mobility initiate only as a *mounted*
-  control, never as a charge.
+  control, never as a charge. **Both of these two are gated on the profile already being `name_reserved`**
+  (`service.go:257` wallet, `service.go:375` card), and `name_reserved` is written in exactly one place —
+  `service.go:234`, after `provider.ReserveName` returns successfully at `:221`. So a broken credential keeps a
+  merchant from ever *reaching* these two fees: they answer 409 `ErrConflict`, not a debit.
+- The rails that do take money before CAC answers are on the widened registry surface, mounted at
+  `handler_registry.go:40` and `:47`: `POST /api/finance/business/registry/purchases` and
+  `POST /api/finance/business/registry/tasks/:id/submit`. `registry_purchase.go:137` names its own order —
+  "price → charge → call → record" — and the code follows it: `s.post(...)` at `:184`, the row marked
+  `TaskPaid` at `:193`, and only then `runRail` → `dispatch` → the CAC call at `:217`. When that call fails the
+  comment at `:219-222` is explicit — "*Money is captured (decision 3 in the header)*" — the task is marked
+  `failed` and the debit stands. The application rail is the same shape: `registry_apply.go:448` posts the fee,
+  `:484` calls `v.BNRegister`, and a failure at `:486` runs `markFailed` without returning the money.
 - Pricing left the constants. `supabase/migrations/20272500000000_business_registry_prices.sql:44-47` and
   `:81-83` seed `public.business_registry_prices` with ₦20,000 (Business Name) and ₦100,000 (LLC),
   `platform_fee_kobo BETWEEN 0 AND price_kobo`, editable by any role holding `business.registry.pricing`
@@ -335,10 +346,17 @@ extra character is not whitespace (`deployed != deployed.strip()` is **false**),
 `strings.TrimSpace` will not forgive it. Both values carry the same `$2a$10` header, which is why this is *not* a
 format finding: my first read of the bcrypt prefix as the anomaly was wrong, and the local accepted key has the
 identical prefix — a credential of that shape is what CAC issues here. The defect is length: a digest verifies
-by exact string, so the deployed value cannot be the credential the gateway accepted, and the registry rails
-should answer `cac.go:161` `ErrUnauthorized` ("wrong key for this host") on every verify, name-reserve and
-registration call. Because `PayFee` collects wallet **or** card money *before* the CAC call, the failure mode is
-the one this report keeps meeting: paid, not delivered, and no error in the client.
+by exact string, so the deployed value cannot be the credential the gateway accepted, and every provider call
+should answer `cac.go:161` `ErrUnauthorized` ("wrong key for this host").
+
+**What that produces is not silence, and my first draft of this entry said it wrong.** `wrapProvider`
+(`service.go:822-832`) folds anything that is not `ErrUnavailable` into `ErrProvider`, and `handler.go:76-77`
+renders `ErrProvider` as **502 `business registry provider error`** — so the free reads, the name check and the
+reserve all fail *loudly*, and the two `pay-fee` rails never get far enough to charge. The money-shaped failure
+mode this report keeps meeting — paid, not delivered — is real here, but it lives on the two charge-before-call
+rails above (`/registry/purchases`, `/registry/tasks/:id/submit`), where the debit is deliberately **not**
+conditional on the CAC call. The client there gets a 502 that names neither the cause nor the amount, and the
+wallet stays reduced.
 
 **Nobody has hit it yet, in the window I can see.** The same 120-line log window (23:16:19 → 23:44:21) carries
 **11** GIN hits under the business paths: **10 × 401**, **1 × 404**, all anonymous — no authenticated request
@@ -354,10 +372,22 @@ non-vacuous: 401 means a route *matched* and `finance.Use(middleware.RequireAuth
 handler ran, so no wallet was touched and no checkout was created. One caveat for anyone reusing 401 as an
 existence test under this prefix: `GET /api/finance/business/zz-not-a-route` also answers 401, because
 `GET /api/finance/business/:id` (`handler.go:411`) swallows it — param routes leak into the reading.
+The two charge-before-call rails are mounted too, measured the same way at 00:13:31–00:13:36Z (8 probes, and
+every 404 body quoted rather than assumed): `POST /api/finance/business/registry/purchases`,
+`…/registry/tasks`, `…/registry/tasks/<nil-uuid>/submit`, `…/registry/tasks/<nil-uuid>/steps` each answer
+**401 `missing bearer token`**, while `POST …/registry/entity` (registered GET-only, `handler_registry.go:31`),
+`POST …/registry/purchases/zz-nope` and `POST …/registry/nope` answer **404 `No API route matches …`** — three
+404 controls in the family, one of which is a real path at the wrong verb.
 
 What anonymous probing **cannot** reach is the money: the captured amount, the two ledger legs, and what happens
-when CAC refuses after capture. Close it from an authenticated session (or a staging account with funded wallet)
-by walking `GET /api/finance/business/pricing` →
+when CAC refuses after capture. But the credential question itself **has a zero-money authenticated test**, and it
+should be run first: the validation-plane reads are free by design (`handler_registry.go:30-38`, and
+`RegistryLookup` reaches CAC through the same `s.vas()` client), so one
+`GET /api/finance/business/registry/entity?rc=<any known RC>` with a member token answers the whole D10 credential
+claim — **502 `business registry provider error`** means the deployed key is refused, **200 or a 404 from
+`ErrNotFound`** means it works. No task row, no debit, no checkout.
+Then close the money from an authenticated session (or a staging account with funded wallet) by walking
+`GET /api/finance/business/pricing` →
 `POST …/:id/pay-fee/paystack` → `…/paystack/verify` and confirming three things: the captured amount equals the
 `business_registry_prices` row for that entity type and **not** the ₦15,000 fallback the boot line still
 carries; both ledger legs post and the wallet delta equals the merchant total; and a CAC failure *after*
@@ -494,17 +524,25 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    Separately, the rows any past Monnify payout wrote still carry `provider='monnify'` and now fail
    closed (§4 D8) — that is a data reconciliation with the funds position in hand, not a merge.
 
-9. **Walk the CAC registry fee rails from an authenticated session (D10).** This is owner-side work for the same
-   reason row 17 is: anonymously the rails are provably *mounted* (401 with two 404 controls, 23:55:02Z) and the
-   auth middleware stops there, so the only probe that gets past 401 is one that moves money. From a logged-in
-   test account, in this order —
-   `GET /api/finance/business/pricing` (read the live price list; compare it to the `business_registry_prices`
-   seed and to the ₦15,000 `fallbackFeeKobo` the boot line still carries), then
+9. **Walk the CAC registry rails from an authenticated session (D10).** This is owner-side work for the same
+   reason row 17 is: anonymously the rails are provably *mounted* (401 against 404 controls, 23:55:02Z and
+   00:13:31–00:13:36Z) and the auth middleware stops there. But the walk has a **free first step**, and it comes
+   before anything that can move money: `GET /api/finance/business/registry/entity?rc=<known RC>` reaches CAC
+   through the same `s.vas()` client that every paid rail uses (`registry_lookup.go:98` → `:52-53`), and it posts
+   nothing. **502 `business registry provider error`** settles the credential question outright; **200**, or a 404
+   folded from `cac.ErrNotFound` by `registry_lookup.go:38-39`, clears it.
+   Then, in this order — `GET /api/finance/business/pricing` (read the live price list; compare it to the
+   `business_registry_prices` seed and to the ₦15,000 `fallbackFeeKobo` the boot line still carries), then the two
+   rails that **debit before they call CAC**: `POST /api/finance/business/registry/purchases` and
+   `POST /api/finance/business/registry/tasks/:id/submit`. Their own comments state the order and the consequence
+   (`registry_purchase.go:137`, `:219-222`; `registry_apply.go:448` then `:484`), so the pass/fail question on
+   those is not "did the debit happen" but whether a refused call leaves the merchant with a re-runnable task row
+   (`failed` + `last_error`) and a path to a refund. The `pay-fee` pair is the **safe** one and comes last: both
+   halves require `name_reserved` (`service.go:257`, `:375`), which only a successful CAC reserve writes
+   (`service.go:234`), so a dead key answers 409 there rather than taking money. Once the reserve works, walk
    `POST /api/finance/business/:id/pay-fee/paystack` for a draft, pay the smallest live amount,
    `POST …/pay-fee/paystack/verify`, and read back the wallet balance plus the two ledger legs
-   (`provider_clearing`, `paymax_revenue`). The pass/fail question is not "did Paystack capture" but
-   "what happens when the CAC call after capture is refused" — with `provider=cac-vas` live, an entitlement or
-   credential failure must not leave the merchant charged. Do **not** substitute a probe of the
+   (`provider_clearing`, `paymax_revenue`). Do **not** substitute a probe of the
    `/api/vas/**` rails: those debit the CAC wallet. The credential is the first thing to fix and it is a one-key
    job: production's `CAC_VAS_API_KEY` is the 60-character key the wire test measured as gateway-accepted
    **with one character appended** — `deployed[0:60] == local`, 61 vs 60, hashes `058563c5388c…` vs
