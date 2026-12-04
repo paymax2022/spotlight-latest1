@@ -101,7 +101,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. Re-measured **by SHA-256 prefix** at 03:03:22Z / 03:04:31Z so no key value was printed: production `backend` = `0e5acea36bc4`, production `frontend-web` = `7158d3b96d10` → **two different live integrations**; staging `backend` and staging `frontend-web` are both `c1bc6ca61c9a` → **one test integration**, identical across two reads. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
-| 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
+| 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) — **and live on all three planes**: cPanel via mirror merge `a31ccdf63` 03:15:29Z and that repo's deploy success 03:18:29Z, all nine Railway targets reading `de0d6bad6` at 03:54:31Z, and the running Go binary `de0d6bad6` since 03:57:12Z on both hosts (§7.15) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -2275,6 +2275,69 @@ blob table. The mid-train ship probe at 03:22:43Z still read `919e1346b` on all 
 `paymentProvider: toSettingsPaymentProvider(row.payment_provider)` — the same field the recheck script
 prints, on the frontend-web bundle the cPanel hop deploys. So the probe does exercise #1256's new line;
 it just has no legacy row to translate.
+
+### 7.15 `de0d6bad6` shipped: the outcome line, a superseded control, and the binary flip at 03:57:12Z (03:50Z → 04:00Z)
+
+Run **47257754582** (`Release (main → development, staging, production)`, `headSha=de0d6bad6…`, created
+03:15:09Z) closed at **03:59:00Z**, and the watch on the seven main-triggered workflows settled as
+`Deploy to Namecheap cPanel (SSH)` `completed/skipped` (§7.13 explains why that is correct),
+`Spotlight Frontend Web Safe Merge` `success`, `CI (Zero-Billing Optimized)` `success`, `security`
+`success`, `CI — CLAUDE.md gates` `success`, `integration-verify` `success`, `Release` `success`.
+
+**The answer to "what did each environment actually get?" is the outcome job's own line**, not the
+colour — `release outcome (per environment)`, job 144806829685, verbatim from its log:
+
+```
+2026-12-04T03:58:03.5080748Z   REPORT: verdict proceed
+2026-12-04T03:58:03.5248021Z ##[notice]de0d6bad6 verdict=proceed development=shipped staging=shipped production=shipped
+```
+
+Read from `needs.*.result` by `scripts/ci/release-summary.sh`, so all nine legs contributed. **The
+control for that line is the previous train**, which is why §7.13's probe could read `919e1346b` at
+03:22:43Z and still be consistent with a green tick on #1254: run 47255964138 (head `566b1ce0f`, job
+144789486718) printed
+
+```
+2026-12-04T03:16:17.3224584Z   REPORT: verdict superseded
+2026-12-04T03:16:17.3450023Z ##[notice]566b1ce0f verdict=superseded development=not-attempted staging=not-attempted production=not-attempted
+```
+
+i.e. #1256 landing 71 s after that train started reaped every leg of it (§7.7), and `566b1ce0f` changed
+only `_reusable-frontend-web.yml`, so the reaped content is inside `de0d6bad6`'s tree anyway.
+
+**Leg census at 03:56:00Z**, seventeen jobs: `release gate (CI green for this commit)` plus
+`deploy/migrate/smoke` for development and staging and `migrate production database` and both production
+frontends all `completed/success`, with only `deploy Production (backend)` still `in_progress`. The
+`Production` GitHub environment **auto-proceeded** — no leg parked in `waiting` — which is the lever
+described in the production-environment gate note: the same env holds `migrate production database` and
+`deploy Production`. Smoke job names carry the pre-deploy fingerprint (`smoke Staging (frontend-web,
+true, 1f6167e447e07a80)`, `smoke Development (frontend-web, true, 1f6167e447e07a80)`, and
+`11c53bfcc5985c73` for `frontend-admin`), and development's backend smoke runs with that flag `false`
+for the known `/readyz` 503, not for anything this commit did.
+
+**The three hops, four probes.** `de0d6bad6` was squash-landed 03:15:06Z; the mirror's merge commit
+`a31ccdf63` is timestamped 03:15:29Z, 23 s later.
+
+| Probe | hop (a) mirror blobs | hop (b) Railway newest deployment | hop (c) `/api/v1/public/build` |
+|---|---|---|---|
+| 03:16Z (§7.13) | two source files MATCH | nine of nine still `919e1346b`, `matched=0/3` | `919e1346b`, `started_at 02:53:48Z`, uptime 1371/1372 |
+| 03:43:29Z | five paths MATCH, including the new `payment-provider.ts 752e26143` | not re-run | not re-run |
+| 03:53:57Z → 03:54:31Z | five paths MATCH | **nine of nine `de0d6bad6…`, `matched=1/3`** | still `919e1346b`, uptime 3641/3643 |
+| 04:00:17Z | five paths MATCH | nine of nine `de0d6bad6…`, `matched=1/3` | **both hosts `de0d6bad6`, `started_at 03:57:12Z`, uptime 177/184** |
+
+**What that ordering buys as a rule.** Hops (b) and (c) disagreed for almost three minutes: every
+Railway target already listed a `de0d6bad6` deployment at 03:54:31Z while both Go hosts were still
+serving the 02:53:48Z binary. So `railway deployment list` proves a deployment was **created**, and only
+`/api/v1/public/build` proves one is **running** — a ship claim built on (b) alone would have been green
+four minutes early, in the same direction as run 45096552628's all-skipped success. #1256 is therefore
+live on all three planes: cPanel via the mirror merge at 03:15:29Z and that repo's
+`Deploy to Namecheap cPanel (SSH)` success at 03:18:29Z, the nine Railway targets per hop (b), and the
+running Go binary since 03:57:12Z on both hosts per hop (c) — so §7.13's "(b)/(c) had not moved yet"
+caveat is closed rather than left open.
+
+**One limit, stated.** #1256 is a reader-side change with no anonymous differential (§7.14), so hop (c)
+proves *which build is serving*, not that the normalisation altered any response. It is the blob table
+plus the running build that carry the claim.
 
 
 
