@@ -144,6 +144,25 @@ jobs:
       - name: Locality guards (village cascade, villages route, admin write boundary)
         run: npx vitest run locality villages
 
+      # Fourth instance of the same blind spot, found while fixing the alerts
+      # themselves: seven CodeQL js/path-injection alerts (#269-#275) sat on
+      # src/lib/storage/local-uploads.ts, and the spec that proves the containment
+      # guard (ten rejected key shapes, a symlinked escape, and a symlinked root
+      # that must STILL serve) lives in tests/unit/storage — which no step above
+      # runs. `grep -rq tests/unit/storage .github/workflows` answers rc=1. So the
+      # guard could have been deleted outright and this lane stayed green, which is
+      # how a path-injection fix ends up unenforced the day after it lands.
+      #
+      # Measured on this tree: 2 files / 34 tests / 701 ms.
+      #
+      # tests/unit/openmic (17 files) remains unrun here, and one of its specs is
+      # date-dependent (a fixture hardcodes a 2026-12-01 window start and expects
+      # `window_closed`, so it reddened on the first day the window opened). It is
+      # not added in this step because that would turn a pre-existing red into a
+      # required-lane failure; it needs its own fix first.
+      - name: Storage guards (local upload key containment, error mapping)
+        run: npx vitest run tests/unit/storage
+
       - name: Contract check (implementation vs openapi.yaml)
         run: npm run contract:check
 
