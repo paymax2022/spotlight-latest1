@@ -1829,10 +1829,10 @@ Two things it settles, and one harness trap it re-confirms.
 
 **§6.8 is still outstanding, and its scope is now exact.** Four names on four targets — production and staging, backend
 and frontend-web. **Development carries none**, on either service, out of 80 and 26 keys respectively. So the delete loop
-must be written for two environments, not three, and the asymmetry is itself evidence of how these got there: copied by
-hand into the two funded environments rather than issued by a workflow that would have seeded all three.
+must be written for two environments, not three, and the asymmetry points to how these got there: copied by hand
+into the two funded environments rather than issued by a workflow, which would have seeded all three.
 
-**The name census supplies the mechanism §4/D8 only asserted.** `git show c6cc15ed6 -- backend/internal/config/config.go`
+**The name census adds the arithmetic D8 did not have.** `git show c6cc15ed6 -- backend/internal/config/config.go`
 shows the reader #1224 deleted called exactly four names — `getEnv("MONNIFY_API_KEY")`, `"MONNIFY_CONTRACT_CODE"`,
 `"MONNIFY_SECRET_KEY"`, `"MONNIFY_WEBHOOK_SECRET"`. The deployed set intersects that in **one** name:
 
