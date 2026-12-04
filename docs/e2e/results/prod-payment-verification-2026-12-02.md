@@ -1752,18 +1752,23 @@ when #1252 landed. The integration coverage that will settle the deploy is there
 — still `in_progress` at 02:14:50Z, 19 min in, with the gate job itself started at 01:57:17Z and its log answering
 `BlobNotFound` because an in-flight job has no log blob yet.
 
-**Supersession cancels the CI, not the train — read the two `concurrency:` blocks before deciding when to land a
-docs PR.** `release.yml:61-63` is `group: release-main` with **`cancel-in-progress: false`**, so a second main push
-never kills an in-flight release train; it queues behind it. What #1252's push *did* cancel is the CI the gate polls:
-`ci.yml:86-88` (`group: ci-${{ github.workflow }}-${{ github.ref }}`) and `integration-verify.yml:27-29`
+**Supersession cancels the CI, not the train — and the gate's own predicate is a conjunction.** `release.yml:61-63`
+is `group: release-main` with **`cancel-in-progress: false`**, so a second main push never kills an in-flight release
+train; it queues behind it. What #1252's push *did* cancel is the CI the gate polls: `ci.yml:86-88`
+(`group: ci-${{ github.workflow }}-${{ github.ref }}`) and `integration-verify.yml:27-29`
 (`group: integ-${{ github.ref }}`) are both `cancel-in-progress: true` on the ref, which is exactly why
-`37c3ded07`'s four lanes went `cancelled` at 01:55:54–01:56:00Z while its train kept a run-level `success`. The
-`release outcome (per environment)` reporter then compares its own sha against main's tip and writes
-`verdict=superseded` for a train that can no longer be green on its own commit. **Operational rule, and the reason
-this section is being committed as a second docs commit rather than merged on sight: do not land a docs-only PR while
-a code train is mid-flight.** The merge is itself a main push, so it cancels that sha's push-event CI and leaves the
-gate dependent on the PR-event fallback (which does exist — #1247's train reused a PR-event verify by tree key — but it
-is a fallback, not a guarantee). Let the train settle, read the environments back, then land the docs.
+`37c3ded07`'s four lanes went `cancelled` at 01:55:54–01:56:00Z while its train kept a run-level `success`. The label
+itself comes from `scripts/ci/release-gates.py:42-47`, where `superseded` is defined as "a required check reported
+cancelled **AND** main's tip is a different commit" (call sites `:430` for the `ci.yml` run, `:435` for a named
+required check, `:461` for `integration-verify`), and `superseded()` at `:163-174` refuses to grant it in either
+unreadable direction — no tip readable ⇒ `failed`, and tip still equal to this sha ⇒ `failed` with *"nothing will
+revisit it. Re-run CI for this SHA, or dispatch a release with skip_gates"*. The D11 train therefore had no choice:
+the cancellation supplied the first half and `919e1346b` supplied the second. **Operational rule, and the reason this
+section is being committed as a follow-up rather than merged on sight: do not land a docs-only PR while a code train
+is mid-flight.** The merge is itself a main push, so it cancels that sha's push-event CI — which is literally predicate
+1 — and the only thing that saves the train is the tree-keyed reuse (`release.yml:131-141`, whose comment block at
+`:119-130` records the 75-minute budget), i.e. a fallback rather than a guarantee. Let the train settle, read the
+environments back, then land the docs.
 
 **The two destinations are now measurably different builds, and cPanel already carries the guard.** Mirror
 `paymax2022/spotlight-latest` HEAD is `9b0f00bb3…`, and
