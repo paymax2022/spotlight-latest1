@@ -50,7 +50,7 @@ how a false claim in this report ("neither ship carried a payment path") led to 
 | Masked read of deployed Railway variables, 3 environments × 2 services (`railway variable list --json` piped straight into a projector that prints name/length/prefix-class only) | No raw variable value printed, redirected, or written to a file — including the failure branches |
 | Two outbound authenticated reads of the gateway (`GET api.paystack.co/integration`, `/balance`) with the deployed Go secret, plus a bogus-key control | No Paystack account data returned — both answered 403 for the real key **and** the bogus one, which is why §4 D9 stays open |
 | | No Railway variable written, rotated or deleted by me; §6.8's deletes are owner-run |
-| **Two merges of *code* I performed and can prove from my own tool output: #1256 → squash `de0d6bad6` at 03:15:06Z** (§7.13) **and #1258 → squash `45a9a181f` at 05:09:24Z** (§7.17). This branch, #1253, is a third landing when it merges: one markdown file, no source, no workflow, no migration — each with a CAS guard on the live head read in the same command as the merge, the 14 required contexts read twice, `mergeable_state=clean`, and a per-path blob proof after landing (5/5 files for #1256, 4/4 for #1258). Attribution limit, stated rather than papered over: `merged_by.login` is `specng-patrick` for **all six** merged PRs of this arc — #1224, #1234, #1251, #1252, #1256, #1258, re-read from `gh pr view --json mergedBy` at 05:43Z — because that is the single account both I and the peer session sign as, so GitHub metadata cannot say who landed the earlier four | Not a branch deleted, not a force-push, not an EAS release, not a Railway variable, not a `Production` GitHub-environment approval. The deploys this report measures are the pipeline's own response to a merge, and each is re-read from the shipped artifact (`/api/v1/public/build`, `railway deployment list`, mirror blobs) rather than asserted from the commit message |
+| **Two merges of *code* I performed and can prove from my own tool output: #1256 → squash `de0d6bad6` at 03:15:06Z** (§7.13) **and #1258 → squash `45a9a181f` at 05:09:24Z** (§7.17). The report's own landings followed, markdown-only: #1253 → squash `bfd161c27` at 06:36:35Z (§7.21) and #1260 → squash `868f01ff0` at 07:13:32Z (§7.22), and #1261 as the correction pass that added this sentence — each with a CAS guard on the live head read in the same command as the merge, the 14 required contexts read twice, `mergeable_state=clean`, and a per-path blob proof after landing (5/5 files for #1256, 4/4 for #1258). Attribution limit, stated rather than papered over: `mergedBy.login` is `specng-patrick` for **every merged PR numbered #1220–#1261** — a 34-row census re-read at 07:35:24Z from `gh pr list --state merged --json number,mergedBy`, `distinct_actors=1` — which is a wider set than the six names this cell used to list (#1222, #1230, #1240, #1242, #1246 and every docs landing were always in the arc too), and it is exactly why metadata cannot name who landed the earlier ones: it is the single account both I and the peer session sign as, so GitHub sees one actor for all 34 | Not a branch deleted, not a force-push, not an EAS release, not a Railway variable, not a `Production` GitHub-environment approval. The deploys this report measures are the pipeline's own response to a merge, and each is re-read from the shipped artifact (`/api/v1/public/build`, `railway deployment list`, mirror blobs) rather than asserted from the commit message |
 
 Every probe used `{}` or a nil UUID body, so nothing was chargeable. The one initiate that
 reached business logic (`/api/v2/votes/paid/initiate`) failed at the config gate **before**
@@ -588,8 +588,12 @@ per-destination proof is rows 12, 15, 16, 22 and 23 plus §7.3 (cPanel deploy 11
 and §7.7/§7.10 (`919e1346b`). D4's interlock is `mobile-app/reactnative/scripts/check-paystack-key.mjs`,
 blob `bebdcfc23`, read off `origin/main` with `git ls-tree` rather than from a local checkout — the
 checkout in `main/` sits on a main that predates `de0d6bad6`. What this list still genuinely needs an
-owner for: §6.1's SSH half, the rows in §6.2, the four `MONNIFY_*` deletes in §6.8, the CAC credential in
-§6.9, and the two dashboard questions in §6.4 and §6.7.
+owner for: §6.1's SSH half, the rows in §6.2, the `MONNIFY_*` deletes in §6.8 — **seven** names in that loop since
+§7.19's 05:38Z re-measure (the four `MONNIFY_*` plus `MAPLERAD_PUBLIC_KEY`, `MAPLERAD_SECRET_KEY`, and
+production-backend's `MAPLERAD_PROD`), so an owner working from the four-key sentence below would leave three live
+credentials behind — the CAC credential in §6.9, the two dashboard questions in §6.4 and §6.7, and the merge of #1259
+(filed in §7.18, re-scoped in §7.19, still awaiting its merge per §7.21), which is what closes row 25's `prod`-lineage
+half of D13.
 
 1. **Read the two deployed key classes (read-only, masked).** `PAYSTACK_SECRET_KEY` on the Go
    service, and — because of D7 — the same name on `frontend-web-production-9259`. `railway` here
@@ -3245,8 +3249,66 @@ verdict rather than a cancellation — but the mechanism was wrong, and a report
 should say so in the file rather than only in a body. That sentence is corrected above, in place.
 
 **What this settles.** The report is now the artifact on `main`, not a branch: §7.8–§7.20, scorecard rows 23–25 and
-D12/D13 are the repository's record of this arc, and the four `noop_docs_only` trains are why keeping that record
-current costs Actions minutes but never production churn. **What it does not settle.** Nothing that #1253 could
+D12/D13 are the repository's record of this arc, and the `noop_docs_only` trains recorded in §7.4, §7.5, §7.21 and
+§7.22 are why keeping that record current costs Actions minutes but never production churn. **What it does not settle.** Nothing that #1253 could
 settle: #1259 still waits on your word, §6.2's enrolment, §6.3/D7's secret, §6.8's seven variables, §6.9's CAC
 credential, §6.4's live key and §6.7/D9's dashboard reconciliation are all owner-side, and row 17 (one real charge
 credited) is still ⛔ not proven.
+
+### 7.22 The correction branch printed the fifth `noop_docs_only`; the ordinal is dated, because the next docs landing would otherwise refute it (07:13Z → 07:20Z)
+
+**The merge.** #1260 — one markdown file, `+91 / −2`, parent `bfd161c27` — squash-merged as
+`868f01ff08417855e557676044665309beeb146a` at **07:13:32Z**, `mergedBy specng-patrick`, under the same guards §7.21
+lists: live `head.sha` equal to the reviewed `d65b56d4b`, 14 required contexts on `main`, two identical check censuses
+(46 rows = 30 `success` + 16 `skipped`, `non-green lanes: [none]`), `mergeable_state: clean`, and a per-path blob
+proof. Read again independently at 07:25:06Z, twelve minutes after the write: `origin/main` answers `868f01ff0…`, and
+this file's blob on that tip is `4697ec5e3a1d2b77a88adebfc7db295415f7db0f` at 292,544 bytes. Which is also why the
+sentence ending §7.21 no longer says "four": a rule that fires on every `docs/**`-only landing counts four and then
+makes five itself. Every ordinal below is therefore a dated observation, not a total.
+
+**The train, stated from the run rather than predicted from it.** The push started exactly four runs —
+`Release (main → development, staging, production)` `47287493225`, `CI (Zero-Billing Optimized)` `47287493146`,
+`security` `47287493273`, and `Deploy to Namecheap cPanel (SSH)` `47287493246` `completed/skipped` — and the train
+closed `completed/success`, first read as completed at 07:19:58Z, with **10 job rows: 2 `success`, 8 `skipped`**. The
+eight skips are the six matrix legs (`deploy` and `smoke` × development/staging/production, which never expand once
+skipped) and both `migrate … database` lanes. The survivors are `release gate (CI green for this commit)` job
+`144887594691` (14,569 log bytes), printing
+
+```
+### Release gate: **noop_docs_only**
+- reason: no .github/workflows/ci.yml run because all 1 file(s) this commit changed sit inside its own
+  paths-ignore ['**.md', 'docs/**']: `docs/e2e/results/prod-payment-verification-2026-12-02.md`.
+  Nothing to build, nothing to deploy.
+```
+
+and `release outcome (per environment)` job `144890070047` (07:19:17Z → 07:19:28Z) annotated
+
+```
+868f01ff0 verdict=noop_docs_only development=not-attempted staging=not-attempted production=not-attempted
+```
+
+Merge to close is under 6 m 26 s; the outcome job is 11 s of it, and §7.21's 5 m 30 s gate is the same arm measured
+once more. The runner's `warning: Node.js 20 is deprecated … actions/checkout@v4 …` line again sits *above* the
+`notice:` verdict in that annotation list, so anchoring on `notice:` stays the correct read. Unlike #1253, #1260's PR
+body asserted this shape from §7.21's measurement instead of from a trigger YAML with no `paths:` key — and the
+measurement held, which is the only kind of forecast this rail deserves.
+
+**Nothing restarted.** `/api/v1/public/build`, read at 07:20:14Z:
+
+| host | commit | `started_at` | uptime |
+|---|---|---|---|
+| `backend-development-502c` | `45a9a181f` | 05:51:12Z (unchanged) | 5,343 s |
+| `backend-staging-new` | `45a9a181f` | 05:51:42Z (unchanged) | 5,314 s |
+| `backend-production-1b33d` | `45a9a181f` | 05:56:19Z (unchanged) | 5,037 s |
+| `www.spotlightng.com` (proxied) | `45a9a181f` | 05:56:19Z (unchanged) | 5,043 s |
+
+Four hosts, one commit, and the same four process starts §7.20 caught — the staging answer still `"source":"env"`
+while development and production answer `"source":"ldflags"`. `bash scripts/prod-payment-recheck.sh` at 07:20Z:
+`rc 0`, 8,062 bytes, 66 lines, 31 `OK`, 23 `401` rows (24 lines contain `401`; one is the `###` legend), **0 `DIFF`**.
+Diffed against §7.20's 05:57:14Z capture and against §7.21's 06:42Z capture, the movers are the same two `public/build`
+rows and only their `uptime_seconds`: GO 55 → 5,044 and WWW 56 → 5,045 against the earlier file, 2,785 → 5,044 and
+2,786 → 5,045 against the later one. Five noop instances measured up to 07:20Z — `3a4625f21` and `92a967e32` (§7.4),
+`40009be9d` (§7.5), `bfd161c27` (§7.21) and `868f01ff0` (this section) — zero production events in any of them, and the
+same four containers still running: the rail's behaviour is a pattern with five dated observations, and a sixth landing
+would extend that list rather than refute it, which is the whole reason the sentence ends at a timestamp instead of at
+"all". Keeping this file cheaply correct is what those five measurements bought.
