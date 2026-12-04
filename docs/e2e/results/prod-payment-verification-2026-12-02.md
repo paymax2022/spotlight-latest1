@@ -98,7 +98,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 19 | VTPASS (utility bills) live-vs-sandbox | ❌ **sandbox on both Railway production services** (was ⚠️ unprovable, D6) | Direct read: `VTPASS_ENVIRONMENT` is 7 characters on both — `sandbox` on `backend`, `SANDBOX` on `frontend-web` — and `vtpass.ts:65-68` matches case-insensitively. The mobile repo's `VTPASS_ENVIRONMENT=SANDBOX` is therefore the same mode, not a stray local file. cPanel's value remains unreadable (§6.1's SSH half) |
 | 20 | One Paystack integration behind the plane pair | ⚠️ **open** (new, D9) | `PAYSTACK_PUBLIC_KEY` differs between production `backend` and `frontend-web` (both `pk_live_***`, len 48) while staging's two services share one `pk_test_***`. `GET /integration` and `/balance` answer 403 for the deployed key **and identically for a bogus key**, so the API offers no discriminator — dashboard check (§6.7) |
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
-| 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** (new, D11; **not yet live** — see §7.7's supersession) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows**: `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1` is the owner read that says whether anything is already mislabelled, and `scripts/prod-payment-recheck.sh` already prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
+| 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, Railway BFF still on `9cd0db709` pending train `47247584334` (per-destination proof in §7.7) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows**: `SELECT payment_provider, count(*) FROM voting_settings GROUP BY 1` is the owner read that says whether anything is already mislabelled, and `scripts/prod-payment-recheck.sh` already prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -625,14 +625,17 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    **`500 Failed to save voting settings`** means the fix is not deployed — the request reached the upsert and the
    FK refused it. Do **not** swap in a real contest id to "see it work": on the unfixed build that is the defect
    itself, and it would persist `payment_provider='monnify'` on a live contest.
-   **Run it twice, and only after the train lands.** `frontend-web` has two production destinations — the same body
-   against `https://www.spotlightng.com/api/admin/voting/settings` must answer the same way, because that host is
-   released by a different path entirely (§7.7's two-hop mirror sync), and one host being green says nothing about the
-   other. Timing matters more than usual here: as of 01:59:10Z production `frontend-web` still runs
-   `9cd0db709` — the D11 train was superseded — so a **`500` today means "not deployed yet", not "guard broken"**.
-   Read the deployed commit first (`railway deployment list -p e7dca861-3667-4d9a-8090-6d2f4d179ec2 -e production
-   -s frontend-web --json --limit 3` → `meta.cliMessage`/`meta.commitHash`) and expect it to be the sha of the
-   train that actually ran, which is `919e1346b` (#1252, parent of `37c3ded07`) rather than the landing sha.
+   **Run it twice — but the two hosts are not in the same state.** `frontend-web` has two production destinations, so
+   the same body against `https://www.spotlightng.com/api/admin/voting/settings` must answer the same way; that host is
+   released by a different path entirely (§7.7's two-hop mirror sync) and one host being green says nothing about the
+   other. **The cPanel host is already on the guard** — mirror `9b0f00bb3`, whose
+   `frontend-web/app/api/admin/voting/settings/route.ts` blob `3eeaf55415…` is main's byte-for-byte, deployed by run
+   `47247645545`, which printed `https://www.spotlightng.com is serving this build.` at 02:00:27Z — so a **`500` there
+   is a real finding** and that half is runnable now. **Railway production is not**: at 02:11:19Z production
+   `frontend-web` still runs `9cd0db709`, so a **`500` there means "not deployed yet", not "guard broken"**. Read the
+   deployed commit first (`railway deployment list -p e7dca861-3667-4d9a-8090-6d2f4d179ec2 -e production
+   -s frontend-web --json --limit 3` → `meta.cliMessage`/`meta.commitHash`) and expect `919e1346b` (#1252, whose
+   content carries the guard) rather than the landing sha `37c3ded07`, because #1252 superseded that train.
 
 9. **Walk the CAC registry rails from an authenticated session (D10).** This is owner-side work for the same
    reason row 17 is: anonymously the rails are provably *mounted* (401 against 404 controls, 23:55:02Z and
@@ -1662,14 +1665,25 @@ caller submits the field; no sweep yet covered every request-body → rail-label
    what D8's reconciliation and any refund read.
 
 **Two residuals the census found, both deliberately kept out of #1251.**
-`frontend-web/src/features/voting/types.ts:8` still declares
-`PaymentProvider = 'paystack' | 'flutterwave' | 'monnify' | 'squad'` — used only as the type of `:99`/`:210`, with no
-UI consumer — so the compiler still types clients the server now refuses with a 400. And
-`.github/workflows/ops-railway-upload.yml:28-29` still tells the operator that the upload covers
+
+`frontend-web/src/features/voting/types.ts:8` is worse than a stale union — it is **inverted relative to the
+database it documents**. Its own comment at `:6-7` says the union "documents the historical values
+`vote_transactions.payment_provider` can hold (its DB CHECK still admits them)", but `vote_transactions.payment_provider`
+has **no CHECK at all** (D11 above, and the reason is legitimate: `'wallet'` is written there), while the CHECK that
+admits those four rails is on **`voting_settings.payment_provider`**
+(`20260602100000_universal_voting_engine.sql:39-40`). Meanwhile `:210` types `VoteTransaction.paymentProvider` with
+that union, so the model says a transaction can be `monnify` — no writer can produce that since #1251 — and **cannot
+be `wallet`**, which two live writers set on every wallet-funded vote
+(`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). The honest fix is a
+split, not a narrowing: settings get `'paystack'` (what the server now allows) and transactions get
+`'paystack' | 'wallet' | <legacy>`, with the comment pointing at the table that actually carries the CHECK. It is a
+`frontend-web/src/**` edit, i.e. `verdict=proceed` and another production train, for zero runtime change — so it rides
+the next code train rather than costing one on its own.
+
+And `.github/workflows/ops-railway-upload.yml:28-29` still tells the operator that the upload covers
 `backend/internal/finance/maplerad/`, `backend/internal/orchestration/adapters/maplerad.go` and
-`backend/internal/provider/maplerad/`, none of which exist. Neither is behavioural, but narrowing the union touches
-`frontend-web/src/**`, which is `verdict=proceed` — so they ride the next code train rather than restarting lanes a
-third time for a type alias.
+`backend/internal/provider/maplerad/`, none of which exist. That one is a comment in an ops file — the same
+retirement-leaves-prose-behind defect #1224 was about — and it is `.github/**`, so it is not a release either.
 
 **Proving the ship now has three channels, and one of them is new.** `frontend-web` has no build-identity route:
 `git ls-tree -r --name-only origin/main -- frontend-web/app/api | grep -iE "health|build"` returns four paths, none
@@ -1716,9 +1730,9 @@ mirror hop, where cPanel run `47247338640` (commit `9d8f12f87`) went `completed/
 second sync produced mirror commit `9b0f00bb3` at 01:56:10Z. So a green hop 1 does **not** prove a cPanel deploy
 happened — the mirror's cPanel workflow is cancel-in-progress too, and only the **last** sync in a burst reaches the
 host. Re-baselined at 01:59:10Z, production `frontend-web` still reads
-`2026-12-03T23:13:27.909Z SUCCESS 9cd0db709…`, i.e. **as of this commit the D11 guard is landed but not live**; the
-open train is `47247584334` on `919e1346b` (started 01:55:42Z), and the live cPanel leg is mirror run
-`47247645545`.
+`2026-12-03T23:13:27.909Z SUCCESS 9cd0db709…`: **landed, live on cPanel within the hour, but not yet live on Railway**
+— the open train is `47247584334` on `919e1346b` (created 01:57:17Z), the cPanel leg is mirror run `47247645545`, and
+the blob-level proof of that split is the final paragraph of this section.
 
 **What this section still does not prove.** That the guard *fires* in production — see the paragraph above: the code is
 on `main`, the running build is still `9cd0db709`. It also will not be provable anonymously: the POST sits behind
@@ -1727,12 +1741,46 @@ new build alike; §6 item 8 carries the authenticated differential (impossible `
 `20260602100000_universal_voting_engine.sql:15` ⇒ **400** post-fix vs **500 Failed to save voting settings**
 pre-fix, and no row written either way). And one honesty note about the merge itself: `mergeStateStatus` read
 `UNSTABLE`, not `CLEAN`, at the moment of the squash — because the head's **non-required** `integration-verify` run
-was still in flight (required 14/14 green is the published predicate). It is *still* in flight at 02:03:01Z — run
-`47244191552`, job `verify` `in_progress`, 9 of 13 steps completed, 32 min elapsed against the §7.5 band of p50
-24 min / p90 40 min — so **PR-event integration coverage for D11 is unsettled, not failed**. The *push*-event
+was still in flight (required 14/14 green is the published predicate). It closed **green**: that run —
+`47244191552` — reported `completed/success` at **02:04:33Z** (33 min 11 s, inside the §7.5 p90 of 40 min), and the
+attribution is proved rather than assumed: `git rev-parse d15bcc89a^{tree}` and `git rev-parse 37c3ded07^{tree}` both
+return `dfe511f865b8b93093d9236f511574a990ce1946`, so the PR-event verify ran on **exactly the tree that landed as the
+D11 squash**. PR-event integration coverage for D11 is therefore settled, and it is green. The *push*-event
 `integration-verify` on the landing sha did not finish either: `47247286642` went `completed/cancelled` at 01:55:58Z
 when #1252 landed. The integration coverage that will settle the deploy is therefore the push-event run on
-`919e1346b` (`47247584198`, in progress at 02:03Z), which `release.yml:119-130` waits on with a 75-minute budget
-before any environment moves.
+`919e1346b` (`47247584198`), which `release.yml:131-141` waits on with a 75-minute budget before any environment moves
+— still `in_progress` at 02:14:50Z, 19 min in, with the gate job itself started at 01:57:17Z and its log answering
+`BlobNotFound` because an in-flight job has no log blob yet.
+
+**Supersession cancels the CI, not the train — read the two `concurrency:` blocks before deciding when to land a
+docs PR.** `release.yml:61-63` is `group: release-main` with **`cancel-in-progress: false`**, so a second main push
+never kills an in-flight release train; it queues behind it. What #1252's push *did* cancel is the CI the gate polls:
+`ci.yml:86-88` (`group: ci-${{ github.workflow }}-${{ github.ref }}`) and `integration-verify.yml:27-29`
+(`group: integ-${{ github.ref }}`) are both `cancel-in-progress: true` on the ref, which is exactly why
+`37c3ded07`'s four lanes went `cancelled` at 01:55:54–01:56:00Z while its train kept a run-level `success`. The
+`release outcome (per environment)` reporter then compares its own sha against main's tip and writes
+`verdict=superseded` for a train that can no longer be green on its own commit. **Operational rule, and the reason
+this section is being committed as a second docs commit rather than merged on sight: do not land a docs-only PR while
+a code train is mid-flight.** The merge is itself a main push, so it cancels that sha's push-event CI and leaves the
+gate dependent on the PR-event fallback (which does exist — #1247's train reused a PR-event verify by tree key — but it
+is a fallback, not a guarantee). Let the train settle, read the environments back, then land the docs.
+
+**The two destinations are now measurably different builds, and cPanel already carries the guard.** Mirror
+`paymax2022/spotlight-latest` HEAD is `9b0f00bb3…`, and
+`gh api repos/paymax2022/spotlight-latest/contents/frontend-web/app/api/admin/voting/settings/route.ts?ref=main`
+answers blob **`3eeaf554150e8874761a527d9814d4aaeb413981`** — byte-identical to
+`git rev-parse origin/main:frontend-web/app/api/admin/voting/settings/route.ts`, i.e. the D11 guard file from
+`37c3ded07`, size 12,329 bytes. cPanel run `47247645545` for that commit is `completed/success`, and its own last step
+printed **`https://www.spotlightng.com is serving this build.`** at **02:00:27Z** (job log 10,533,302 bytes, also
+carrying `Deployed to: ***/frontend-web`, `Passenger .htaccess written, runtime env written, app restart triggered.`
+and `This build links 10 chunks for /login:`). Meanwhile, re-baselined at 02:11:19Z, **all five Railway targets still
+read `9cd0db709…` as newest SUCCESS** (production `frontend-web` `2026-12-03T23:13:27.909Z`, production `backend`
+`23:13:23.641Z`, staging `frontend-web` `23:07:28.924Z`, staging `backend` `23:07:34.660Z`, development `backend`
+`23:06:45.610Z`), and `verify-1251-ship.sh 919e1346b…` correctly answered `targets-carrying-landing: 0/3` at
+02:07:36Z. So: **the D11 guard is live on `www.spotlightng.com` and not yet live on the Railway BFF** — §6 item 8's
+authenticated differential can be run against www *now*, and only after the train lands against
+`frontend-web-production-9259.up.railway.app`. Neither probe is anonymous: the POST sits behind
+`assertAdminPermission(…, 'votes:manage')`, so an unauthenticated call answers 401 on the old build and the new one
+alike, which is why the blob + build-identity proof above is the substitute until an admin token is used.
 
 
