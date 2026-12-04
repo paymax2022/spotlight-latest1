@@ -716,7 +716,7 @@ probe POST "$GO/api/finance/restaurant/00000000-0000-4000-8000-000000000000/orde
     `_reusable-openapi-validate.yml:23,37` still linting all 46 contract files instead of the six this
     repo whitelisted. Either carry `supabase/` plus those two workflow files across, or write into
     `docs/devops/deployment-matrix.md` that the mirror's CI lanes are non-authoritative — right now a
-    reader can watch two red lanes and a green deploy on the same commit and cannot tell which one to
+    reader can watch three red lanes and a green deploy on the same commit and cannot tell which one to
     trust.
 
     (c) **Do not relax `account-plane.spec.ts` to tolerate a missing migration.** Its third read is a
@@ -2237,7 +2237,12 @@ trailing comment so the file stays 173 lines. Node 22 is precedent in this repo 
 records `'20'` as that plan's action-pin convention, which #1257 deviates from on purpose. Nothing
 outside `.github/` asserts on `node-version`. It is **not landed**: 29 rollup checks were still pending
 at 03:30:59Z, and landing anything on `main` while `de0d6bad6`'s train is mid-flight cancels that CI
-(§7.7), so it waits for the same settle as #1253.
+(§7.7), so it waits for the same settle as #1253. **The blast radius is one line, not five pins** — the
+other Node-20 setups run no vitest, so `formatErrorAttempts` is never reached there:
+`integration-verify.yml:69` sets up Node only for `Full tsc --noEmit (both frontends)` (`:186`),
+`ci-optimized.yml:27,63` run `npm run lint` and `npm run type-check`, `_reusable-openapi-validate.yml:31`
+runs Redocly, and `mobile-app/reactnative/.github/workflows/mobile-crypto-typecheck.yml:30` has zero test
+lines in it.
 
 **Left alone on purpose.** Three options are open and all three are the owner's call, not mine. Widening
 the sync — `sync-frontend-web.yml` takes only `source/frontend-web/` (rsync into `destination/`, then
