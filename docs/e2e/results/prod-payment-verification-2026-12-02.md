@@ -91,7 +91,7 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 12 | Restaurant card checkout | ✅ **green on all three planes** | Go → **401** (mounted); Railway BFF → **401**; www/cPanel → **503 → 401** at 14:10:34Z, after mirror deploy 117 shipped this branch's `production-module-flags.env` (§7.3) |
 | 13 | Estate-dues card checkout | ✅ **rails live on all three planes; caller merged-pending** | 401 on `…/dues/invoices/<id>/pay/paystack/initiate` **and** on `GET …/dues/paystack/<ref>/status` for Go, `www` **and the Railway BFF** at 18:05Z, re-measured 00:46:07Z on the shipped `0b84626b4` build (§7.4) — the Railway half is what §7.3 measured as 404 at 16:09Z, before the train shipped. The mobile card rail no longer tops up and spends: PR **#1234** wires `onCard` to these two proxies, with a resolver screen for the confirm half. There is still no web dues screen at all, and #1234 reaches a device only after an owner-run EAS release (§7.4) |
 | 14 | Academy application fee | ⚠️ configured-paid, zero price | fee is `0` → the initiate self-errors before Paystack |
-| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed, and LIVE in production** | `POST /api/webhooks/monnify/go` → **404** at 18:03Z while `POST /api/webhooks/paystack/go` → 401 in the same run, so the 404 is "route gone" and not "app down" (was already absent in practice: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums — qualified here, because a reader who greps `monnify` in `contracts/` will find it and rightly doubt the sentence: two transfer-side enums deliberately keep the name (`contracts/openapi.yaml`, the transfer `provider` and beneficiary `provider` schemas, plus their `contracts/transfers.openapi.yaml` twins) so legacy rows stay representable, and each carries its own description saying the API never writes it. **§7.3's "codebase-level only so far" is superseded**: train `46919011753` completed `verdict=proceed development=shipped staging=shipped production=shipped` at 16:22:25Z (22/22 jobs success), and `/api/v1/public/build` on the production hosts now reads `commit: 0b84626b4` — descendant of `a3f958631`, itself a descendant of `c6cc15ed6` (`merge-base --is-ancestor` rc 0 both hops, §7.4). The §6.8 owner delete of the deployed credential is what remains, and it has **not** been run: all four names still read SET on all four Railway targets (§7.4) |
+| 15 | Monnify disbursement | ❌ unconfigured → **🗑 removed, and LIVE in production** | `POST /api/webhooks/monnify/go` → **404** at 18:03Z while `POST /api/webhooks/paystack/go` → 401 in the same run, so the 404 is "route gone" and not "app down" (was already absent in practice: the deployed variable is misspelt `MONNIFY_SECCRET_KEY`). Removed from the codebase by #1224 (landed `c6cc15ed6`, D8): adapter, registry entry, webhook, name-enquiry slot, KYC registration, config fields, contract enums — qualified here, because a reader who greps `monnify` in `contracts/` will find it and rightly doubt the sentence: two transfer-side enums deliberately keep the name (`contracts/openapi.yaml`, the transfer `provider` and beneficiary `provider` schemas, plus their `contracts/transfers.openapi.yaml` twins) so legacy rows stay representable, and each carries its own description saying the API never writes it. **§7.3's "codebase-level only so far" is superseded**: train `46919011753` completed `verdict=proceed development=shipped staging=shipped production=shipped` at 16:22:25Z (22/22 jobs success), and `/api/v1/public/build` on the production hosts now reads `commit: 0b84626b4` — descendant of `a3f958631`, itself a descendant of `c6cc15ed6` (`merge-base --is-ancestor` rc 0 both hops, §7.4). The §6.8 owner delete of the deployed credential is what remains, and it has **not** been run: all four names still read SET on all four Railway targets (§7.4, re-confirmed by *name* at 02:34:07Z in §7.8 — with denominators, and **zero** `MONNIFY_*` on development) |
 | 16 | Mobile (RN) publishable key | ⚠️ unverifiable / test-class → **🔒 interlock added** | `scripts/check-paystack-key.mjs` + `paystackKeyMismatch()` make a wrong-mode build fail; the LIVE key value itself is still an owner step (§6.4) |
 | 17 | A real ₦ charge credited | ⛔ **not proven** | needs one authenticated live charge + refund, or the Paystack dashboard |
 | 18 | Railway BFF holds a Paystack secret | ❌ **no — confirmed by direct read** (D7) | `railway variable list` on `frontend-web`/production returns **no `PAYSTACK_SECRET_KEY` at all** while holding a `pk_live_***` (§7.2), which is the mechanism behind the behavioural split: **500 `signature verification unavailable`** on `frontend-web-production-9259` vs **401 `invalid signature`** on www. `eas.json:65` bakes the Railway host into the shipped app, so this is a paid-vote blocker for app users, not only a webhook one |
@@ -595,7 +595,11 @@ print("PAYSTACK_SECRET_KEY: NOT SET" if not k else "class="+cls+" len="+str(len(
    The verb takes **one positional key per invocation** (`railway variable delete <KEY>`; there is
    no `--key` flag, verified against 5.71.0's `--help`), so the loop is the shape, not a convenience.
    Delete the same names from the cPanel env too. Verify with the masked reader from step 1 that all
-   four report `NOT SET`.
+   four report `NOT SET`. Scope, re-measured by name at 02:34:07Z (§7.8): **four targets, not six** —
+   `development` carries zero `MONNIFY_*` on either service, so adding it to the loop only generates
+   four no-op errors. And delete `MONNIFY_SECCRET_KEY` **as spelt**; a loop written from the intended
+   `MONNIFY_SECRET_KEY` would succeed three times, miss the real key, and then its own verification
+   would print `NOT SET` for the name it asked about.
    Separately, the rows any past Monnify payout wrote still carry `provider='monnify'` and now fail
    closed (§4 D8) — that is a data reconciliation with the funds position in hand, not a merge.
    **D11 adds one read to the same sitting.** The allowlist merged in this PR refuses *new* writes only, so
@@ -1804,5 +1808,54 @@ expected result for a boundary validation added ahead of an upsert. What this sw
 frontend build: `frontend-web` has no `/api/v1/public/build` twin, which is the gap the residuals list already
 carries — the guard's presence there is proved from the mirror's blob and the deploy lane's own probe, not from the
 served site.
+
+### 7.8 The parked Monnify variables, read **by name** on all six Railway targets — and the typo that made the rail dead before it was removed (02:34Z)
+
+Row 15's residual and §6.8's owner loop both rested on the masked **value**-class read at ~00:49Z (§7.4). This is an
+independent re-read that prints no values at all: `railway variable list --json | jq 'keys[]'`, once per target, and
+each line below also prints the **total key count** for that target so a `0` cannot be a failed read pretending to be
+an answer.
+
+| target (`-e` / `-s`) | keys in the store | `MONNIFY_*` | names |
+|---|---|---|---|
+| development / backend | 80 | **0** | — |
+| development / frontend-web | 26 | **0** | — |
+| staging / backend | 144 | 4 | `MONNIFY_API_KEY` `MONNIFY_BASE_URL` `MONNIFY_SECCRET_KEY` `MONNIFY_WALLET_ACCOUNT_NUMBER` |
+| staging / frontend-web | 100 | 4 | same four |
+| production / backend | 134 | 4 | same four |
+| production / frontend-web | 103 | 4 | same four |
+
+Two things it settles, and one harness trap it re-confirms.
+
+**§6.8 is still outstanding, and its scope is now exact.** Four names on four targets — production and staging, backend
+and frontend-web. **Development carries none**, on either service, out of 80 and 26 keys respectively. So the delete loop
+must be written for two environments, not three, and the asymmetry is itself evidence of how these got there: copied by
+hand into the two funded environments rather than issued by a workflow that would have seeded all three.
+
+**The name census supplies the mechanism §4/D8 only asserted.** `git show c6cc15ed6 -- backend/internal/config/config.go`
+shows the reader #1224 deleted called exactly four names — `getEnv("MONNIFY_API_KEY")`, `"MONNIFY_CONTRACT_CODE"`,
+`"MONNIFY_SECRET_KEY"`, `"MONNIFY_WEBHOOK_SECRET"`. The deployed set intersects that in **one** name:
+
+- `MONNIFY_BASE_URL` and `MONNIFY_WALLET_ACCOUNT_NUMBER` were read by nothing, ever. Pure parked config.
+- `MONNIFY_SECRET_KEY` was **absent**; the store holds `MONNIFY_SECCRET_KEY`, with three C's. D8 already named the
+  misspelling and §7.4's masked read already tabulated it, so this row is a re-confirmation rather than a discovery — the
+  new part is the arithmetic: **the reader's four names and the store's four names share one member.**
+- `MONNIFY_CONTRACT_CODE` and `MONNIFY_WEBHOOK_SECRET` were simply never set.
+
+So the Monnify payout rail could not have been configured on production even if the mock failover had not existed — the
+creds gate had one of four names to work with. That makes D8's finding a configuration fact rather than only a code-reading,
+and it means the §6.8 loop has to delete `MONNIFY_SECCRET_KEY` **as spelt**: a loop written from the intended name would
+report success on three no-ops and leave the real key deployed. Two `railway variable delete` invocations would be missing
+and the post-check would still print `NOT SET` for the name it asked about.
+
+The trap, again, in the shapes that cause it: `railway variable list -e production --json` without `-p`/`-s` exits
+**rc 1 with 0 bytes** and prints `No service linked`, and `railway service list -p <project>` without `-e` fails with
+`--environment is required when using --project`. A `grep -c MONNIFY` piped onto either prints `0` and looks like a
+negative finding. Every row above therefore carries its denominator, and every one of the six reads returned rc 0.
+
+**Also landed here, as a PR awaiting the train:** #1256 (`fix/monnify-type-split`, head `715e2a7ea`, base `919e1346b`)
+removes the last Monnify-shaped thing left in the source — the single `PaymentProvider` union in
+`frontend-web/src/features/voting/types.ts` that documented both `payment_provider` columns and fitted neither. It is
+**open, not merged**, deliberately: merging is a main push, and §7.7's predicate says what that does to an in-flight train.
 
 
