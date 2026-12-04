@@ -102,8 +102,8 @@ confirms the cPanel edge proxies unmatched `/api/*` to this Go origin.
 | 21 | The #1247 CAC registry rails: two fee rails gated on a live CAC reservation, two that debit **before** calling CAC | ⚠️ **unverified, live** (new, D10) | Read-only production evidence says the surface is *up*: the running container's 23:16:19 boot line prints `provider=cac-vas` — the HTTP provider, not the fail-closed `disabledProvider` — with `FEATURE_BUSINESS_REGISTRY_ENABLED=true` (23:51:26Z, 134 keys), admin-editable prices, and a deployed CAC credential that is the wire-test-accepted key with **one character appended** (61 vs 60, `deployed[0:60] == local`, hashes `058563c5388c…` vs `364d706f1d88…`). Mounting **is** proven from here: seven POST shapes under `/api/finance/business/` answer 401 while four invented shapes answer 404 (23:55:02–23:55:05Z made 5 calls, 00:13:31–00:13:36Z made 8; each battery also carried one `POST /api/finance/wallet/topup` → 404 control, which sits outside the business prefix and is not in the 7/4), so the routes exist and auth refused before any handler ran. Code reading then splits the risk, and my first draft had it merged: `pay-fee` and its Paystack twin require status `name_reserved`, which only a successful CAC reserve writes (`service.go:234`, gates at `:257`, `:375`), so a dead key there is a 409 rather than a debit; `registry/purchases` and `registry/tasks/:id/submit` post the debit **first** and call CAC after, and keep the money when the call fails by design (`registry_purchase.go:184`, `:217`, `:219-222`; `registry_apply.go:448`, `:484`, `:486`). What remains unproven is which of those a merchant actually meets — and there is a zero-money test for it: one authenticated `GET …/registry/entity?rc=…` (502 means the key is refused) before any charge (§4 D10, §6.9) |
 | 22 | Voting-settings rail allowlist | ✅ **landed `37c3ded07`** — **live on `www.spotlightng.com` since 02:00:27Z**, and **on the Railway BFF since 02:53:48Z** — train `47247584334` shipped `919e1346b` to all three environments (per-destination proof in §7.7, the ship read in §7.10) | `POST /api/admin/voting/settings` copied unvalidated `body.paymentProvider` into `voting_settings`, whose CHECK still lists three rails with no adapter, while `paid-vote.service.ts:122` charges Paystack unconditionally and `:102` stamps that label on every vote row — so a `votes:manage` caller could record Paystack money as a `monnify` payout. Now refused at the boundary with a 400 naming the accepted set, before any write happens (14/14 unit tests, mutation-proved 5-red). **What it cannot do is repair existing rows — and §7.9 read the rows and found none needing repair**: production `voting_settings` = 5 rows, all `paystack`; staging = 11 rows, all `paystack`; `vote_transactions` = **0 rows on both**, so no paid vote exists anywhere yet and no label was ever mis-stamped. `scripts/prod-payment-recheck.sh` still prints the one row that is anonymously observable (`paymentProvider=…@votingSettings`, currently `paystack` on both BFF planes, re-confirmed 02:58:11Z). **The class is closed**: §7.7's sweep over every request-body → rail-label path found exactly this one, and `virtual_accounts.provider` is safe because its writer is the adapter, not the caller |
 | 23 | The `PaymentProvider` **type** told the truth about neither column | ✅ **landed `de0d6bad6` (#1256) at 03:15:06Z** — 5 files, 47/47 check-runs non-red on the head, 14/14 required contexts, mergeable `clean`, 5/5 blobs byte-identical on new main (§7.13) — **and live on all three planes**: cPanel via mirror merge `a31ccdf63` 03:15:29Z and that repo's deploy success 03:18:29Z, all nine Railway targets reading `de0d6bad6` at 03:54:31Z, and the running Go binary `de0d6bad6` since 03:57:12Z on both hosts (§7.15) | `frontend-web/src/features/voting/types.ts:8` documented both `payment_provider` columns with one union and fitted neither: it listed three rails the settings write must now refuse (D11) and omitted `'wallet'`, which two live writers produce (`app/api/votes/paid/wallet/route.ts:156`, `src/server/voting-bridge/wallet-credit.ts:113`). `src/features/voting/payment-provider.ts` replaces it with `IMPLEMENTABLE_PAYMENT_PROVIDERS = ['paystack']`, a `SettingsPaymentProvider` for the write boundary, a wider `TransactionPaymentProvider` for reads, and `toSettingsPaymentProvider()`; `src/server/voting/free-vote.service.ts` — the settings **reader** behind the served config — now calls `toSettingsPaymentProvider(row.payment_provider)` instead of `paymentProvider: (row.payment_provider as string)`, so a legacy row can no longer make `/api/v1/contests/<id>` advertise a rail that never handles money. Guard: `tests/unit/voting/payment-provider-contract.spec.ts` (+91) pins `IMPLEMENTABLE_PAYMENT_PROVIDERS` to `toEqual(['paystack'])`, normalises each of `monnify`, `flutterwave`, `squad`, `'PAYSTACK'`, `'paystack '` and `wallet` to `paystack`, **and** likewise the non-strings `null`, `undefined`, `42`, `{}`, `[]`, `true`, asserts `types.ts` declares no `export type PaymentProvider =` and holds no `'monnify'`/`'flutterwave'` literal, asserts the D11 route **imports** the shared tuple and must not restate an inline array (that copy is the drift), and asserts the reader no longer blind-casts. **This closes the last Monnify-shaped code remnant**; what remains of the removal is §6.8's owner-run env deletes and the legacy-admitting enums §7.12 buckets |
-| 24 | A **request body** could still name the retired rail, so "no writer" was false | 🟡 **fix open in #1258** (`fix/transfers-provider-guard` @ `2968bb401`, 4 files +259/−1) — §7.17 | Row 23 audited *literals*, and a value arriving from outside the source tree has none. Four Gin binds (`handler.go:135/170/218/261`) put a caller-supplied `provider` straight into `strutil.Or(req.Provider, s.registry.Default())` (`service.go:558`, `:881`); the request structs carry no `binding:` rule (`service.go:1519/1533/1554/1561`); the DB half-enforces it only as `CHECK (provider IN ('paystack','monnify'))` (`20260819000000_transfer_bank_multiprovider.sql:36-39`) and not at all on `bank_transfer_recipients` (`:61`). The contracts already promised the truth — request-side `enum: [paystack]` at `transfers.openapi.yaml:106/122/177/185` — and Gin does not read them. Harm is not cosmetic: `disbursement/registry.go:90-92` **silently discards** an unknown preferred name, so the payout fires on the live rail while the row claims a dead one, and `reconcileFiredLeg` (`service.go:694`) then refuses to verify or re-fire it ⇒ moved money, wedged accounting. Fix = pure `ProviderIsRoutable(registered, preferred)` (`""` ⇒ default, so untuned clients are untouched) wired before every DB/provider call, new `ErrUnknownProvider` → **400 `unknown_provider`**. Red-first, and the reds are the reachability proof: pre-fix `panic … nil pointer` at `service.go:434` inside `InitiateBankTransfer`, and `404 transfers: invalid account` where the contract says 400 on the beneficiary path. Post-fix green with an anti-blanket-refusal case. **Unproven deliberately:** no live-DB `SELECT` (nothing listening on 5432/54322 here) and no production POST — per this row's own D11 lesson, a `401` from the mounted transfers group proves the route exists, not that a labelled row is creatable, and `POST /api/vas/**` is off-limits |
-| 25 | Monnify and maplerad are deleted on `main` and **fully intact on `origin/prod`**, which the manual upload lane will ship to production | ⚠️ **open — owner decision (§6.11)** (new, D13) — §7.18 | `git grep -iln monnify` over `backend/` = **0 files on `origin/main`, 15 on `origin/prod`**, including `finance_routes.go:272-279` (`disbursement.NewLive("monnify", …)`), the mount `POST /api/webhooks/monnify/go` (`:941-950`), five `MONNIFY_*` fields in `config.go:135-140`, a real `MonnifyHandler` in `webhooks.go:79-86`, and the five variables still advertised in `backend/.env.example:237-241`. (The two `restaurant/*.go` grep hits are doc comments listing example providers, **not** routing — §7.18 withdraws my first draft's wording.) `prod` forked at `f41feb2bd` (2026-10-15), is **1,060 behind / 20 ahead**, and has taken nothing since `0ac591e65` (2026-11-21T20:29:34+01:00), four hours after #1122 automated the production backend from main. **Not a live defect:** `release.yml` triggers on `push: [main]` and resolves from `refs/heads/main`; of the 55 workflow files exactly one mentions the branch — `deploy-railway-action.yml:99` maps `production) expected=refs/heads/prod` is gated on `vars.RAILWAY_ACTION_DEPLOY_ENABLED`, which the repo-variables API returns **404** for. The exposure is `ops-railway-upload.yml`: `inputs.sha` is checked for **length only** (`:141-144`), checked out verbatim (`:177-181`), and no lineage or content test exists, so a `prod` SHA reaches the production service behind one confirm string. An `--is-ancestor` guard is the wrong fix — the lane's two successful production uploads (`f3407986d`, `1002ec24e`) are pre-purge SHAs it would reject — so §7.18 gives a tree-content step instead, and §6.11 asks for the Railway-side check first |
+| 24 | A **request body** could still name the retired rail, so "no writer" was false | ✅ **LANDED**: PR #1258 @ `2968bb401` squash-merged as `45a9a181f` 05:09:24Z (14/14 required contexts green, 4/4 files byte-identical on main) — §7.17 | Row 23 audited *literals*, and a value arriving from outside the source tree has none. Four Gin binds (`handler.go:135/170/218/261`) put a caller-supplied `provider` straight into `strutil.Or(req.Provider, s.registry.Default())` (`service.go:558`, `:881`); the request structs carry no `binding:` rule (`service.go:1519/1533/1554/1561`); the DB half-enforces it only as `CHECK (provider IN ('paystack','monnify'))` (`20260819000000_transfer_bank_multiprovider.sql:36-39`) and not at all on `bank_transfer_recipients` (`:61`). The contracts already promised the truth — request-side `enum: [paystack]` at `transfers.openapi.yaml:106/122/177/185` — and Gin does not read them. Harm is not cosmetic: `disbursement/registry.go:90-92` **silently discards** an unknown preferred name, so the payout fires on the live rail while the row claims a dead one, and `reconcileFiredLeg` (`service.go:694`) then refuses to verify or re-fire it ⇒ moved money, wedged accounting. Fix = pure `ProviderIsRoutable(registered, preferred)` (`""` ⇒ default, so untuned clients are untouched) wired before every DB/provider call, new `ErrUnknownProvider` → **400 `unknown_provider`**. Red-first, and the reds are the reachability proof: pre-fix `panic … nil pointer` at `service.go:434` inside `InitiateBankTransfer`, and `404 transfers: invalid account` where the contract says 400 on the beneficiary path. Post-fix green with an anti-blanket-refusal case. **Unproven deliberately:** no live-DB `SELECT` (nothing listening on 5432/54322 here) and no production POST — per this row's own D11 lesson, a `401` from the mounted transfers group proves the route exists, not that a labelled row is creatable, and `POST /api/vas/**` is off-limits |
+| 25 | Monnify and maplerad are deleted on `main` and **fully intact on `origin/prod`**, which the manual upload lane will ship to production | ⚠️ **guard filed (#1259), merge + Railway check owner-side (§6.11)** (new, D13) — §7.18 | `git grep -il monnify` over `backend/` = **15 files on `origin/prod`** vs **2 on `origin/main`**, and §7.18 corrects my first draft's "0 files on `main`": both main hits are inert (#1258's own rejection test plus one comment), while the rule that matters — retired paths and wiring call shapes — reads **4 paths + 3 wiring lines** on `prod` against **0 + 0** on `main`. The prod hits include `finance_routes.go:272-279` (`disbursement.NewLive("monnify", …)`), the mount `POST /api/webhooks/monnify/go` (`:941-950`), five `MONNIFY_*` fields in `config.go:135-140`, a real `MonnifyHandler` in `webhooks.go:79-86`, and the five variables still advertised in `backend/.env.example:237-241`. (The two `restaurant/*.go` grep hits are doc comments listing example providers, **not** routing — §7.18 withdraws my first draft's wording.) `prod` forked at `f41feb2bd` (2026-10-15), is **1,060 behind / 20 ahead**, and has taken nothing since `0ac591e65` (2026-11-21T20:29:34+01:00), four hours after #1122 automated the production backend from main. **Not a live defect:** `release.yml` triggers on `push: [main]` and resolves from `refs/heads/main`; of the 55 workflow files exactly one mentions the branch — `deploy-railway-action.yml:99` maps `production) expected=refs/heads/prod` is gated on `vars.RAILWAY_ACTION_DEPLOY_ENABLED`, which the repo-variables API returns **404** for. The exposure is `ops-railway-upload.yml`: `inputs.sha` is checked for **length only** (in the `Refuse a mismatched confirmation instead of silently skipping` step), checked out verbatim (`Check out the tree that will be uploaded`), and no lineage or content test exists, so a `prod` SHA reaches the production service behind one confirm string. An `--is-ancestor` guard is the wrong fix — the lane's two successful production uploads (`f3407986d`, `1002ec24e`) are pre-purge SHAs it would reject, and so are pre-December main SHAs that simply predate the removals — so §7.18's guard reads the tree instead and is **filed as PR #1259** (production-scoped refusal + `allow_pre_removal_tree` override + a mutation-checked pin in the required hygiene lane); only its merge, and §6.11's Railway-side check, are owner-side |
 
 ## 3. Paid voting: four blockers in series, three now cleared
 
@@ -516,8 +516,10 @@ sender (`beneficiaries.api.ts:91` and the BFF omit the field; `transfersAdminSer
 platform does not run — which is what `contracts/transfers.openapi.yaml:106/122/177/185` already promised.
 
 **D13 — Monnify and maplerad are deleted from `main` and intact on the `prod` lineage, and the manual upload lane
-will ship either to production.** `git grep -iln monnify` over `backend/` returns **0 files on `origin/main` and 15
-on `origin/prod`**, including the registry entry `disbursement.NewLive("monnify", …)`
+will ship either to production.** `git grep -il monnify` over `backend/` returns **15 files on `origin/prod`** against
+**2 on `origin/main`** — and main's 2 are inert (#1258's rejection test and one comment; §7.18's table classifies all
+six plane counts), so the rail-count that matters is the guard's own rule: **0 retired paths / 0 wiring lines on
+`origin/main`** versus **4 / 3 on `origin/prod`**. The prod side includes the registry entry `disbursement.NewLive("monnify", …)`
 (`internal/app/finance_routes.go:272-279` on `prod`), the mount `POST /api/webhooks/monnify/go` (`:941-950`) and the
 five `MONNIFY_*` config fields (`internal/config/config.go:135-140`), a real `MonnifyHandler`
 (`internal/webhooks/webhooks.go:79-86`) and the five variables still advertised in
@@ -530,12 +532,13 @@ draft said otherwise and that wording is withdrawn). Production itself ships `ma
 `refs/heads/main`; the only workflow that mentions `refs/heads/prod` is `deploy-railway-action.yml:99`, gated on an
 absent `vars.RAILWAY_ACTION_DEPLOY_ENABLED`), so this is **not a live production defect**
 — it is the door next to it: `.github/workflows/ops-railway-upload.yml` is a `workflow_dispatch` lane that checks
-out `inputs.sha` (`:177-181`), validates only its *length* (`:141-144`), and carries **no lineage or content check
+out `inputs.sha` in its `Check out the tree that will be uploaded` step, validates only its *length* (inside `Refuse a
+mismatched confirmation instead of silently skipping`), and carries **no lineage or content check
 at all**, so a `prod` SHA pasted into that field goes to the production service behind a confirm string. Rollback
 is that lane's stated purpose, so the guard cannot be "`--is-ancestor origin/main`": the two most recent successful
 production uploads (`f3407986d`, `1002ec24e`) are pre-purge SHAs that are *not* ancestors of `main` (04:44Z). The
-guard has to read the tree. Full census, the failing-guard proof and a ready step are in §7.18; the decision —
-retire the branch, guard the lane, or both — is §6.11 and needs a live deploy, so it is owner-side.
+guard has to read the tree. Full census, the failing-guard proof and the filed guard (PR #1259, awaiting its merge)
+are in §7.18; the remaining decision — retire the branch, or both — is §6.11 and needs a live deploy, so it is owner-side.
 
 ## 5. What remains unprovable from here
 
@@ -820,18 +823,24 @@ probe POST "$GO/api/finance/restaurant/00000000-0000-4000-8000-000000000000/orde
     `gh variable set` away from deploying `prod` again. Owner-side: check the source branch recorded for `backend`
     in the production Railway project; this session's `railway` access reads variables, not service config, so I
     cannot.
-    (b) **Add the content guard** (the step is written out in §7.18) — one commit to `.github/**`, no deploy
-    needed, and it does not change behavior for the lane's recorded use. Note the guard cannot be an ancestry
-    check: the lane's own two successful production uploads are pre-purge SHAs that `merge-base --is-ancestor`
-    rejects.
+    (b) **Add the content guard** — **done as PR #1259** (`scripts/ci/retired-rail-guard.sh` + its mutation-checked pin
+    wired into the required hygiene lane + the workflow step), so what is left here is only the merge decision. It is
+    *not* behaviour-neutral, which my first draft of this item claimed: measured before writing the step,
+    `f3407986d` carries 1 retired path + 2 wiring lines, `b9c21b534` 4 + 3, `origin/prod` 4 + 3, `origin/main`
+    0 + 0 — so a bare refusal would have blocked every pre-December main SHA as well as every `prod` SHA, and the
+    lane exists for rollbacks. That is why the shipped guard refuses **only for production** and takes an explicit
+    `allow_pre_removal_tree` input that ships such a tree loudly instead. Nor can the guard be an ancestry check:
+    `merge-base --is-ancestor` rejects the lane's own two successful production uploads, because the 2026-11-30
+    rewrite orphaned every pre-purge SHA.
     (c) **Retire or re-point the branch** only after (a). `git push --force-with-lease origin origin/main:prod`
     makes the lineage match what production runs, and it is reversible from the reflog; deleting it is not, and it
     would also erase the only record of which fixes were hotfixed by hand. `allow_force_pushes` is currently
     `false` on both branches, so either way it needs the owner's toggle — which is why this is §6 and not a PR.
 
-    What I deliberately did **not** do: edit `ops-railway-upload.yml` myself. It is the emergency deploy door, I
-    cannot exercise `railway up` from here, and a fail-closed change to a lane a human may need at 03:00 is the
-    owner's call. (b) is ready to fire the moment you say so.
+    What I deliberately did **not** do: merge #1259. The code is filed and tested offline (27 pin checks green,
+    both workflows parsed, the lane's own command simulated against three trees), but I cannot exercise `railway up`
+    from here, and this is the emergency deploy door — so the merge is yours, and §7.18 records exactly which
+    inputs each rollback case needs.
 
 
 ## 7. Post-fix re-verification (2026-12-02 ~12:20–12:35 UTC)
@@ -1862,7 +1871,7 @@ split, not a narrowing: settings get `'paystack'` (what the server now allows) a
 `frontend-web/src/**` edit, i.e. `verdict=proceed` and another production train, for zero runtime change — so it rides
 the next code train rather than costing one on its own.
 
-And `.github/workflows/ops-railway-upload.yml:26-28` tells the operator that the upload covers
+And the `WHY NOT REUSE release.yml` header comment of `.github/workflows/ops-railway-upload.yml` tells the operator that the upload covers
 `backend/internal/finance/maplerad/`, `backend/internal/orchestration/adapters/maplerad.go` and
 `backend/internal/provider/maplerad/`, "13 files under backend/ … exist on `prod` and not on `main`", over "the
 lineage production actually runs". **I first wrote "none of which exist", and that was wrong**: the paths do exist —
@@ -2689,8 +2698,11 @@ contracts already promised.
 
 ### 7.18 The retired rails are gone from `main` and still on `prod`, and a manual lane will ship either (04:36Z → 04:45Z)
 
-Row 23 says "Monnify deleted", and on `main` that is exactly true: `git grep -iln monnify origin/main -- ':/backend'`
-returns **0 files**. Done from the repository root, that is the whole census. Done from `backend/` with
+Row 23 says "Monnify deleted", and on `main` that is true **of anything that could execute the rail**: the rule the
+guard now uses (four retired paths + four wiring call shapes) reads **0 paths, 0 retired wiring lines** at
+`origin/main`. The *word* census there was 0 files when I first ran it and is **2** as of `45a9a181f` — #1258's own
+rejection test plus one comment — which is why the counts below are labelled by what they measure. Done from the
+repository root, that is the whole census. Done from `backend/` with
 `-- 'backend/**/*.go'` it returns *nothing for either branch*, because a pathspec is cwd-relative and that form
 looked for `backend/backend/**` — so the first number I read was `prod: 0`, and it was the same false negative as
 D12's `sed` and #1209's third `grep`. Corrected, `origin/prod` returns **15 files**:
@@ -2714,10 +2726,40 @@ withdrawn — and so is my first draft's 6/4/5 split, which is why the buckets a
 It does not weaken the finding: on that lineage the app still **registers** `"monnify"` in the disbursement registry
 and **serves** `POST /api/webhooks/monnify/go`.
 
+**The word census runs across three planes, and the frontend half is why the gate cannot be a word grep** (05:10Z,
+`git grep -il monnify <ref> -- <dir>`, file counts):
+
+| ref | `backend/` | `frontend-web/` | `frontend-admin/` | `mobile-app/` |
+| --- | --- | --- | --- | --- |
+| `origin/main` at `45a9a181f` (#1258 landed 05:09Z) | **2** | 4 | 3 | 0 |
+| `origin/main` at `45a9a181f^` (the same ref when §7.18 was first written) | **0** | 4 | 3 | 0 |
+| `origin/prod` | 15 | 1 | 5 | 0 |
+| `f3407986d`, `1002ec24e` (the lane's two successful production uploads) | 17 | 1 | 5 | 0 |
+| `b9c21b534` (the commit that automated production deploys) | 15 | 1 | 5 | 0 |
+
+Main's backend count moved from 0 to 2 **because of the fix this report asked for**: #1258 added
+`transfers/provider_guard_test.go`, whose `retiredRails = []string{"monnify", "flutterwave", "squad"}` (`:83`) and two
+`want ErrUnknownProvider` cases (`:186`, `:197`) exist to assert the value is *rejected*, plus one comment at
+`transfers/decision.go:78` describing the CHECK that still admits it. So the honest sentence is not "no file on main
+mentions Monnify" — it is "no file on main can *execute* it": the guard's rule (four retired paths + four wiring call
+shapes) reads **0 paths, 0 wiring** at `origin/main`, and that rule is what the table above is evidence for, not a
+contradiction of.
+
+On the frontend planes the name survives on **both** lineages and on main it survives *on purpose*:
+`frontend-web/src/features/voting/payment-provider.ts:41` keeps `| 'monnify'` in the union under a comment that says
+"Read only — legacy rows… can still hold `'monnify'`" (`:34`, `:46`), `frontend-admin` renders it through a badge keyed
+by string for the same reason (`transfers/statusBadge.tsx:25`), and `tests/unit/voting/payment-provider-contract.spec.ts:68`
+is a guard asserting `'monnify'` never reaches the settings payload. Prod's extra admin hits are `provider: 'monnify'`
+inside **fixture arrays** (`transfersAdminService.ts:72,115,157,195`) and one filter `<select>`
+(`app/admin/finance/transfers/page.tsx:21`, rendered at `:91`) — I read the call sites, and none of them builds a
+payout request, which is the distinction that made me withdraw the restaurant wording above. The consequence for the
+gate is stated in the next-but-one paragraph: a content rule cannot separate "displays a legacy value" from "ships a
+dead rail" on the frontend, so #1259 enforces on `service=backend` and reports elsewhere.
+
 **`prod` is a two-month-old lineage, and the divergence is exactly the arc of this report.** merge-base
 `f41feb2bd` (2026-10-15T20:05:49+01:00), main ahead by **1,060** commits, prod ahead by **20**, prod tip
 `0ac591e65` (2026-11-21). `git ls-tree` diffed path-set-wise gives **16 files under `backend/` that exist on `prod`
-and not on `main`**: 12 maplerad, 2 monnify, and two tests. `.github/workflows/ops-railway-upload.yml:26-28`
+and not on `main`**: 12 maplerad, 2 monnify, and two tests. the `WHY NOT REUSE release.yml` header comment of `.github/workflows/ops-railway-upload.yml`
 describes that set as "13 files … including all of `backend/internal/finance/maplerad/`,
 `backend/internal/orchestration/adapters/maplerad.go` and `backend/internal/provider/maplerad/`" and calls it "the
 lineage production actually runs". The paths are real — they are on `prod` — and the count is three short; the
@@ -2736,12 +2778,15 @@ being `false`. The file documents its own re-arming command at `:39`
 switches production onto a lineage that still contains Monnify.
 
 **The one door is `ops-railway-upload.yml`, and it has no lineage check.** It is `workflow_dispatch`, takes a
-required `inputs.sha` (validated only for length — 40 hex at `:141-144`), then does
-`actions/checkout@v4 / ref: ${{ inputs.sha }}` (`:177-181`) and `railway up`s whatever that tree is, gated only by
-the confirm string `UPLOAD-<env>-<service>` (`:104`). Grepping that file for `is-ancestor`, `--contains`, or
+required `inputs.sha` whose only validation is a 40-character length test inside the step
+`Refuse a mismatched confirmation instead of silently skipping`, then does
+`actions/checkout@v4 / ref: ${{ inputs.sha }}` in the step `Check out the tree that will be uploaded` and
+`railway up`s whatever that tree is, gated only by the job's own
+`if: inputs.confirm == format('UPLOAD-{0}-{1}', …)`. Grepping that file for `is-ancestor`, `--contains`, or
 `refs/heads/main` returns **no matches**: the lane that exists to work around Railway's upload failures will
 deploy a `prod`-lineage SHA — Monnify adapter, `NewLive("monnify", …)` registry entry and all — straight to
 production, on a typo in a text field.
+(Step names, not line numbers, because #1259 inserts an input above every one of them.)
 
 **And the obvious guard is wrong, which is the part worth writing down.** The natural patch is "refuse any SHA that
 is not an ancestor of `main`". I tested that against the lane's own recorded use, and it fails: the last two
@@ -2750,31 +2795,56 @@ is not an ancestor of `main`". I tested that against the lane's own recorded use
 both**, because the 2026-11-30 history purge orphaned every pre-purge SHA even where the content is on `main` under
 a new hash (§ history-purge note). An ancestry guard would have blocked the two runs this lane was actually used
 for, and the operator would have been told the rollback they need is off-lineage. The property that matters is not
-*where the commit is reachable from* but *what the tree contains* — so the guard belongs on the payload:
+*where the commit is reachable from* but *what the tree contains* — so the guard belongs on the payload, and it is
+now filed rather than sketched: **PR #1259** (`ci/ops-upload-retired-rail-guard`, opened at `346fdadcd`, head now `5efd0b3cd` after the scope fix below).
 
-```yaml
-      # After the content checkout, in the tree that will be uploaded. Ancestry is the wrong test
-      # here: the 2026-11-30 rewrite orphaned every pre-purge main SHA (see §7.18), so "not an
-      # ancestor of main" is true of legitimate rollbacks. Retired-rail paths are content, and
-      # content survives a rewrite.
-      - name: Refuse to ship a tree that still carries a retired rail
-        run: |
-          set -euo pipefail
-          [ "$ENVIRONMENT" = production ] || exit 0
-          dead=""
-          for p in backend/internal/provider/monnify \
-                   backend/internal/provider/maplerad \
-                   backend/internal/finance/maplerad \
-                   backend/internal/orchestration/adapters/maplerad.go; do
-            [ -e "$p" ] && dead="$dead $p"
-          done
-          if [ -n "$dead" ]; then
-            echo "::error::refusing to ship a tree that still contains retired money rails:$dead"
-            echo "This SHA is not on main's lineage. Ship a main SHA, or say so in the run title and add --allow-retired."
-            exit 1
-          fi
-          echo "retired-rail audit: clean at $(git rev-parse --short HEAD)"
-```
+**Filing it changed the design, because a bare refusal is also wrong.** I ran the path rule over the lane's real
+rollback targets before writing the step, and the trees that must stay shippable are exactly the ones that fail it:
+`f3407986d` (2026-11-23) carries **1 retired path + 2 wiring lines**, `b9c21b534` (2026-11-21, the commit that
+automated production deploys) **4 paths + 3 wiring lines**, `origin/prod` **4 + 3**, `origin/main` **0 + 0**. Those
+first three are *main-lineage* commits — the Monnify removal is 2026-12-02 — so a guard that simply refuses would
+make every pre-December main SHA unshippable and defeat the lane's stated purpose, which is rollback. Hence: refuse
+for **production only**, with `allow_pre_removal_tree` (a second, typed input, default false) turning the refusal
+into a `::warning::` that prints the count, and a value other than the literal `true` refusing to open the door.
+Non-production environments audit and warn but never fail, so staging/development rollbacks are untouched.
+
+Two more things came out of implementing rather than proposing. The lane already parks its harness outside the
+payload (`/tmp/ops-ci`) and names every file it will call, so the guard lives in `scripts/ci/retired-rail-guard.sh`
+and joins that name list — a heredoc in the YAML would have made the lane depend on the ref it was dispatched from.
+And path existence alone is not enough: `finance_routes.go` exists on **both** lineages, so a tree can delete the
+adapter and keep `disbursement.NewLive("monnify", …)`. The guard therefore also greps `backend/internal/app` for
+the four call shapes (`disbursement.NewLive("monnify"|webhooks.NewMonnifyHandler|…maplerad…`), and that second rule
+is what caught my own mistake — the first regex left `(` unescaped, which under `grep -E` is an unbalanced-paren
+**error**, not a non-match, so it printed `0 retired wiring line(s)` over a tree that contains the literal
+(`disbursement.NewLive("monnify", monnifyDisb)` at `finance_routes.go:282` on `f3407986d` / `1002ec24e`, `:279` on
+`origin/prod` and `b9c21b534`). `if ! cmd; then rc=$?` then read the negation's `0` instead of grep's `2` and the error path
+was dead code. Both halves are now pinned by mutation: breaking the regex must exit **2**, and deleting the monnify
+path entry must flip the fixture tree to **clean** — 27 checks in `scripts/ci/test-retired-rail-guard.sh`, wired into
+the required `hygiene (client secrets + live-DB test gate + migration versions)` lane.
+
+**And draft 1 refused the lane's own two successful production uploads — a false positive, caught only by testing the
+guard against the history it was written for.** Those runs are `frontend-web -> production`, and the guard did not ask
+which service was being uploaded. `railway up "$SERVICE" --path-as-root --no-gitignore` ships one directory, so the
+monnify adapter sitting in `f3407986d`'s `backend/` could never reach Railway — yet the guard refused it, and an
+operator who had to tick an override to get past a refusal they did not need would learn to tick it always, which is
+how a gate becomes decoration. `5efd0b3cd` adds `--service`, taken from the typed `inputs.service`, and the matrix is
+now (the guard's own command, run from inside each extracted tree):
+
+| tree | `--service frontend-web` | `--service backend` |
+| --- | --- | --- |
+| `f3407986d`, `1002ec24e` (1 path, 2 wiring) | rc **0**, named `::warning::` | rc **1** unless `allow_pre_removal_tree=true` |
+| `origin/prod` (4 paths, 3 wiring) | rc **0**, named `::warning::` | rc **1** unless overridden |
+| `origin/main` (0, 0) | rc **0**, clean | rc **0**, clean |
+| `--service frontend-webx` | rc **2** — a typo must not disable the gate | |
+| `--service` omitted | treated as backend (fail closed) | |
+
+Enforcing only on the backend upload is not a weakening; it is the only defensible rule, for the reason the table
+above gives: main *itself* carries the name on the frontend planes as read-side typing, so any content rule strict
+enough to bite there would refuse main tip and stop the normal path. That is also why the out-of-scope branch prints
+a warning naming the counts instead of exiting quietly — the operator should still learn that the lineage they picked
+has a dead Go rail in it. The pin test is now **27 checks, 0 failures**: section 9 asserts the pair above, including
+the two real rollback trees, and section 10 deletes the scope branch and requires the `frontend-web` refusal to come
+back, so section 9 is proven to test that branch rather than something incidental.
 
 **Limits, stated.** (i) My first "no lane deploys `prod`" was a broken probe, not a census: the loop ran
 `git show origin/main:.github/workflows/$f` on `git ls-tree --name-only` output that already included the directory,
@@ -2782,10 +2852,12 @@ so it produced 55 `fatal: path … does not exist` lines and no matches, which r
 the same failure shape as the pathspec above. The corrected `git grep` is what found `deploy-railway-action.yml:99`.
 (ii) The `prod` branch may still be load-bearing in Railway itself — the production service can be configured to
 auto-deploy a branch outside GitHub Actions, and this session's `railway` access reads variables, not service
-source, so "CI does not deploy it" is proven from the workflows and not from Railway's config. (iii) I am **not** editing
-that lane myself tonight: it is the emergency deploy door, I cannot exercise `railway up` end-to-end from here, and
-the fail-closed direction (block a rollback that a human needs at 3 a.m.) is the owner's call, not mine — hence
-§6.11 rather than a PR. (iv) The maplerad half is the same finding with a different rail: `ADR-PR884-remove-maplerad.md`
+source, so "CI does not deploy it" is proven from the workflows and not from Railway's config. (iii) I **did** open a
+PR against that lane (#1259), which reverses what this paragraph said when I first wrote it — my reason for staying
+out of it was that a fail-closed change could block a rollback a human needs at 3 a.m., and measuring the lane's own
+rollback targets showed that objection was correct about the *bare* refusal, not about the guard: hence the
+`allow_pre_removal_tree` override and production-only scope. What stays owner-side is the **merge**, because I cannot
+exercise `railway up` from here and the lane is the emergency door. (iv) The maplerad half is the same finding with a different rail: `ADR-PR884-remove-maplerad.md`
 is on `prod` too, so that retirement never reached that lineage either. (v) `prod..main` file counts are path-set
 deltas, not content deltas; the maplerad/monnify paths listed above are absent from `main` as *paths*, which is the
 claim being made.
