@@ -130,10 +130,12 @@ case "$MODE" in
       echo "REFUSED: 'supabase migration list' exited $vrc — the post-check has no data." >&2
       redact < "$VL_ERR" | sed 's/^/   | /' >&2; rm -f "$VL" "$VL_ERR"; exit 2
     fi
-    awk -F'|' '{
-      v = $1; gsub(/[` ]/, "", v); r = $2; gsub(/[` ]/, "", r)
-      if (v ~ /^2[0-9]{13}$/) print (r ~ /^2[0-9]{13}$/ ? "A\t" v : "P\t" v)
-    }' "$VL" > "$VL.rows"
+    awk -F'|' '
+      function isv(x) { return x ~ /^2[0-9]+$/ && length(x) == 14 }   # mawk has no {13} intervals
+      {
+        v = $1; gsub(/[` ]/, "", v); r = $2; gsub(/[` ]/, "", r)
+        if (isv(v)) print (isv(r) ? "A\t" v : "P\t" v)
+      }' "$VL" > "$VL.rows"
     vrows=$(grep -c . "$VL.rows"); vpending=$(awk -F'\t' '$1=="P"' "$VL.rows" | grep -c .)
     vrecorded=$(awk -F'\t' '$1=="A"' "$VL.rows" | grep -c .)
     if [ "$vrows" -eq 0 ]; then

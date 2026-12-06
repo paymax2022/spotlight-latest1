@@ -244,6 +244,10 @@ unset FAKE_PROBE_RC
 # H. nothing pending ⇒ no sentinels ⇒ the probes are never needed.
 FAKE_LIST_FILE="$TMP/table_done.txt" FAKE_HIST_COUNT=5 FAKE_PROBE_RC=1 run_cls
 expect_rc "H classifier: zero pending needs no probe and is not refused" 0
+# H2 is the platform-independent witness: it reads the denominator rather than trusting
+# that an empty sentinel set stayed empty. GNU paste hands the IN-list builder a blank
+# line where BSD hands it nothing, which made a probe run on the runner and pass on macOS.
+expect_pat "H2 no sentinel probe was issued at all" 'probes ok: 0/0'
 export FAKE_LIST_FILE="$TMP/table.txt" FAKE_HIST_COUNT=1; unset FAKE_PROBE_RC
 
 # S. a pending version with no file in the tree is counted, and an all-missing tree is

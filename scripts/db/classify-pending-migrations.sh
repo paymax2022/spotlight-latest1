@@ -54,10 +54,16 @@ brief(){ head -c 600 | redact | grep -vE '^[[:space:]]*$' | tail -3 | tr '\n' ' 
 supabase migration list --db-url "$DBURL" > "$work/list.out" 2> "$work/list.err"
 lrc=$?
 [ "$lrc" -eq 0 ] || refuse "'supabase migration list' exited $lrc — the remote was not read. stderr: $(brief < "$work/list.err")"
-awk -F'|' '{
-  v = $1; gsub(/[` ]/, "", v); r = $2; gsub(/[` ]/, "", r)
-  if (v ~ /^2[0-9]{13}$/) print (r ~ /^2[0-9]{13}$/ ? "A\t" v : "P\t" v)
-}' "$work/list.out" > "$work/rows.txt"
+awk -F'|' '
+  # isv() instead of /^2[0-9]{13}$/: mawk, the Debian/Ubuntu default awk, has no interval
+  # expressions, so the brace form matches nothing there and the whole table reads as "no
+  # version rows". Length plus a plain class behaves alike on gawk, mawk and BSD awk. The
+  # function sits at awk top level because a function inside an action block is a syntax error.
+  function isv(x) { return x ~ /^2[0-9]+$/ && length(x) == 14 }
+  {
+    v = $1; gsub(/[` ]/, "", v); r = $2; gsub(/[` ]/, "", r)
+    if (isv(v)) print (isv(r) ? "A\t" v : "P\t" v)
+  }' "$work/list.out" > "$work/rows.txt"
 cut -f2 "$work/rows.txt" | sort -u > "$work/all.txt"
 awk -F'\t' '$1=="P"{print $2}' "$work/rows.txt" | sort -u > "$work/pending.txt"
 awk -F'\t' '$1=="A"{print $2}' "$work/rows.txt" | sort -u > "$work/applied.txt"
@@ -119,7 +125,15 @@ if [ "$skipped" -gt 0 ]; then
   [ "$skipped" -lt "$n_pend" ] || refuse "all $n_pend pending versions are missing from '$MIG' — wrong tree, so the buckets would be empty by accident"
 fi
 
-arr(){ awk -F'\t' -v k="$1" '$2==k{print $3}' "$work/sent.tsv" | sort -u | sed "s/'/''/g" | paste -sd, - | sed "s/[^,]*/'&'/g"; }
+# Quote each kind's sentinels into an IN-list. The early return is load-bearing, not
+# tidiness: GNU `paste -s` prints a blank line for empty input where BSD prints nothing, and
+# the `s/[^,]*/'&'/g` step then turns that blank line into a non-empty quote run — so on the
+# runner an empty kind looked like a sentinel and fired a probe with `in (''''')`. Case H2
+# pins "no probe was needed" from the proof line instead of from the toolchain.
+arr(){ local rows
+  rows="$(awk -F'\t' -v k="$1" '$2==k{print $3}' "$work/sent.tsv" | sort -u)"
+  [ -n "$rows" ] || return 0
+  printf '%s\n' "$rows" | sed "s/'/''/g" | paste -sd, - | sed "s/[^,]*/'&'/g"; }
 
 TB=$(arr table); CO=$(arr column); IX=$(arr index); TY=$(arr type)
 : > "$work/exists_table.txt"; : > "$work/exists_column.txt"; : > "$work/exists_index.txt"; : > "$work/exists_type.txt"
