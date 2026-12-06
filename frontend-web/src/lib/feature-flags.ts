@@ -190,6 +190,13 @@ export const featureFlags = {
   /** P3 Lane E — Crowdfunding campaigns with escrow and goal tracking */
   crowdfunding: () => envFlag('FEATURE_CROWDFUNDING_ENABLED'),
 
+  /** Card/bank-transfer campaign contributions (issue #5). Mirrors the Go backend's
+   * FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED: Go 404s its two routes when that
+   * flag is off, so this gate exists to answer 503 and to hide the option, not to
+   * protect the money. The rail never debits a wallet, so the KYC-tier gate does not
+   * apply — the rule that rejected FEATURE_CHECKOUT_TOPUP_TIER0 (ADR-042/043). */
+  crowdfundingPaystackCheckout: () => envFlag('FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED'),
+
   /** P3 Lane F — Restaurant and food delivery with rider dispatch */
   restaurant: () => envFlag('FEATURE_RESTAURANT_ENABLED'),
 
