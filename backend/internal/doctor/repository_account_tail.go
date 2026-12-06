@@ -418,7 +418,7 @@ func (r *Repository) GetReputation(ctx context.Context, userID string) (*Reputat
 //
 // It also projects the same fact onto the patient directory (doctors.is_online),
 // which is the column telemedicine ListDoctors filters "Available now" on
-// (internal/telemedicine/service.go:180,215). doctor_profiles is what the
+// (internal/telemedicine/service.go). doctor_profiles is what the
 // provider's own app reads, so writing only that table left a doctor showing
 // "Online" to themselves and offline to every patient — permanently, since
 // nothing else ever sets doctors.is_online.

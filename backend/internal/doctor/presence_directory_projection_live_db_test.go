@@ -17,12 +17,12 @@ import (
 // and PUT /presence wrote ONLY that table. The patient-facing "Available now"
 // rail is telemedicine ListDoctors, which selects d.is_online FROM doctors and
 // adds `d.is_online = TRUE` under available_now
-// (backend/internal/telemedicine/service.go:180,215). Nothing has ever set that
+// (backend/internal/telemedicine/service.go, ListDoctors). Nothing has ever set that
 // column true — SetProfileVerification (repository_mdcn_review.go) writes only
 // doctor_profiles, so the directory row's is_available comes from RegisterDoctor
-// (service.go:133) while doctors.is_online keeps the FALSE default its row was
+// (service.go) while doctors.is_online keeps the FALSE default its row was
 // born with, and the one statement that does write it (ToggleDoctorAvailability,
-// service.go:269) has no client caller at all. So a doctor could sit at
+// also service.go) has no client caller at all. So a doctor could sit at
 // "Online · Accepting instant" while every patient saw "0 online", forever and
 // silently.
 //
