@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"spotlight/backend/go-common/dbutil"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/settlement"
 	"spotlight/backend/internal/finance/tiers"
@@ -272,32 +271,22 @@ func (s *Service) Contribute(ctx context.Context, campaignID, contributorID stri
 		return existing, nil
 	}
 
-	var status, reviewStatus, creatorID string
-	var deadline time.Time
-	var pausedAt, deletedAt *time.Time
-	if err := s.db.QueryRow(ctx, `SELECT status, review_status, creator_id, deadline, paused_at, deleted_at FROM campaigns WHERE id=$1`, campaignID).
-		Scan(&status, &reviewStatus, &creatorID, &deadline, &pausedAt, &deletedAt); err != nil {
-		return nil, ErrCampaignNotFound
+	// Gate + floor come from contribution_funding.go so the card rail cannot drift:
+	// campaignGate.err is now the ONLY list of "may this campaign take money right
+	// now", and TestLiveDB_CardContribution_PausedCampaignRefusesMoney proves the card
+	// path refuses with the wallet path's sentinel. (A campaign the owner soft-deleted
+	// is "not found" as on every read surface; a paused one stops TAKING money, not
+	// merely hides from listings — anyone holding a direct link must not be able to
+	// fund a campaign its creator explicitly stopped.)
+	if err := checkContributionAmount(req.AmountKobo); err != nil {
+		return nil, err
 	}
-	// A campaign the owner soft-deleted no longer exists as far as the product
-	// is concerned; presenting it as "not found" matches every read surface.
-	if deletedAt != nil {
-		return nil, ErrCampaignNotFound
+	gate, creatorID, err := s.loadCampaignGate(ctx, campaignID)
+	if err != nil {
+		return nil, err
 	}
-	// Owner-paused campaigns stop TAKING money, not merely hiding from the
-	// rails — otherwise anyone holding a direct link could keep funding a
-	// campaign its creator has explicitly stopped.
-	if pausedAt != nil {
-		return nil, ErrCampaignPaused
-	}
-	if status != "active" {
-		return nil, ErrCampaignNotAccepting
-	}
-	if reviewStatus != "ACTIVE" {
-		return nil, ErrCampaignNotReviewed
-	}
-	if time.Now().After(deadline) {
-		return nil, ErrCampaignDeadline
+	if err := gate.err(time.Now()); err != nil {
+		return nil, err
 	}
 
 	// Tier gate (fail-closed, E2E-FIN-046): the contribution debits the
@@ -343,48 +332,7 @@ func (s *Service) Contribute(ctx context.Context, campaignID, contributorID stri
 		return nil, err
 	}
 
-	contrib := &Contribution{
-		ID:             uuid.New().String(),
-		CampaignID:     campaignID,
-		ContributorID:  contributorID,
-		AmountKobo:     req.AmountKobo,
-		Status:         "escrowed",
-		IdempotencyKey: req.IdempotencyKey,
-		SettlementID:   sett.ID,
-		CreatedAt:      time.Now(),
-	}
-	const insertC = `
-		INSERT INTO contributions (id, campaign_id, contributor_id, amount_kobo, status, idempotency_key, settlement_id)
-		VALUES ($1,$2,$3,$4,'escrowed',$5,$6)`
-	if _, err := s.db.Exec(ctx, insertC, contrib.ID, contrib.CampaignID, contrib.ContributorID, contrib.AmountKobo, contrib.IdempotencyKey, contrib.SettlementID); err != nil {
-		// A 23505 here with the caller-scoped replay miss above is the durable
-		// signal of a cross-user key clash — contributions.idempotency_key is
-		// UNIQUE. Report it as a conflict rather than a server fault (the M16
-		// convention; a same-caller race loses nothing — the retry replays).
-		if dbutil.IsUniqueViolation(err) {
-			return nil, ErrIdempotencyKeyConflict
-		}
-		return nil, fmt.Errorf("crowdfunding: insert contribution: %w", err)
-	}
-
-	// Settle immediately (90% creator / 10% platform) rather than waiting for
-	// Release() at goal-completion. The contribution itself is already recorded
-	// (money is accounted for either way); a settle failure here is logged and
-	// left 'escrowed' rather than failing the whole call — there is no unwind
-	// for money the contributor has already paid.
-	split := settlement.Split{ProviderID: creatorID, ProviderPct: CreatorPayoutPct, PlatformPct: PlatformFeePct}
-	if err := s.settlement.Settle(ctx, contrib.SettlementID, split); err != nil {
-		log.Printf("[crowdfunding] instant settle failed for contribution %s (left escrowed, needs manual sweep): %v", contrib.ID, err)
-	} else if _, err := s.db.Exec(ctx, `UPDATE contributions SET status='released' WHERE id=$1`, contrib.ID); err != nil {
-		log.Printf("[crowdfunding] settled contribution %s but failed to flip status to released: %v", contrib.ID, err)
-	} else {
-		contrib.Status = "released"
-		creatorRef := creatorID
-		s.recordCommissionSafe(ctx, "Community", "Crowdfunding", "", contrib.AmountKobo, contrib.ID, &creatorRef)
-	}
-
-	s.checkAndMarkFunded(ctx, campaignID)
-	return contrib, nil
+	return s.recordAndSettleContribution(ctx, campaignID, creatorID, contributorID, req, sett.ID)
 }
 
 // findContributionByIdempotencyKey looks up a prior contribution by its

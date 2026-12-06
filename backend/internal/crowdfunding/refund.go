@@ -10,6 +10,9 @@ package crowdfunding
 //     left the escrow pool).
 //   - 'settled' → a balanced clawback reversing the settle legs at gross:
 //     DR creator wallet provider_kobo + DR paymax_revenue fee_kobo → CR backer.
+//     Card-funded ('external') settlements REFUSE here instead: the money never sat
+//     in a wallet, so clawing back would mint a balance and leave the card charged.
+//     See ErrExternalRefundUnsupported.
 //     Amounts come from the settlement row (what actually moved), and the
 //     creator leg is balance-checked — a creator who already withdrew fails
 //     closed rather than overdrawing.
@@ -20,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,6 +46,12 @@ var ErrNoSettlement = errors.New("crowdfunding: contribution has no settlement t
 // ErrCreatorInsufficient is returned when the clawback cannot pull the provider
 // share back out of the creator's wallet (already withdrawn/spent).
 var ErrCreatorInsufficient = errors.New("crowdfunding: creator wallet cannot cover the refund clawback")
+
+// ErrExternalRefundUnsupported is returned instead of wallet-crediting a card
+// capture. See the StatusSettled branch of RefundContribution for why the clawback is
+// the wrong mechanism for externally-funded money and what has to be built to make
+// this refundable.
+var ErrExternalRefundUnsupported = errors.New("crowdfunding: card-funded contribution cannot be refunded to the donor's wallet — the capture must be reversed at the gateway")
 
 // statusRefunded is the shared contribution/settlement terminal value — the
 // row-pair converge check reads both columns against it.
@@ -130,7 +140,28 @@ func RefundContribution(ctx context.Context, db *pgxpool.Pool, led *ledger.Servi
 		out.RefundedKobo = totalKobo
 
 	case string(settlement.StatusSettled):
-		// Claw the 90/10 settle legs back so the backer is made whole at gross.
+		// Claw the 90/10 settle legs back so the backer is made whole at gross —
+		// for MONEY THAT LEFT A WALLET. An 'external' settlement never did: the
+		// capture came from a card through Paystack (settlement.EscrowExternal
+		// debits the gateway clearing account, see funding_source at
+		// finance/settlement/service.go:232), so the clawback below would credit the
+		// donor a balance they never held and leave the card charged. That is the
+		// topup-by-another-name ADR-042/043 exists to forbid, and the rail's own
+		// invariant (card_rail_live_db_test.go) — re-introduced on the exit path
+		// rather than the entry path.
+		//
+		// Making this refundable needs a primitive the platform does not have yet:
+		// settle-reverse the legs to CLEARING (DR creator + DR revenue → CR
+		// clearing), then refund the Paystack reference and let the provider's
+		// reversal settle that clearing balance. RefundExternal cannot stand in —
+		// outside {escrowed, disputed} it returns nil without touching anything
+		// (finance/settlement/service.go:640), so routing here would "succeed" while
+		// returning nothing. Fail closed and log for reconciliation instead, which is
+		// restaurant's doctrine for the same shape (internal/restaurant/service.go:1776).
+		if fundingSource != nil && *fundingSource == "external" {
+			log.Printf("[crowdfunding] cannot refund card-funded contribution=%s settlement=%s (reason=%s): no gateway reversal wired — needs manual reconciliation", contributionID, *settlementID, reason)
+			return nil, fmt.Errorf("%w (contribution %s)", ErrExternalRefundUnsupported, contributionID)
+		}
 		refundedKobo, err := clawbackSettledLegs(ctx, db, led, contributionID, contributorID, creatorID, reason,
 			providerKobo, feeKobo, *settlementID)
 		if err != nil {

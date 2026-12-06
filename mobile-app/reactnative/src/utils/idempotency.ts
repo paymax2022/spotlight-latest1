@@ -5,6 +5,32 @@ export function generateIdempotencyKey(): string {
 }
 
 /**
+ * Idempotency key for the crowdfunding CARD rail (issue #5).
+ *
+ * It is separate from generateIdempotencyKey because the server DERIVES the
+ * Paystack transaction reference from this string verbatim
+ * (backend/internal/crowdfunding/paystackcheckout/model.go: referenceFor), and
+ * Paystack's documented charset — "Only -, ., = and alphanumeric characters are
+ * allowed" (https://paystack.com/docs/api/errors/transaction) — has no underscore.
+ * An `idem_…` key therefore reaches initialize_transaction and comes back as
+ * "Invalid character in transaction reference": the donor cannot pay by card at
+ * all. Restaurant learned the same lesson from a live ':' refusal
+ * (backend/internal/restaurant/paystackcheckout/reference_test.go:11-14), and the
+ * server now refuses such a key up front with invalid_idempotency_key.
+ *
+ * The shape matches every other card rail in this app — newIdempotencyKey in
+ * src/features/crypto/utils/cryptoFormatters.ts:130, and the 'food-order-paystack-'
+ * / 'ride-paystack-' keys the food and mobility screens mint: a readable prefix,
+ * then '-' separators only.
+ *
+ * Wallet and ledger mutations keep generateIdempotencyKey(): no gateway reference
+ * is derived from those keys, and callers there weld one value across retries.
+ */
+export function newContributionIdempotencyKey(): string {
+  return `crowdfunding-contribute-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
  * Returns an idempotency key that is stable across retries of the SAME logical
  * operation.
  *

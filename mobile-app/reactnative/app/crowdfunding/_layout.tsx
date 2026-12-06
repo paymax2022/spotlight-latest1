@@ -55,6 +55,11 @@ export default function CrowdfundingLayout() {
       <Stack.Screen name="contribute/[id]/failed" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="contribute/[id]/receipt" />
 
+      {/* Card-direct (Paystack-funded, no wallet) resolver — app/crowdfunding/
+          paystack/[reference].tsx polls the contribution status route and lands a
+          confirmed donation on the success/receipt screen above. */}
+      <Stack.Screen name="paystack/[reference]" options={{ gestureEnabled: false, animation: 'fade' }} />
+
       {/* Contribution history */}
       <Stack.Screen name="contributions/index" />
       <Stack.Screen name="contributions/[id]/index" />

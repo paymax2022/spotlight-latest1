@@ -175,6 +175,23 @@ jobs:
       node-version: '22'
       typecheck-command: npm run test:dues
 
+  # Same class as the three lanes above, and the reason is the same. Before this lane,
+  # nothing in .github/workflows invoked `npm run test:crowdfunding` at all: the suite
+  # that locks the campaign donation rail was laptop-only (crowdfunding-ci.yml typechecks
+  # the same screens with tsc and tests the Go module, but never runs it). That suite now
+  # carries the money path added for issue #5 — contributing by card/bank transfer/USSD
+  # through Paystack WITHOUT touching the wallet. A silent regression there is not a broken
+  # test, it is a donor's card charge arriving as wallet credit (the defect ADR-042/043
+  # exists to stop), so the guards run in CI on every push to main.
+  # Measured 2026-12-06 off 1c7e098a3: 4 files, 30 tests, exit 0.
+  mobile-crowdfunding-tests:
+    name: mobile (crowdfunding card-direct tests)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: mobile-app/reactnative
+      node-version: '22'
+      typecheck-command: npm run test:crowdfunding
+
   # `mobile-app/reactnative/.gitignore` excludes ios/ and android/, so EVERY
   # native build — local `expo run:*` and the EAS pipeline — regenerates the
   # projects with `expo prebuild`. Nothing in CI ran that command: the only

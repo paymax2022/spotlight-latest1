@@ -321,7 +321,18 @@ type Config struct {
 	// legacy-data import routes (dry-run / commit / exception report — ESTD-D034).
 	FeatureEstateImportEnabled bool
 	FeatureCrowdfundingEnabled bool
-	FeatureRestaurantEnabled   bool
+
+	// FeatureCrowdfundingPaystackCheckoutEnabled (FEATURE_CROWDFUNDING_PAYSTACK_
+	// CHECKOUT_ENABLED) gates the card / bank-transfer donation rail in
+	// crowdfunding/paystackcheckout: a contribution paid straight to Paystack and
+	// escrowed as funding_source='external', so the money never touches a wallet
+	// and the KYC-tier wallet-debit gate is structurally absent — the rule that
+	// killed FEATURE_CHECKOUT_TOPUP_TIER0 (ADR-042/043), which is why this is a
+	// flag and not a fallback. Default OFF, and inert unless
+	// FeatureCrowdfundingEnabled and a Paystack client both exist (the group is
+	// only built there), so turning it on can never strand a live route.
+	FeatureCrowdfundingPaystackCheckoutEnabled bool
+	FeatureRestaurantEnabled                   bool
 
 	// FeatureRestaurantAdminCategories moves menu-category ownership to the platform:
 	// owners get 403 on category create/delete, and the admin taxonomy routes mount.
@@ -1152,6 +1163,7 @@ func Load() Config {
 		FeatureEstateVerificationRequired:            getEnvBool("FEATURE_ESTATE_VERIFICATION_REQUIRED", false),
 		FeatureEstateImportEnabled:                   getEnvBool("FEATURE_ESTATE_IMPORT_ENABLED", false),
 		FeatureCrowdfundingEnabled:                   getEnvBool("FEATURE_CROWDFUNDING_ENABLED", false),
+		FeatureCrowdfundingPaystackCheckoutEnabled:   getEnvBool("FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED", false),
 		FeatureRestaurantEnabled:                     getEnvBool("FEATURE_RESTAURANT_ENABLED", false),
 		FeatureRestaurantAdminCategories:             getEnvBool("FEATURE_RESTAURANT_ADMIN_CATEGORIES", false),
 		FeatureRestaurantTaxonomyBrowse:              getEnvBool("FEATURE_RESTAURANT_TAXONOMY_BROWSE", false),
