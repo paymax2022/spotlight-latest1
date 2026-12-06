@@ -118,7 +118,7 @@ components:
         multiplierBps: { type: integer, format: int64, minimum: 1000, maximum: 100000, description: '10000 = 1.0x' }
         minFareKobo: { type: integer, format: int64, minimum: 0, maximum: 100000000 }
         active: { type: boolean }
-        updatedBy: { type: string, format: uuid, nullable: true }
+        updatedBy: { type: [string, "null"], format: uuid }
         updatedAt: { type: string, format: date-time }
     ParcelRateCard:
       type: object
@@ -147,7 +147,7 @@ components:
         scheduleId: { type: string, format: uuid }
         seatNumber: { type: integer }
         passengerName: { type: string }
-        passengerPhone: { type: string, nullable: true }
+        passengerPhone: { type: [string, "null"] }
         qrCode: { type: string }
         fareKobo: { type: integer, format: int64 }
         paymentStatus: { type: string, enum: [paid, refunded], description: "'refunded' only after the wallet credit actually posted" }
@@ -155,13 +155,13 @@ components:
         status: { type: string, enum: [booked, issued, boarding, boarded, completed, rescheduled, cancelled, refunded] }
         refundStatus: { type: string, enum: [none, pending, refunded, failed, manual_required] }
         departureTime: { type: string, format: date-time }
-        cancelCutoffMinutes: { type: integer, nullable: true, description: Cutoff before departure after which self-service cancel is refused (null for immediate-settlement tickets) }
-        cancelDeadline: { type: string, format: date-time, nullable: true }
+        cancelCutoffMinutes: { type: [integer, "null"], description: Cutoff before departure after which self-service cancel is refused (null for immediate-settlement tickets) }
+        cancelDeadline: { type: [string, "null"], format: date-time }
         routeLabel: { type: string, description: 'Origin → destination label' }
         originTerminal: { type: string }
         destTerminal: { type: string }
         operatorName: { type: string }
-        arriveAt: { type: string, format: date-time, nullable: true }
+        arriveAt: { type: [string, "null"], format: date-time }
         cancellable: { type: boolean, description: Server verdict - would a self-service cancel + refund be accepted right now }
         createdAt: { type: string, format: date-time }
     BusCancelResult:
@@ -210,20 +210,20 @@ components:
       type: object
       properties:
         address: { type: string }
-        lat: { type: number, nullable: true }
-        lng: { type: number, nullable: true }
+        lat: { type: [number, "null"] }
+        lng: { type: [number, "null"] }
     ParcelCourier:
       type: object
       description: The assigned courier as the sender sees them. The phone is masked; contact goes through the app.
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        photoUrl: { type: string, nullable: true }
+        photoUrl: { type: [string, "null"] }
         rating: { type: number }
-        vehicleType: { type: string, nullable: true }
-        plateNumber: { type: string, nullable: true }
+        vehicleType: { type: [string, "null"] }
+        plateNumber: { type: [string, "null"] }
         vehicle: { type: string, description: 'Display line, e.g. "Bike • LND-238-KJA"' }
-        phoneMasked: { type: string, nullable: true }
+        phoneMasked: { type: [string, "null"] }
     ParcelDetail:
       type: object
       description: >
@@ -234,7 +234,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         senderId: { type: string, format: uuid }
-        courierId: { type: string, format: uuid, nullable: true }
+        courierId: { type: [string, "null"], format: uuid }
         status: { type: string, enum: [created, courier_assigned, pickup_pin_verified, picked_up, in_transit, dropoff_verified, delivered, cancelled, failed, disputed] }
         pickupAddress: { type: string }
         dropoffAddress: { type: string }
@@ -249,24 +249,23 @@ components:
         fareKobo: { $ref: '#/components/schemas/Money' }
         insuranceKobo: { $ref: '#/components/schemas/Money' }
         totalKobo: { $ref: '#/components/schemas/Money' }
-        insurancePolicyId: { type: string, nullable: true }
+        insurancePolicyId: { type: [string, "null"] }
         insuranceOpted: { type: boolean }
         insurancePaidKobo: { $ref: '#/components/schemas/Money' }
         insuranceStatus: { type: string, enum: [none, declined, held, binding, bound, refunded, refund_failed] }
-        courier: { allOf: [{ $ref: '#/components/schemas/ParcelCourier' }], nullable: true }
-        paymentStatus: { type: string, nullable: true, enum: [escrowed, settled, refunded, disputed], description: The fare escrow's settlement status; null when nothing was escrowed }
-        deliveredAt: { type: string, format: date-time, nullable: true }
+        courier: { anyOf: [{ $ref: '#/components/schemas/ParcelCourier' }, { type: 'null' }] }
+        paymentStatus: { type: [string, "null"], enum: [escrowed, settled, refunded, disputed], description: The fare escrow's settlement status; null when nothing was escrowed }
+        deliveredAt: { type: [string, "null"], format: date-time }
         rated: { type: boolean, description: The sender has rated this delivery }
-        photoUrl: { type: string, nullable: true }
-        proofUrl: { type: string, nullable: true }
-        distanceM: { type: integer, nullable: true }
+        photoUrl: { type: [string, "null"] }
+        proofUrl: { type: [string, "null"] }
+        distanceM: { type: [integer, "null"] }
         createdAt: { type: string, format: date-time }
         pickupPin: { type: string, description: "Sender only, while live" }
         dropoffPin: { type: string, description: "Sender only, while live" }
         receiverNotifiedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
           description: >-
             Sender only. When the receiver was sent the drop-off PIN through at least one channel (see
             POST /driver/parcels/{id}/picked-up). Null when nothing was sent: the features are off, there was
@@ -276,7 +275,7 @@ components:
           type: array
           items: { type: string, enum: [email, sms] }
           description: Sender only. The channels the drop-off PIN reached the receiver through; empty when none.
-        receiverEmail: { type: string, nullable: true, description: 'Sender only. The receiver email given at booking, if any.' }
+        receiverEmail: { type: [string, "null"], description: 'Sender only. The receiver email given at booking, if any.' }
     ParcelRequest:
       type: object
       description: An open parcel a courier can accept. No receiver details before acceptance.
@@ -291,7 +290,7 @@ components:
         speed: { type: string }
         fareKobo: { $ref: '#/components/schemas/Money' }
         estCourierNetKobo: { allOf: [{ $ref: '#/components/schemas/Money' }], description: "What this courier would be paid on delivery: the fare split by the courier's commission tier, computed by the same function that settles" }
-        distanceM: { type: integer, nullable: true }
+        distanceM: { type: [integer, "null"] }
         createdAt: { type: string, format: date-time }
     CourierParcel:
       type: object
@@ -307,7 +306,7 @@ components:
         fareKobo: { $ref: '#/components/schemas/Money' }
         earnedKobo: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'What the courier was actually paid (the settled provider leg); 0 until delivered' }
         createdAt: { type: string, format: date-time }
-        deliveredAt: { type: string, format: date-time, nullable: true }
+        deliveredAt: { type: [string, "null"], format: date-time }
 
 paths:
   # ═══════════════════════════════════════════════════════════════════════════

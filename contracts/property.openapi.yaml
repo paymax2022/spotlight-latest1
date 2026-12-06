@@ -53,12 +53,10 @@ components:
           type: array
           items: { $ref: '#/components/schemas/PropertyRole' }
         estateId:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: Active estate scope, when acting in an estate role.
         agencyId:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: Active agency scope, when acting in an agency role.
         permissions:
           type: array
@@ -71,12 +69,10 @@ components:
       properties:
         role: { $ref: '#/components/schemas/PropertyRole' }
         estateId:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: Target estate scope when switching to an estate role.
         agencyId:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: Target agency scope when switching to an agency role.
 
     RentPassport:
@@ -129,14 +125,12 @@ components:
           type: string
           description: Short code presented at the gate / scanned by the guard.
         qrPayload:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: Opaque payload encoded into a scannable QR for entry.
         guestName: { type: string }
         propertyName: { type: string }
         unit:
-          type: string
-          nullable: true
+          type: [string, "null"]
         validFrom: { type: string, format: date-time }
         validUntil: { type: string, format: date-time }
         status:
@@ -285,7 +279,7 @@ components:
       required: [error]
       properties:
         error: { type: string }
-        code: { type: string, nullable: true }
+        code: { type: [string, "null"] }
 
   responses:
     Unauthorized:
