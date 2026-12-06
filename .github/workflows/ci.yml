@@ -428,6 +428,29 @@ jobs:
       # turn at least one case red; the census is recorded in contracts/CONTRACTS_STATUS.md.
       - name: Test the nullable-version guard
         run: python3 scripts/ci/test-openapi-nullable-version.py
+      # The same class, inverted. OpenAPI 3.0's Schema Object is a JSON Schema DRAFT 4 subset, and
+      # `const` arrived in Draft 6, so `{type: string, const: human}` inside a file that declares
+      # 3.0.3 constrains nothing: a conforming validator reads "any string". Measured 2026-12-06 on
+      # the stacked base `f129689af`: 7 `const` keys in the whole contracts set - 2 illegal, both in
+      # `academy-assistant.openapi.yaml` (which declares 3.0.3), and 5 legal ones in `crypto-swaps`
+      # and `intake`, which declare 3.1.0, and those stay. The census for the rest of the Draft-6+
+      # family (`contains`, `propertyNames`, `if`/`then`/`else`, `dependentRequired`,
+      # `dependentSchemas`, `$defs`) inside the 30 3.0.x contracts is ZERO, so this guard covers the
+      # class as it exists and does not speculate about the rest of it.
+      - name: Check no 3.0 contract uses the 3.1 const keyword
+        run: python3 scripts/ci/check-openapi-const-30.py
+      # The mirror of the guard above, so the cases run the other way: identical bytes are illegal
+      # under 3.0.3 and legal under 3.1.0, `3.0.9` is 3.0 but `3.10.0` is not. One deliberate
+      # difference from its twin: VALUE SHAPE is ignored here, because `const` takes any instance, so
+      # `const: [a, b]` and `const: {x: 1}` are the keyword with an array/object constant - copying
+      # the twin's scalar-only rule would hide them, and mutant 6 of the census shows exactly the two
+      # cases that go red if it is imported. A property merely NAMED `const`, and any `const` under
+      # `example`/`examples`/`default`/`enum`, are the author's word, not the keyword. Seven mutants
+      # - conversion reverted, version rule off, version rule always on, sample-data flag off,
+      # field-name rule off, scalar-only rule added, the 5 legal keys deleted - each turn at least
+      # one case red, with the clean tree green. Census in contracts/CONTRACTS_STATUS.md.
+      - name: Test the const-version guard
+        run: python3 scripts/ci/test-openapi-const-30.py
       # The live-DB scope step in the `changes` job below decides whether the only
       # job that executes the live-DB suites runs, and an unresolvable diff used to
       # kill it outright instead of failing open. Executed for real here, in a

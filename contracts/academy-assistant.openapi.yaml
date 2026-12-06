@@ -455,9 +455,9 @@ components:
         conversation_id: { type: string, format: uuid }
         ticket_id: { type: string, format: uuid }
         ticket_number: { type: string }
-        mode: { type: string, const: human }
+        mode: { type: string, enum: [human] }
         reply: { type: string }
-        offer_handoff: { type: boolean, const: false }
+        offer_handoff: { type: boolean, enum: [false] }
     Conversation:
       type: object
       properties:
