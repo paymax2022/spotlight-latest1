@@ -2587,13 +2587,13 @@ components:
         id: { type: string }
         user_id: { type: string }
         role: { type: string, enum: [learner, parent, tutor, staff] }
-        class_id: { type: string, nullable: true }
-        stream: { type: string, nullable: true }
-        trade_track: { type: string, nullable: true }
-        school: { type: string, nullable: true }
-        display_name: { type: string, nullable: true }
-        avatar_url: { type: string, nullable: true }
-        entry_year: { type: integer, nullable: true }
+        class_id: { type: [string, "null"] }
+        stream: { type: [string, "null"] }
+        trade_track: { type: [string, "null"] }
+        school: { type: [string, "null"] }
+        display_name: { type: [string, "null"] }
+        avatar_url: { type: [string, "null"] }
+        entry_year: { type: [integer, "null"] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     IdentityGuardianLink:
@@ -2602,7 +2602,7 @@ components:
         id: { type: string }
         guardian_user_id: { type: string }
         minor_user_id: { type: string }
-        consent_record_id: { type: string, nullable: true }
+        consent_record_id: { type: [string, "null"] }
         status: { type: string, enum: [pending, active, revoked] }
         created_at: { type: string, format: date-time }
     IdentityMe:
@@ -2623,13 +2623,13 @@ components:
       required: [role]
       properties:
         role: { type: string, enum: [learner, parent, tutor, staff] }
-        class_id: { type: string, nullable: true }
-        stream: { type: string, nullable: true }
-        trade_track: { type: string, nullable: true }
-        school: { type: string, nullable: true }
-        display_name: { type: string, nullable: true }
-        avatar_url: { type: string, nullable: true }
-        entry_year: { type: integer, nullable: true }
+        class_id: { type: [string, "null"] }
+        stream: { type: [string, "null"] }
+        trade_track: { type: [string, "null"] }
+        school: { type: [string, "null"] }
+        display_name: { type: [string, "null"] }
+        avatar_url: { type: [string, "null"] }
+        entry_year: { type: [integer, "null"] }
     IdentityLinkGuardianRequest:
       type: object
       required: [minor_user_id]
@@ -2648,7 +2648,7 @@ components:
         id: { type: string }
         code: { type: string }
         name: { type: string }
-        effective_date: { type: string, format: date, nullable: true }
+        effective_date: { type: [string, "null"], format: date }
         status: { type: string, enum: [draft, active, retired] }
     CurriculumClass:
       type: object
@@ -2681,7 +2681,7 @@ components:
         code: { type: string }
         name: { type: string }
         kind: { type: string, enum: [core, elective, optional] }
-        stream: { type: string, nullable: true }
+        stream: { type: [string, "null"] }
         exam_relevance: { type: array, items: { type: string } }
     CurriculumTopic:
       type: object
@@ -2706,13 +2706,13 @@ components:
       properties:
         code: { type: string }
         name: { type: string }
-        effective_date: { type: string, format: date, nullable: true }
+        effective_date: { type: [string, "null"], format: date }
         status: { type: string }
     CurriculumUpdateVersionRequest:
       type: object
       properties:
         name: { type: string }
-        effective_date: { type: string, format: date, nullable: true }
+        effective_date: { type: [string, "null"], format: date }
         status: { type: string }
     CurriculumCreateClassRequest:
       type: object
@@ -2738,14 +2738,14 @@ components:
         code: { type: string }
         name: { type: string }
         kind: { type: string }
-        stream: { type: string, nullable: true }
+        stream: { type: [string, "null"] }
         exam_relevance: { type: array, items: { type: string } }
     CurriculumUpdateSubjectRequest:
       type: object
       properties:
         name: { type: string }
         kind: { type: string }
-        stream: { type: string, nullable: true }
+        stream: { type: [string, "null"] }
         exam_relevance: { type: array, items: { type: string } }
     CurriculumCreateTopicRequest:
       type: object
@@ -2791,11 +2791,11 @@ components:
       type: object
       properties:
         id: { type: string }
-        arenaId: { type: string, nullable: true }
+        arenaId: { type: [string, "null"] }
         name: { type: string }
         priceMinor: { type: integer, format: int64 }
         contents: { type: object, additionalProperties: true }
-        season: { type: string, nullable: true }
+        season: { type: [string, "null"] }
         status: { type: string }
     CommerceOrder:
       type: object
@@ -2807,8 +2807,8 @@ components:
         amountMinor: { type: integer, format: int64 }
         currency: { type: string }
         state: { type: string }
-        paymentRef: { type: string, nullable: true }
-        bnplRef: { type: string, nullable: true }
+        paymentRef: { type: [string, "null"] }
+        bnplRef: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
     CommerceEntitlement:
       type: object
@@ -2816,7 +2816,7 @@ components:
         id: { type: string }
         userId: { type: string }
         kind: { type: string, enum: [plan, bundle, arena] }
-        refId: { type: string, nullable: true }
+        refId: { type: [string, "null"] }
         state: { type: string, enum: [active, revoked] }
         source: { type: string, enum: [order, bnpl, access_card, reward, scholarship] }
         grantedAt: { type: string, format: date-time }
@@ -2828,14 +2828,14 @@ components:
         planId: { type: string }
         state: { type: string }
         startedAt: { type: string, format: date-time }
-        renewsAt: { type: string, format: date-time, nullable: true }
+        renewsAt: { type: [string, "null"], format: date-time }
     CommerceBundleManifest:
       type: object
       properties:
         id: { type: string }
         name: { type: string }
-        versionId: { type: string, nullable: true }
-        arenaCode: { type: string, nullable: true }
+        versionId: { type: [string, "null"] }
+        arenaCode: { type: [string, "null"] }
         sizeBudgetBytes: { type: integer, format: int64 }
         lessonIds: { type: array, items: { type: string } }
         status: { type: string }
@@ -2869,7 +2869,7 @@ components:
         clientEventId: { type: string }
         kind: { type: string, enum: [progress, attempt_queued, reward_eligible] }
         payload: { type: object, additionalProperties: true }
-        clientTs: { type: string, format: date-time, nullable: true }
+        clientTs: { type: [string, "null"], format: date-time }
     CommerceSyncRequest:
       type: object
       properties:
@@ -2917,7 +2917,7 @@ components:
         level: { type: integer }
         streak_days: { type: integer }
         freezes: { type: integer }
-        last_active: { type: string, nullable: true }
+        last_active: { type: [string, "null"] }
         updated_at: { type: string, format: date-time }
     GamBadge:
       type: object
@@ -2926,7 +2926,7 @@ components:
         code: { type: string }
         name: { type: string }
         criteria: { type: object, additionalProperties: true }
-        icon: { type: string, nullable: true }
+        icon: { type: [string, "null"] }
     GamChallenge:
       type: object
       properties:
@@ -2935,17 +2935,17 @@ components:
         name: { type: string }
         kind: { type: string }
         criteria: { type: object, additionalProperties: true }
-        sponsor_id: { type: string, nullable: true }
-        reward_pool_id: { type: string, nullable: true }
-        starts_at: { type: string, format: date-time, nullable: true }
-        ends_at: { type: string, format: date-time, nullable: true }
+        sponsor_id: { type: [string, "null"] }
+        reward_pool_id: { type: [string, "null"] }
+        starts_at: { type: [string, "null"], format: date-time }
+        ends_at: { type: [string, "null"], format: date-time }
         status: { type: string }
     GamLeaderboard:
       type: object
       properties:
         id: { type: string }
         scope: { type: string }
-        scope_ref: { type: string, nullable: true }
+        scope_ref: { type: [string, "null"] }
         period: { type: string }
         reset_policy: { type: string }
     GamLeaderboardEntry:
@@ -2964,7 +2964,7 @@ components:
         code: { type: string }
         name: { type: string }
         criteria: { type: object, additionalProperties: true }
-        icon: { type: string, nullable: true }
+        icon: { type: [string, "null"] }
     GamUpsertChallengeRequest:
       type: object
       required: [code, name]
@@ -2973,17 +2973,17 @@ components:
         name: { type: string }
         kind: { type: string }
         criteria: { type: object, additionalProperties: true }
-        sponsor_id: { type: string, nullable: true }
-        reward_pool_id: { type: string, nullable: true }
-        starts_at: { type: string, format: date-time, nullable: true }
-        ends_at: { type: string, format: date-time, nullable: true }
+        sponsor_id: { type: [string, "null"] }
+        reward_pool_id: { type: [string, "null"] }
+        starts_at: { type: [string, "null"], format: date-time }
+        ends_at: { type: [string, "null"], format: date-time }
         status: { type: string }
     GamUpsertLeaderboardRequest:
       type: object
       required: [scope]
       properties:
         scope: { type: string }
-        scope_ref: { type: string, nullable: true }
+        scope_ref: { type: [string, "null"] }
         period: { type: string }
         reset_policy: { type: string }
 
@@ -2992,8 +2992,8 @@ components:
       type: object
       properties:
         id: { type: string }
-        sponsor_id: { type: string, nullable: true }
-        campaign_id: { type: string, nullable: true }
+        sponsor_id: { type: [string, "null"] }
+        campaign_id: { type: [string, "null"] }
         name: { type: string }
         currency: { type: string }
         funded_minor: { type: integer, format: int64 }
@@ -3008,13 +3008,13 @@ components:
       properties:
         id: { type: string }
         user_id: { type: string }
-        pool_id: { type: string, nullable: true }
+        pool_id: { type: [string, "null"] }
         type: { type: string, enum: [credit, redemption, reversal] }
         amount_minor: { type: integer, format: int64 }
         points: { type: integer }
-        reason: { type: string, nullable: true }
-        source_event: { type: string, nullable: true }
-        wallet_ref: { type: string, nullable: true }
+        reason: { type: [string, "null"] }
+        source_event: { type: [string, "null"] }
+        wallet_ref: { type: [string, "null"] }
         idempotency_key: { type: string }
         created_at: { type: string, format: date-time }
     RewardCatalogItem:
@@ -3048,13 +3048,13 @@ components:
       type: object
       required: [name]
       properties:
-        sponsor_id: { type: string, nullable: true }
-        campaign_id: { type: string, nullable: true }
+        sponsor_id: { type: [string, "null"] }
+        campaign_id: { type: [string, "null"] }
         name: { type: string }
         currency: { type: string }
         per_user_cap_minor: { type: integer, format: int64 }
         per_campaign_cap_minor: { type: integer, format: int64 }
-        conversion_rate: { type: number, nullable: true }
+        conversion_rate: { type: [number, "null"] }
     RewardFundPoolRequest:
       type: object
       required: [amount_minor, idempotency_key]
@@ -3083,11 +3083,11 @@ components:
         answer: { type: object, additionalProperties: true, description: stripped/null on member practice reads }
         difficulty: { type: number }
         discrimination: { type: number }
-        objective_id: { type: string, nullable: true }
-        subject_id: { type: string, nullable: true }
+        objective_id: { type: [string, "null"] }
+        subject_id: { type: [string, "null"] }
         tags: { type: array, items: { type: string } }
         status: { type: string, enum: [draft, review, approved, retired] }
-        created_by: { type: string, nullable: true }
+        created_by: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
     AssessMasteryRecord:
       type: object
@@ -3105,7 +3105,7 @@ components:
         id: { type: string }
         user_id: { type: string }
         type: { type: string }
-        objective_id: { type: string, nullable: true }
+        objective_id: { type: [string, "null"] }
         payload: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
     AssessPracticeAnswer:
@@ -3146,21 +3146,21 @@ components:
         stem: { type: string }
         options: { type: array, items: {} }
         answer: { type: object, additionalProperties: true }
-        difficulty: { type: number, nullable: true }
-        discrimination: { type: number, nullable: true }
-        objective_id: { type: string, nullable: true }
-        subject_id: { type: string, nullable: true }
+        difficulty: { type: [number, "null"] }
+        discrimination: { type: [number, "null"] }
+        objective_id: { type: [string, "null"] }
+        subject_id: { type: [string, "null"] }
         tags: { type: array, items: { type: string } }
     AssessUpdateItemRequest:
       type: object
       properties:
-        stem: { type: string, nullable: true }
+        stem: { type: [string, "null"] }
         options: { type: array, items: {} }
         answer: { type: object, additionalProperties: true }
-        difficulty: { type: number, nullable: true }
-        discrimination: { type: number, nullable: true }
-        objective_id: { type: string, nullable: true }
-        subject_id: { type: string, nullable: true }
+        difficulty: { type: [number, "null"] }
+        discrimination: { type: [number, "null"] }
+        objective_id: { type: [string, "null"] }
+        subject_id: { type: [string, "null"] }
         tags: { type: array, items: { type: string } }
     AssessReviewItemRequest:
       type: object
@@ -3178,7 +3178,7 @@ components:
         subject_set: { type: array, items: { type: string } }
         scoring_rules: { type: object, additionalProperties: true }
         calendar: { type: object, additionalProperties: true }
-        countdown_at: { type: string, format: date-time, nullable: true }
+        countdown_at: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [draft, active, archived] }
     ExamCBTBlueprint:
       type: object
@@ -3202,25 +3202,25 @@ components:
         arena_id: { type: string }
         course: { type: string }
         required_subjects: { type: array, items: { type: string } }
-        guidance: { type: string, nullable: true }
+        guidance: { type: [string, "null"] }
     ExamAttempt:
       type: object
       properties:
         id: { type: string }
         user_id: { type: string }
         blueprint_id: { type: string }
-        arena_id: { type: string, nullable: true }
+        arena_id: { type: [string, "null"] }
         state: { type: string, enum: [created, started, paused, submitted, scored, reviewed] }
-        started_at: { type: string, format: date-time, nullable: true }
-        server_deadline: { type: string, format: date-time, nullable: true }
-        paused_at: { type: string, format: date-time, nullable: true }
-        submitted_at: { type: string, format: date-time, nullable: true }
+        started_at: { type: [string, "null"], format: date-time }
+        server_deadline: { type: [string, "null"], format: date-time }
+        paused_at: { type: [string, "null"], format: date-time }
+        submitted_at: { type: [string, "null"], format: date-time }
         score: { type: object, additionalProperties: true }
-        readiness: { type: number, nullable: true }
+        readiness: { type: [number, "null"] }
         predicted: { type: object, additionalProperties: true }
         integrity: { type: object, additionalProperties: true }
         offline_origin: { type: boolean }
-        idempotency_key: { type: string, nullable: true }
+        idempotency_key: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
     ExamBeginAttemptRequest:
       type: object
@@ -3267,16 +3267,16 @@ components:
         subject_set: { type: array, items: { type: string } }
         scoring_rules: { type: object, additionalProperties: true }
         calendar: { type: object, additionalProperties: true }
-        countdown_at: { type: string, format: date-time, nullable: true }
+        countdown_at: { type: [string, "null"], format: date-time }
     ExamUpdateArenaRequest:
       type: object
       properties:
-        name: { type: string, nullable: true }
+        name: { type: [string, "null"] }
         subject_set: { type: array, items: { type: string } }
         scoring_rules: { type: object, additionalProperties: true }
         calendar: { type: object, additionalProperties: true }
-        countdown_at: { type: string, format: date-time, nullable: true }
-        status: { type: string, nullable: true }
+        countdown_at: { type: [string, "null"], format: date-time }
+        status: { type: [string, "null"] }
     ExamCreateBlueprintRequest:
       type: object
       required: [name, total_seconds]
@@ -3288,21 +3288,21 @@ components:
         total_seconds: { type: integer }
         navigation: { type: object, additionalProperties: true }
         tools: { type: object, additionalProperties: true }
-        shuffle: { type: boolean, nullable: true }
+        shuffle: { type: [boolean, "null"] }
         pause_policy: { type: string }
     ExamUpdateBlueprintRequest:
       type: object
       properties:
-        name: { type: string, nullable: true }
-        variant: { type: string, nullable: true }
+        name: { type: [string, "null"] }
+        variant: { type: [string, "null"] }
         sections: { type: array, items: {} }
-        total_items: { type: integer, nullable: true }
-        total_seconds: { type: integer, nullable: true }
+        total_items: { type: [integer, "null"] }
+        total_seconds: { type: [integer, "null"] }
         navigation: { type: object, additionalProperties: true }
         tools: { type: object, additionalProperties: true }
-        shuffle: { type: boolean, nullable: true }
-        pause_policy: { type: string, nullable: true }
-        status: { type: string, nullable: true }
+        shuffle: { type: [boolean, "null"] }
+        pause_policy: { type: [string, "null"] }
+        status: { type: [string, "null"] }
     ExamCombinationRequest:
       type: object
       required: [arena_id, course]
@@ -3310,7 +3310,7 @@ components:
         arena_id: { type: string }
         course: { type: string }
         required_subjects: { type: array, items: { type: string } }
-        guidance: { type: string, nullable: true }
+        guidance: { type: [string, "null"] }
     # ── Progression ──
     ProgPathStep:
       type: object
@@ -3328,7 +3328,7 @@ components:
       properties:
         id: { type: string }
         user_id: { type: string }
-        class_id: { type: string, nullable: true }
+        class_id: { type: [string, "null"] }
         subject_id: { type: string }
         state: { type: string, enum: [active, completed] }
         created_at: { type: string, format: date-time }
@@ -3342,7 +3342,7 @@ components:
         kind: { type: string, enum: [adaptive, drill] }
         objective_ids: { type: array, items: { type: string } }
         state: { type: string, enum: [created, completed] }
-        score: { type: number, nullable: true }
+        score: { type: [number, "null"] }
         item_ids: { type: array, items: { type: string } }
         created_at: { type: string, format: date-time }
     ProgRecommendation:
@@ -3350,7 +3350,7 @@ components:
       properties:
         id: { type: string }
         user_id: { type: string }
-        objective_id: { type: string, nullable: true }
+        objective_id: { type: [string, "null"] }
         reason: { type: string }
         score: { type: number }
         created_at: { type: string, format: date-time }
@@ -3365,7 +3365,7 @@ components:
       required: [subject_id]
       properties:
         subject_id: { type: string }
-        class_id: { type: string, nullable: true }
+        class_id: { type: [string, "null"] }
     ProgAdaptivePracticeRequest:
       type: object
       properties:
@@ -3384,12 +3384,12 @@ components:
       type: object
       properties:
         id: { type: string }
-        objective_id: { type: string, nullable: true }
+        objective_id: { type: [string, "null"] }
         title: { type: string }
         type: { type: string }
-        version_id: { type: string, nullable: true }
-        media_ref: { type: string, nullable: true }
-        transcript: { type: string, nullable: true }
+        version_id: { type: [string, "null"] }
+        media_ref: { type: [string, "null"] }
+        transcript: { type: [string, "null"] }
         duration_s: { type: integer }
         status: { type: string, enum: [draft, review, approved, live, archived] }
         created_at: { type: string, format: date-time }
@@ -3399,11 +3399,11 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        version_id: { type: string, nullable: true }
-        arena_code: { type: string, nullable: true }
+        version_id: { type: [string, "null"] }
+        arena_code: { type: [string, "null"] }
         size_budget_bytes: { type: integer, format: int64 }
         lesson_ids: { type: array, items: { type: string } }
-        access_card_mapping: { type: string, nullable: true }
+        access_card_mapping: { type: [string, "null"] }
         status: { type: string, enum: [draft, review, approved, live, archived] }
         manifest: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
@@ -3411,13 +3411,13 @@ components:
       type: object
       properties:
         id: { type: string }
-        lesson_id: { type: string, nullable: true }
+        lesson_id: { type: [string, "null"] }
         title: { type: string }
         stage: { type: string, enum: [script, storyboard, shoot, edit, qa, publish] }
-        owner_id: { type: string, nullable: true }
-        sla_due: { type: string, format: date-time, nullable: true }
+        owner_id: { type: [string, "null"] }
+        sla_due: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [active, done, blocked] }
-        notes: { type: string, nullable: true }
+        notes: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ContentLocalization:
@@ -3439,19 +3439,19 @@ components:
       type: object
       required: [title]
       properties:
-        lesson_id: { type: string, nullable: true }
+        lesson_id: { type: [string, "null"] }
         title: { type: string }
-        owner_id: { type: string, nullable: true }
-        sla_due: { type: string, format: date-time, nullable: true }
-        notes: { type: string, nullable: true }
+        owner_id: { type: [string, "null"] }
+        sla_due: { type: [string, "null"], format: date-time }
+        notes: { type: [string, "null"] }
     ContentUpdateProductionRequest:
       type: object
       properties:
-        title: { type: string, nullable: true }
-        owner_id: { type: string, nullable: true }
-        sla_due: { type: string, format: date-time, nullable: true }
+        title: { type: [string, "null"] }
+        owner_id: { type: [string, "null"] }
+        sla_due: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [active, done, blocked] }
-        notes: { type: string, nullable: true }
+        notes: { type: [string, "null"] }
     ContentAdvanceProductionRequest:
       type: object
       required: [to]
@@ -3490,7 +3490,7 @@ components:
       properties:
         id: { type: string }
         type: { type: string }
-        objective_id: { type: string, nullable: true }
+        objective_id: { type: [string, "null"] }
         payload: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
     ParentChildDashboard:
@@ -3499,7 +3499,7 @@ components:
         minor_user_id: { type: string }
         subjects: { type: array, items: { $ref: '#/components/schemas/ParentSubjectMastery' } }
         recent_progress: { type: array, items: { $ref: '#/components/schemas/ParentProgressEvent' } }
-        exam_readiness: { type: number, nullable: true }
+        exam_readiness: { type: [number, "null"] }
         generated_at: { type: string, format: date-time }
     ParentControls:
       type: object
@@ -3509,7 +3509,7 @@ components:
         minor_user_id: { type: string }
         screen_time_minutes: { type: integer, description: 0 = unlimited }
         allowed_hours: { type: object, additionalProperties: true }
-        content_max_age: { type: integer, nullable: true }
+        content_max_age: { type: [integer, "null"] }
         updated_at: { type: string, format: date-time }
     ParentProgressReport:
       type: object
@@ -3527,10 +3527,10 @@ components:
         guardian_user_id: { type: string }
         minor_user_id: { type: string }
         state: { type: string, enum: [pending, approved, rejected] }
-        order_kind: { type: string, nullable: true }
-        order_amount_minor: { type: integer, format: int64, nullable: true }
-        order_state: { type: string, nullable: true }
-        decided_at: { type: string, format: date-time, nullable: true }
+        order_kind: { type: [string, "null"] }
+        order_amount_minor: { type: [integer, "null"], format: int64 }
+        order_state: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
     ParentNotificationTemplate:
       type: object
@@ -3538,7 +3538,7 @@ components:
         id: { type: string }
         key: { type: string }
         channel: { type: string, enum: [push, sms, in_app, email] }
-        title: { type: string, nullable: true }
+        title: { type: [string, "null"] }
         body: { type: string }
         status: { type: string }
     ParentUpsertControlsRequest:
@@ -3546,7 +3546,7 @@ components:
       properties:
         screen_time_minutes: { type: integer }
         allowed_hours: { type: object, additionalProperties: true }
-        content_max_age: { type: integer, nullable: true }
+        content_max_age: { type: [integer, "null"] }
     ParentGenerateReportRequest:
       type: object
       required: [minor_user_id, period]
@@ -3564,7 +3564,7 @@ components:
       properties:
         key: { type: string }
         channel: { type: string }
-        title: { type: string, nullable: true }
+        title: { type: [string, "null"] }
         body: { type: string }
         status: { type: string }
 
@@ -3574,9 +3574,9 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        code: { type: string, nullable: true }
-        virtualAccountRef: { type: string, nullable: true }
-        contact: { type: string, nullable: true }
+        code: { type: [string, "null"] }
+        virtualAccountRef: { type: [string, "null"] }
+        contact: { type: [string, "null"] }
         status: { type: string }
         createdAt: { type: string, format: date-time }
     EduPayFeeSchedule:
@@ -3584,12 +3584,12 @@ components:
       properties:
         id: { type: string }
         schoolId: { type: string }
-        classCode: { type: string, nullable: true }
-        term: { type: string, nullable: true }
+        classCode: { type: [string, "null"] }
+        term: { type: [string, "null"] }
         name: { type: string }
         amountMinor: { type: integer, format: int64 }
         currency: { type: string }
-        dueDate: { type: string, format: date-time, nullable: true }
+        dueDate: { type: [string, "null"], format: date-time }
         status: { type: string }
         createdAt: { type: string, format: date-time }
     EduPayAccount:
@@ -3599,7 +3599,7 @@ components:
         userId: { type: string }
         schoolId: { type: string }
         studentName: { type: string }
-        studentClass: { type: string, nullable: true }
+        studentClass: { type: [string, "null"] }
         status: { type: string }
         createdAt: { type: string, format: date-time }
     EduPaySavingsPot:
@@ -3610,30 +3610,30 @@ components:
         goalName: { type: string }
         targetMinor: { type: integer, format: int64 }
         savedMinor: { type: integer, format: int64, description: derived }
-        feeScheduleId: { type: string, nullable: true }
+        feeScheduleId: { type: [string, "null"] }
         status: { type: string }
         createdAt: { type: string, format: date-time }
     EduPayDisbursement:
       type: object
       properties:
         id: { type: string }
-        feeScheduleId: { type: string, nullable: true }
+        feeScheduleId: { type: [string, "null"] }
         schoolId: { type: string }
         payerUserId: { type: string }
-        studentRef: { type: string, nullable: true }
+        studentRef: { type: [string, "null"] }
         amountMinor: { type: integer, format: int64 }
         currency: { type: string }
         state: { type: string, enum: [fee_due, funding, collected, disbursed, reconciled] }
         source: { type: string, enum: [pay, bnpl, pot, scholarship] }
-        paymentRef: { type: string, nullable: true }
-        payoutRef: { type: string, nullable: true }
+        paymentRef: { type: [string, "null"] }
+        payoutRef: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
-        reconciledAt: { type: string, format: date-time, nullable: true }
+        reconciledAt: { type: [string, "null"], format: date-time }
     EduPayScholarship:
       type: object
       properties:
         id: { type: string }
-        sponsorId: { type: string, nullable: true }
+        sponsorId: { type: [string, "null"] }
         name: { type: string }
         criteria: { type: object, additionalProperties: true }
         budgetMinor: { type: integer, format: int64 }
@@ -3646,7 +3646,7 @@ components:
         id: { type: string }
         scholarshipId: { type: string }
         userId: { type: string }
-        feeScheduleId: { type: string, nullable: true }
+        feeScheduleId: { type: [string, "null"] }
         amountMinor: { type: integer, format: int64 }
         state: { type: string, enum: [granted, disbursed, revoked] }
         createdAt: { type: string, format: date-time }
@@ -3743,14 +3743,14 @@ components:
         user_id: { type: string }
         kind: { type: string }
         title: { type: string }
-        trade_track: { type: string, nullable: true }
-        subject_id: { type: string, nullable: true }
+        trade_track: { type: [string, "null"] }
+        subject_id: { type: [string, "null"] }
         verification_id: { type: string }
-        signature: { type: string, nullable: true }
+        signature: { type: [string, "null"] }
         state: { type: string, enum: [pending, issued, revoked] }
-        reason: { type: string, nullable: true }
-        issued_at: { type: string, format: date-time, nullable: true }
-        revoked_at: { type: string, format: date-time, nullable: true }
+        reason: { type: [string, "null"] }
+        issued_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
     CredPublicVerification:
       type: object
@@ -3760,7 +3760,7 @@ components:
         title: { type: string }
         kind: { type: string }
         status: { type: string, enum: [valid, revoked] }
-        issued_at: { type: string, format: date-time, nullable: true }
+        issued_at: { type: [string, "null"], format: date-time }
     CredEarningOpportunity:
       type: object
       properties:
@@ -3769,7 +3769,7 @@ components:
         title: { type: string }
         role: { type: string }
         eligibility_rules: { $ref: '#/components/schemas/CredEligibilityRules' }
-        description: { type: string, nullable: true }
+        description: { type: [string, "null"] }
         status: { type: string }
         created_at: { type: string, format: date-time }
     CredEarningApplication:
@@ -3779,11 +3779,11 @@ components:
         user_id: { type: string }
         opportunity_id: { type: string }
         state: { type: string, enum: [submitted, routed, approved, rejected] }
-        paymax_ref: { type: string, nullable: true }
-        reason: { type: string, nullable: true }
-        idempotency_key: { type: string, nullable: true }
+        paymax_ref: { type: [string, "null"] }
+        reason: { type: [string, "null"] }
+        idempotency_key: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
-        decided_at: { type: string, format: date-time, nullable: true }
+        decided_at: { type: [string, "null"], format: date-time }
     CredApplyResult:
       type: object
       properties:
@@ -3810,16 +3810,16 @@ components:
         title: { type: string }
         role: { type: string }
         eligibility_rules: { $ref: '#/components/schemas/CredEligibilityRules' }
-        description: { type: string, nullable: true }
+        description: { type: [string, "null"] }
         status: { type: string }
     CredUpdateOpportunityRequest:
       type: object
       properties:
-        title: { type: string, nullable: true }
-        role: { type: string, nullable: true }
+        title: { type: [string, "null"] }
+        role: { type: [string, "null"] }
         eligibility_rules: { $ref: '#/components/schemas/CredEligibilityRules' }
-        description: { type: string, nullable: true }
-        status: { type: string, nullable: true }
+        description: { type: [string, "null"] }
+        status: { type: [string, "null"] }
 
     # ── Trade ──
     TradeModule:
@@ -3837,8 +3837,8 @@ components:
         module_id: { type: string }
         title: { type: string }
         type: { type: string }
-        media_ref: { type: string, nullable: true }
-        transcript: { type: string, nullable: true }
+        media_ref: { type: [string, "null"] }
+        transcript: { type: [string, "null"] }
         ordinal: { type: integer }
         status: { type: string }
     TradeProject:
@@ -3857,11 +3857,11 @@ components:
         project_id: { type: string }
         files: { type: array, items: { type: object, additionalProperties: true } }
         state: { type: string, enum: [submitted, reviewed, passed, failed] }
-        rubric_score: { type: number, nullable: true }
-        reviewer_id: { type: string, nullable: true }
-        feedback: { type: string, nullable: true }
+        rubric_score: { type: [number, "null"] }
+        reviewer_id: { type: [string, "null"] }
+        feedback: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
-        reviewed_at: { type: string, format: date-time, nullable: true }
+        reviewed_at: { type: [string, "null"], format: date-time }
     TradeSkillAssessment:
       type: object
       properties:
@@ -3877,8 +3877,8 @@ components:
       properties:
         id: { type: string }
         user_id: { type: string }
-        trade_track: { type: string, nullable: true }
-        bio: { type: string, nullable: true }
+        trade_track: { type: [string, "null"] }
+        bio: { type: [string, "null"] }
         status: { type: string }
     TradeMentorMatch:
       type: object
@@ -3906,7 +3906,7 @@ components:
         assessment_id: { type: string }
         score: { type: number }
         passed: { type: boolean }
-        credential_id: { type: string, nullable: true }
+        credential_id: { type: [string, "null"] }
     TradeSubmitProjectRequest:
       type: object
       required: [files]
@@ -3933,9 +3933,9 @@ components:
     TradeUpdateModuleRequest:
       type: object
       properties:
-        title: { type: string, nullable: true }
-        ordinal: { type: integer, nullable: true }
-        status: { type: string, nullable: true }
+        title: { type: [string, "null"] }
+        ordinal: { type: [integer, "null"] }
+        status: { type: [string, "null"] }
     TradeCreateLessonRequest:
       type: object
       required: [module_id, title]
@@ -3943,19 +3943,19 @@ components:
         module_id: { type: string }
         title: { type: string }
         type: { type: string }
-        media_ref: { type: string, nullable: true }
-        transcript: { type: string, nullable: true }
+        media_ref: { type: [string, "null"] }
+        transcript: { type: [string, "null"] }
         ordinal: { type: integer }
         status: { type: string }
     TradeUpdateLessonRequest:
       type: object
       properties:
-        title: { type: string, nullable: true }
-        type: { type: string, nullable: true }
-        media_ref: { type: string, nullable: true }
-        transcript: { type: string, nullable: true }
-        ordinal: { type: integer, nullable: true }
-        status: { type: string, nullable: true }
+        title: { type: [string, "null"] }
+        type: { type: [string, "null"] }
+        media_ref: { type: [string, "null"] }
+        transcript: { type: [string, "null"] }
+        ordinal: { type: [integer, "null"] }
+        status: { type: [string, "null"] }
     TradeCreateProjectRequest:
       type: object
       required: [module_id, title]
@@ -3967,9 +3967,9 @@ components:
     TradeUpdateProjectRequest:
       type: object
       properties:
-        title: { type: string, nullable: true }
+        title: { type: [string, "null"] }
         rubric: { type: object, additionalProperties: true }
-        ordinal: { type: integer, nullable: true }
+        ordinal: { type: [integer, "null"] }
     TradeCreateSkillAssessmentRequest:
       type: object
       required: [trade_track, title, credential_title]
@@ -3977,24 +3977,24 @@ components:
         trade_track: { type: string }
         title: { type: string }
         rubric: { type: object, additionalProperties: true }
-        pass_threshold: { type: number, nullable: true }
+        pass_threshold: { type: [number, "null"] }
         credential_title: { type: string }
         status: { type: string }
     TradeUpdateSkillAssessmentRequest:
       type: object
       properties:
-        title: { type: string, nullable: true }
+        title: { type: [string, "null"] }
         rubric: { type: object, additionalProperties: true }
-        pass_threshold: { type: number, nullable: true }
-        credential_title: { type: string, nullable: true }
-        status: { type: string, nullable: true }
+        pass_threshold: { type: [number, "null"] }
+        credential_title: { type: [string, "null"] }
+        status: { type: [string, "null"] }
     TradeCreateMentorRequest:
       type: object
       required: [user_id]
       properties:
         user_id: { type: string }
-        trade_track: { type: string, nullable: true }
-        bio: { type: string, nullable: true }
+        trade_track: { type: [string, "null"] }
+        bio: { type: [string, "null"] }
         status: { type: string }
 
     # ── Live / Community ──
@@ -4004,12 +4004,12 @@ components:
         id: { type: string }
         host_id: { type: string }
         title: { type: string }
-        trade_track: { type: string, nullable: true }
-        subject_id: { type: string, nullable: true }
-        scheduled_at: { type: string, format: date-time, nullable: true }
+        trade_track: { type: [string, "null"] }
+        subject_id: { type: [string, "null"] }
+        scheduled_at: { type: [string, "null"], format: date-time }
         state: { type: string, enum: [scheduled, live, ended, cancelled] }
-        room_ref: { type: string, nullable: true }
-        replay_ref: { type: string, nullable: true }
+        room_ref: { type: [string, "null"] }
+        replay_ref: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
     LiveJoinResult:
       type: object
@@ -4029,8 +4029,8 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        scope: { type: string, nullable: true }
-        scope_ref: { type: string, nullable: true }
+        scope: { type: [string, "null"] }
+        scope_ref: { type: [string, "null"] }
         owner_id: { type: string }
         goal: { type: object, additionalProperties: true }
         created_at: { type: string, format: date-time }
@@ -4042,7 +4042,7 @@ components:
         ref_id: { type: string }
         user_id: { type: string }
         body: { type: string }
-        parent_id: { type: string, nullable: true }
+        parent_id: { type: [string, "null"] }
         state: { type: string, enum: [visible, hidden] }
         created_at: { type: string, format: date-time }
     LiveModerationReport:
@@ -4051,21 +4051,21 @@ components:
         id: { type: string }
         entity_type: { type: string }
         entity_id: { type: string }
-        reporter_id: { type: string, nullable: true }
+        reporter_id: { type: [string, "null"] }
         reason: { type: string }
         state: { type: string, enum: [pending, actioned, dismissed] }
-        action: { type: string, nullable: true }
-        moderator_id: { type: string, nullable: true }
+        action: { type: [string, "null"] }
+        moderator_id: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
-        decided_at: { type: string, format: date-time, nullable: true }
+        decided_at: { type: [string, "null"], format: date-time }
     LiveScheduleSessionRequest:
       type: object
       required: [title]
       properties:
         title: { type: string }
-        trade_track: { type: string, nullable: true }
-        subject_id: { type: string, nullable: true }
-        scheduled_at: { type: string, format: date-time, nullable: true }
+        trade_track: { type: [string, "null"] }
+        subject_id: { type: [string, "null"] }
+        scheduled_at: { type: [string, "null"], format: date-time }
     LiveEndSessionRequest:
       type: object
       properties:
@@ -4075,8 +4075,8 @@ components:
       required: [name]
       properties:
         name: { type: string }
-        scope: { type: string, nullable: true }
-        scope_ref: { type: string, nullable: true }
+        scope: { type: [string, "null"] }
+        scope_ref: { type: [string, "null"] }
         goal: { type: object, additionalProperties: true }
     LivePostDiscussionRequest:
       type: object
@@ -4085,7 +4085,7 @@ components:
         scope: { type: string }
         ref_id: { type: string }
         body: { type: string }
-        parent_id: { type: string, nullable: true }
+        parent_id: { type: [string, "null"] }
     LiveReportContentRequest:
       type: object
       required: [entity_type, entity_id, reason]
@@ -4106,9 +4106,9 @@ components:
         id: { type: string }
         name: { type: string }
         type: { type: string }
-        adminUserId: { type: string, nullable: true }
+        adminUserId: { type: [string, "null"] }
         whiteLabel: { type: object, additionalProperties: true }
-        virtualAccountRef: { type: string, nullable: true }
+        virtualAccountRef: { type: [string, "null"] }
         status: { type: string }
         createdAt: { type: string, format: date-time }
     SchoolsLicence:
@@ -4120,8 +4120,8 @@ components:
         seats: { type: integer }
         usedSeats: { type: integer }
         priceMinor: { type: integer, format: int64 }
-        startsAt: { type: string, format: date-time, nullable: true }
-        expiresAt: { type: string, format: date-time, nullable: true }
+        startsAt: { type: [string, "null"], format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
         state: { type: string, enum: [active, suspended, expired] }
         createdAt: { type: string, format: date-time }
     SchoolsClassGroup:
@@ -4130,8 +4130,8 @@ components:
         id: { type: string }
         institutionId: { type: string }
         name: { type: string }
-        classCode: { type: string, nullable: true }
-        teacherUserId: { type: string, nullable: true }
+        classCode: { type: [string, "null"] }
+        teacherUserId: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
     SchoolsBilling:
       type: object
@@ -4141,7 +4141,7 @@ components:
         period: { type: string }
         amountMinor: { type: integer, format: int64 }
         state: { type: string, enum: [open, invoiced, paid, void] }
-        paymentRef: { type: string, nullable: true }
+        paymentRef: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
     SchoolsLicenceSeats:
       type: object
@@ -4224,25 +4224,25 @@ components:
       properties:
         id: { type: string }
         user_id: { type: string }
-        bio: { type: string, nullable: true }
+        bio: { type: [string, "null"] }
         subjects: { type: array, items: { type: string } }
         rating: { type: number }
         review_count: { type: integer }
         status: { type: string, enum: [pending, verified, suspended] }
         kyc_state: { type: string }
-        payout_account_ref: { type: string, nullable: true }
+        payout_account_ref: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
     TutorAssignment:
       type: object
       properties:
         id: { type: string }
         tutor_id: { type: string }
-        class_group_id: { type: string, nullable: true }
-        learner_id: { type: string, nullable: true }
+        class_group_id: { type: [string, "null"] }
+        learner_id: { type: [string, "null"] }
         kind: { type: string, enum: [lesson, homework, assessment] }
-        content_ref: { type: string, nullable: true }
+        content_ref: { type: [string, "null"] }
         title: { type: string }
-        due_at: { type: string, format: date-time, nullable: true }
+        due_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
     TutorGrade:
       type: object
@@ -4250,21 +4250,21 @@ components:
         id: { type: string }
         assignment_id: { type: string }
         learner_id: { type: string }
-        score: { type: number, nullable: true }
-        feedback: { type: string, nullable: true }
+        score: { type: [number, "null"] }
+        feedback: { type: [string, "null"] }
         state: { type: string, enum: [pending, graded] }
         created_at: { type: string, format: date-time }
-        graded_at: { type: string, format: date-time, nullable: true }
+        graded_at: { type: [string, "null"], format: date-time }
     TutorEarning:
       type: object
       properties:
         id: { type: string }
         tutor_id: { type: string }
         source: { type: string, enum: [consult, class, assignment] }
-        ref_id: { type: string, nullable: true }
+        ref_id: { type: [string, "null"] }
         amount_minor: { type: integer, format: int64 }
         state: { type: string, enum: [pending, paid, reversed] }
-        ledger_ref: { type: string, nullable: true }
+        ledger_ref: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
     TutorPayout:
       type: object
@@ -4273,9 +4273,9 @@ components:
         tutor_id: { type: string }
         amount_minor: { type: integer, format: int64 }
         state: { type: string, enum: [requested, paid, failed] }
-        payout_ref: { type: string, nullable: true }
+        payout_ref: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
-        decided_at: { type: string, format: date-time, nullable: true }
+        decided_at: { type: [string, "null"], format: date-time }
     TutorEarnings:
       type: object
       properties:
@@ -4286,7 +4286,7 @@ components:
       type: object
       properties:
         grade: { $ref: '#/components/schemas/TutorGrade' }
-        earning: { allOf: [ { $ref: '#/components/schemas/TutorEarning' } ], nullable: true }
+        earning: { anyOf: [ { $ref: '#/components/schemas/TutorEarning' }, { type: 'null' } ] }
     TutorPayoutResult:
       type: object
       properties:
@@ -4314,7 +4314,7 @@ components:
       properties:
         assignment_id: { type: string }
         learner_id: { type: string }
-        score: { type: number, nullable: true }
+        score: { type: [number, "null"] }
         feedback: { type: string }
         earn_minor: { type: integer, format: int64 }
     TutorPayoutRequest:
@@ -4328,11 +4328,11 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        code: { type: string, nullable: true }
-        level: { type: string, nullable: true }
-        virtualAccountRef: { type: string, nullable: true }
-        contact: { type: string, nullable: true }
-        ownerUserId: { type: string, nullable: true }
+        code: { type: [string, "null"] }
+        level: { type: [string, "null"] }
+        virtualAccountRef: { type: [string, "null"] }
+        contact: { type: [string, "null"] }
+        ownerUserId: { type: [string, "null"] }
         verificationTier: { type: string, enum: [unverified, pending, verified, premium] }
         status: { type: string }
         createdAt: { type: string, format: date-time }
@@ -4340,8 +4340,8 @@ components:
       type: object
       properties:
         studentId: { type: string }
-        admissionNumber: { type: string, nullable: true }
-        classId: { type: string, nullable: true }
+        admissionNumber: { type: [string, "null"] }
+        classId: { type: [string, "null"] }
         status: { type: string }
         minorFlag: { type: boolean }
     FeesExportFee:
@@ -4392,8 +4392,8 @@ components:
         schoolId: { type: string }
         name: { type: string }
         termStructure: { type: object, additionalProperties: true }
-        startDate: { type: string, format: date-time, nullable: true }
-        endDate: { type: string, format: date-time, nullable: true }
+        startDate: { type: [string, "null"], format: date-time }
+        endDate: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [active, closed, archived] }
         createdAt: { type: string, format: date-time }
     FeesClass:
@@ -4401,10 +4401,10 @@ components:
       properties:
         id: { type: string }
         schoolId: { type: string }
-        sessionId: { type: string, nullable: true }
+        sessionId: { type: [string, "null"] }
         name: { type: string }
-        level: { type: string, nullable: true }
-        classTeacherUserId: { type: string, nullable: true }
+        level: { type: [string, "null"] }
+        classTeacherUserId: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
     FeesCreateSessionRequest:
       type: object
@@ -4440,17 +4440,17 @@ components:
       properties:
         id: { type: string }
         schoolId: { type: string }
-        sessionId: { type: string, nullable: true }
-        classId: { type: string, nullable: true }
-        classCode: { type: string, nullable: true }
-        term: { type: string, nullable: true }
+        sessionId: { type: [string, "null"] }
+        classId: { type: [string, "null"] }
+        classCode: { type: [string, "null"] }
+        term: { type: [string, "null"] }
         name: { type: string }
         amountMinor: { type: integer, format: int64 }
         currency: { type: string }
         feeItems: { type: object, additionalProperties: true }
         installmentPolicy: { type: object, additionalProperties: true }
         locked: { type: boolean }
-        dueDate: { type: string, format: date-time, nullable: true }
+        dueDate: { type: [string, "null"], format: date-time }
         status: { type: string }
         createdAt: { type: string, format: date-time }
     FeesCreateFeeScheduleRequest:
@@ -4480,10 +4480,10 @@ components:
       properties:
         id: { type: string }
         schoolId: { type: string }
-        classId: { type: string, nullable: true }
-        edupayAccountId: { type: string, nullable: true }
-        admissionNumber: { type: string, nullable: true }
-        studentUserId: { type: string, nullable: true }
+        classId: { type: [string, "null"] }
+        edupayAccountId: { type: [string, "null"] }
+        admissionNumber: { type: [string, "null"] }
+        studentUserId: { type: [string, "null"] }
         guardianUserIds: { type: array, items: { type: string } }
         status: { type: string, enum: [active, promoted, repeated, graduated, withdrawn] }
         minorFlag: { type: boolean }
@@ -4540,9 +4540,9 @@ components:
         studentId: { type: string }
         feeScheduleId: { type: string }
         totalAmountMinor: { type: integer, format: int64 }
-        dueDate: { type: string, format: date-time, nullable: true }
+        dueDate: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [draft, issued, partially_paid, paid, overdue, frozen, waived, written_off] }
-        issuedAt: { type: string, format: date-time, nullable: true }
+        issuedAt: { type: [string, "null"], format: date-time }
         createdAt: { type: string, format: date-time }
         amountPaidMinor: { type: integer, format: int64, description: derived }
         balance: { type: integer, format: int64, description: derived }
@@ -4553,8 +4553,8 @@ components:
         invoiceId: { type: string }
         guardianUserId: { type: string }
         amountMinor: { type: integer, format: int64 }
-        gatewayRef: { type: string, nullable: true }
-        ledgerReference: { type: string, nullable: true }
+        gatewayRef: { type: [string, "null"] }
+        ledgerReference: { type: [string, "null"] }
         status: { type: string, enum: [pending, succeeded, failed, reversed] }
         idempotencyKey: { type: string }
         createdAt: { type: string, format: date-time }
@@ -4591,16 +4591,16 @@ components:
       properties:
         id: { type: string }
         studentId: { type: string }
-        fromClassId: { type: string, nullable: true }
-        toClassId: { type: string, nullable: true }
-        sessionId: { type: string, nullable: true }
-        examScore: { type: number, nullable: true }
-        decision: { type: string, enum: [promoted, repeated, conditional], nullable: true }
+        fromClassId: { type: [string, "null"] }
+        toClassId: { type: [string, "null"] }
+        sessionId: { type: [string, "null"] }
+        examScore: { type: [number, "null"] }
+        decision: { type: [string, "null"], enum: [promoted, repeated, conditional] }
         state: { type: string, enum: [session_active, results_finalized, promotion_computed, promotion_reviewed, promotion_approved, applied] }
-        teacherApprovedBy: { type: string, nullable: true }
-        teacherApprovedAt: { type: string, format: date-time, nullable: true }
-        adminApprovedBy: { type: string, nullable: true }
-        adminApprovedAt: { type: string, format: date-time, nullable: true }
+        teacherApprovedBy: { type: [string, "null"] }
+        teacherApprovedAt: { type: [string, "null"], format: date-time }
+        adminApprovedBy: { type: [string, "null"] }
+        adminApprovedAt: { type: [string, "null"], format: date-time }
         createdAt: { type: string, format: date-time }
     FeesImportScoresRequest:
       type: object
@@ -4627,7 +4627,7 @@ components:
         schoolId: { type: string }
         role: { type: string, enum: [school-owner, bursar, class-teacher, head-teacher] }
         roleName: { type: string }
-        assignedBy: { type: string, nullable: true }
+        assignedBy: { type: [string, "null"] }
         assignedAt: { type: string, format: date-time }
     FeesAssignRoleRequest:
       type: object
@@ -4652,9 +4652,9 @@ components:
         reason: { type: string }
         requestedAt: { type: string, format: date-time }
         status: { type: string, enum: [pending, approved, denied] }
-        reviewedBy: { type: string, nullable: true }
-        reviewedAt: { type: string, format: date-time, nullable: true }
-        reviewNote: { type: string, nullable: true }
+        reviewedBy: { type: [string, "null"] }
+        reviewedAt: { type: [string, "null"], format: date-time }
+        reviewNote: { type: [string, "null"] }
     FeesSubmitHardshipRequest:
       type: object
       required: [invoiceId, reason]
@@ -4674,8 +4674,8 @@ components:
         goalName: { type: string }
         targetMinor: { type: integer, format: int64 }
         savedMinor: { type: integer, format: int64, description: derived }
-        feeScheduleId: { type: string, nullable: true }
-        invoiceId: { type: string, nullable: true }
+        feeScheduleId: { type: [string, "null"] }
+        invoiceId: { type: [string, "null"] }
         status: { type: string, enum: [active, target_reached, applied_to_invoice, withdrawn, locked] }
         createdAt: { type: string, format: date-time }
     FeesCreateVaultRequest:
@@ -4707,7 +4707,7 @@ components:
         appliedMinor: { type: integer, format: int64 }
         currency: { type: string }
         state: { type: string, enum: [pledged, funded, applied, cancelled] }
-        fundLedgerRef: { type: string, nullable: true }
+        fundLedgerRef: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
     FeesAward:
       type: object
@@ -4717,7 +4717,7 @@ components:
         invoiceId: { type: string }
         studentId: { type: string }
         amountMinor: { type: integer, format: int64 }
-        invoicePaymentId: { type: string, nullable: true }
+        invoicePaymentId: { type: [string, "null"] }
         state: { type: string, enum: [applied, reversed] }
         createdAt: { type: string, format: date-time }
     FeesScholarshipApplyResult:
@@ -4779,11 +4779,11 @@ components:
         id: { type: string }
         name: { type: string }
         scope: { type: string }
-        subject: { type: string, nullable: true }
+        subject: { type: [string, "null"] }
         participating_school_ids: { type: array, items: { type: string } }
-        sponsor: { type: string, nullable: true }
-        start_date: { type: string, format: date-time, nullable: true }
-        end_date: { type: string, format: date-time, nullable: true }
+        sponsor: { type: [string, "null"] }
+        start_date: { type: [string, "null"], format: date-time }
+        end_date: { type: [string, "null"], format: date-time }
         status: { type: string }
         created_at: { type: string, format: date-time }
     FeesCompetitionRegistration:
@@ -4816,11 +4816,11 @@ components:
       properties:
         name: { type: string }
         scope: { type: string }
-        subject: { type: string, nullable: true }
+        subject: { type: [string, "null"] }
         participating_school_ids: { type: array, items: { type: string } }
-        sponsor: { type: string, nullable: true }
-        start_date: { type: string, format: date-time, nullable: true }
-        end_date: { type: string, format: date-time, nullable: true }
+        sponsor: { type: [string, "null"] }
+        start_date: { type: [string, "null"], format: date-time }
+        end_date: { type: [string, "null"], format: date-time }
     FeesTransitionCompetitionRequest:
       type: object
       required: [event]
@@ -4839,7 +4839,7 @@ components:
         student_user_id: { type: string }
         school_id: { type: string }
         scope: { type: string }
-        subject: { type: string, nullable: true }
+        subject: { type: [string, "null"] }
         period_key: { type: string }
         score: { type: integer, format: int64 }
 
@@ -4913,7 +4913,7 @@ components:
         amount_minor: { type: integer, format: int64 }
         status: { type: string }
         due_date: { type: string }
-        issued_at: { type: string, format: date-time, nullable: true }
+        issued_at: { type: [string, "null"], format: date-time }
         fee_items: { type: array, items: { type: object, additionalProperties: true } }
         installment_policy: { type: object, additionalProperties: true }
     FeesAdminFeeScheduleIssueResult:
@@ -4957,10 +4957,10 @@ components:
         students_promoted: { type: integer }
         students_retained: { type: integer }
         status: { type: string }
-        teacher_approved_by: { type: string, nullable: true }
-        teacher_approved_at: { type: string, format: date-time, nullable: true }
-        head_approved_by: { type: string, nullable: true }
-        head_approved_at: { type: string, format: date-time, nullable: true }
+        teacher_approved_by: { type: [string, "null"] }
+        teacher_approved_at: { type: [string, "null"], format: date-time }
+        head_approved_by: { type: [string, "null"] }
+        head_approved_at: { type: [string, "null"], format: date-time }
         computed_at: { type: string, format: date-time }
     FeesAdminCompetition:
       type: object
@@ -5027,17 +5027,17 @@ components:
         id: { type: string }
         schoolId: { type: string }
         reportType: { type: string }
-        period: { type: string, nullable: true }
+        period: { type: [string, "null"] }
         dataCategories: { type: array, items: { type: string, enum: [enrollment, fees, results, attendance, staff] } }
         requestedBy: { type: string }
-        payloadRef: { type: string, nullable: true }
+        payloadRef: { type: [string, "null"] }
         generatedAt: { type: string, format: date-time }
     FeesSchoolDataExport:
       type: object
       properties:
         schoolId: { type: string }
         sections: { type: array, items: { type: string } }
-        payloadRef: { type: string, nullable: true }
+        payloadRef: { type: [string, "null"] }
         generatedAt: { type: string, format: date-time }
     FeesTriggerExportRequest:
       type: object

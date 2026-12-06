@@ -117,6 +117,56 @@ the first draft of the guard walked straight past 4 such mappings.
 `key: value` pair. Widening the Redocly allowlist toward all 46 contracts remains the separate,
 larger job its own comment describes.
 
+### `nullable` in contracts that declare OpenAPI 3.1 (3 contracts) — FIXED 2026-12-06
+**Status:** Converted to the 3.1 form, and now gated by `scripts/ci/check-openapi-nullable-version.py`.
+
+OpenAPI 3.1 is defined against JSON Schema 2020-12, which has no `nullable` keyword. In a document
+that declares `openapi: 3.1.0`, `{type: string, nullable: true}` is therefore two statements: the
+type is exactly `string`, and the keyword says nothing. A conforming validator reads a
+**non-nullable** field, so the published contract means less than the author wrote. Redocly prints
+the symptom as ``Property `nullable' is not expected here``.
+
+**Measured on `f524dcbb6` on 2026-12-06:** 310 `nullable` keys in 3 of the 46 contracts - `academy`
+(280), `transport` (23), `property` (7) - and every one sits in a file declaring `3.1.0`. The other
+**471 keys, in 19 of the 30 files declaring `3.0.3`, are legal and stay**; all 471 hold scalar
+`true`, and none of them is a field named `nullable`. The defect is the version declaration, not the
+word, which is why the guard reads `openapi:` and compares it as a numeric tuple (`3.10.0` is 3.1+,
+`3.0.9` is not).
+
+**The conversion:** 308 sites became `type: [X, "null"]`. Two could not - `academy`
+`TutorGradeResult.earning` and `transport` `ParcelDetail.courier` were
+`{ allOf: [ { $ref: … } ], nullable: true }`, with no `type` to widen - so they became
+`anyOf: [ { $ref: … }, { type: 'null' } ]`. Those two are the reason this section exists: the first
+pass deleted the keyword and left the field non-nullable, `redocly lint` stayed silent about it, and
+only the migration's leaf-map diff (dropped=310, type_arrays=308, ref_to_anyof=2, other_diffs=0)
+forced every dropped `nullable` to name the leaf that carries the null.
+
+**Proof that nothing else moved:** each contract was canonicalised to a flat leaf map (path ->
+scalar text) and diffed against `f524dcbb6`. Only the three shapes above are allowed; any changed
+description, reordered sibling or lost `$ref` fails the proof. Independently re-checked per site:
+310 dropped `nullable` keys, 310 sites that still carry a `null` member, 0 lost. The 3.0.3
+population was recounted after the change and is still 471.
+
+**Verified with the CLI the pipeline installs** (`@redocly/cli@1.34.24`, uncapped): `academy`
+280 -> 0, `transport` 23 -> 0, `property` 7 -> 0 errors, and all three now report
+`Your API description is valid`. Two tooling facts worth knowing before trusting a Redocly number:
+`ignore:` in `redocly.yaml` does **not** apply when a file is named directly on the command line
+(the pre-fix content still reports its 280 errors at the ignored path), and 1.34.24 writes findings
+to **stderr** while 2.46.0 writes them to stdout - a census that redirects `2>/dev/null` reports a
+clean tree on the older CLI.
+
+**The rule the guard enforces:** a mapping key `nullable` with a scalar value is rejected when the
+document declares 3.1+, and is skipped when the value is a mapping (an author's column called
+`nullable`) or when it sits under `example`, `examples`, `default` or `enum` (sample data, not a
+schema; 18 contracts carry such blocks). An earlier draft skipped a scalar under `properties:`
+instead - measured across all 46 contracts, that clause changed nothing (310 hits with it, 310
+without), so it was dropped rather than kept as an unprovable way to hide a real hit. The
+self-test (`scripts/ci/test-openapi-nullable-version.py`, 24 cases) pairs every rejection with the
+accepted shape, pins the 471-key legal population so a walker that lost every hit cannot pass, and
+was mutation-checked: six mutants of the guard - version rule off, version rule always on,
+sample-data flag off, value-shape rule off, the three pre-fix contracts restored, 287 legal keys
+deleted - each turn at least one case red, with the clean tree green.
+
 ---
 
 ## Operational Guidelines
