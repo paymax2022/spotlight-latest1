@@ -132,7 +132,19 @@ chmod +x "$BIN/supabase" "$BIN/psql"
 printf 'table widgets\ncolumn widgets.label\nindex widgets_label_idx\n' > "$TMP/sents.txt"
 export PATH="$BIN:$PATH"
 export FAKE_LIST_FILE="$TMP/table.txt" FAKE_HIST_COUNT=1 FAKE_SENTS="$TMP/sents.txt"
-DSN='postgres://u:PWDO_NOT_PRINT@db.example:6543/postgres' # trufflehog:ignore
+# A URI-shaped string with a credential is all the redaction tests below need: the
+# password must appear nowhere in the output, and the host must be one nothing can
+# reach, so no refusal can ever talk to a real database. The ignore tag is TruffleHog's
+# own (the secrets-scan lane reports findings with line numbers, and a `trufflehog:ignore`
+# comment on the secret's line suppresses that one finding) — the same idiom
+# internal/app/health_reminder_jobs_live_test.go already uses. It has to be here from the
+# first commit that introduces the literal: the lane scans base..head, so an untagged copy
+# stays a finding for as long as that commit is in the range, and quoting the URI in a
+# commit message adds a second one (TruffleHog scans messages too). Measured with the
+# pinned binary (3.100.1) over this branch's range: the untagged `db.example` form is
+# flagged, adding the tag removes it, and a loopback host is not flagged either way —
+# both guards are in place because either one alone is what silences the lane.
+DSN='postgres://u:PWDO_NOT_PRINT@127.0.0.1:6543/postgres' # trufflehog:ignore
 
 pass=0; fail=0
 ok(){ pass=$((pass+1)); echo "ok   $1"; }
