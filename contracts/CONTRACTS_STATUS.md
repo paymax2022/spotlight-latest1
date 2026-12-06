@@ -167,6 +167,65 @@ was mutation-checked: six mutants of the guard - version rule off, version rule 
 sample-data flag off, value-shape rule off, the three pre-fix contracts restored, 287 legal keys
 deleted - each turn at least one case red, with the clean tree green.
 
+### `const` in contracts that declare OpenAPI 3.0.3 (1 contract) — FIXED 2026-12-06
+**Status:** Rewritten in the declared vocabulary, and now gated by `scripts/ci/check-openapi-const-30.py`.
+
+This is the mirror image of the section above, and it points the other way. OpenAPI 3.0's Schema
+Object is a subset of JSON Schema **Draft 4** plus named additions; `const` arrived in **Draft 6**. So
+in a document declaring `openapi: 3.0.3`:
+
+```yaml
+mode: { type: string, const: human }
+```
+
+constrains nothing - a validator conforming to the version the file states reads *any string*. The
+3.0 spelling of "exactly one value" is a single-member `enum`: `{ type: string, enum: [human] }`,
+which accepts the same set. Redocly prints the symptom as ``Property `const' is not expected here``.
+
+**Measured on the stacked base `f129689af` on 2026-12-06:** **7 `const` keys in the 46 contracts -
+2 illegal, 5 legal.** Both illegal sites are in `academy-assistant.openapi.yaml`, which declares
+3.0.3: `HandoffResponse.mode` (line 458) and `HandoffResponse.offer_handoff` (line 460). The 5 legal
+ones stay where they are: 4 in `crypto-swaps` and 1 in `intake`, both declaring 3.1.0. The census for
+the rest of the Draft-6+/3.1 family inside the 30 3.0.x contracts - `contains`, `propertyNames`,
+`if`/`then`/`else`, `dependentRequired`, `dependentSchemas`, `$defs` - is **zero**, so the guard
+covers this class as it exists rather than speculating about the others.
+
+**The claims were true, only the vocabulary was wrong.** `backend/internal/academy/assistant/service.go:344-346`
+returns `Mode: ModeHuman` and `OfferHandoff: false` unconditionally, and `enum` is already this
+file's idiom two lines below the fix (`Conversation.mode` is `{ type: string, enum: [bot, human] }`).
+So the conversion keeps the assertion and changes the keyword; the parsed result was checked to be
+`{'type': 'string', 'enum': ['human']}` and `{'type': 'boolean', 'enum': [False]}` - a string and a
+boolean, not two strings.
+
+**Verified two ways, at the same lines.** The guard, run against the unconverted tree, reports "2
+`const` keys across 1 contract(s)" at 458 and 460; `@redocly/cli@1.34.24` (the version the pipeline
+pins) independently reports exactly those two errors there, and after the conversion reports **0
+errors** and `Woohoo! Your API description is valid` at exit 0. At `origin/main` the same file shows a
+third error, `Property 'already persisted.' is not expected here` at 419 - that is the flow comma
+class fixed by the section above, which this branch is stacked on.
+
+**The rule the guard enforces, and where it deliberately differs from its twin.** A mapping key
+`const` is rejected when the document declares below 3.1 (numeric tuple, so `3.0.9` is 3.0 and
+`3.10.0` is not); a document with no readable `openapi:` value is not accused, because the guard
+cannot say which vocabulary it chose. **The key's value shape is irrelevant here**, which is the one
+place the two guards part ways: `nullable` is specified as a boolean, so a mapping-valued `nullable`
+is an author's column, but `const` takes *any instance* - `const: [a, b]` and `const: {x: 1}` are the
+keyword with an array or object constant - so skipping non-scalars would be a hole. Importing the
+twin's scalar-only rule is mutant 6 of the census, and it turns precisely those two cases red. The
+two real exclusions are a `const` whose immediate parent key is `properties` (that is a field the
+author named `const`) and any `const` reached through `example`, `examples`, `default` or `enum`
+(sample data); neither hides a hit today - all 7 keys are scalars, none sits under a data word, none
+is named by a `properties` block - and both have a fixture pair that goes red when the clause is
+deleted, which is the standard the nullable arc used to *drop* its one unprovable clause.
+
+The self-test (`scripts/ci/test-openapi-const-30.py`, 26 cases) pairs every rejection with the
+accepted opposite, carries the real pre-fix `HandoffResponse` block verbatim (and cross-checks it
+against `origin/main` so the excerpt cannot silently drift), pins the 5-key legal population, and was
+mutation-checked: seven mutants - conversion reverted, version rule off, version rule always on,
+sample-data flag off, field-name rule off, scalar-only value rule added, the 5 legal keys deleted -
+each turn at least one case red, with the clean copy green (`15/26` to `25/26` passed across the
+mutants).
+
 ---
 
 ## Operational Guidelines

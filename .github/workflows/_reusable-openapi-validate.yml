@@ -82,8 +82,13 @@ jobs:
           # files), 17 path-parameters-defined (invest alone), 2 no-empty-servers
           # (fractionalre, stays-admin) and 2 struct errors that are `const` used inside a
           # 3.0.3 document (academy-assistant:458,460 - the mirror image of the nullable
-          # class, and not yet gated). academy/transport/property are now clean at this
-          # same CLI. The YAML well-formedness step above is what genuinely covers all 46.
+          # class). Measured again on the same CLI after that class was rewritten as
+          # single-member enums: 11 of 46 fail, 49 errors, and academy-assistant reports 0.
+          # The remaining 49 are three rules, not 49 defects of equal shape - see the
+          # guards in scripts/ci/check-openapi-*.py, which now cover the flow-comma, the
+          # 3.1 `nullable` and the 3.0 `const` classes, and nothing else on this list.
+          # academy/transport/property are clean at this same CLI. The YAML well-formedness
+          # step above is what genuinely covers all 46.
           # Two things make a Redocly number easy to misread: `ignore:` in redocly.yaml does
           # not apply to a file named directly on the command line, and 1.34.24 writes its
           # findings to stderr while 2.x writes them to stdout.
