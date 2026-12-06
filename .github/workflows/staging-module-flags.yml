@@ -156,6 +156,26 @@ jobs:
           # FEATURE_HEALTH_ENABLED. Bills is the bill-payment surface (the registry
           # key utilityPayments gates the tile, this flag gates the routes), and
           # maps is the address autocomplete the restaurant create-store form uses.
+          #
+          # Three names in this list were the web BFF's, not the backend's, and a
+          # raw `os.Getenv(envFlag) == "true"` read cannot tell the difference: the
+          # write lands, the read-back step confirms the exact string it just
+          # wrote, and the module stays disabled anyway. They are now the Go names
+          # (backend/internal/config/config.go), which is also what the registry's
+          # kill-switch column was corrected to in
+          # supabase/migrations/20270320000000_fix_module_env_flag_drift.sql:
+          #   FEATURE_ASSOCIATION_ENABLED -> FEATURE_ASSOCIATIONS_ENABLED
+          #   FEATURE_KYC_ENABLED         -> FEATURE_KYC_VERIFY_ENABLED
+          #   FEATURE_UTILITY_PAYMENTS_ENABLED -> dropped; the utilityPayments
+          #     module's Go mount is FEATURE_UTILITY_BILLS_ENABLED, written below.
+          # The first two are live on the staging backend already (set in the
+          # dashboard, never here), so this is a no-op against today's service and
+          # only stops a reprovision from losing associations and KYC review. The
+          # BFF reads the old singular names, and its own service already carries
+          # them, so nothing on the web plane changes either.
+          # backend/internal/modules/workflow_envflag_contract_test.go fails CI if
+          # a lane writes a name the target service does not read; do not put a
+          # comment inside this backslash-continued argument list.
           railway variable set \
             APP_ENV=staging \
             FEATURE_WALLET_ENABLED=true \
@@ -163,7 +183,7 @@ jobs:
             FEATURE_VIRTUAL_ACCOUNTS_ENABLED=true \
             FEATURE_FX_ENABLED=true \
             FEATURE_SAVINGS_ENABLED=true \
-            FEATURE_KYC_ENABLED=true \
+            FEATURE_KYC_VERIFY_ENABLED=true \
             FEATURE_REFERRALS_ENABLED=true \
             FEATURE_REFERRAL_REWARDS_ENABLED=true \
             FEATURE_COMMISSION_ENABLED=true \
@@ -182,13 +202,12 @@ jobs:
             FEATURE_ESTATE_ENABLED=true \
             FEATURE_REALTOR_ENABLED=true \
             FEATURE_CROWDFUNDING_ENABLED=true \
-            FEATURE_ASSOCIATION_ENABLED=true \
+            FEATURE_ASSOCIATIONS_ENABLED=true \
             FEATURE_GROUPS_ENABLED=true \
             FEATURE_EVENTS_ENABLED=true \
             FEATURE_CREATORS_ENABLED=true \
             FEATURE_DISPUTES_ENABLED=true \
             FEATURE_RATINGS_ENABLED=true \
-            FEATURE_UTILITY_PAYMENTS_ENABLED=true \
             FEATURE_UTILITY_BILLS_ENABLED=true \
             FEATURE_MAPS_ENABLED=true \
             FEATURE_HEALTH_LAB_ENABLED=true \
