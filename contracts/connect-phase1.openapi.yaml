@@ -35,7 +35,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         user_id: { type: string, format: uuid }
-        handle: { type: string, description: Profile display name, or "user <first 8 of id>" when the user has no profile }
+        handle: { type: string, description: 'Profile display name, or "user <first 8 of id>" when the user has no profile' }
         doc_type: { type: string, enum: [selfie_liveness, national_id, passport, drivers_license, bvn, nin] }
         badge_target: { type: string, enum: [unverified, selfie, bvn, nin, id, full] }
         state: { type: string, enum: [pending, approved, rejected, resubmit] }
@@ -188,7 +188,7 @@ paths:
         content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string } } } } }
       responses:
         '200': { description: Verified — returns updated OnboardingStatus }
-        '400': { description: invalid/expired code, or no pending phone }
+        '400': { description: "invalid/expired code, or no pending phone" }
         '429': { description: too many attempts }
         '503': { description: phone verification not configured }
 
@@ -378,7 +378,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'OK: {success, data: UserDetail}' }
-        '404': { description: not found, or not a uuid }
+        '404': { description: "not found, or not a uuid" }
   /dashboard#admin:
     get:
       summary: 'Admin: operations dashboard (read-only, RBAC connect.cases.view)'
@@ -457,7 +457,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'OK: {success, data: ContestDetail}' }
-        '404': { description: not found, or not a uuid }
+        '404': { description: "not found, or not a uuid" }
   /identity#admin:
     get:
       summary: 'Admin: verification review queue (read-only, RBAC connect.verification.view)'

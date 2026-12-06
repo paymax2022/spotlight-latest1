@@ -64,6 +64,8 @@ All other `.openapi.yaml` files in `/contracts/` are NOT validated by Redocly an
    - Descriptions containing commas, colons, or arrows (→) are not quoted in flow-style objects
    - Example: `{ description: Not an estate admin, or content type/size rejected }` should be `{ description: "Not an estate admin, or content type/size rejected" }`
    - These cause YAML parser to treat description fragments as separate keys
+   - STATUS 2026-12-06: `openapi.yaml` is quoted clean. The class was never confined to it -
+     see "Flow descriptions split at a comma" below, which is now fixed and gated.
 
 2. **Missing path parameter definition** (1 occurrence)
    - Path `/mobility/scheduled/{id}/cancel` is missing the `{id}` parameter in the operation definition
@@ -79,6 +81,41 @@ All other `.openapi.yaml` files in `/contracts/` are NOT validated by Redocly an
 5. Once fixed, merge openapi.yaml refactoring into the main fintech API contract
 
 **Note:** The other 4 authoritative contracts (voting, estate, restaurant, doctor) already pass full Redocly validation with zero errors.
+
+### Flow descriptions split at a comma (22 contracts) — FIXED 2026-12-06
+**Status:** Closed by quoting, and now gated by `scripts/ci/check-openapi-flow-descriptions.py`.
+
+A comma inside an unquoted value in a **flow-style** mapping is an entry separator, so this:
+
+```yaml
+'403': { description: PIN invalid, tier limit exceeded, or feature disabled }
+```
+
+parses as three entries - `description: "PIN invalid"` plus the two bare keys `tier limit
+exceeded` and `or feature disabled`, each with a null value. `yaml.safe_load` reports success.
+The published spec therefore carries a truncated description and two invented properties, which
+is what Redocly prints as ``Property `or feature disabled' is not expected here``.
+
+**Measured at main `1c7e098a3` on 2026-12-06:** 81 damaged flow mappings, 132 invented property
+keys, 22 files, worst first: academy (13), health-vet-owner (10), transport (7), invest (6),
+crypto-swaps (6), transfers (5). Zero of those 22 files are in the Redocly allowlist in
+`.github/workflows/_reusable-openapi-validate.yml`, which is why this repository's
+`openapi (validate all contracts)` lane was green while the publishing repository's copy of that
+lane - it lints `contracts/*.yaml` with no allowlist - was red on every sync.
+
+**Why the two existing passes missed it:** well-formedness (`yaml.safe_load` over all 46 files)
+proves a file parses, never that the parse is the intent; and the structural pass reads a
+6-file allowlist chosen when those files were the authoritative ones.
+
+**The rule the guard enforces:** every entry of a flow mapping must have a value. A valueless
+entry is a token that a stray comma turned into a property. This is deliberately not "a key
+containing a space" - `BNPL`, `catalog` and `in kobo` are the same damage and have no space, and
+the first draft of the guard walked straight past 4 such mappings.
+
+**Scope note:** the guard catches the comma-split class only. It does not make the 22 files pass
+`redocly lint`, and it does not cover the rare case where the split tail happens to look like a
+`key: value` pair. Widening the Redocly allowlist toward all 46 contracts remains the separate,
+larger job its own comment describes.
 
 ---
 

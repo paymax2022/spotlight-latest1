@@ -16,7 +16,7 @@ paths:
           name: status
           schema: { type: string, enum: [pending, in_progress, submitted, approved, rejected, needs_changes] }
       responses:
-        '200': { description: Queue, oldest submission first (max 200) }
+        '200': { description: "Queue, oldest submission first (max 200)" }
         '400': { description: Unknown status filter }
   /api/stays/admin/hoteliers/{propertyId}/kyb/decision:
     post:

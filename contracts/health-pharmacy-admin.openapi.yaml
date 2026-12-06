@@ -15,7 +15,7 @@ paths:
       summary: PHARMACY provider applications with credential docs (RBAC health.admin.providers)
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [draft, submitted, under_review, needs_info, approved, suspended, rejected] } }
-        - { name: q, in: query, schema: { type: string }, description: Name, id, or credential reference }
+        - { name: q, in: query, schema: { type: string }, description: "Name, id, or credential reference" }
       responses:
         '200': { $ref: '#/components/responses/DataList' }
         '400': { description: Unknown status }

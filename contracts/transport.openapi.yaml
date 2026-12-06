@@ -180,7 +180,7 @@ components:
         status: { type: string, example: cancelled }
         tickets_total: { type: integer }
         refunded: { type: integer }
-        pending: { type: integer, description: Cancelled, refund still to be (re)tried }
+        pending: { type: integer, description: "Cancelled, refund still to be (re)tried" }
         failed: { type: integer }
         manual_required: { type: integer, description: Already paid out to the operator - refund must be handled by support/ops }
         complete: { type: boolean, description: true when no ticket is left pending/failed (manual_required counts as handled-by-ops) }
@@ -261,8 +261,8 @@ components:
         proofUrl: { type: string, nullable: true }
         distanceM: { type: integer, nullable: true }
         createdAt: { type: string, format: date-time }
-        pickupPin: { type: string, description: Sender only, while live }
-        dropoffPin: { type: string, description: Sender only, while live }
+        pickupPin: { type: string, description: "Sender only, while live" }
+        dropoffPin: { type: string, description: "Sender only, while live" }
         receiverNotifiedAt:
           type: string
           format: date-time
@@ -961,7 +961,7 @@ paths:
                 reason: { type: string, minLength: 1, maxLength: 500 }
       responses:
         '200': { description: 'Cleared: { ok, cleared: { failedCount, hardLocked } }' }
-        '400': { description: Invalid entity_type / purpose, or missing reason }
+        '400': { description: "Invalid entity_type / purpose, or missing reason" }
         '403': { description: Missing mobility.manage }
         '404': { description: No wrong-PIN record for that hand-off }
   /admin/transport/reports/summary:
@@ -1524,7 +1524,7 @@ paths:
         '401': { description: Not authenticated }
         '402': { description: Insufficient balance }
         '403': { description: Tier / spending limit gate }
-        '409': { description: SEAT_TAKEN (another active ticket holds the seat), INVALID_STATE (schedule closed / departure too close / provider not bookable), or IDEMPOTENCY_KEY_CONFLICT (key already used for a different booking) }
+        '409': { description: "SEAT_TAKEN (another active ticket holds the seat), INVALID_STATE (schedule closed / departure too close / provider not bookable), or IDEMPOTENCY_KEY_CONFLICT (key already used for a different booking)" }
         '422': { description: INVALID_SEAT or FARE_NOT_APPROVED }
   /mobility/bus/tickets:
     get:
@@ -2072,7 +2072,7 @@ paths:
                       reference: { type: string, description: 'moversorder-<Idempotency-Key>' }
                       authorizationUrl: { type: string, description: Empty when status is not pending }
                       accessCode: { type: string }
-                      amountKobo: { type: integer, format: int64, description: The accepted bid, read server-side, in kobo }
+                      amountKobo: { type: integer, format: int64, description: "The accepted bid, read server-side, in kobo" }
                       status: { type: string, enum: [pending, processing, confirmed, amount_mismatch, order_failed, refunding, refunded] }
         '400': { description: 'invalid_input (job_id/bid_id missing), idempotency_key_required or invalid_idempotency_key' }
         '401': { description: Not authenticated }
@@ -2330,7 +2330,7 @@ paths:
                   parcelId: { type: string }
                   podStatus: { type: string, enum: [approved, rejected] }
                   replayed: { type: boolean }
-        '400': { description: Invalid decision, or rejection without a reason }
+        '400': { description: "Invalid decision, or rejection without a reason" }
         '403': { description: Missing mobility.parcel.manage }
         '404': { description: Parcel not found }
         '409': { description: Parcel has no proof of delivery }

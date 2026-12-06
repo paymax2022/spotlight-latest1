@@ -43,7 +43,7 @@ paths:
         '201': { description: Booked, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
         '400': { description: Validation or missing Idempotency-Key }
         '403': { description: Tier / daily limit refusal }
-        '422': { description: The vet does not offer this visit type, the slot is taken, or funds are insufficient }
+        '422': { description: "The vet does not offer this visit type, the slot is taken, or funds are insufficient" }
         '503': { description: Escrow tier gate not wired }
   /appointments/{id}:
     get:
@@ -52,7 +52,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200': { description: Appointment, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
-        '404': { description: Not found, or not yours }
+        '404': { description: "Not found, or not yours" }
   /appointments/{id}/cancel:
     post:
       summary: Cancel and refund the held payment
@@ -64,7 +64,7 @@ paths:
             schema: { type: object, properties: { reason: { type: string } } }
       responses:
         '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
-        '404': { description: Not found, or not yours }
+        '404': { description: "Not found, or not yours" }
         '409': { description: Cannot be cancelled in this state }
   /appointments/{id}/reschedule:
     post:
@@ -88,7 +88,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200': { description: Tracking, content: { application/json: { schema: { $ref: '#/components/schemas/HomeVisitTracking' } } } }
-        '404': { description: Not found, not yours, or not a home visit }
+        '404': { description: "Not found, not yours, or not a home visit" }
   /pets/{id}/records:
     get:
       summary: Pet health timeline (vault records, consult notes, prescriptions, vaccinations given)
@@ -113,7 +113,7 @@ paths:
             schema: { type: object, required: [dueAt], properties: { dueAt: { type: string, format: date-time } } }
       responses:
         '200': { description: Scheduled, content: { application/json: { schema: { $ref: '#/components/schemas/Vaccination' } } } }
-        '404': { description: Not found, not yours, or already given }
+        '404': { description: "Not found, not yours, or already given" }
         '422': { description: Date must be in the future }
   /vets/{id}/reviews:
     get:
@@ -146,7 +146,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200': { description: Consult, content: { application/json: { schema: { $ref: '#/components/schemas/Consult' } } } }
-        '404': { description: Not found, or not yours }
+        '404': { description: "Not found, or not yours" }
   /consults/{id}/messages:
     post:
       summary: Post a chat message (owner or vet) while the appointment is live
@@ -165,7 +165,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200': { description: Summary, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultSummary' } } } }
-        '404': { description: Not found, not completed, or not yours }
+        '404': { description: "Not found, not completed, or not yours" }
   /prescriptions:
     get:
       summary: The caller's pets' e-prescriptions
@@ -178,7 +178,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200': { description: Prescription, content: { application/json: { schema: { $ref: '#/components/schemas/Prescription' } } } }
-        '404': { description: Not found, or not yours }
+        '404': { description: "Not found, or not yours" }
   /prescriptions/{id}/send-to-pharmacy:
     post:
       summary: Hand an ISSUED e-prescription to a pharmacy (rx engine; dispense-once). No money moves
@@ -210,7 +210,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200': { description: Requested, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean } } } } } }
-        '409': { description: Not dispensed yet, or no refills remain }
+        '409': { description: "Not dispensed yet, or no refills remain" }
   /emergency:
     get:
       summary: Verified in-person (home/clinic) vets, nearest first when lat/lng given
@@ -236,7 +236,7 @@ paths:
                 note: { type: string, maxLength: 1000 }
       responses:
         '201': { description: Requested, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, labOrderId: { type: string, format: uuid } } } } } }
-        '400': { description: Bad appointmentId, petId mismatch, or test list/note out of range }
+        '400': { description: "Bad appointmentId, petId mismatch, or test list/note out of range" }
         '401': { description: Not authenticated }
         '404': { description: Not the caller's appointment }
         '409': { description: Appointment not confirmed yet }
