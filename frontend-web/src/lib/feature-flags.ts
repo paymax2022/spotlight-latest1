@@ -191,10 +191,14 @@ export const featureFlags = {
   crowdfunding: () => envFlag('FEATURE_CROWDFUNDING_ENABLED'),
 
   /** Card/bank-transfer campaign contributions (issue #5). Mirrors the Go backend's
-   * FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED: Go 404s its two routes when that
-   * flag is off, so this gate exists to answer 503 and to hide the option, not to
-   * protect the money. The rail never debits a wallet, so the KYC-tier gate does not
-   * apply — the rule that rejected FEATURE_CHECKOUT_TOPUP_TIER0 (ADR-042/043). */
+   * FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED, which gates NEW checkouts only:
+   * Go keeps both routes mounted whenever it has a Paystack client and answers the
+   * initiate call 404 checkout_disabled, while the status read and the cfcontrib-
+   * webhook confirmer stay live so a capture made before a flip-off can still be read
+   * and confirmed. So this gate is a shape guarantee (a clean 503 instead of a proxied
+   * 404) and the place the option is hidden — not the money gate. The rail never debits
+   * a wallet, so the KYC-tier gate does not apply — the rule that rejected
+   * FEATURE_CHECKOUT_TOPUP_TIER0 (ADR-042/043). */
   crowdfundingPaystackCheckout: () => envFlag('FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED'),
 
   /** P3 Lane F — Restaurant and food delivery with rider dispatch */
