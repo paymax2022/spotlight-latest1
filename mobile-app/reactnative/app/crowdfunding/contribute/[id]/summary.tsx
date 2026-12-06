@@ -14,7 +14,7 @@ import StateView from '@/components/StateView';
 import { useCampaign, useInitiateContribution } from '@/features/crowdfunding/hooks/useCrowdfunding';
 import { PAYMENT_METHODS } from '@/features/crowdfunding/constants/crowdfunding.constants';
 import { computeFees, formatNaira } from '@/features/crowdfunding/utils/crowdfundingFormatters';
-import { generateIdempotencyKey } from '@/utils/idempotency';
+import { generateIdempotencyKey, newContributionIdempotencyKey } from '@/utils/idempotency';
 import type { PaymentMethod, ContributionDraft, InitiateContributionResult } from '@/features/crowdfunding/types/crowdfunding.types';
 import { usePurchasePayment, PaymentSheet, useGatewayCheckout } from '@/features/payments';
 import { initiateContributionPaystack } from '@/features/crowdfunding/api/crowdfunding.api';
@@ -75,7 +75,7 @@ export default function ContributeSummaryScreen() {
             amountKobo: fees.totalKobo,
             // One key per attempt is safe here: the server derives the reference
             // from it, and a fresh checkout is a new intent.
-            idempotencyKey: generateIdempotencyKey(),
+            idempotencyKey: newContributionIdempotencyKey(),
             // Only set on the retry after the server answered email_required;
             // otherwise it uses the email the account registered with.
             email,

@@ -25,9 +25,9 @@ import {
   contributionStatusPath,
   normalizeContributionStatus,
 } from '@/features/crowdfunding/api/cardCheckout';
-// The app's real key mint, so the server-contract assertion below tests the value
-// that is actually sent rather than a hand-written stand-in.
-import { generateIdempotencyKey } from '@/utils/idempotency';
+// The app's real key mints, so the server-contract assertions below test the values
+// that are actually sent rather than a hand-written stand-in.
+import { generateIdempotencyKey, newContributionIdempotencyKey } from '@/utils/idempotency';
 
 const CAMPAIGN = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
@@ -78,7 +78,7 @@ test('initiate path is the campaign-scoped BFF route the proxy exports', () => {
 });
 
 test('status path mirrors Go\'s GET /contributions/paystack/:reference/status', () => {
-  const ref = `${CF_REFERENCE_PREFIX}idem_1700000000000_abc123de`;
+  const ref = `${CF_REFERENCE_PREFIX}crowdfunding-contribute-1700000000000-abc123de`;
   assert.equal(contributionStatusPath(ref), `/api/v1/crowdfunding/contributions/paystack/${ref}/status`);
   assert.throws(() => contributionStatusPath('bad reference!'), /reference/);
   assert.throws(() => contributionStatusPath('a'.repeat(121)), /reference/);
@@ -93,11 +93,61 @@ test('the reference prefix is the webhook routing key, so it must match the serv
 });
 
 test('the keys and references the app actually mints satisfy both server regexes', () => {
-  const key = generateIdempotencyKey();
+  const key = newContributionIdempotencyKey();
   assert.match(key, CF_KEY_RE);
   const ref = CF_REFERENCE_PREFIX + key;
   assert.ok(ref.length <= 120, `reference too long for the status proxy: ${ref.length}`);
   assert.match(ref, CF_REFERENCE_RE);
+});
+
+// Paystack's own rule for a transaction reference: "Only -, ., = and alphanumeric
+// characters are allowed" (https://paystack.com/docs/api/errors/transaction).
+// Written here as an INDEPENDENT literal, not derived from CF_KEY_RE, so the two
+// can disagree and the test says which one is wrong — the same reason
+// backend/internal/restaurant/paystackcheckout/reference_test.go:14 repeats it.
+const paystackSafeRef = /^[A-Za-z0-9.=-]+$/;
+
+test('the card rail mints a key Paystack accepts as a transaction reference', () => {
+  // The server derives reference = 'cfcontrib-' + key and hands it straight to
+  // initialize_transaction, so a character outside the gateway allowlist is not a
+  // cosmetic issue: Paystack refuses the whole charge with "Invalid character in
+  // transaction reference" and the donor cannot pay by card at all.
+  const key = newContributionIdempotencyKey();
+  assert.match(key, paystackSafeRef, `card-rail key ${key} uses a character Paystack rejects`);
+  assert.match(CF_REFERENCE_PREFIX + key, paystackSafeRef);
+  assert.match(key, /^[a-z0-9-]+$/, 'a plain lowercase form keeps the reference URL-safe without encoding');
+});
+
+test('the generic underscore mint is NOT legal on the card rail', () => {
+  // generateIdempotencyKey() predates the card rails and emits "idem_<ms>_<base36>".
+  // It stays correct for wallet/ledger mutations (no gateway reference is derived
+  // from it), but this file's regexes guard the CARD rail, so they must refuse it —
+  // otherwise summary.tsx could be "simplified" back to the generic helper and the
+  // checkout would fail at Paystack instead of here.
+  const generic = generateIdempotencyKey();
+  assert.match(generic, /^idem_\d+_[a-z0-9]+$/, 'the generic mint is the underscore form');
+  assert.doesNotMatch(generic, paystackSafeRef, 'the gateway would refuse this reference');
+  assert.doesNotMatch(generic, CF_KEY_RE, 'CF_KEY_RE must not admit it');
+  assert.doesNotMatch(CF_REFERENCE_PREFIX + generic, CF_REFERENCE_RE, 'the status proxy must not admit it');
+});
+
+test('the card branch mints the gateway-safe key, not the generic underscore one', () => {
+  // Scoped to the card branch on purpose: generateIdempotencyKey() legitimately
+  // still appears once in this screen (the WALLET rail below it), so a whole-file
+  // `includes` check would prove nothing either way.
+  const screen = readSource('../../../app/crowdfunding/contribute/[id]/summary.tsx');
+  const walletAt = screen.indexOf('checkout.start({');
+  const card = screen.slice(screen.indexOf('paystackCheckout.start({'), walletAt);
+  assert.ok(card.length > 40, 'the card branch must exist for this to test anything');
+  assert.ok(
+    card.includes('idempotencyKey: newContributionIdempotencyKey()'),
+    'the card rail must mint the hyphen key — the generic one is refused by Paystack',
+  );
+  assert.ok(!card.includes('generateIdempotencyKey()'), 'the underscore mint must not reach a card charge');
+  assert.ok(
+    screen.slice(walletAt).includes('idempotencyKey: generateIdempotencyKey()'),
+    'the wallet rail keeps its own key helper — no gateway reference comes from it',
+  );
 });
 
 test('the resolver route carries the campaign so confirmation can land on the receipt', () => {

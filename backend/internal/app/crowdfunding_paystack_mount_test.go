@@ -46,7 +46,7 @@ func TestMountCrowdfundingContributionCheckoutAttachesBothExternalSeams(t *testi
 	h := webhooks.NewPaystackHandler(nil, nil, nil, nil)
 	svc := paystackcheckout.NewService(nil, nil, nil)
 
-	mountCrowdfundingContributionCheckout(group, h, svc, &recordingAuditor{})
+	mountCrowdfundingContributionCheckout(group, h, svc, &recordingAuditor{}, true)
 
 	const initiate = "/api/finance/crowdfunding/campaigns/0f0e0d0c-0b0a-4908-8706-050403020100/contribute/paystack/initiate"
 	rec := httptest.NewRecorder()
@@ -74,6 +74,6 @@ func TestMountCrowdfundingContributionCheckoutAttachesBothExternalSeams(t *testi
 	// handler only exists when a Paystack client does), a nil service nothing to
 	// mount at all. None of them may panic — this runs during route registration, so
 	// a panic here is every finance route down, not just this rail's.
-	mountCrowdfundingContributionCheckout(nil, nil, paystackcheckout.NewService(nil, nil, nil), nil)
-	mountCrowdfundingContributionCheckout(group, h, nil, nil)
+	mountCrowdfundingContributionCheckout(nil, nil, paystackcheckout.NewService(nil, nil, nil), nil, true)
+	mountCrowdfundingContributionCheckout(group, h, nil, nil, true)
 }

@@ -11369,9 +11369,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContributionCheckout' }
-        '400': { description: 'invalid_input (amount_kobo absent or below the ₦1 floor) / invalid_amount (the validated quote is below the floor) / idempotency_key_required (no Idempotency-Key header and no body field) / missing_campaign' }
+        '400': { description: 'invalid_input (amount_kobo absent or below the ₦1 floor) / invalid_amount (the validated quote is below the floor) / idempotency_key_required (no Idempotency-Key header and no body field) / invalid_idempotency_key (the key cannot become a legal Paystack transaction reference: the server accepts letters, digits and hyphen up to 110 characters, because the gateway allowlist is "- . = and alphanumeric" and underscores are refused outright) / missing_campaign' }
         '401': { description: unauthenticated }
-        '404': { description: campaign_not_found }
+        '404': { description: 'campaign_not_found / checkout_disabled — FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED is off, so no NEW checkout is opened. The status route below deliberately stays mounted: money captured before the flip must remain readable and confirmable' }
         '409': { description: 'idempotency_key_conflict (also carried as a machine "code") — the key already funds a different contribution, or belongs to another contributor; campaign_rejected — campaign_paused / campaign_not_accepting / campaign_not_reviewed / campaign_deadline, the SAME 409 the wallet-funded POST …/contribute returns for these states' }
         '422': { description: 'email_required — neither the account address nor the supplied email is billable (the shared billing-email rule); the refusal happens before any quote, intent row, or gateway call' }
         '500': { description: 'internal — an unrecognised fault; nothing is booked and no upstream text is returned to the payer' }
@@ -11395,16 +11395,20 @@ paths:
         - { name: reference, in: path, required: true, schema: { type: string }, description: The Paystack reference returned by the initiate call (cfcontrib-prefixed). }
       responses:
         '200':
-          description: Current checkout state.
+          description: >
+            Current checkout state. A self-heal that had to give the money back is
+            reported HERE, as a status value, not as an error code: amount_mismatch,
+            order_failed and refunded all answer 200, because the caller needs the state
+            and a red error on this poll would oscillate with pending on every retry.
+            "Not paid yet" and "Paystack could not be reached" are likewise 200 with
+            status pending — the poll is the retry, not the failure.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContributionCheckoutStatus' }
         '401': { description: unauthenticated }
-        '404': { description: 'unknown_reference — also returned for a reference owned by another contributor' }
-        '409': { description: 'charge_not_successful / amount_mismatch — the charge verified for an amount other than the frozen quote; the refund is issued before this is returned. campaign_rejected covers a self-heal whose booking step hit a campaign gate (paused / not accepting / not reviewed / past deadline): the charge is refunded first, then refused here' }
-        '500': { description: 'internal — an unrecognised fault while self-healing; the intent keeps its previous status so the next poll or webhook retries' }
-        '502': { description: 'gateway_unavailable — Paystack refused to open a session during a self-heal step that needed it' }
-        '503': { description: 'verify_unavailable — Paystack could not be reached at all. A plain "not paid yet" poll is NOT an error: it answers 200 with status pending' }
+        '404': { description: 'unknown_reference — also returned for a reference owned by another contributor, so the route cannot enumerate references. Turning FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED off does NOT unmount this route: the flag refuses new checkouts only, precisely so a payer keeps a way to read a capture that already happened' }
+        '409': { description: 'double fault only — the self-heal refused (amount_mismatch / campaign_rejected / an idempotency conflict from the booking step) AND the row re-read that would normally report it as a 200 status also failed. The ordinary version of every one of those outcomes is the 200 described above' }
+        '500': { description: 'internal — an unrecognised fault while self-healing, or the intent store could not be read at all; the intent keeps its previous status so the next poll or webhook retries' }
 
   /crowdfunding/campaigns/{id}/broadcast:
     post:

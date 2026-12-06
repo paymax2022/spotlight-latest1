@@ -377,6 +377,8 @@ func TestFail_MapsSentinelsOntoTheContractedStatuses(t *testing.T) {
 		{crowdfunding.ErrCampaignDeadline, http.StatusConflict, "", ""},
 		{ErrVerifyUnavailable, http.StatusServiceUnavailable, "verify_unavailable", ""},
 		{ErrGatewayUnavailable, http.StatusBadGateway, "gateway_unavailable", ""},
+		{ErrInvalidIdempotencyKey, http.StatusBadRequest, "invalid_idempotency_key", ""},
+		{ErrCheckoutDisabled, http.StatusNotFound, "checkout_disabled", ""},
 		{fmt.Errorf("wrapped: %w", ErrAmountMismatch), http.StatusConflict, "amount_mismatch", ""},
 	}
 	for _, tc := range cases {

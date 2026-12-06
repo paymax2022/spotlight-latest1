@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -452,6 +453,41 @@ func TestInitiateCheckout_ReplayReusesFrozenAmount(t *testing.T) {
 	}
 }
 
+func TestInitiateCheckout_ReplayOnAnotherCampaignConflicts(t *testing.T) {
+	gw := &fakeGateway{}
+	ctr := &fakeContributor{quoteAmount: 50_000}
+	svc, intents := newSvc(gw, ctr)
+
+	req := sampleReq("idem-cross-campaign")
+	first, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1", req, "a@b.com", "")
+	if err != nil {
+		t.Fatalf("first initiate: %v", err)
+	}
+
+	// Same payer, same key, DIFFERENT campaign — the client's "reset the draft but
+	// reuse the in-flight key" bug, or a hand-built request. The frozen row belongs
+	// to camp-1: adopting its reference while answering with campaignID would send the
+	// payer to a checkout whose money lands in camp-1 (booking reads rec.CampaignID at
+	// service.go:226) under a receipt naming camp-2. Amount edits are deliberately
+	// frozen (see TestInitiateCheckout_ReplayReusesFrozenAmount) because the payer
+	// chose that number; the BENEFICIARY is not a number to freeze.
+	second, err := svc.InitiateCheckout(context.Background(), "camp-2", "user-1", req, "a@b.com", "")
+	if !errors.Is(err, ErrIdempotencyKeyConflict) {
+		t.Fatalf("err = %v, want ErrIdempotencyKeyConflict — a key is scoped to one campaign", err)
+	}
+	if second != nil {
+		t.Errorf("a conflicted replay returned %+v, want no intent", second)
+	}
+	// Nothing may be quoted to the gateway for the rejected campaign, and the first
+	// row must be untouched.
+	if len(gw.initCalls) != 1 {
+		t.Errorf("gateway opened %d sessions, want 1 — the conflict must be caught before InitializePayment", len(gw.initCalls))
+	}
+	if got := intents.byRef[first.Reference].CampaignID; got != "camp-1" {
+		t.Errorf("stored intent campaign = %q, want camp-1", got)
+	}
+}
+
 // ── OnChargeSuccess ──────────────────────────────────────────────────────
 
 func TestOnChargeSuccess_BooksContributionAndConfirms(t *testing.T) {
@@ -582,6 +618,52 @@ func TestOnChargeSuccess_NonSuccessStatusMovesNothing(t *testing.T) {
 	}
 	if s := intents.status(t, intent.Reference); s != "pending" {
 		t.Errorf("intent status = %s, want pending", s)
+	}
+}
+
+// TestOnChargeSuccess_AcceptsTheGatewayStatusInAnyCase: paystack passes
+// data.status through untouched (internal/provider/paystack/paystack.go:108 does no
+// normalization), and the sibling top5events rail already compares with
+// strings.EqualFold (top5events/card_checkout.go:433). A case-sensitive != "success"
+// folds a COMPLETED charge into ErrChargeNotSuccessful: the card is captured, the
+// intent stays 'pending', and nothing books it. Refusing is only safe for statuses the
+// money has not arrived on, so the comparison must be case-insensitive while
+// 'failed'/'pending' keep refusing.
+func TestOnChargeSuccess_AcceptsTheGatewayStatusInAnyCase(t *testing.T) {
+	gw := &fakeGateway{verifyStatus: &provider.PaymentStatus{Status: "SUCCESS", AmountKobo: 50_000}}
+	ctr := &fakeContributor{quoteAmount: 50_000, booked: &crowdfunding.Contribution{ID: "contrib-upper", AmountKobo: 50_000, Status: "released"}}
+	svc, intents := newSvc(gw, ctr)
+
+	intent, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1", sampleReq("idem-upper"), "a@b.com", "")
+	if err != nil {
+		t.Fatalf("initiate: %v", err)
+	}
+	if _, err := svc.OnChargeSuccess(context.Background(), intent.Reference, "gw"); err != nil {
+		t.Fatalf("OnChargeSuccess(err = %v) — an uppercase success must book, not strand a captured charge in pending", err)
+	}
+	if ctr.bookCount() != 1 {
+		t.Errorf("booked %d times, want 1", ctr.bookCount())
+	}
+	if s := intents.status(t, intent.Reference); s != statusConfirmed {
+		t.Errorf("intent status = %q, want %q", s, statusConfirmed)
+	}
+
+	// The other half of the guard: a not-yet-paid charge in ANY case stays refused,
+	// so this is a case fix and not a "treat everything as success" fix.
+	for _, notYet := range []string{"FAILED", "Pending", "Abandoned", ""} {
+		gw2 := &fakeGateway{verifyStatus: &provider.PaymentStatus{Status: notYet, AmountKobo: 50_000}}
+		ctr2 := &fakeContributor{quoteAmount: 50_000}
+		svc2, _ := newSvc(gw2, ctr2)
+		in2, err := svc2.InitiateCheckout(context.Background(), "camp-1", "user-1", sampleReq("idem-upper-"+notYet), "a@b.com", "")
+		if err != nil {
+			t.Fatalf("initiate %q: %v", notYet, err)
+		}
+		if _, err := svc2.OnChargeSuccess(context.Background(), in2.Reference, "gw"); !errors.Is(err, ErrChargeNotSuccessful) {
+			t.Errorf("status %q err = %v, want ErrChargeNotSuccessful", notYet, err)
+		}
+		if ctr2.bookCount() != 0 {
+			t.Errorf("status %q booked %d times, want 0", notYet, ctr2.bookCount())
+		}
 	}
 }
 
@@ -893,5 +975,161 @@ func TestReferenceFor_StablePerKeyAndPaystackSafe(t *testing.T) {
 		if strings.Contains(a, bad) {
 			t.Errorf("reference %q contains %q, which Paystack refuses in a transaction reference", a, bad)
 		}
+	}
+}
+
+// ── gateway reference charset (issue #5 review, M5) ──────────────────────
+
+// paystackSafeRef is written HERE, independently of the production guard, because a
+// test that imports the regexp it is meant to check proves nothing. Same literal as
+// internal/restaurant/paystackcheckout/reference_test.go:14, and the rule it encodes is
+// Paystack's own: "Only -, ., = and alphanumeric characters are allowed" in a
+// transaction reference (paystack.com/docs/api/errors/transaction). Restaurant learned
+// this from a live refusal — its comment records that a ':' separator "shipped" because
+// the test fake accepts anything.
+var paystackSafeRef = regexp.MustCompile(`^[A-Za-z0-9.=-]+$`)
+
+// TestInitiateCheckout_RejectsAGatewayUnsafeIdempotencyKey: referenceFor is a bare
+// concatenation (ReferencePrefix + key), so every character the caller picks lands in
+// the Paystack reference verbatim. Without a guard the failure mode is a 502 on EVERY
+// attempt from a client whose mint is outside the charset — a dead rail that only
+// surfaces in production, because both the intents table (reference text PRIMARY KEY,
+// no CHECK) and the test fake accept anything.
+func TestInitiateCheckout_RejectsAGatewayUnsafeIdempotencyKey(t *testing.T) {
+	bad := []string{
+		"idem_1783367920471_k3j2h5g1f0",                        // utils/idempotency.ts generateIdempotencyKey (the pre-fix mobile mint)
+		"idem_2026-12-06T19:58:40.471Z_1783367920471",          // an ISO-timestamp variant — ':' too
+		"key with space",                                       // breaks the URL path
+		"../../etc/passwd",                                     // traversal, and '.'+'/' is not a reference
+		"key%41", "key#frag", "key?q=1", "keyé", "key<script>", // encoding-sensitive or non-ASCII
+		strings.Repeat("k", 111), // 111 + the 10-char prefix = 121 > the 120 the BFF proxy will forward
+	}
+	for _, key := range bad {
+		gw := &fakeGateway{}
+		ctr := &fakeContributor{quoteAmount: 50_000}
+		svc, intents := newSvc(gw, ctr)
+
+		_, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1",
+			crowdfunding.ContributeRequest{AmountKobo: 50_000, IdempotencyKey: key}, "a@b.com", "")
+		if !errors.Is(err, ErrInvalidIdempotencyKey) {
+			t.Errorf("key %q: err = %v, want ErrInvalidIdempotencyKey", key, err)
+			continue
+		}
+		if len(gw.initCalls) != 0 {
+			t.Errorf("key %q: gateway was called %d times — the shape must be refused BEFORE a session is opened", key, len(gw.initCalls))
+		}
+		if len(intents.byRef) != 0 {
+			t.Errorf("key %q: stored %d intent rows, want 0", key, len(intents.byRef))
+		}
+	}
+}
+
+// TestInitiateCheckout_AcceptsEveryKeyTheShippedClientsMint is the other half of the
+// guard: a charset rule that refuses the app's own mint is a rail outage, not a fix.
+// Every literal below is the output shape of a mint helper that exists in this repo,
+// written by hand here so changing a helper cannot quietly move the goalposts.
+func TestInitiateCheckout_AcceptsEveryKeyTheShippedClientsMint(t *testing.T) {
+	good := map[string]string{
+		"crowdfunding-contribute-1783367920471-k3j2h5g1f0": "newContributionIdempotencyKey() (mobile-app, this rail)",
+		"food-order-paystack-1760000000000-k3j9x2ab":       "features/food/utils newIdempotencyKey (live rail)",
+		"cr-1760000000000-k3j9x2ab":                        "features/crypto/utils newIdempotencyKey (live rail)",
+		"fx-1760000000000-k3j9x2ab":                        "features/fx/utils newIdempotencyKey (live rail)",
+		"3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d":             "crypto.randomUUID()",
+		"cf-web-1760000000000":                             "a hand-built server key",
+	}
+	for key, source := range good {
+		gw := &fakeGateway{}
+		ctr := &fakeContributor{quoteAmount: 50_000}
+		svc, _ := newSvc(gw, ctr)
+
+		out, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1",
+			crowdfunding.ContributeRequest{AmountKobo: 50_000, IdempotencyKey: key}, "a@b.com", "")
+		if err != nil {
+			t.Errorf("%s mint %q: err = %v, want accepted", source, key, err)
+			continue
+		}
+		if !paystackSafeRef.MatchString(out.Reference) {
+			t.Errorf("%s mint %q produced reference %q, which Paystack refuses", source, key, out.Reference)
+		}
+		// The reference must also survive the BFF's own path guard
+		// (frontend-web REFERENCE_RE), or the payer could never poll their status.
+		if strings.ContainsAny(out.Reference, "_/:?#% ") || out.Reference != ReferencePrefix+key {
+			t.Errorf("reference %q is not the plain prefix+key the proxy and webhook router expect", out.Reference)
+		}
+	}
+}
+
+// ── rail flag: initiate-only gating (issue #5 review, M4) ──────────────────────
+
+// TestInitiateCheckout_RefusesWhenTheRailFlagIsOff pins what
+// FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED actually controls. Flipping it off
+// must stop NEW checkouts; it must not remove the status route or the webhook
+// confirmer (internal/app/crowdfunding_paystack_routes_test.go), because a donor who
+// paid minutes earlier still has to be able to read their receipt.
+func TestInitiateCheckout_RefusesWhenTheRailFlagIsOff(t *testing.T) {
+	gw := &fakeGateway{}
+	ctr := &fakeContributor{quoteAmount: 50_000}
+	svc, intents := newSvc(gw, ctr)
+
+	svc.SetInitiateEnabled(false)
+	out, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1",
+		crowdfunding.ContributeRequest{AmountKobo: 50_000, IdempotencyKey: "crowdfunding-contribute-1760000000000-abc123"}, "a@b.com", "")
+	if !errors.Is(err, ErrCheckoutDisabled) {
+		t.Errorf("flag off: err = %v, want ErrCheckoutDisabled", err)
+	}
+	if out != nil {
+		t.Errorf("flag off: got a checkout intent %+v, want none", out)
+	}
+	if len(gw.initCalls) != 0 {
+		t.Errorf("flag off: the gateway was called %d times — a disabled rail must not open a session at all", len(gw.initCalls))
+	}
+	if len(intents.byRef) != 0 {
+		t.Errorf("flag off: stored %d intent rows, want 0", len(intents.byRef))
+	}
+}
+
+// TestInitiateCheckout_FlagOnIsTheDefault guards the other direction: a Service built
+// anywhere else (tests, a future composition root that forgets the call) must take
+// checkouts, so a wiring omission cannot silently switch the money rail off.
+func TestInitiateCheckout_FlagOnIsTheDefault(t *testing.T) {
+	gw := &fakeGateway{}
+	svc, _ := newSvc(gw, &fakeContributor{quoteAmount: 50_000})
+	_, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1",
+		crowdfunding.ContributeRequest{AmountKobo: 50_000, IdempotencyKey: "crowdfunding-contribute-1760000000000-abc124"}, "a@b.com", "")
+	if err != nil {
+		t.Fatalf("a freshly built Service must accept checkouts, got %v", err)
+	}
+	if len(gw.initCalls) != 1 {
+		t.Fatalf("gateway calls = %d, want 1", len(gw.initCalls))
+	}
+}
+
+// TestOnChargeSuccess_ConfirmsAfterTheFlagGoesOff is the half that makes the split
+// load-bearing: the donor pays while the rail is on, an operator flips the flag (or a
+// deploy restarts with it off), and the capture must still reach the ledger. If the
+// flag were checked in the confirmation path, the money would sit captured at
+// Paystack with no contribution row — and a refund of an already-settled card charge
+// is exactly what this rail cannot yet do (crowdfunding.ErrExternalRefundUnsupported).
+func TestOnChargeSuccess_ConfirmsAfterTheFlagGoesOff(t *testing.T) {
+	gw := &fakeGateway{}
+	ctr := &fakeContributor{quoteAmount: 50_000, booked: &crowdfunding.Contribution{ID: "contrib-late", AmountKobo: 50_000, Status: "escrowed"}}
+	svc, _ := newSvc(gw, ctr)
+
+	intent, err := svc.InitiateCheckout(context.Background(), "camp-1", "user-1", sampleReq("idem-flagflip"), "a@b.com", "")
+	if err != nil {
+		t.Fatalf("initiate while enabled: %v", err)
+	}
+	svc.SetInitiateEnabled(false)
+	gw.verifyStatus = successStatus(50_000)
+
+	res, err := svc.OnChargeSuccess(context.Background(), intent.Reference, "gw-ref")
+	if err != nil {
+		t.Fatalf("OnChargeSuccess with the rail flag off: %v", err)
+	}
+	if res.Status != "confirmed" {
+		t.Errorf("status = %q, want confirmed — a captured card charge must book whatever the flag says now", res.Status)
+	}
+	if ctr.bookCount() != 1 {
+		t.Errorf("booked %d times, want 1", ctr.bookCount())
 	}
 }

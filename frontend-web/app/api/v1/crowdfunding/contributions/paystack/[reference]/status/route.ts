@@ -6,8 +6,12 @@ import { errorResponse, handleApiError } from '@/src/lib/api/responses';
 // Paystack references are the provider's own opaque string, not a UUID; the Go
 // handler looks the intent up by exact match in
 // crowdfunding_contribution_paystack_intents, so the proxy only needs to refuse
-// path-traversal and oversized junk.
-const REFERENCE_RE = /^[A-Za-z0-9_-]{1,120}$/;
+// path-traversal and oversized junk. The class is deliberately the SAME one Go
+// accepts (paystackcheckout/model.go idempotencyKeyRe `^[A-Za-z0-9-]+$`, plus the
+// 'cfcontrib-' prefix): '.' and '=' are legal to Paystack but no key the server
+// will accept can contain them, and '_' — which the old class allowed — is a
+// character the gateway refuses outright.
+const REFERENCE_RE = /^[A-Za-z0-9-]{1,120}$/;
 
 /**
  * Poll the state of a card contribution after the in-app SDK reports success —

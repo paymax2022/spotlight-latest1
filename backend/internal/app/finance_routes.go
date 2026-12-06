@@ -1648,16 +1648,20 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		// collected by Paystack and escrowed as funding_source='external', so it
 		// never touches a wallet and the KYC-tier debit gate is structurally absent
 		// here — the rule that rejected FEATURE_CHECKOUT_TOPUP_TIER0 (ADR-042/043).
-		// Mounted only when a Paystack client exists AND the flag is on, so with the
-		// flag off no route can reach ContributePaystackFunded at all; the wallet
-		// rail's POST /campaigns/:id/contribute above is unaffected either way.
-		if paystackClient != nil && cfg.FeatureCrowdfundingPaystackCheckoutEnabled {
+		// Mounted whenever a Paystack client exists; the rail flag decides only
+		// whether NEW checkouts are accepted (paystackcheckout.Service.SetInitiateEnabled).
+		// Unmounting the status route on a flag flip would strand every capture made
+		// moments earlier, because that poll IS the confirmation path when Paystack
+		// cannot reach the webhook. The wallet rail's POST /campaigns/:id/contribute
+		// above is unaffected either way.
+		if paystackClient != nil {
 			// One call, three seams; the auditor is an argument so the durable audit
 			// rule cannot be lost by an edit that removes a line.
 			mountCrowdfundingContributionCheckout(cfGroup, webhookHandler,
 				cfpaystackcheckout.NewService(paystackClient, cfSvc, cfpaystackcheckout.NewIntentStore(pool)),
-				auditSink)
-			log.Println("[crowdfunding] Paystack-funded contribution checkout wired (FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED)")
+				auditSink, cfg.FeatureCrowdfundingPaystackCheckoutEnabled)
+			log.Printf("[crowdfunding] Paystack-funded contribution checkout wired (initiate=%t; status route and cfcontrib- confirmer always live)",
+				cfg.FeatureCrowdfundingPaystackCheckoutEnabled)
 		}
 
 		// Admin review group (matches the admin web client's /api/crowdfunding/admin base).
@@ -3981,11 +3985,17 @@ func registerCrowdfundingContributionWebhook(h *webhooks.PaystackHandler, svc *c
 // rail works, the money moves, and audit_logs simply has no row for the card charge.
 // With the sink as a required parameter, forgetting it is a compile error. Passing nil
 // is still legal and still means stdout-only, which is the local/test posture.
-func mountCrowdfundingContributionCheckout(group *gin.RouterGroup, h *webhooks.PaystackHandler, svc *cfpaystackcheckout.Service, audit cfpaystackcheckout.Auditor) {
+func mountCrowdfundingContributionCheckout(group *gin.RouterGroup, h *webhooks.PaystackHandler, svc *cfpaystackcheckout.Service, audit cfpaystackcheckout.Auditor, initiateEnabled bool) {
 	if svc == nil {
 		return
 	}
 	svc.SetAuditor(audit)
+	// The flag is handed to the SERVICE, not used to skip this call: the routes and the
+	// webhook confirmer must exist whatever it says, so a flip-off stops new card
+	// donations without stranding the ones already captured. See
+	// paystackcheckout.ErrCheckoutDisabled and
+	// crowdfunding_paystack_routes_test.go for the assertion that keeps it that way.
+	svc.SetInitiateEnabled(initiateEnabled)
 	cfpaystackcheckout.RegisterCrowdfundingContributionPaystackCheckout(group, svc)
 	registerCrowdfundingContributionWebhook(h, svc)
 }

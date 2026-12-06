@@ -58,12 +58,22 @@ func (h *Handler) requireUser(c *gin.Context) (string, bool) {
 func (h *Handler) fail(c *gin.Context, err error) {
 	// Adapter sentinels first (this package's own vocabulary).
 	switch {
+	case errors.Is(err, ErrCheckoutDisabled):
+		// The rail flag is off. 404, matching the two live card rails for the same
+		// event (transport/paystackcheckout/engine.go:887 "service_disabled" and
+		// top5events/card_handler.go:97 "card_checkout_unavailable") rather than a
+		// 503: an operator's deliberate switch-off must not look like a money-path
+		// outage to anything alerting on 5xx. The frontend-web proxy already answers
+		// 503 for this flag before proxying, so the payer-facing copy is unchanged.
+		c.JSON(http.StatusNotFound, gin.H{keyError: "checkout_disabled", keyMessage: httperr.Msg(c, http.StatusNotFound, err)})
 	case errors.Is(err, ErrUnauthenticated):
 		c.JSON(http.StatusUnauthorized, gin.H{keyError: "unauthenticated", keyMessage: httperr.Msg(c, http.StatusUnauthorized, err)})
 	case errors.Is(err, ErrMissingCampaign):
 		c.JSON(http.StatusBadRequest, gin.H{keyError: "missing_campaign", keyMessage: httperr.Msg(c, http.StatusBadRequest, err)})
 	case errors.Is(err, ErrIdempotencyRequired):
 		c.JSON(http.StatusBadRequest, gin.H{keyError: "idempotency_key_required", keyMessage: httperr.Msg(c, http.StatusBadRequest, err)})
+	case errors.Is(err, ErrInvalidIdempotencyKey):
+		c.JSON(http.StatusBadRequest, gin.H{keyError: "invalid_idempotency_key", keyMessage: httperr.Msg(c, http.StatusBadRequest, err)})
 	case errors.Is(err, ErrInvalidAmount), errors.Is(err, crowdfunding.ErrContributionBelowMinimum):
 		c.JSON(http.StatusBadRequest, gin.H{keyError: "invalid_amount", keyMessage: httperr.Msg(c, http.StatusBadRequest, err)})
 	case errors.Is(err, ErrUnknownReference):

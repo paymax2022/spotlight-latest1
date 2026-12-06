@@ -60,16 +60,36 @@ type Service struct {
 	// audit is nil until SetAuditor is called; every call site goes through
 	// recordAudit, which treats nil as "stdout only".
 	audit Auditor
+	// initiateEnabled is FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED, read once at
+	// boot by mountCrowdfundingContributionCheckout. It gates NEW checkouts ONLY.
+	initiateEnabled bool
 }
 
 func NewService(gateway Gateway, contributor Contributor, intents IntentStore) *Service {
-	return &Service{gateway: gateway, contributor: contributor, intents: intents}
+	// Default ON: every test and every direct caller of NewService gets a working
+	// rail, and the composition root is the only place that knows about config — the
+	// same "default on, the flag is what turns it off" posture the shared engine
+	// documents (transport/paystackcheckout/engine.go:361).
+	return &Service{gateway: gateway, contributor: contributor, intents: intents, initiateEnabled: true}
 }
+
+// SetInitiateEnabled gates NEW card checkouts. Off refuses InitiateCheckout; the
+// status route and the webhook confirmer stay wired, because money already captured
+// must still be readable and confirmable. See ErrCheckoutDisabled.
+func (s *Service) SetInitiateEnabled(enabled bool) { s.initiateEnabled = enabled }
 
 // InitiateCheckout validates + freezes the contribution amount, then opens the
 // Paystack session. Nothing is escrowed here: an abandoned checkout leaves a
 // 'pending' intent and no ledger rows, which is the correct end state.
 func (s *Service) InitiateCheckout(ctx context.Context, campaignID, contributorID string, req crowdfunding.ContributeRequest, email, callbackURL string) (*CheckoutIntent, error) {
+	// First check, before the contributor is even resolved: a rail the operator has
+	// switched off must open no gateway session, write no intent row and quote no
+	// campaign. Everything AFTER this point is deliberately left live — see
+	// TestOnChargeSuccess_ConfirmsAfterTheFlagGoesOff for why the confirmation path
+	// cannot share this gate.
+	if !s.initiateEnabled {
+		return nil, ErrCheckoutDisabled
+	}
 	if strings.TrimSpace(contributorID) == "" {
 		return nil, ErrUnauthenticated
 	}
@@ -78,6 +98,15 @@ func (s *Service) InitiateCheckout(ctx context.Context, campaignID, contributorI
 	}
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return nil, ErrIdempotencyRequired
+	}
+	// The key becomes the gateway reference verbatim (referenceFor), so its shape is
+	// Paystack's problem before it is ours: an out-of-charset key is an
+	// "Invalid character in transaction reference" refusal at initialize — a 502 the
+	// payer retries forever. Refusing here names the actual bug (the caller's mint) and
+	// opens no session. See model.go's maxIdempotencyKeyLen for why the accepted set is
+	// narrower than Paystack's own.
+	if len(req.IdempotencyKey) > maxIdempotencyKeyLen || !idempotencyKeyRe.MatchString(req.IdempotencyKey) {
+		return nil, ErrInvalidIdempotencyKey
 	}
 	// Same floor as the wallet rail's binding:"required,min=100" (₦1). Checked
 	// before the domain call so a sub-minimum number is never quoted to Paystack.
@@ -120,6 +149,17 @@ func (s *Service) InitiateCheckout(ctx context.Context, campaignID, contributorI
 		// attempt. A donation has no server-side price to re-derive, so the frozen
 		// number IS the contract with Paystack; the payer who wants to give a
 		// different amount must use a new Idempotency-Key.
+		//
+		// The CAMPAIGN is not frozen material, it is the payer's choice of who gets
+		// the money, so a replay that changes it is key misuse rather than a retry:
+		// adopting the old reference while answering with the new campaign id would
+		// send the payer to a checkout booked against rec.CampaignID (service.go:226)
+		// under a receipt naming a campaign they did not choose. Refuse with the same
+		// 409 the wallet rail gives for this case
+		// (internal/crowdfunding/service.go:268, post-merge audit D4).
+		if existing.CampaignID != campaignID {
+			return nil, ErrIdempotencyKeyConflict
+		}
 		reference = existing.Reference
 		amountKobo = existing.AmountKobo
 	}
@@ -186,7 +226,12 @@ func (s *Service) OnChargeSuccess(ctx context.Context, reference, gatewayReferen
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrVerifyUnavailable, err)
 	}
-	if status == nil || status.Status != "success" {
+	// Case-insensitive on purpose: the paystack adapter passes data.status through
+	// without normalizing (internal/provider/paystack/paystack.go:108), and a strict
+	// != "success" would fold a completed capture into ErrChargeNotSuccessful — money
+	// taken, intent left 'pending', nothing booked. Same reading as the sibling
+	// top5events rail (strings.EqualFold at top5events/card_checkout.go:433).
+	if status == nil || !strings.EqualFold(status.Status, "success") {
 		return nil, ErrChargeNotSuccessful
 	}
 
@@ -282,8 +327,13 @@ func (s *Service) CheckStatus(ctx context.Context, reference string) (*CheckoutS
 	if errors.Is(err, ErrChargeNotSuccessful) || errors.Is(err, ErrVerifyUnavailable) {
 		return &CheckoutStatus{Reference: reference, Status: statusPending}, nil
 	}
-	// A mismatch/booking refusal already refunded and recorded its terminal status
-	// in the row, which is the honest answer for the poller.
+	// A mismatch or booking refusal has already been recorded on the row by
+	// refundAndMark — but only the RECORDING is guaranteed, not the reversal: when the
+	// gateway refused the refund, the row keeps 'amount_mismatch'/'order_failed' with a
+	// NULL refund_reference and waits in the manual-reconciliation queue. So the poller
+	// gets a 200 carrying that terminal status rather than an error code, which is also
+	// why contracts/openapi.yaml documents these as status values on this route and
+	// marks 409 here as the double-fault case (this re-read itself failing).
 	fresh, rerr := s.intents.GetByReference(ctx, reference)
 	if rerr != nil {
 		return nil, err

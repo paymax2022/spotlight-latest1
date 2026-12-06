@@ -89,6 +89,24 @@ describe('crowdfunding paystack checkout BFF', () => {
     expect(proxyToGoBackend).not.toHaveBeenCalled();
   });
 
+  it('refuses a reference the gateway itself would refuse', async () => {
+    // The proxy class must not be wider than what the server accepts, or a junk
+    // reference rides through to Go and on to a provider verify call. '.' in
+    // particular is what the '..' cases above rely on being impossible.
+    // Go's paystackcheckout idempotencyKeyRe is `^[A-Za-z0-9-]+$` and the reference
+    // it derives ('cfcontrib-' + key) is what a real caller can bring back here.
+    for (const bad of [
+      'cfcontrib-idem_1700000000000_abc123de',
+      'cfcontrib-a.b',
+      'cfcontrib-a=b',
+      'cfcontrib a',
+      'cfcontrib%41',
+    ]) {
+      expect((await status(req('GET'), ref(bad))).status, bad).toBe(400);
+    }
+    expect(proxyToGoBackend).not.toHaveBeenCalled();
+  });
+
   it('forwards to the exact Go paths that package registers', async () => {
     await initiate(req('POST'), one(CAMPAIGN));
     await status(req('GET'), ref(REFERENCE));

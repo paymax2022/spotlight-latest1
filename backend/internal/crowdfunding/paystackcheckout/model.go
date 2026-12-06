@@ -37,6 +37,7 @@ package paystackcheckout
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 
 	"spotlight/backend/internal/crowdfunding"
 )
@@ -44,11 +45,37 @@ import (
 // ReferencePrefix marks a Paystack reference as belonging to this rail. It must
 // be unique repo-wide: the webhook dispatcher routes on it (existing prefixes are
 // "feespay-", "foodorder-", "rideorder-", "duespay-"), and a collision would
-// route a stranger's confirmation into campaign escrow. Paystack's reference
-// charset is ^[a-z0-9\-._]+$ — a ':' is refused with "Invalid character in
-// transaction reference" — which is why this is a hyphen-terminated prefix and
-// not feespayment's "feespay:" colon form.
+// route a stranger's confirmation into campaign escrow.
+//
+// Paystack's own rule for a transaction reference is "Only -, ., = and alphanumeric
+// characters are allowed" (https://paystack.com/docs/api/errors/transaction, error
+// "Invalid character in transaction reference"); restaurant learned it from a live
+// refusal — see internal/restaurant/paystackcheckout/reference_test.go:11-14. That is
+// why this prefix is hyphen-terminated and not feespayment's "feespay:" colon form.
 const ReferencePrefix = "cfcontrib-"
+
+// maxIdempotencyKeyLen and idempotencyKeyRe bound the caller-supplied key that
+// referenceFor concatenates into that reference verbatim.
+//
+// The accepted shape is a deliberate STRICT SUBSET of Paystack's rule: letters, digits
+// and '-' only. Two reasons, both measured rather than assumed:
+//   - '.' is what makes a path unsafe. The reference rides through the frontend-web
+//     proxy as a URL segment (app/api/v1/crowdfunding/contributions/paystack/[reference]/status),
+//     and '..' is exactly what that guard must keep out; refusing '.' server-side lets
+//     the proxy keep a simple, unambiguous character class.
+//   - every mint in this repo already lives inside it (food-order-paystack-…, cr-…,
+//     fx-…, crypto.randomUUID()), and the one helper that did not —
+//     mobile-app/src/utils/idempotency.ts generateIdempotencyKey, which emits
+//     "idem_<digits>_<base36>" with underscores — is now bypassed on this rail by
+//     newContributionIdempotencyKey. service_test.go's
+//     TestInitiateCheckout_AcceptsEveryKeyTheShippedClientsMint pins both halves.
+//
+// 110 keeps ReferencePrefix(10)+key inside the 120-character bound the BFF proxy
+// enforces, so a caller gets the server's invalid_idempotency_key rather than a proxy
+// 400 that names no code.
+const maxIdempotencyKeyLen = 110
+
+var idempotencyKeyRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
 // referenceFor derives the gateway reference from the caller's idempotency key,
 // so a replay of the same key reproduces the same reference byte-for-byte and
@@ -111,6 +138,16 @@ var (
 	// been charged and the intent row stays 'pending', so the same Idempotency-Key
 	// on retry re-serves the frozen quote.
 	ErrGatewayUnavailable = errors.New("gateway_unavailable")
+	// ErrInvalidIdempotencyKey: the caller's Idempotency-Key could not become a legal
+	// Paystack reference (see idempotencyKeyRe / maxIdempotencyKeyLen). 400, before any
+	// gateway session, so the payer learns it from the API rather than from a
+	// Paystack error page.
+	ErrInvalidIdempotencyKey = errors.New("invalid_idempotency_key")
+	// ErrCheckoutDisabled: FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED is off, so
+	// NEW card checkouts are refused. It is the reason the routes stay mounted: the
+	// flag has to be able to stop the money going OUT without stopping a capture that
+	// already happened from being read back and confirmed.
+	ErrCheckoutDisabled = errors.New("checkout_disabled")
 )
 
 // intentRecord is one row of public.crowdfunding_contribution_paystack_intents.

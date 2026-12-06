@@ -43,15 +43,28 @@ export const CF_REFERENCE_PREFIX = 'cfcontrib-';
 /** The BFF validates the campaign id as a UUID before proxying (400, not a Go 500). */
 export const CF_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Mirrors the status proxy's REFERENCE_RE. */
-export const CF_REFERENCE_RE = /^[A-Za-z0-9_-]{1,120}$/;
+/**
+ * Mirrors the status proxy's REFERENCE_RE
+ * (frontend-web/app/api/v1/crowdfunding/contributions/paystack/[reference]/status/route.ts:10)
+ * and the reference Go derives. Hyphen only — no '_': the key that produces a
+ * reference is constrained to `^[A-Za-z0-9-]+$` server-side
+ * (paystackcheckout/model.go idempotencyKeyRe) because Paystack's transaction
+ * reference charset is "letters, digits and - . =" and underscore is not in it.
+ */
+export const CF_REFERENCE_RE = /^[A-Za-z0-9-]{1,120}$/;
 
 /**
- * Idempotency keys must satisfy the server's charset rule (`^[A-Za-z0-9._=-]{8,100}$`,
- * the same contract the mobility and dues rails document). The key DERIVES the
- * reference, so a rejected key is a rejected checkout.
+ * The server's key rule: backend/internal/crowdfunding/paystackcheckout/model.go
+ * `idempotencyKeyRe = ^[A-Za-z0-9-]+$` with maxIdempotencyKeyLen = 110, so
+ * prefix(10) + key stays inside the 120 the status proxy allows. The key DERIVES
+ * the Paystack reference, so a rejected key is a rejected checkout — refusing here
+ * means the donor sees a message instead of a gateway error.
+ *
+ * This is NARROWER than the mobility/dues rails' documented
+ * `^[A-Za-z0-9._=-]{8,100}$`: that class admits '_', which the gateway itself
+ * refuses, so it was never a safe contract. See tests/unit/crowdfunding/card-checkout.spec.ts.
  */
-export const CF_KEY_RE = /^[A-Za-z0-9._=-]{8,100}$/;
+export const CF_KEY_RE = /^[A-Za-z0-9-]{8,110}$/;
 
 /**
  * crowdfunding.ContributionMinimumKobo, and the wallet rail's
