@@ -27,6 +27,7 @@ import (
 	cfcsr "spotlight/backend/internal/crowdfunding/csr"
 	cfengage "spotlight/backend/internal/crowdfunding/engage"
 	cfinvestment "spotlight/backend/internal/crowdfunding/investment"
+	cfpaystackcheckout "spotlight/backend/internal/crowdfunding/paystackcheckout"
 	cfwallet "spotlight/backend/internal/crowdfunding/wallet"
 	"spotlight/backend/internal/crypto"
 	"spotlight/backend/internal/cryptosvc"
@@ -1642,6 +1643,22 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		cfcreator.Register(cfGroup, pool)
 		cfinvestment.Register(cfGroup, pool)
 		cfcsr.Register(cfGroup, pool)
+
+		// Paystack-funded contributions (card / bank transfer / USSD): the money is
+		// collected by Paystack and escrowed as funding_source='external', so it
+		// never touches a wallet and the KYC-tier debit gate is structurally absent
+		// here — the rule that rejected FEATURE_CHECKOUT_TOPUP_TIER0 (ADR-042/043).
+		// Mounted only when a Paystack client exists AND the flag is on, so with the
+		// flag off no route can reach ContributePaystackFunded at all; the wallet
+		// rail's POST /campaigns/:id/contribute above is unaffected either way.
+		if paystackClient != nil && cfg.FeatureCrowdfundingPaystackCheckoutEnabled {
+			// One call, three seams; the auditor is an argument so the durable audit
+			// rule cannot be lost by an edit that removes a line.
+			mountCrowdfundingContributionCheckout(cfGroup, webhookHandler,
+				cfpaystackcheckout.NewService(paystackClient, cfSvc, cfpaystackcheckout.NewIntentStore(pool)),
+				auditSink)
+			log.Println("[crowdfunding] Paystack-funded contribution checkout wired (FEATURE_CROWDFUNDING_PAYSTACK_CHECKOUT_ENABLED)")
+		}
 
 		// Admin review group (matches the admin web client's /api/crowdfunding/admin base).
 		// RequireAuthContext populates the user_id that requireUserID fail-closes
@@ -3922,6 +3939,55 @@ type duesOrderConfirmer struct {
 
 func (c duesOrderConfirmer) OnChargeSuccess(ctx context.Context, reference, gatewayRef string) (any, error) {
 	return c.svc.OnChargeSuccess(ctx, reference, gatewayRef)
+}
+
+// contributionConfirmer adapts *crowdfunding/paystackcheckout.Service to
+// webhooks.PrefixConfirmer — same shape as duesOrderConfirmer. The adapter exists
+// because the webhook seam is typed (any, error) across modules while the rail
+// returns its *CheckoutStatus; the webhook layer only needs "did this reference
+// settle".
+type contributionConfirmer struct {
+	svc *cfpaystackcheckout.Service
+}
+
+func (c contributionConfirmer) OnChargeSuccess(ctx context.Context, reference, gatewayRef string) (any, error) {
+	return c.svc.OnChargeSuccess(ctx, reference, gatewayRef)
+}
+
+// registerCrowdfundingContributionWebhook routes "cfcontrib-" charge.success events
+// onto the crowdfunding card rail through the dispatcher's generic prefix seam
+// (webhooks.go:160), which is what keeps a card donation out of the
+// wallet-topup-by-metadata fallback further down the same handler — the ADR-042/043
+// rule that a card charge must never credit a wallet.
+//
+// It is a function rather than one inline call so the composition-root test can
+// assert the registration on a real handler instead of re-typing it (a copy of the
+// production call would prove nothing about the call the app actually makes).
+func registerCrowdfundingContributionWebhook(h *webhooks.PaystackHandler, svc *cfpaystackcheckout.Service) {
+	if h == nil || svc == nil {
+		return
+	}
+	h.RegisterPrefixConfirmer(cfpaystackcheckout.ReferencePrefix, contributionConfirmer{svc: svc})
+}
+
+// mountCrowdfundingContributionCheckout attaches the card rail to the three seams a
+// donation needs to be finished, traced and confirmed: the HTTP routes, the durable
+// audit sink, and the webhook dispatcher.
+//
+// The auditor is an ARGUMENT, not a SetAuditor call two lines below the constructor,
+// for one reason: inside a 2000-line register function a dropped statement is
+// invisible to every test (registerFinanceRoutes keeps the webhook handler as a local,
+// so nothing outside it can see the seam), and the failure it causes is silent — the
+// rail works, the money moves, and audit_logs simply has no row for the card charge.
+// With the sink as a required parameter, forgetting it is a compile error. Passing nil
+// is still legal and still means stdout-only, which is the local/test posture.
+func mountCrowdfundingContributionCheckout(group *gin.RouterGroup, h *webhooks.PaystackHandler, svc *cfpaystackcheckout.Service, audit cfpaystackcheckout.Auditor) {
+	if svc == nil {
+		return
+	}
+	svc.SetAuditor(audit)
+	cfpaystackcheckout.RegisterCrowdfundingContributionPaystackCheckout(group, svc)
+	registerCrowdfundingContributionWebhook(h, svc)
 }
 
 // requireUserID is a middleware that rejects requests without a user_id in context.

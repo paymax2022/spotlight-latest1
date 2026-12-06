@@ -11332,14 +11332,14 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/IdempotencyKey' }
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: The campaign being funded. }
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [amount_kobo, email]
+              required: [amount_kobo]
               properties:
                 amount_kobo:
                   type: integer
@@ -11353,7 +11353,12 @@ paths:
                 email:
                   type: string
                   format: email
-                  description: Paystack payer email. Required, same as every other card rail in this API.
+                  description: >
+                    Paystack payer email. Optional in the body because the shared
+                    billing-email rule prefers the caller's own account address: the
+                    account email is used when it is billable, otherwise this one, and
+                    only when neither is usable does the request fail (422
+                    email_required). Same rule every card rail in this API applies.
                 callback_url:
                   type: string
                   format: uri
@@ -11364,12 +11369,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContributionCheckout' }
-        '400': { description: 'idempotency_key_required / invalid_input / email required' }
+        '400': { description: 'invalid_input (amount_kobo absent or below the ₦1 floor) / invalid_amount (the validated quote is below the floor) / idempotency_key_required (no Idempotency-Key header and no body field) / missing_campaign' }
         '401': { description: unauthenticated }
         '404': { description: campaign_not_found }
-        '409': { description: 'idempotency_key_conflict — this key already funds a different contribution (another campaign or another amount), or belongs to another contributor' }
-        '422': { description: 'campaign_paused / campaign_not_accepting / campaign_not_reviewed / campaign_deadline' }
-        '502': { description: 'gateway_unavailable — Paystack initialize failed; no contribution is booked and nothing is charged' }
+        '409': { description: 'idempotency_key_conflict (also carried as a machine "code") — the key already funds a different contribution, or belongs to another contributor; campaign_rejected — campaign_paused / campaign_not_accepting / campaign_not_reviewed / campaign_deadline, the SAME 409 the wallet-funded POST …/contribute returns for these states' }
+        '422': { description: 'email_required — neither the account address nor the supplied email is billable (the shared billing-email rule); the refusal happens before any quote, intent row, or gateway call' }
+        '500': { description: 'internal — an unrecognised fault; nothing is booked and no upstream text is returned to the payer' }
+        '502': { description: 'gateway_unavailable — Paystack initialize failed, so nothing is charged and the frozen intent stays pending; retry with the same Idempotency-Key to re-serve it' }
+        '503': { description: 'verify_unavailable — Paystack could not be reached; the intent is left exactly as it was and a later poll or webhook delivery retries' }
 
   /crowdfunding/contributions/paystack/{reference}/status:
     get:
@@ -11385,7 +11392,7 @@ paths:
       tags: [Crowdfunding]
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: reference, in: path, required: true, schema: { type: string } }
+        - { name: reference, in: path, required: true, schema: { type: string }, description: The Paystack reference returned by the initiate call (cfcontrib-prefixed). }
       responses:
         '200':
           description: Current checkout state.
@@ -11394,7 +11401,10 @@ paths:
               schema: { $ref: '#/components/schemas/ContributionCheckoutStatus' }
         '401': { description: unauthenticated }
         '404': { description: 'unknown_reference — also returned for a reference owned by another contributor' }
-        '409': { description: 'charge_not_successful / amount_mismatch — the charge verified for an amount other than the frozen quote; the charge is refunded before this is returned' }
+        '409': { description: 'charge_not_successful / amount_mismatch — the charge verified for an amount other than the frozen quote; the refund is issued before this is returned. campaign_rejected covers a self-heal whose booking step hit a campaign gate (paused / not accepting / not reviewed / past deadline): the charge is refunded first, then refused here' }
+        '500': { description: 'internal — an unrecognised fault while self-healing; the intent keeps its previous status so the next poll or webhook retries' }
+        '502': { description: 'gateway_unavailable — Paystack refused to open a session during a self-heal step that needed it' }
+        '503': { description: 'verify_unavailable — Paystack could not be reached at all. A plain "not paid yet" poll is NOT an error: it answers 200 with status pending' }
 
   /crowdfunding/campaigns/{id}/broadcast:
     post:
