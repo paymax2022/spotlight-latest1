@@ -338,6 +338,17 @@ jobs:
         # and sub-second across all 760 files; names the file, function and
         # parameter when a file is wrong.
         run: python3 scripts/ci/check-sql-param-order.py supabase/migrations
+      # The reconciler suite drives a fake `supabase`/`psql` on PATH and the reader suite reads
+      # table fixtures, so neither needs a database or a secret. They are here because the classifier
+      # of #1017 discarded the CLI's status and reconcile printed `APPLIED=0 MISSING=0 REVIEW=0` at
+      # exit 0 — the exact string the reconciliation runbook reads as "done". Every rule is
+      # mutation-witnessed: 19 deleted-guard mutants, 15 of them turning a named case red on their
+      # own and the other 4 proven as pairs (two independent guards each; removing both is red).
+      # Removing a refusal breaks CI rather than silently re-opening #1017. ~12 s total.
+      - name: Test the pending-migration reader
+        run: bash scripts/db/test-list-pending.sh
+      - name: Test the migration reconciler
+        run: bash scripts/db/test-reconcile-pending.sh
       # Pins the module router's glob semantics, its fail-open behaviour, and its
       # rejection of brace patterns. Sub-second, so it shares this runner.
       - name: Test the module router
