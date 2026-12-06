@@ -11,6 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildContributionCardBody,
@@ -186,7 +187,13 @@ test('normalizeContributionStatus maps contributionId but never invents a confir
 // asserts the estate dues rail.
 // ---------------------------------------------------------------------------
 
-const readSource = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+// Path math, not URL objects: this app's tsconfig loads both the DOM lib and
+// @types/node, so `new URL(...)` is the DOM interface and hands node's
+// fileURLToPath/existsSync an argument they will not accept (TS2345 on the whole-app
+// tsc lane). tests/unit/lib/bannerLayout.spec.ts:21 and stays/goLiveChecklist.spec.ts:13
+// already read sibling files the string way; this is the same convention.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const readSource = (rel: string) => readFileSync(resolve(HERE, rel), 'utf8');
 
 test('the summary screen routes the card rails through the server-initiated checkout', () => {
   const screen = readSource('../../../app/crowdfunding/contribute/[id]/summary.tsx');
@@ -232,7 +239,7 @@ test('the resolver screen is registered and reuses the shared status screen', ()
     'app/crowdfunding/_layout.tsx must REGISTER the resolver route, or router.replace lands on a 404',
   );
   const file = '../../../app/crowdfunding/paystack/[reference].tsx';
-  assert.ok(existsSync(new URL(file, import.meta.url)), `${file} must exist`);
+  assert.ok(existsSync(resolve(HERE, file)), `${file} must exist`);
   const resolver = readSource(file);
   assert.ok(resolver.includes('CardDirectStatusScreen'), 'the resolver must reuse the shared card-direct status screen');
   assert.ok(/fetchStatus=\{[^}]*getContributionPaystackStatus\(/.test(resolver), 'the resolver must POLL the contribution status endpoint, not a stub');
