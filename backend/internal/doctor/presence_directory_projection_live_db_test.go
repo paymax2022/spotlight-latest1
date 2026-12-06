@@ -18,7 +18,7 @@ import (
 // rail is telemedicine ListDoctors, which selects d.is_online FROM doctors and
 // adds `d.is_online = TRUE` under available_now
 // (backend/internal/telemedicine/service.go:180,215). Nothing has ever set that
-// column true — SetProfileVerification (repository_mdcn_review.go:179) writes only
+// column true — SetProfileVerification (repository_mdcn_review.go) writes only
 // doctor_profiles, so the directory row's is_available comes from RegisterDoctor
 // (service.go:133) while doctors.is_online keeps the FALSE default its row was
 // born with, and the one statement that does write it (ToggleDoctorAvailability,
@@ -435,10 +435,10 @@ func TestLiveDB_ReconcilePresenceNeverCreatesDirectoryRow(t *testing.T) {
 }
 
 // Presence must never be the way around a suspension, and the repair must not
-// become one either. A suspended profile CAN hold presence='online': the licence
-// auto-suspend sweep (repository_mdcn_review.go:238) writes verification +
-// is_published only, and PUT /presence (handler_account_tail.go:325) has no
-// suspension guard, so a doctor suspended while online keeps saying online.
+// become one either. A suspended profile CAN hold presence='online': PUT /presence
+// (handler_account_tail.go, SetPresence) has no suspension guard on the profile side,
+// so a clinician who toggles after being suspended says online again — and on a plane
+// where 20271099000090 is not yet applied, nothing downstream stops them either.
 //
 // The directory row must stay offline AND keep its listing flag. Writing it would
 // fire doctors_block_when_suspended, which forces is_available false as a
