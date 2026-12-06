@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/go-common/httperr"
+	"spotlight/backend/internal/doctor"
 	"strings"
 	"time"
 
@@ -464,10 +465,19 @@ func (s *Service) VerifyDoctor(ctx context.Context, reviewerID, doctorUserID str
 	// telemedicine doctor has one) is not an error; nothing to mirror onto.
 	profileVerif := "rejected"
 	if req.Decision == "approved" {
+		// The narrow mirror only: TakeClinicianOffline would delist and log out the
+		// clinician this call just cleared.
 		profileVerif = "approved"
+		_, _ = s.db.Exec(ctx, `UPDATE doctor_profiles SET verification=$2, updated_at=now() WHERE user_id=$1`,
+			doctorUserID, profileVerif)
+	} else if err := doctor.TakeClinicianOffline(ctx, s.db, doctorUserID, profileVerif); err != nil {
+		// A refusal that only reached doctor_verifications would leave the rejected
+		// clinician published, online and bookable, while the console reported success —
+		// the HL-2 lesson in this file's own sibling module (doctor/service_mdcn_review.go:
+		// "A failure here must not be swallowed"). The decision itself is already
+		// committed, so the message says what did happen; re-rejecting heals it.
+		return nil, fmt.Errorf("telemedicine: decision recorded but clinician not taken offline: %w", err)
 	}
-	_, _ = s.db.Exec(ctx, `UPDATE doctor_profiles SET verification=$2, updated_at=now() WHERE user_id=$1`,
-		doctorUserID, profileVerif)
 
 	// Skip the audit write on an idempotent replay (wasNoop) — no state actually
 	// changed, so a second audit row would misrepresent the trail as two

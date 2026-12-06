@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"spotlight/backend/internal/doctor"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -188,10 +190,11 @@ func (r *Repo) Suspend(ctx context.Context, userID, actor, reason string) (*Stat
 	if err := CanSuspend(status); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE doctor_profiles SET verification='suspended', is_published=false, is_online=false, presence='offline', updated_at=now() WHERE user_id=$1`, userID); err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE doctors SET is_available=false, is_online=false WHERE user_id=$1`, userID); err != nil {
+	// One owner for the offline state (issue #1016): the licence sweep and this manual
+	// suspend used to be two hand-written column lists, and the sweep's was missing four
+	// columns — so an auto-suspended clinician stayed in the patient directory. Same
+	// statements as before, in the caller's transaction.
+	if err := doctor.TakeClinicianOffline(ctx, tx, userID, StatusSuspended); err != nil {
 		return nil, err
 	}
 	auditID, err := audit(ctx, tx, userID, ActionSuspend, profileID, actor, map[string]any{"reason": reason, "previous_status": status})
