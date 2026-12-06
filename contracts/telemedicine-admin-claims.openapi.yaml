@@ -355,7 +355,7 @@ components:
         claims_by_status:
           type: object
           additionalProperties: { type: integer }
-        claims_amount_kobo: { type: integer, format: int64, description: Sum of claimed amounts, minor units (reporting only). }
+        claims_amount_kobo: { type: integer, format: int64, description: "Sum of claimed amounts, minor units (reporting only)." }
         preauth_total: { type: integer }
         preauth_by_status:
           type: object
@@ -437,7 +437,7 @@ components:
         kind: { type: string, enum: [outgoing, incoming, opinion] }
         doctor_user_id: { type: string, format: uuid }
         doctor_name: { type: string }
-        counterpart: { type: string, description: Specialist id, referring doctor or empty for opinions. }
+        counterpart: { type: string, description: "Specialist id, referring doctor or empty for opinions." }
         patient_masked: { type: string }
         status: { type: string }
         reason: { type: string }

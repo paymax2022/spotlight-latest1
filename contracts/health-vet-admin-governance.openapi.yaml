@@ -44,7 +44,7 @@ paths:
         '200': { description: Suspended, content: { application/json: { schema: { $ref: '#/components/schemas/ProviderStatusResult' } } } }
         '400': { description: Bad id or body }
         '403': { description: Missing health.vet.vcn }
-        '404': { description: Not a VET provider, or it has no application }
+        '404': { description: "Not a VET provider, or it has no application" }
         '409': { description: Illegal state transition }
   /providers/{id}/reinstate:
     post:
@@ -62,8 +62,8 @@ paths:
         '200': { description: Reinstated, content: { application/json: { schema: { $ref: '#/components/schemas/ProviderStatusResult' } } } }
         '400': { description: Bad id or body }
         '403': { description: Missing health.vet.vcn }
-        '404': { description: Not a VET provider, or it has no application }
-        '409': { description: Expired credential, or illegal state transition }
+        '404': { description: "Not a VET provider, or it has no application" }
+        '409': { description: "Expired credential, or illegal state transition" }
   /moderation:
     get:
       operationId: listVetModeration
@@ -116,7 +116,7 @@ paths:
                       status: { type: string, enum: [investigating, resolved, ignored] }
         '400': { description: Bad id or unknown action }
         '404': { description: Item not found }
-        '409': { description: Item already resolved/ignored, or the provider suspend was refused }
+        '409': { description: "Item already resolved/ignored, or the provider suspend was refused" }
   /api/finance/health/vet/vets/{id}/report:
     servers:
       - url: /
@@ -140,7 +140,7 @@ paths:
                 summary: { type: string, minLength: 1, maxLength: 1000 }
       responses:
         '201': { description: Created (status open) }
-        '400': { description: Bad id, kind or summary }
+        '400': { description: "Bad id, kind or summary" }
         '401': { description: Not authenticated }
         '404': { description: Not a VET provider }
 components:

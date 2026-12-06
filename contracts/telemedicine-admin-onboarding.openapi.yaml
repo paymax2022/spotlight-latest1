@@ -25,7 +25,7 @@ paths:
       x-required-permission: telemedicine.admin.view
       parameters:
         - { name: stage, in: query, schema: { $ref: '#/components/schemas/Stage' } }
-        - { name: q, in: query, description: Matches name, email, phone or MDCN number, schema: { type: string } }
+        - { name: q, in: query, description: "Matches name, email, phone or MDCN number", schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 25 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
@@ -214,6 +214,6 @@ components:
       required: [action]
       properties:
         action: { $ref: '#/components/schemas/DecisionAction' }
-        licence_expiry: { type: string, format: date, description: Required for approve, must be in the future }
+        licence_expiry: { type: string, format: date, description: "Required for approve, must be in the future" }
         discipline: { type: string, enum: [medical, dental], description: Required for approve }
         notes: { type: string, maxLength: 2000, description: Required for reject and need_info }

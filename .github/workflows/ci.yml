@@ -386,6 +386,25 @@ jobs:
       # matches it - and that an uninspectable manifest fails closed at 2.
       - name: Test the floating-specifier guard
         run: python3 scripts/ci/test-floating-specifiers.py
+      # A YAML parse success is not a parse of what the author meant. `{ description: PIN
+      # invalid, tier limit exceeded, or feature disabled }` composes happily and yields a
+      # response object with a truncated description plus two invented properties, because a
+      # comma separates entries inside a flow mapping. The `YAML well-formedness (all
+      # contracts)` step in _reusable-openapi-validate.yml cannot see that, and its Redocly
+      # step would - but only lints a 6-file allowlist that shares no file with the 22
+      # contracts carrying it (measured 2026-12-06: 81 damaged mappings, 95 invented keys).
+      # This is why the publishing repository's `openapi (validate all contracts)` lane is red
+      # on every sync while ours is green.
+      - name: Check no flow description is split at a comma
+        run: python3 scripts/ci/check-openapi-flow-descriptions.py
+      # The predicate is "a flow entry whose value spans zero characters", and it has the
+      # usual two silent directions: stop biting (a `key contains a space` rule walks past a
+      # one-word tail such as `BNPL`, which the first draft of this guard did) or bite too
+      # wide (flagging `enum: [a, b]`, block scalars, or an explicit `{ description: "" }`).
+      # Every case asserts a rejection next to the accepted shape that differs only in the
+      # quote, plus fail-closed at 2 for an unparseable contract.
+      - name: Test the flow-description guard
+        run: python3 scripts/ci/test-openapi-flow-descriptions.py
       # The live-DB scope step in the `changes` job below decides whether the only
       # job that executes the live-DB suites runs, and an unresolvable diff used to
       # kill it outright instead of failing open. Executed for real here, in a
