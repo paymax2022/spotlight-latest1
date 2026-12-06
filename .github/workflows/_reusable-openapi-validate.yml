@@ -76,8 +76,17 @@ jobs:
           # Do NOT widen this list toward the job's "all contracts" name without fixing
           # the specs first: measured 2026-12-02 with this pinned CLI, 26 of the 46 yaml
           # files under contracts/ fail `redocly lint` (20 pass, and the 6 below are among
-          # them; academy.openapi.yaml alone reports 331 errors). The YAML well-formedness
-          # step above is what genuinely covers all 46.
+          # them; academy.openapi.yaml alone reports 331 errors). Re-measured 2026-12-06
+          # after the flow-description quoting and the 3.1 `nullable` conversion: 12 of 46
+          # fail, 51 errors between them - 30 security-defined (9 health-pharmacy/stays
+          # files), 17 path-parameters-defined (invest alone), 2 no-empty-servers
+          # (fractionalre, stays-admin) and 2 struct errors that are `const` used inside a
+          # 3.0.3 document (academy-assistant:458,460 - the mirror image of the nullable
+          # class, and not yet gated). academy/transport/property are now clean at this
+          # same CLI. The YAML well-formedness step above is what genuinely covers all 46.
+          # Two things make a Redocly number easy to misread: `ignore:` in redocly.yaml does
+          # not apply to a file named directly on the command line, and 1.34.24 writes its
+          # findings to stderr while 2.x writes them to stdout.
           files=(
             contracts/openapi.yaml
             contracts/voting.openapi.yaml
