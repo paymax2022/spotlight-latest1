@@ -37,6 +37,14 @@ import {
   MOCK_CONTRIBUTIONS,
   MOCK_RECENTLY_VIEWED,
 } from './crowdfunding.mock';
+import {
+  buildContributionCardBody,
+  CF_KEY_RE,
+  contributionInitiatePath,
+  contributionStatusPath,
+  normalizeContributionStatus,
+  type CardDirectStatus,
+} from './cardCheckout';
 
 // (Next.js proxy at /api/v1/crowdfunding/* → Go /api/finance/crowdfunding/*).
 const USE_MOCK = mockAllowed(process.env.EXPO_PUBLIC_CF_USE_MOCK, true);
@@ -714,4 +722,76 @@ export async function submitCampaign(
     { headers: { 'Idempotency-Key': idempotencyKey } },
   );
   return res.data?.data ?? res.data;
+}
+
+// ---------------------------------------------------------------------------
+// Card-direct rail (Paystack-funded, NO wallet leg) — issue #5.
+//
+// `initiateContribution` above is the WALLET rail: it debits the campaign
+// escrow from balance already on the app, and Go gates it on the KYC tier.
+// "Pay with Card" must not do that. This rail charges the donor's card through
+// Paystack and escrows the contribution directly (funding_source 'external'),
+// so no wallet credit happens and no tier gate applies — see
+// ./cardCheckout.ts for the contract and the pure helpers, and
+// docs/adr/ADR-PR522-mobility-card-direct.md for the doctrine.
+// ---------------------------------------------------------------------------
+
+/** Fixture mode must never hand back a checkout URL that cannot charge anyone. */
+const notInFixtureMode = (action: string) =>
+  new Error(`${action} is unavailable in fixture mode: this app will not report a card payment it did not make. Set EXPO_PUBLIC_CF_USE_MOCK=false to send this against the live backend.`);
+
+export interface ContributionPaystackIntent {
+  reference: string;
+  authorizationUrl: string;
+  accessCode?: string;
+  amountKobo: number;
+  campaignId?: string;
+}
+
+export interface ContributionPaystackStatus extends CardDirectStatus {
+  /** Set by the server only once the contribution row exists. */
+  contributionId?: string;
+}
+
+/** The Go handler answers {"data": …} through the BFF proxy; the wallet handlers answer bare. */
+const unwrap = <T>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;
+
+const idem = (k: string) => ({ headers: { 'Idempotency-Key': k } });
+
+/**
+ * Start a card checkout for a campaign contribution. The Idempotency-Key is
+ * load-bearing twice: it makes a double-tap one checkout instead of two charges,
+ * and the server DERIVES the Paystack reference from it
+ * ("cfcontrib-" + key), which is the only handle the status route accepts.
+ */
+export async function initiateContributionPaystack(req: {
+  campaignId: string;
+  amountKobo: number;
+  idempotencyKey: string;
+  email?: string;
+}): Promise<ContributionPaystackIntent> {
+  if (USE_MOCK) throw notInFixtureMode('Donating by card');
+  if (!CF_KEY_RE.test(req.idempotencyKey)) {
+    throw new Error(`Idempotency key must match ${CF_KEY_RE} (the server rejects anything else).`);
+  }
+  const res = await api.post(
+    contributionInitiatePath(req.campaignId),
+    buildContributionCardBody({ amountKobo: req.amountKobo, email: req.email }),
+    idem(req.idempotencyKey),
+  );
+  const intent = unwrap<ContributionPaystackIntent>(res);
+  if (!intent?.authorizationUrl) throw new Error('Paystack did not return a payment URL.');
+  return intent;
+}
+
+/**
+ * Read a card checkout back. This is not a passive poll: Go's CheckStatus
+ * VERIFIES the charge against Paystack and, on success, writes the contribution
+ * and its escrow legs — the confirmation path Paystack cannot webhook on
+ * localhost, and the self-heal for a payer who closes the tab mid-charge.
+ */
+export async function getContributionPaystackStatus(reference: string): Promise<ContributionPaystackStatus> {
+  if (USE_MOCK) throw notInFixtureMode('Checking a card payment');
+  const res = await api.get(contributionStatusPath(reference));
+  return normalizeContributionStatus(unwrap<ContributionPaystackStatus>(res));
 }

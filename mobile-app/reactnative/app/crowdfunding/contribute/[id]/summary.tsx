@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,13 +16,29 @@ import { PAYMENT_METHODS } from '@/features/crowdfunding/constants/crowdfunding.
 import { computeFees, formatNaira } from '@/features/crowdfunding/utils/crowdfundingFormatters';
 import { generateIdempotencyKey } from '@/utils/idempotency';
 import type { PaymentMethod, ContributionDraft, InitiateContributionResult } from '@/features/crowdfunding/types/crowdfunding.types';
-import { usePurchasePayment, PaymentSheet } from '@/features/payments';
+import { usePurchasePayment, PaymentSheet, useGatewayCheckout } from '@/features/payments';
+import { initiateContributionPaystack } from '@/features/crowdfunding/api/crowdfunding.api';
+import { contributionCardDirectAvailable, contributionResolverRoute } from '@/features/crowdfunding/api/cardCheckout';
 
 export default function ContributeSummaryScreen() {
   const params = useLocalSearchParams<{ id: string; amountKobo: string; anonymous?: string; message?: string; rewardTierId?: string }>();
   const { data: c, isLoading, isError, refetch } = useCampaign(params.id);
   const initiate = useInitiateContribution();
   const checkout = usePurchasePayment<InitiateContributionResult>();
+  // CARD / BANK_TRANSFER / USSD are a genuinely separate, server-initiated Paystack
+  // rail (backend/internal/crowdfunding/paystackcheckout) — NOT usePurchasePayment's
+  // built-in card option, which tops the wallet up and then spends the credit. That
+  // would move a donation through a wallet balance the donor never asked for, and
+  // would re-impose the KYC-tier gate the card rail exists to avoid. See the
+  // WALLETFREE RULE in src/features/crowdfunding/api/cardCheckout.ts.
+  const paystackCheckout = useGatewayCheckout();
+  const [cardError, setCardError] = useState<string | null>(null);
+  // useGatewayCheckout reports its own failures (a refused initiate, a bad
+  // authorization_url) while the sheet is already closed, so they need a home on
+  // this screen or the donor taps "Pay" and sees nothing happen.
+  useEffect(() => {
+    if (paystackCheckout.error) setCardError(paystackCheckout.error);
+  }, [paystackCheckout.error]);
 
   const amountKobo = Number(params.amountKobo ?? 0);
   const [method, setMethod] = useState<PaymentMethod>('WALLET');
@@ -32,6 +48,7 @@ export default function ContributeSummaryScreen() {
   const tier = c?.rewardTiers.find((t) => t.id === params.rewardTierId) ?? null;
 
   const pay = () => {
+    setCardError(null);
     const draft: ContributionDraft = {
       campaignId: params.id,
       amountKobo,
@@ -42,14 +59,42 @@ export default function ContributeSummaryScreen() {
       paymentMethod: method,
       acceptedRefundPolicy: accepted,
     };
+    // Card rails: the SERVER initializes the transaction (so the amount it freezes
+    // is the amount verified before the contribution is written), the in-app SDK
+    // resumes it, and the resolver screen owns confirmation.
+    if (method !== 'WALLET') {
+      if (!contributionCardDirectAvailable(params.id)) {
+        setCardError('This campaign cannot take a card payment yet. Pay from your wallet instead.');
+        return;
+      }
+      paystackCheckout.start({
+        domain: 'crowdfunding',
+        initialize: async ({ email }) => {
+          const intent = await initiateContributionPaystack({
+            campaignId: params.id,
+            amountKobo: fees.totalKobo,
+            // One key per attempt is safe here: the server derives the reference
+            // from it, and a fresh checkout is a new intent.
+            idempotencyKey: generateIdempotencyKey(),
+            // Only set on the retry after the server answered email_required;
+            // otherwise it uses the email the account registered with.
+            email,
+          });
+          return { authorizationUrl: intent.authorizationUrl, reference: intent.reference };
+        },
+        onResolved: (res) => {
+          router.replace(contributionResolverRoute(res.reference, params.id) as never);
+        },
+      });
+      return;
+    }
     checkout.start({
       amountKobo: fees.totalKobo,
       title: 'Contribute to campaign',
-      // Honor the method already chosen on THIS screen so the shared sheet skips
-      // its wallet/card chooser (the redundant second modal): WALLET charges the
-      // wallet directly, and the card rails go straight to Paystack. CARD /
-      // BANK_TRANSFER / USSD all settle via the Paystack gateway → 'card'.
-      method: method === 'WALLET' ? 'wallet' : 'card',
+      // WALLET only: charge the balance directly, no method chooser (the redundant
+      // second modal). The card rails never reach here — they took the server-
+      // initiated checkout above.
+      method: 'wallet',
       domain: 'crowdfunding',
       charge: () => initiate.mutateAsync({ draft, idempotencyKey: generateIdempotencyKey() }),
       onPaid: (res) => {
@@ -130,15 +175,26 @@ export default function ContributeSummaryScreen() {
         </Pressable>
       </ScrollView>
 
+      {cardError && (
+        <View style={styles.errRow} accessibilityLiveRegion="polite">
+          <Icons.AlertTriangle size={16} color={Colors.error} strokeWidth={2} />
+          <Text style={styles.errText}>{cardError}</Text>
+          <Pressable onPress={() => setCardError(null)} hitSlop={10} accessibilityLabel="Dismiss">
+            <Icons.X size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          </Pressable>
+        </View>
+      )}
       <View style={styles.footer}>
         <PrimaryButton
           label={`Pay ${formatNaira(fees.totalKobo)}`}
           onPress={pay}
-          loading={initiate.isPending}
+          loading={initiate.isPending || paystackCheckout.phase === 'initializing'}
           disabled={!accepted}
         />
       </View>
       <PaymentSheet controller={checkout} />
+      {/* Hosts the in-app Paystack checkout for the card-direct rail. */}
+      <paystackCheckout.Sheet />
     </SafeAreaView>
   );
 }
@@ -181,4 +237,6 @@ const styles = StyleSheet.create({
   acceptText: { ...Typography.bodySm, color: Colors.onSurfaceVariant, flex: 1 },
   acceptLink: { color: Colors.secondary, fontWeight: '600' as const },
   footer: { paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.surfaceContainerHigh },
+  errRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
+  errText: { ...Typography.labelSm, color: Colors.error, flex: 1 },
 });
