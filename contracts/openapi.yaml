@@ -2458,6 +2458,34 @@ components:
         status: { type: string, enum: [escrowed, released, refunded] }
         created_at: { type: string, format: date-time }
 
+    # Returned by the card-rail initiate call. Mirrors the restaurant/estate
+    # CheckoutIntent shape exactly (same field names and casing) so the in-app SDK
+    # resume code written for bills/restaurant/registration is reusable here verbatim:
+    # open `authorizationUrl` in the SDK, then poll the status route by `reference`.
+    ContributionCheckout:
+      type: object
+      required: [reference, authorizationUrl, amountKobo]
+      properties:
+        reference: { type: string, description: 'Paystack reference, `cfcontrib-` + the Idempotency-Key. This is the handle every later step uses.' }
+        authorizationUrl: { type: string, format: uri, description: 'Paystack checkout session to resume in the in-app SDK (never an external browser).' }
+        accessCode: { type: string, description: 'Present on reusable-authorization flows; omitted otherwise.' }
+        amountKobo: { type: integer, format: int64, description: 'The frozen quote. Echoed for display only and never trusted back from the client.' }
+        campaignId: { type: string, format: uuid }
+
+    # Returned by the card-rail status call. `contributionId` is only set once
+    # status is confirmed; `refunded` means the charge was reversed at the gateway,
+    # and `amount_mismatch` / `order_failed` mean the gateway DEFINITELY did not
+    # refund yet — those two are the reconciliation queue's input, not a customer
+    # error to retry blindly.
+    ContributionCheckoutStatus:
+      type: object
+      required: [reference, status]
+      properties:
+        reference: { type: string }
+        status: { type: string, enum: [pending, processing, confirmed, amount_mismatch, order_failed, refunded] }
+        contributionId: { type: string, format: uuid, nullable: true }
+        amountKobo: { type: integer, format: int64, description: 'Verified amount, present once confirmed.' }
+
     # ── Restaurant & Delivery ────────────────────────────────────────────────────
     Order:
       type: object
@@ -11266,6 +11294,107 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Contribution' }
+
+  # ---- Card / bank contribution rail (issue #5) ---------------------------------
+  # Same shape as the restaurant (`foodorder-`) and estate-dues (`duespay-`) Paystack
+  # checkouts: quote → FREEZE the intent → Paystack collects → VERIFY server-side →
+  # only then does a contribution row exist. Confirmation is driven by the shared
+  # webhook pipeline (reference prefix `cfcontrib-`, signature already verified there);
+  # the GET below is the client poll AND the self-heal read, because Paystack cannot
+  # deliver a webhook to a localhost callback URL.
+  #
+  # The money never touches the contributor's wallet. Capture posts
+  # DR AccountProviderClearing → CR AccountEscrow via settlement.EscrowExternal, so the
+  # KYC-tier wallet-DEBIT gate deliberately does not run on this rail — there is no
+  # debit to gate. This is the audited alternative to the rejected
+  # FEATURE_CHECKOUT_TOPUP_TIER0 / ADR-042/043 design: a card payment must not be
+  # laundered into a spendable wallet balance. If money has to come back it comes back
+  # as a real Paystack refund, never as a wallet credit.
+  #
+  # One deliberate difference from every other rail in this family: a contribution
+  # amount is chosen by the contributor, so there is no server-side price to recompute.
+  # The number is therefore validated and frozen at INITIATE (campaign exists, is
+  # 'active' AND review_status 'ACTIVE', is not soft-deleted, not owner-paused, and is
+  # before its deadline; amount >= 100 kobo), and the frozen intent amount — never a
+  # client resend — is what the verified charge is cross-checked against at confirm.
+  /crowdfunding/campaigns/{id}/contribute/paystack/initiate:
+    post:
+      operationId: initiateCampaignContributionPaystack
+      summary: Start a card/bank Paystack checkout for a campaign contribution
+      description: >
+        Creates a pending intent and asks Paystack to collect exactly the frozen
+        amount. No money has moved and no contribution exists when this answers 201 —
+        the contribution is created only after OnChargeSuccess verifies the charge.
+        Replaying the same Idempotency-Key for the same campaign and amount re-serves
+        the frozen intent (same reference, same gateway session) instead of quoting and
+        charging twice.
+      tags: [Crowdfunding]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_kobo, email]
+              properties:
+                amount_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 100
+                  description: >
+                    What the contributor chose to give. Validated server-side and frozen
+                    into the intent; it is NOT the final authority — the verified gateway
+                    amount is compared against the frozen intent, and any drift refunds
+                    the whole charge instead of booking a contribution.
+                email:
+                  type: string
+                  format: email
+                  description: Paystack payer email. Required, same as every other card rail in this API.
+                callback_url:
+                  type: string
+                  format: uri
+                  description: Optional resume URL for the in-app SDK flow.
+      responses:
+        '201':
+          description: Checkout created — client now resumes this reference in the in-app Paystack SDK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContributionCheckout' }
+        '400': { description: 'idempotency_key_required / invalid_input / email required' }
+        '401': { description: unauthenticated }
+        '404': { description: campaign_not_found }
+        '409': { description: 'idempotency_key_conflict — this key already funds a different contribution (another campaign or another amount), or belongs to another contributor' }
+        '422': { description: 'campaign_paused / campaign_not_accepting / campaign_not_reviewed / campaign_deadline' }
+        '502': { description: 'gateway_unavailable — Paystack initialize failed; no contribution is booked and nothing is charged' }
+
+  /crowdfunding/contributions/paystack/{reference}/status:
+    get:
+      operationId: getCampaignContributionPaystackStatus
+      summary: Poll, and self-heal, a Paystack-funded contribution checkout
+      description: >
+        A still-pending intent is re-verified against Paystack on read and confirmed (or
+        refunded) inline, so the flow converges with or without a webhook. Claiming is
+        atomic, so a webhook redelivery racing this poll can never book two contributions
+        or issue two refunds for one charge. A `reference` is not a capability: this read
+        is scoped to the contributor who started the checkout and answers 404 for
+        someone else's.
+      tags: [Crowdfunding]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: reference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Current checkout state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContributionCheckoutStatus' }
+        '401': { description: unauthenticated }
+        '404': { description: 'unknown_reference — also returned for a reference owned by another contributor' }
+        '409': { description: 'charge_not_successful / amount_mismatch — the charge verified for an amount other than the frozen quote; the charge is refunded before this is returned' }
 
   /crowdfunding/campaigns/{id}/broadcast:
     post:
