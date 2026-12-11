@@ -45,7 +45,7 @@ RUN COMMIT="${BUILD_COMMIT}" \
  # Dockerfile; this keeps the compose image at parity.
  && go build -o notification-worker ./cmd/notification-worker
 
-FROM alpine:3.24
+FROM alpine:3.25
 WORKDIR /app
 # curl is used by the compose healthchecks (ES) and is handy for indexer/cron probes.
 RUN apk add --no-cache curl
