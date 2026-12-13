@@ -34,7 +34,7 @@ paths:
                         quantity: { type: integer }
                         unit_price_kobo: { type: integer, format: int64 }
                         rx_required: { type: boolean }
-                        available: { type: boolean, description: Active, NAFDAC-registered and stock covers quantity }
+                        available: { type: boolean, description: "Active, NAFDAC-registered and stock covers quantity" }
         '400': { description: Malformed order id }
         '401': { description: Unauthenticated }
         '404': { description: Order not found or not the caller's }
@@ -109,7 +109,7 @@ paths:
                   refill: { $ref: '#/components/schemas/Refill' }
         '400': { description: Malformed id or body }
         '401': { description: Unauthenticated }
-        '404': { description: Item not found, not dispensed, or not the caller's }
+        '404': { description: "Item not found, not dispensed, or not the caller's" }
 components:
   parameters:
     ID:

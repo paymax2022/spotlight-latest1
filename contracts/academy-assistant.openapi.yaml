@@ -416,7 +416,7 @@ components:
       properties:
         conversation_id: { type: string, format: uuid }
         mode: { type: string, enum: [bot, human] }
-        reply: { type: string, description: The assistant turn, already persisted. }
+        reply: { type: string, description: "The assistant turn, already persisted." }
         status:
           type: string
           enum: [answered, fallback, deflect, queued, handoff]
