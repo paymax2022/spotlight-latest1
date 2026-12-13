@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"spotlight/backend/internal/doctor"
 	"spotlight/backend/internal/finance/settlement"
 	"spotlight/backend/internal/health/consultengine"
 	"strings"
@@ -396,26 +397,20 @@ func (s *Service) GetDoctorDashboard(ctx context.Context, userID string) (*Docto
 
 // assertDoctorApproved is the fail-closed MDCN credential gate. A telemedicine
 // doctor (doctors.user_id) may only take/complete consultations once their MDCN
-// verification is APPROVED. The authoritative approval lives in the doctor module
-// (doctor_verifications.status='approved'), mirrored onto doctor_profiles.
-// verification. We accept either signal as approved; the absence of any approved
-// record is treated as NOT approved (fail-closed). A missing verification table in
-// a partially-migrated environment also fails closed.
+// verification is APPROVED. The predicate is doctor.MDCNCleared, shared with the
+// e-prescription gate: either approval signal counts, and a revocation recorded on
+// doctor_profiles.verification outranks both — a suspension cannot be written to
+// doctor_verifications.status, whose CHECK has no 'suspended' value, so an
+// approval-only read kept swept clinicians bookable (issue #1016). The absence of any
+// approved record, and any query failure, is treated as NOT approved (fail-closed). A
+// missing verification table in a partially-migrated environment also fails closed.
 func (s *Service) assertDoctorApproved(ctx context.Context, doctorUserID string) error {
-	var approved bool
-	const q = `
-		SELECT EXISTS (
-			SELECT 1 FROM doctor_verifications
-			WHERE user_id = $1 AND status = 'approved'
-		) OR EXISTS (
-			SELECT 1 FROM doctor_profiles
-			WHERE user_id = $1 AND verification = 'approved'
-		)`
-	if err := s.db.QueryRow(ctx, q, doctorUserID).Scan(&approved); err != nil {
+	cleared, err := doctor.MDCNCleared(ctx, s.db, doctorUserID)
+	if err != nil {
 		// Fail-closed: if we cannot confirm approval, do not permit the action.
 		return errors.New("telemedicine: doctor credential not verified")
 	}
-	if !approved {
+	if !cleared {
 		return errors.New("telemedicine: doctor is not MDCN-approved for consultations")
 	}
 	return nil

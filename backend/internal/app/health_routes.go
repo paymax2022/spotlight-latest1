@@ -558,25 +558,14 @@ func (a symptomReviewOpener) OpenReviewCaseForOrder(ctx context.Context, actorID
 }
 
 // prescriberGateAdapter enforces CR-004 for the human-path e-prescription route:
-// only an MDCN-approved doctor may issue (mirrors telemedicine's
-// assertDoctorApproved — either verification signal counts; absence fails
-// closed). The vet path uses its own rx instance gated by vetProviderGateAdapter.
+// only an MDCN-approved doctor may issue (it shares doctor.MDCNCleared with
+// telemedicine's assertDoctorApproved, so the two surfaces cannot drift about who is
+// cleared — including after a suspension, which only doctor_profiles can record).
+// The vet path uses its own rx instance gated by vetProviderGateAdapter.
 type prescriberGateAdapter struct{ db *pgxpool.Pool }
 
 func (a *prescriberGateAdapter) IsAuthorizedPrescriber(ctx context.Context, prescriberID string) (bool, error) {
-	var ok bool
-	const q = `
-		SELECT EXISTS (
-			SELECT 1 FROM doctor_verifications
-			WHERE user_id = $1 AND status = 'approved'
-		) OR EXISTS (
-			SELECT 1 FROM doctor_profiles
-			WHERE user_id = $1 AND verification = 'approved'
-		)`
-	if err := a.db.QueryRow(ctx, q, prescriberID).Scan(&ok); err != nil {
-		return false, err
-	}
-	return ok, nil
+	return doctor.MDCNCleared(ctx, a.db, prescriberID)
 }
 
 // envInt reads a positive integer env var with a default (mirrors config's
