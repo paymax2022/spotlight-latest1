@@ -2,7 +2,7 @@ import SmePitchApplicationWizard from '@/components/forms/SmePitchApplicationWiz
 import { getRegistrationContestBySlug } from '@/src/server/registration/store';
 import { fontVariables } from './applicationFonts';
 import { ApplicationFooter } from './ShowChrome';
-import SeasonSiteChrome from './SeasonSiteChrome';
+import SiteChrome from '../layout/SiteChrome';
 
 const CONTEST_SLUG = 'sme-pitch-contest';
 const PROGRAMME_HREF = '/service-details/sme-pitch-contest';
@@ -35,7 +35,7 @@ export default function SmePitchApply({ program }: { program: { title: string } 
           .site-header, img { width: 100% }, a { color: inherit } and a forced
           font-family to that wrapper, any of which would restyle the template
           logo and nav. Same split /season-2 makes. */}
-      <SeasonSiteChrome />
+      <SiteChrome />
       <div className={`sp-season2 sp-apply sp-sme ${fontVariables}`}>
         <a className="skip" href="#apply-form">
           Skip to the form

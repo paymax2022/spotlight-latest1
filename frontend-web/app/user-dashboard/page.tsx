@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import UserDashboardClient, { type Tab } from '@/components/user/UserDashboardClient';
-import { ApplicationFooter, ApplicationHeader } from '@/components/season2/ShowChrome';
+import { ApplicationFooter } from '@/components/season2/ShowChrome';
+import SiteChrome from '@/components/layout/SiteChrome';
 import { ArrowIcon } from '@/components/season2/Icons';
 import { fontVariables } from '@/components/season2/applicationFonts';
 import '@/components/season2/season2.css';
@@ -30,11 +31,12 @@ export default async function UserDashboardPage({
   const tab = initialTab(await searchParams);
 
   return (
-    <div className={`sp-season2 sp-hub ${fontVariables}`}>
-      <a className="skip" href="#dashboard">
-        Skip to your dashboard
-      </a>
-      <ApplicationHeader />
+    <>
+      <SiteChrome />
+      <div className={`sp-season2 sp-hub ${fontVariables}`}>
+        <a className="skip" href="#dashboard">
+          Skip to your dashboard
+        </a>
       <main id="main">
         <section className="hub-hero wrap" aria-labelledby="dashboard-title">
           <div>
@@ -67,7 +69,8 @@ export default async function UserDashboardPage({
           <UserDashboardClient initialTab={tab} />
         </div>
       </main>
-      <ApplicationFooter />
-    </div>
+        <ApplicationFooter />
+      </div>
+    </>
   );
 }

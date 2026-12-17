@@ -8,14 +8,16 @@ import BackToTop from '@/components/elements/BackToTop';
 import { isDrawerOpen } from '@/components/marketing/DrawerEnhancement';
 
 /**
- * The site-wide template header (/service-details/sports uses the same
- * Header1 + Offcanvas + Search + BackToTop), rendered outside the .sp-season2
- * wrapper so season2.css's scoped element rules do not restyle it — mirroring
- * how <Layout> puts the header beside the .sports div, not inside it. Pages that
- * carry their own themed header and drawer (the season page) render their own
- * chrome instead of this one.
+ * The site-wide template header (Header1 + Offcanvas + Search + BackToTop —
+ * what <Layout> draws on the /about-style pages), rendered WITHOUT the Layout
+ * wrapper so pages that keep their own scoped body markup (.sp-season2,
+ * .sp-hub, the bare app/* screens) can mount the chrome beside it. The
+ * component-level import is deliberate: scoped page CSS must never restyle the
+ * template nav, exactly like <Layout> putting the header beside the page div,
+ * not inside it. Every page now carries this chrome — the marketing drawers it
+ * replaced are retired.
  */
-export default function SeasonSiteChrome() {
+export default function SiteChrome() {
   const [scroll, setScroll] = useState(false);
   const [isOffCanvas, setOffCanvas] = useState(() => isDrawerOpen('offcanvas'));
   const [isSearch, setSearch] = useState(false);

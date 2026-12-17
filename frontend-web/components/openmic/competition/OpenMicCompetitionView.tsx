@@ -557,22 +557,8 @@ export default function OpenMicCompetitionView({ data }: Props) {
   return (
     <div className="openMicPage">
       <a className="openMic-skip" href="#main">Skip to content</a>
-      <header className="openMic-header">
-        <div className="openMic-wrap openMic-nav">
-          <a className="openMic-brand" href="/">
-            <svg aria-hidden="true" viewBox="0 0 48 54">
-              <path d="M7 3 43 13v14L18 39v-9l14-7-25-7V3Zm0 20 13 4v13l23-10v13L7 53V23Z" />
-            </svg>
-            <span>SPOTLIGHT<small>Open Mic</small></span>
-          </a>
-          <nav aria-label="Programme navigation">
-            <a href="#route">Competition route</a>
-            <a href="#testimonials">Testimonials</a>
-            <a href="#opportunities">Opportunities</a>
-            <Link href="/service-details/stem-contest">STEM &amp; Tech <ArrowIcon /></Link>
-          </nav>
-        </div>
-      </header>
+      {/* The bespoke brand bar is gone: the site Header1 + offcanvas chrome
+          arrives via this segment's layout (header unification). */}
 
       <main id="main">
         <section className="openMic-hero" aria-labelledby="openMic-title">

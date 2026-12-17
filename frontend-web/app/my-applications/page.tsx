@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import MyApplicationsClient from '@/components/user/MyApplicationsClient';
-import { ApplicationFooter, ApplicationHeader } from '@/components/season2/ShowChrome';
+import { ApplicationFooter } from '@/components/season2/ShowChrome';
+import SiteChrome from '@/components/layout/SiteChrome';
 import { ArrowIcon } from '@/components/season2/Icons';
 import { fontVariables } from '@/components/season2/applicationFonts';
 import '@/components/season2/season2.css';
@@ -17,11 +18,12 @@ export const metadata: Metadata = {
 
 export default function MyApplicationsPage() {
   return (
-    <div className={`sp-season2 sp-apply ${fontVariables}`}>
-      <a className="skip" href="#applications">
-        Skip to your applications
-      </a>
-      <ApplicationHeader />
+    <>
+      <SiteChrome />
+      <div className={`sp-season2 sp-apply ${fontVariables}`}>
+        <a className="skip" href="#applications">
+          Skip to your applications
+        </a>
       <main id="main">
         <section className="apply-hero wrap" aria-labelledby="applications-title">
           <div>
@@ -56,7 +58,8 @@ export default function MyApplicationsPage() {
           </div>
         </section>
       </main>
-      <ApplicationFooter />
-    </div>
+        <ApplicationFooter />
+      </div>
+    </>
   );
 }

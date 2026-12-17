@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
+import SiteChrome from '@/components/layout/SiteChrome';
 
 const title = 'Spotlight Open Mic Competition';
 const description =
@@ -26,5 +28,12 @@ export default function OpenMicLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return children;
+  // Header unification: the site Header1 + offcanvas replaces the view's
+  // bespoke brand bar (removed in OpenMicCompetitionView).
+  return (
+    <>
+      <SiteChrome />
+      {children}
+    </>
+  );
 }

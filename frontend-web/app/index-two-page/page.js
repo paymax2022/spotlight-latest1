@@ -17,7 +17,7 @@ export default function Home2Single() {
     return (
         <>
 
-            <Layout headerStyle={2} footerStyle={2} onePageNav>
+            <Layout headerStyle={1} footerStyle={2} onePageNav>
                 <Hero2 />
                 <Service2 />
                 <About2 />
