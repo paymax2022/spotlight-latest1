@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Barlow_Condensed, DM_Sans, Manrope } from 'next/font/google';
 import Layout from '@/components/layout/Layout';
-import LandingHeader from '@/components/landing/LandingHeader';
 import Closing from '@/components/landing/Closing';
 import Faq from '@/components/landing/Faq';
 import Hero from '@/components/landing/Hero';
@@ -98,11 +97,10 @@ export default async function HomePage() {
     // `#top` has to sit on the document's first box: the header is sticky, so
     // scrolling to it leaves the page exactly where it was.
     <Layout
-      // The two props that pick a template header and nav have no bearing on
-      // this page: `templateHeader={false}` means Layout draws neither.
-      headerStyle={undefined}
-      onePageNav={undefined}
-      templateHeader={false}
+      // Same chrome as /about and every template page: Header1 (gold logo,
+      // page nav, search, Apply Now) plus the right-edge offcanvas hamburger.
+      headerStyle={1}
+      onePageNav={false}
       footerStyle={2}
       breadcrumbTitle={null}
       breadcrumbClassName={undefined}
@@ -113,7 +111,6 @@ export default async function HomePage() {
           Skip to content
         </a>
         <JoinDialogProvider>
-          <LandingHeader />
           <main id="main">
             <Hero />
             <Network />

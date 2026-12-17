@@ -4,7 +4,8 @@ import { listSeasons } from '@/src/server/services/reality-show/persistence';
 import { formatNaira, formatProgrammeDate } from '@/app/service-details/film-academy/format';
 import type { SeasonFacts } from './RegistrationPanel';
 import { fontVariables } from './applicationFonts';
-import { ApplicationFooter, ApplicationHeader } from './ShowChrome';
+import { ApplicationFooter } from './ShowChrome';
+import SiteChrome from '../layout/SiteChrome';
 
 const SHOW_SLUG = 'reality-tv-show';
 
@@ -51,12 +52,16 @@ export default async function RealityShowApply({ program }: { program: { title: 
   const facts = await readFacts();
 
   return (
-    <div className={`sp-season2 sp-apply ${fontVariables}`}>
-      <a className="skip" href="#apply-form">
-        Skip to the form
-      </a>
-      <ApplicationHeader />
-      <main id="main">
+    <>
+      {/* Rendered outside .sp-season2 on purpose, exactly as /apply/sme-pitch-contest
+          does: season2.css scopes a sticky .site-header and font overrides to that
+          wrapper, which would restyle the template nav. */}
+      <SiteChrome />
+      <div className={`sp-season2 sp-apply ${fontVariables}`}>
+        <a className="skip" href="#apply-form">
+          Skip to the form
+        </a>
+        <main id="main">
         <section className="apply-hero wrap" aria-labelledby="apply-title">
           <div>
             <p className="eyebrow">
@@ -108,7 +113,8 @@ export default async function RealityShowApply({ program }: { program: { title: 
           </div>
         </section>
       </main>
-      <ApplicationFooter />
-    </div>
+        <ApplicationFooter />
+      </div>
+    </>
   );
 }

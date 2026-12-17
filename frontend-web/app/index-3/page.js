@@ -16,7 +16,7 @@ export default function Home3() {
     return (
         <>
 
-            <Layout headerStyle={3} footerStyle={3}>
+            <Layout headerStyle={1} footerStyle={3}>
                 <Hero3 />
                 <About3 />
                 <Brand3 />

@@ -166,21 +166,11 @@ export default function EarnLandingPage() {
   return (
     <>
       <div className="spotlight-earn-page">
+        {/* Brand mark + Dashboard nav removed in the header unification: the
+            site Header1 + offcanvas now arrives via app/earn/layout. The
+            demo-mode chip stays — it labels the data on this page. */}
         <header>
           <div className="wrap nav">
-            <a className="brand" href="https://www.spotlightng.com/" aria-label="Spotlight home">
-              <svg aria-hidden="true" viewBox="0 0 48 54">
-                <path fill="#efa97a" d="M7 3 43 13v14L18 39v-9l14-7-25-7V3Zm0 20 13 4v13l23-10v13L7 53V23Z" />
-              </svg>
-              <span>
-                SPOTLIGHT <small>EARN</small>
-              </span>
-            </a>
-            <nav aria-label="Dashboard">
-              <a href="#overview">Overview</a>
-              <a href="#referrals">Referrals</a>
-              <a href="#withdrawals">Withdrawals</a>
-            </nav>
             <span className="mode">
               <i /> Demo account
             </span>

@@ -18,7 +18,7 @@ export default function Home2() {
     return (
         <>
 
-            <Layout headerStyle={2} footerStyle={2}>
+            <Layout headerStyle={1} footerStyle={2}>
                 <Hero2 />
                 <Service2 />
                 <About2 />

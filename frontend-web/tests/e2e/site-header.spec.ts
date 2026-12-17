@@ -2,13 +2,11 @@
  * Site header — the top-right hamburger is the only route to sign in / register
  * on the marketing pages.
  *
- * Three chrome families open a hamburger today: the template pages (`/about`,
- * `/sponsor`, …) open the Infotek offcanvas from `Layout`, and the three
- * mock-built headers (`/`, `/season-2`, the application routes) open
- * components/marketing/HeaderDrawer — the same modal mechanism (a panel that
- * slides in from the right over a dimmed, scroll-locked page, closed by its own
- * button, the backdrop, Escape, or any link), painted with each page's own
- * tokens and carrying that page's nav plus the account group.
+ * One chrome family now: every page carries the template Header1 and opens the
+ * Infotek offcanvas — the mock-built marketing drawers on `/`, `/season-2` and
+ * the application routes were replaced by it, so the panel, its account group
+ * and the hamburger's place at the far right of the header are tested against
+ * the same mechanism on every route.
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -20,17 +18,8 @@ const WIDTHS = [
   { width: 900, height: 900 },
 ];
 
-const PANEL = '.hdr-drawer__panel';
-const BACKDROP = '.hdr-drawer__backdrop';
-
-/** Opens the themed drawer and waits for the slide to have started. */
-async function openDrawer(page: Page, toggle: string) {
-  await page.locator(toggle).click();
-  await expect(page.locator(PANEL)).toHaveClass(/is-open/);
-}
-
 /**
- * The hamburger has to be the header's furthest-right item: the drawer it opens
+ * The hamburger has to be the header's furthest-right item: the offcanvas
  * slides in over the right edge, so a call to action parked out there reads as
  * the panel's own control. The CTA sits to its left instead.
  */
@@ -49,155 +38,6 @@ async function expectFurthestRight(page: Page, toggle: string) {
   expect(intruder).toBe('');
 }
 
-function marketingDrawerSpecs(
-  title: string,
-  path: string,
-  root: string,
-  cta: RegExp,
-  navLink: RegExp,
-) {
-  const toggle = `${root} .menu-toggle`;
-  const panel = `${root} ${PANEL}`;
-  const backdrop = `${root} ${BACKDROP}`;
-
-  test.describe(title, () => {
-    test.use({ viewport: WIDTHS[0] });
-
-    for (const viewport of WIDTHS) {
-      test(`shows the hamburger at ${viewport.width}px`, async ({ page }) => {
-        await page.setViewportSize(viewport);
-        await page.goto(path);
-        await expect(page.locator(toggle)).toBeVisible();
-        await expectFurthestRight(page, toggle);
-      });
-    }
-
-    test('the hamburger stays the furthest-right item with the drawer open', async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(path);
-      await openDrawer(page, toggle);
-      await expectFurthestRight(page, toggle);
-    });
-
-    test('hamburger slides the drawer in and dims the page behind it', async ({ page }) => {
-      await page.goto(path);
-      await expect(page.locator(panel)).not.toHaveClass(/is-open/);
-      await expect(page.locator(backdrop)).toBeHidden();
-
-      await openDrawer(page, toggle);
-      await expect(page.locator(backdrop)).toBeVisible();
-      // A modal drawer parks the page: the scroll position stays put under it.
-      await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
-    });
-
-    test('drawer carries the page nav and the account group', async ({ page }) => {
-      await page.goto(path);
-      await openDrawer(page, toggle);
-      await expect(page.locator(panel).getByText('Account', { exact: true })).toBeVisible();
-      await expect(page.locator(panel).getByRole('link', { name: navLink })).toBeVisible();
-    });
-
-    test('signed-out drawer offers sign in and register', async ({ page }) => {
-      await page.goto(path);
-      await openDrawer(page, toggle);
-      const links = page.locator(panel);
-      await expect(links.getByRole('link', { name: /^sign in$/i })).toHaveAttribute('href', '/login');
-      await expect(links.getByRole('link', { name: /create an account/i })).toHaveAttribute(
-        'href',
-        '/login?tab=signup',
-      );
-    });
-
-    test('signed-in drawer swaps sign in for the account links', async ({
-      page,
-      context,
-      request,
-    }) => {
-      await loginViaApi(context, request);
-      await page.goto(path);
-      await openDrawer(page, toggle);
-      const links = page.locator(panel);
-      await expect(links.getByRole('link', { name: /my dashboard/i })).toHaveAttribute(
-        'href',
-        '/user-dashboard',
-      );
-      await expect(links.getByRole('link', { name: /my applications/i })).toHaveAttribute(
-        'href',
-        '/user-dashboard?tab=applications',
-      );
-      await expect(links.getByRole('button', { name: /sign out/i })).toBeVisible();
-      await expect(links.getByRole('link', { name: /^sign in$/i })).toHaveCount(0);
-    });
-
-    test('close button, backdrop click and Escape each shut the drawer', async ({ page }) => {
-      await page.goto(path);
-
-      await openDrawer(page, toggle);
-      await page.locator(`${root} .hdr-drawer__close`).click();
-      await expect(page.locator(panel)).not.toHaveClass(/is-open/);
-      await expect(page.locator(backdrop)).toBeHidden();
-      await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
-
-      await openDrawer(page, toggle);
-      await page.locator(backdrop).click({ position: { x: 40, y: 300 } });
-      await expect(page.locator(panel)).not.toHaveClass(/is-open/);
-
-      await openDrawer(page, toggle);
-      await page.keyboard.press('Escape');
-      await expect(page.locator(panel)).not.toHaveClass(/is-open/);
-    });
-
-    test('a drawer link shuts the drawer and navigates', async ({ page }) => {
-      await page.goto(path);
-      await openDrawer(page, toggle);
-      await page.locator(panel).getByRole('link', { name: /^sign in$/i }).click();
-      await expect(page).toHaveURL(/\/login/);
-    });
-
-    test('the drawer call to action closes it and opens its dialog', async ({ page }) => {
-      await page.goto(path);
-      await openDrawer(page, toggle);
-      await page.locator(panel).getByRole('button', { name: cta }).click();
-      await expect(page.locator(panel)).not.toHaveClass(/is-open/);
-      await expect(page.locator('dialog[open]')).toBeVisible();
-    });
-
-    test('hamburger still opens the drawer after scrolling', async ({ page }) => {
-      await page.goto(path);
-      await page.mouse.wheel(0, 600);
-      await expect(page.locator(toggle)).toBeVisible();
-      await openDrawer(page, toggle);
-    });
-
-    /**
-     * Until the bundle lands, the inline script in the server HTML is the only
-     * thing that can answer a click — on production that is several seconds — so
-     * it has to write the disclosure state assistive tech reads as well as the
-     * classes that paint the panel. Holding every chunk back reproduces the
-     * window locally instead of waiting on a slow host.
-     */
-    test('the pre-hydration script keeps the toggle honest', async ({ page }) => {
-      await page.route('**/_next/static/**/*.js', () => {});
-      await page.goto(path, { waitUntil: 'commit' });
-      await expect(page.locator(toggle)).toBeVisible();
-      await expect(page.locator(toggle)).toHaveAttribute('aria-expanded', 'false');
-
-      await page.locator(toggle).click();
-      await expect(page.locator(panel)).toHaveClass(/is-open/);
-      await expect(page.locator(toggle)).toHaveAttribute('aria-expanded', 'true');
-
-      // Closed from its own button rather than a second toggle click: with the
-      // panel open on /season-2 the toggle sits under the panel and cannot be
-      // reached, which is the panel covering it, not a broken control.
-      await page.locator(`${root} .hdr-drawer__close`).click();
-      await expect(page.locator(panel)).not.toHaveClass(/is-open/);
-      await expect(page.locator(toggle)).toHaveAttribute('aria-expanded', 'false');
-    });
-  });
-}
-
-marketingDrawerSpecs('landing home header', '/', '.sp-home', /find your spotlight/i, /our programmes/i);
-marketingDrawerSpecs('season-2 header', '/season-2', '.sp-season2', /register for season 2/i, /the mansion/i);
 
 function templateHeaderSpecs(
   title: string,
@@ -260,12 +100,17 @@ function templateHeaderSpecs(
           await page.evaluate((offset) => window.scrollTo(0, offset), top);
           return (await page.locator('#header-sticky').getAttribute('class')) ?? '';
         })
-        .toContain('sticky');
+        // A dev-mode page only hydrates once its chunk graph has been compiled
+        // on demand, which a cold first visit pays for; the listener has to be
+        // attached before any further scroll takes effect.
+        .toContain('sticky', { timeout: 30_000 });
       await expect(page.locator('.header__hamburger .sidebar__toggle')).toBeVisible();
     });
   });
 }
 
+templateHeaderSpecs('landing home header', '/');
+templateHeaderSpecs('season-2 header', '/season-2');
 templateHeaderSpecs('template header /about', '/about');
 templateHeaderSpecs('template header /service-details/stem-contest', '/service-details/stem-contest');
 
@@ -289,8 +134,9 @@ test.describe('sme-pitch apply skip link', () => {
     await expect(page.locator('#header-sticky')).toBeVisible();
     // The wizard paints its first step after it has the saved entry, which
     // makes the page considerably taller. Jumping before that settles measures
-    // a layout nobody sees.
-    await expect(page.getByRole('heading', { name: /how are you entering/i })).toBeVisible();
+    // a layout nobody sees. In dev the bootstrap's first hit also cold-compiles
+    // the registration routes, so give the draft read room to arrive.
+    await expect(page.getByRole('heading', { name: /how are you entering/i })).toBeVisible({ timeout: 45_000 });
 
     // Past 100px the header has switched to fixed and taken its 92px out of the
     // flow, which is the state the skip link has to land cleanly in.

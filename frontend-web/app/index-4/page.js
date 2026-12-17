@@ -15,7 +15,7 @@ export default function Home4() {
     return (
         <>
 
-            <Layout headerStyle={4} footerStyle={4}>
+            <Layout headerStyle={1} footerStyle={4}>
                 <Hero4 />
                 <Brand4 />
                 <Service4 />

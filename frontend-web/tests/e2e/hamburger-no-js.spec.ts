@@ -23,20 +23,22 @@ async function gotoWithoutScripts(page: Page, path: string) {
 test.describe('hamburger without hydration', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the marketing drawer opens and closes on class alone', async ({ page }) => {
+  test('the home offcanvas opens on class alone', async ({ page }) => {
+    // Header unification: `/` carries the same chrome as every other page, so
+    // this case asserts the offcanvas mechanism, not a page-specific drawer.
     await gotoWithoutScripts(page, '/');
-    const panel = page.locator('.sp-home .hdr-drawer__panel');
-    await expect(panel).not.toHaveClass(/is-open/);
+    const panel = page.locator('.offcanvas__info');
+    await expect(panel).not.toHaveClass(/info-open/);
 
-    await page.locator('.sp-home .menu-toggle').click();
-    await expect(panel).toHaveClass(/is-open/);
+    await page.locator('.header__hamburger .sidebar__toggle').click();
+    await expect(panel).toHaveClass(/info-open/);
+    await expect(page.locator('.offcanvas__overlay')).toHaveClass(/overlay-open/);
     // The links have to be reachable, not merely painted: an inert panel is a
-    // drawer the visitor can see and cannot use.
-    await expect(panel).not.toHaveAttribute('inert', '');
-    await expect(panel.getByRole('link', { name: /^sign in$/i })).toHaveAttribute('href', '/login');
-
-    await page.keyboard.press('Escape');
-    await expect(panel).not.toHaveClass(/is-open/);
+    // drawer the visitor can see and cannot use. The site nav is in the server
+    // HTML; the account card is not — Offcanvas renders it only once
+    // supabase.auth.getSession() resolves, so on every page the no-bundle
+    // guarantee is the nav group, not sign in / register.
+    await expect(panel.getByRole('link', { name: 'Season 2' })).toHaveAttribute('href', '/season-2');
   });
 
   test('the template offcanvas opens on class alone', async ({ page }) => {

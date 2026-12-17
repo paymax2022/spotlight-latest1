@@ -15,7 +15,7 @@ export default function Home3Single() {
     return (
         <>
 
-            <Layout headerStyle={3} footerStyle={3} onePageNav>
+            <Layout headerStyle={1} footerStyle={3} onePageNav>
                 <Hero3 />
                 <About3 />
                 <Brand3 />

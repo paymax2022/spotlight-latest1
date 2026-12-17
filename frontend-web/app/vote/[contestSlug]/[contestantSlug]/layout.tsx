@@ -10,6 +10,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { createAdminClient } from '@/lib/supabase/server';
+import SiteChrome from '@/components/layout/SiteChrome';
 import { resolveContestantPhotoUrl } from '@/src/lib/storage/contestant-photo';
 import { SITE_URL } from '@/src/lib/site-url';
 
@@ -135,6 +136,14 @@ export async function generateMetadata({
 // The child page calls useSearchParams(); without a Suspense boundary the route
 // is excluded from prerendering and SSR'd on every request. The page file is a
 // protected Spotlight module, so the boundary lives here in the layout instead.
+//
+// Header unification: the same Header1 + offcanvas chrome as /about, rendered
+// outside the Suspense boundary so it paints even while the page streams.
 export default function VoteContestantLayout({ children }: { children: ReactNode }) {
-  return <Suspense fallback={null}>{children}</Suspense>;
+  return (
+    <>
+      <SiteChrome />
+      <Suspense fallback={null}>{children}</Suspense>
+    </>
+  );
 }

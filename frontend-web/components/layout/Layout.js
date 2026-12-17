@@ -20,9 +20,9 @@ export default function Layout({
     headerStyle,
     footerStyle,
     onePageNav,
-    // A page that brings its own themed header and drawer (the marketing mock
-    // pages) opts out of the template chrome, rather than stacking a second
-    // hamburger and an unreachable offcanvas on top of its own.
+    // Escape hatch kept from the era when marketing mock pages brought their
+    // own themed header and drawer; since the header unification no page sets
+    // it false — every route carries Header1 + the right-edge offcanvas.
     templateHeader = true,
     breadcrumbTitle,
     breadcrumbClassName,

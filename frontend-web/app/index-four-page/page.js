@@ -14,7 +14,7 @@ export default function Home4Single() {
     return (
         <>
 
-            <Layout headerStyle={4} footerStyle={4} onePageNav>
+            <Layout headerStyle={1} footerStyle={4} onePageNav>
                 <Hero4 />
                 <Brand4 />
                 <Service4 />
