@@ -94,16 +94,19 @@ function templateHeaderSpecs(
       // The sticky class only lands on a scroll event the hydrated header hears,
       // so keep scrolling until it takes — one scroll can race past hydration.
       let top = 800;
+      // A dev-mode page only hydrates once its chunk graph has been compiled
+      // on demand, which a cold first visit pays for; the listener has to be
+      // attached before any further scroll takes effect.
       await expect
-        .poll(async () => {
-          top += 20;
-          await page.evaluate((offset) => window.scrollTo(0, offset), top);
-          return (await page.locator('#header-sticky').getAttribute('class')) ?? '';
-        })
-        // A dev-mode page only hydrates once its chunk graph has been compiled
-        // on demand, which a cold first visit pays for; the listener has to be
-        // attached before any further scroll takes effect.
-        .toContain('sticky', { timeout: 30_000 });
+        .poll(
+          async () => {
+            top += 20;
+            await page.evaluate((offset) => window.scrollTo(0, offset), top);
+            return (await page.locator('#header-sticky').getAttribute('class')) ?? '';
+          },
+          { timeout: 30_000 },
+        )
+        .toContain('sticky');
       await expect(page.locator('.header__hamburger .sidebar__toggle')).toBeVisible();
     });
   });
