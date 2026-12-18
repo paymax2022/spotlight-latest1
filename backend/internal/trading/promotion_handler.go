@@ -1,8 +1,9 @@
 package trading
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -56,6 +57,10 @@ func returnsFrom(prices []float64) []float64 {
 // SERVER-fixed. It never places an order — the response is explicitly labelled
 // executed:false because this build has no venue adapter.
 func (h *Handler) Evaluate(c *gin.Context) {
+	// Cap the body before it is decoded: prices is an unbounded array and every
+	// strategy in the catalog scans it, so without this one authenticated member can
+	// make the server allocate and loop for as long as they like.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, evaluateMaxBodyBytes)
 	var body struct {
 		StrategyID        string    `json:"strategy_id"`
 		Asset             string    `json:"asset"`
@@ -63,11 +68,19 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		LiquidityScoreBps int64     `json:"liquidity_score_bps"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
+				"success": false, "error": fmt.Sprintf("request body exceeds %d bytes", evaluateMaxBodyBytes),
+				"code": "BODY_TOO_LARGE",
+			})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "invalid body"})
 		return
 	}
-	if strings.TrimSpace(body.StrategyID) == "" || strings.TrimSpace(body.Asset) == "" || len(body.Prices) < 30 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "strategy_id, asset, and >=30 prices required"})
+	if code, msg := evaluateGuard(body.StrategyID, body.Asset, body.Prices, body.LiquidityScoreBps); code != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": msg, "code": code})
 		return
 	}
 	ctx := c.Request.Context()
@@ -95,9 +108,12 @@ func (h *Handler) Evaluate(c *gin.Context) {
 
 	limits, ldr, circuit, comm, targetVol := serverPolicy()
 	rets := returnsFrom(body.Prices)
+	// Classify measures the most recent window against the longer history, which is
+	// the only way a volatility spike can read as a spike. See volWindows.
+	recentRets, baselineVol := volWindows(rets)
 	res := pipeline.Evaluate(pipeline.Inputs{
-		Asset: body.Asset, Prices: body.Prices, Returns: rets,
-		BaselineVolBps: regime.RealizedVolBps(rets), LiquidityScoreBps: regime.Bps(body.LiquidityScoreBps),
+		Asset: body.Asset, Prices: body.Prices, Returns: recentRets,
+		BaselineVolBps: baselineVol, LiquidityScoreBps: regime.Bps(body.LiquidityScoreBps),
 		RegimeConfig: regime.DefaultConfig(),
 		State:        risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo},
 		Limits:       limits, Ladder: ldr, CircuitConfig: circuit,
