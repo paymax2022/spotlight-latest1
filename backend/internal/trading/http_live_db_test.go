@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -108,6 +109,31 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, want int, what str
 	return decode(t, rec)
 }
 
+// evalPrices builds a "prices" JSON array of n bars for the /evaluate e2e, sized
+// against the handler's own constants instead of a literal. The fixture used to post
+// exactly 30 identical bars, which passed only because the route had no length policy
+// at all; once the floor became honest (regimeMinSamples+1 = 31) that body correctly
+// stopped being accepted.
+//
+// Bars vary (100.00, 101.00, …) so the series is classifiable rather than flat. When
+// poison is set the last bar is 0 — a price that cannot exist in any market.
+func evalPrices(n int, poison bool) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		v := float64(100 + i)
+		if poison && i == n-1 {
+			v = 0
+		}
+		b.WriteString(strconv.FormatFloat(v, 'f', 2, 64))
+	}
+	b.WriteByte(']')
+	return b.String()
+}
+
 func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -144,7 +170,7 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 
 	router := tradingRouter(pool, led, member, admin)
 	strategyID := "e2e-" + uuid.NewString()
-	prices := `[` + strings.TrimRight(strings.Repeat("100,", 30), ",") + `]`
+	prices := evalPrices(minEvaluateBars+1, false)
 
 	// 1. Member starts at NOT_STARTED and has no access.
 	m := wantStatus(t, do(t, router, http.MethodGet, "/api/v1/trading/kyc/status", "", ""), 200, "kyc status")
@@ -232,6 +258,47 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""), 200, "evaluate paper strategy")
 	if m["executed"] != false || m["stage"] != "paper" {
 		t.Fatalf("evaluate response = %v", m)
+	}
+
+	// 8b. The same mounted route refuses suspect market data instead of scoring it.
+	// Before this guard, a body with a zero price reached pipeline.Evaluate and the
+	// unit reported approved:true with a maximum-size order — and an out-of-range
+	// liquidity score silently disabled the illiquidity veto. These are the wire-level
+	// proofs of evaluateGuard; the unit tests only exercise the pure function.
+	evalOf := func(ps string) string {
+		return fmt.Sprintf(`{"strategy_id":%q,"asset":"BTC","prices":%s,"liquidity_score_bps":8000}`, strategyID, ps)
+	}
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalOf(evalPrices(minEvaluateBars+1, true)), ""),
+		400, "evaluate with a zero-priced bar")
+	if m["code"] != "INVALID_MARKET_DATA" {
+		t.Fatalf("impossible price code = %v, want INVALID_MARKET_DATA", m)
+	}
+	// The DoS bound: every strategy in the catalog scans the array, so the length cap
+	// is policy, not a hint.
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalOf(evalPrices(maxEvaluateBars+1, false)), ""),
+		400, "evaluate with an oversized series")
+	if m["code"] != "SERIES_TOO_LONG" {
+		t.Fatalf("oversized series code = %v, want SERIES_TOO_LONG", m)
+	}
+	// An out-of-range bps score must be refused, not silently read as "liquid".
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate",
+		fmt.Sprintf(`{"strategy_id":%q,"asset":"BTC","prices":%s,"liquidity_score_bps":99999}`, strategyID, evalPrices(minEvaluateBars+1, false)), ""),
+		400, "evaluate with liquidity above 10000 bps")
+	if m["code"] != "LIQUIDITY_OUT_OF_RANGE" {
+		t.Fatalf("liquidity code = %v, want LIQUIDITY_OUT_OF_RANGE", m)
+	}
+	// The body cap is enforced before decode, so an oversized request is a 413 from
+	// MaxBytesReader rather than an allocation followed by a 400.
+	hugePrices := strings.Repeat("100.00,", evaluateMaxBodyBytes/6+1) // 7 bytes per entry
+	if len(hugePrices) <= evaluateMaxBodyBytes {
+		t.Fatalf("e2e premise is wrong: padded array is %d bytes, want it to exceed the %d-byte cap",
+			len(hugePrices), evaluateMaxBodyBytes)
+	}
+	huge := fmt.Sprintf(`{"strategy_id":%q,"asset":"BTC","prices":[%s0],"liquidity_score_bps":8000}`,
+		strategyID, hugePrices)
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", huge, ""), 413, "evaluate with a >1MB body")
+	if m["code"] != "BODY_TOO_LARGE" {
+		t.Fatalf("oversized body code = %v, want BODY_TOO_LARGE", m)
 	}
 
 	// 9. Ladder gate: paper→shadow without a validation verdict is denied 403.

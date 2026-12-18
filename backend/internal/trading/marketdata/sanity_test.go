@@ -20,7 +20,7 @@ func uptrend(n int) []float64 {
 
 func TestCheckAcceptsPhysicallyValidSeries(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
+		name   string
 		prices []float64
 	}{
 		{"calm uptrend", uptrend(60)},
@@ -34,7 +34,7 @@ func TestCheckAcceptsPhysicallyValidSeries(t *testing.T) {
 		{"volatile but real", func() []float64 {
 			s := make([]float64, 60)
 			for i := range s {
-				s[i] = 100 * math.Exp(math.Sin(float64(i)/3) * 0.2)
+				s[i] = 100 * math.Exp(math.Sin(float64(i)/3)*0.2)
 			}
 			return s
 		}()},
@@ -58,6 +58,15 @@ func TestCheckRefusesNonPositivePrices(t *testing.T) {
 	s[30] = 0
 	if r := Check(s); !r.PriceAnomaly {
 		t.Error("zero price at index 30 passed sanity")
+	}
+	// Degenerate lengths must be refused by the positivity rule itself, not by the
+	// bar-to-bar jump rule. Mutation-proving showed a single {0} series slips past a
+	// weakened `p < 0` check, because with no previous bar there is no jump to flag.
+	for _, one := range [][]float64{{0}, {-1}, {0, 0}, {100}} {
+		r := Check(one)
+		if one[0] <= 0 && !r.PriceAnomaly {
+			t.Errorf("Check(%v) = clean, want a non-positive price refused", one)
+		}
 	}
 }
 
