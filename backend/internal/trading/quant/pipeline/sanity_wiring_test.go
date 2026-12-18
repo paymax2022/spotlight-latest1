@@ -104,3 +104,33 @@ func TestEvaluateRefusesAStuckFlatLine(t *testing.T) {
 		t.Errorf("pipeline approved an order off a stuck feed (final=%+v reason=%q)", res.Final, res.Reason)
 	}
 }
+
+// The trading window must be a real veto, not an informational flag. This is the
+// assertion that makes the handler's WithinWindow wiring worth having: if Evaluate
+// approved identical market data with the window closed, the calendar would be decoration.
+func TestEvaluateRefusesOutsideTheTradingWindow(t *testing.T) {
+	s := series60()
+	open := baseInputs(s, 100_000_000)
+	open.WithinWindow = true
+	closed := baseInputs(s, 100_000_000)
+	closed.WithinWindow = false
+
+	if res := Evaluate(open); !res.Approved {
+		t.Fatalf("control broken: the same data must be tradeable while the market is open (reason=%q)", res.Reason)
+	}
+	res := Evaluate(closed)
+	if res.Approved {
+		t.Errorf("approved while outside the trading window (final=%+v)", res.Final)
+	}
+	var sawWindow bool
+	for _, e := range res.Evals {
+		for _, b := range e.Risk.Vetoes {
+			if b.Code == "OUTSIDE_TRADING_HOURS" {
+				sawWindow = true
+			}
+		}
+	}
+	if !sawWindow {
+		t.Errorf("refused for the wrong reason — no OUTSIDE_TRADING_HOURS veto in %+v", res.Evals[0].Risk.Vetoes)
+	}
+}

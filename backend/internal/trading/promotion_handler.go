@@ -4,16 +4,24 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/internal/trading/ladder"
+	"spotlight/backend/internal/trading/marketdata"
 	"spotlight/backend/internal/trading/quant/committee"
 	"spotlight/backend/internal/trading/quant/pipeline"
 	"spotlight/backend/internal/trading/quant/regime"
 	"spotlight/backend/internal/trading/quant/risk"
 )
+
+// tradingWindowNow is the handler's clock, and it is a variable only so the e2e can pin an
+// instant. The window is NEVER taken from the request: a caller that supplies its own
+// timestamp can declare any market open, which is the same reason the risk limits, quorum,
+// and ladder above are server-fixed. Production reads the wall clock in UTC.
+var tradingWindowNow = func() time.Time { return time.Now().UTC() }
 
 // paperEquityKobo is the notional equity a paper evaluation is sized against
 // (₦1,000,000). It is a display/sizing basis only — no real cash is involved.
@@ -117,7 +125,7 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		RegimeConfig: regime.DefaultConfig(),
 		State:        risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo},
 		Limits:       limits, Ladder: ldr, CircuitConfig: circuit,
-		WithinWindow: true, TargetVolBps: targetVol, Committee: comm,
+		WithinWindow: marketdata.WithinTradingWindow(body.Asset, tradingWindowNow()), TargetVolBps: targetVol, Committee: comm,
 	})
 
 	c.JSON(http.StatusOK, gin.H{

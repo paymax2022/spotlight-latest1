@@ -20,12 +20,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	goredis "github.com/redis/go-redis/v9"
 
@@ -115,16 +117,27 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, want int, what str
 // at all; once the floor became honest (regimeMinSamples+1 = 31) that body correctly
 // stopped being accepted.
 //
-// Bars vary (100.00, 101.00, …) so the series is classifiable rather than flat. When
-// poison is set the last bar is 0 — a price that cannot exist in any market.
+// The SHAPE matters as much as the count, and that was measured rather than assumed.
+// A linear ramp (100, 101, 102 …) is valid data but scores ~2,096 bps of confidence,
+// under serverPolicy's MinConfidenceBps = 6000 floor, so risk.SizeVolTarget scales it
+// to zero and every evaluation answers approved:false for CONFIDENCE reasons. A
+// weekend-vs-midweek assertion built on that body would pass even with the calendar
+// wiring deleted — the exact structurally-dead-guard class this branch is fixing.
+// The series below (0.5%/bar drift plus a sine jitter) is the smallest perturbation
+// that clears the floor: midweek it approves a 25,000,000-kobo order and with the
+// window shut it refuses, so the differential can only come from the calendar.
+//
+// When poison is set the last bar is 0 — a price that cannot exist in any market.
 func evalPrices(n int, poison bool) string {
 	var b strings.Builder
 	b.WriteByte('[')
+	p := 100.0
 	for i := 0; i < n; i++ {
 		if i > 0 {
 			b.WriteByte(',')
+			p *= 1 + 0.005 + 0.015*math.Sin(float64(i)*1.7)
 		}
-		v := float64(100 + i)
+		v := p
 		if poison && i == n-1 {
 			v = 0
 		}
@@ -299,6 +312,50 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", huge, ""), 413, "evaluate with a >1MB body")
 	if m["code"] != "BODY_TOO_LARGE" {
 		t.Fatalf("oversized body code = %v, want BODY_TOO_LARGE", m)
+	}
+
+	// 8c. The trading calendar must reach the live route. risk.CheckLimits vetoes
+	// OUTSIDE_TRADING_HOURS and veto_test.go proves it fires, but the handler passed
+	// WithinWindow:true unconditionally, so on the deployed endpoint the calendar never
+	// applied — the same structurally-dead-guard class as the PriceAnomaly breaker. The
+	// window comes from the SERVER clock, never the request: a caller that declares its own
+	// opening hours has switched the guard off.
+	restoreClock := tradingWindowNow
+	defer func() { tradingWindowNow = restoreClock }()
+	fxBody := fmt.Sprintf(`{"strategy_id":%q,"asset":"EURUSD","prices":%s,"liquidity_score_bps":8000}`,
+		strategyID, evalPrices(minEvaluateBars+1, false))
+
+	// Midweek control first: if FX is not tradeable on a Wednesday, the weekend assertion
+	// below would prove nothing. The control asserts an ORDER, not merely approved:true —
+	// an earlier version of this fixture asserted the boolean on a series the confidence
+	// floor sized to zero, so it stayed false with the calendar wired and with it deleted.
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC) }
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", fxBody, ""), 200, "evaluate FX midweek")
+	if m["approved"] != true {
+		t.Fatalf("e2e premise is wrong: FX not approved on a Wednesday, want a tradeable baseline to differ against: %v", m)
+	}
+	order, _ := m["order"].(map[string]any)
+	if order == nil || order["NotionalKobo"].(float64) <= 0 {
+		t.Fatalf("e2e premise is wrong: midweek FX approved without sizing an order: %v", m)
+	}
+
+	// Same strategy, same bytes, one second after the Friday New York close.
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 18, 21, 0, 0, 0, time.UTC) }
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", fxBody, ""), 200, "evaluate FX after the Friday close")
+	if m["approved"] != false {
+		t.Errorf("FX was scored as tradeable while the market is shut: %v", m)
+	}
+	if m["order"] != nil {
+		t.Errorf("outside the window must produce no order at all, got %v", m["order"])
+	}
+	// And the veto must be per-instrument, not a blanket stop: crypto trades continuously,
+	// so the identical instant has to produce the identical answer.
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 18, 21, 0, 0, 0, time.UTC) }
+	satBTC := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""))
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC) }
+	wedBTC := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""))
+	if satBTC["approved"] != wedBTC["approved"] || satBTC["reason"] != wedBTC["reason"] {
+		t.Errorf("crypto must ignore the FX calendar: saturday=%v wednesday=%v", satBTC, wedBTC)
 	}
 
 	// 9. Ladder gate: paper→shadow without a validation verdict is denied 403.
