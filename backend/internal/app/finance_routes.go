@@ -3142,6 +3142,8 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		docGroup.POST("/appointments/:appointmentId/notes", doctorHandler.SaveNote)
 		docGroup.POST("/prescriptions", doctorHandler.CreatePrescription)
 		docGroup.POST("/lab-orders", doctorHandler.CreateLabOrder)
+		// LAB-007: the result-intake writer these reads were built for.
+		docGroup.POST("/lab-orders/:orderId/result", doctorHandler.RecordLabResult)
 		docGroup.POST("/lab-results/:resultId/review", doctorHandler.ReviewLabResult)
 		docGroup.PUT("/settings", doctorHandler.UpdateSettings)
 		docGroup.POST("/notifications/:id/read", doctorHandler.MarkNotificationRead)
@@ -3331,6 +3333,8 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		// PET LABS
 		docGroup.GET("/vet/lab-orders", doctorHandler.ListPetLabOrders)
 		docGroup.POST("/vet/lab-orders", doctorHandler.CreatePetLabOrder)
+		// LAB-007 (vet plane): pet result intake.
+		docGroup.POST("/vet/lab-orders/:orderId/result", doctorHandler.RecordPetLabResult)
 		docGroup.GET("/vet/lab-orders/:orderId/result", doctorHandler.GetPetLabResultForOrder)
 		docGroup.GET("/vet/lab-catalogue", doctorHandler.ListPetLabCatalogue)
 		docGroup.GET("/vet/lab-results/inbox", doctorHandler.ListPetLabResultInbox)

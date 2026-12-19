@@ -374,6 +374,79 @@ func (r *Repository) getPetLabOrderByIdem(ctx context.Context, userID, idemKey s
 	return o, err
 }
 
+// RecordPetLabResult is the vet-plane twin of the LAB-007 writer
+// (Repository.RecordLabResult): before it, nothing ever inserted into
+// doctor_pet_lab_results, so the pet result inbox/review/interpretation rails
+// and the mobile consumers could never see a row. Atomically records the
+// report, moves the order ordered/collected → resulted, and posts the
+// new_lab_result notification. Idempotent on (idempotency_key) like every
+// sibling pet mutation.
+func (r *Repository) RecordPetLabResult(ctx context.Context, userID, orderID, idemKey string, values json.RawMessage, interpretation *string) (*PetLabResult, error) {
+	id := uuid.New().String()
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var status string
+	err = tx.QueryRow(ctx,
+		`SELECT status FROM doctor_pet_lab_orders WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+		orderID, userID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if status == "cancelled" {
+		return nil, ErrLabOrderCancelled
+	}
+
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO doctor_pet_lab_results (id, user_id, order_id, "values", interpretation, idempotency_key, updated_at)
+		VALUES ($1,$2,$3,$4::jsonb,$5,$6, now())
+		ON CONFLICT (idempotency_key) DO NOTHING`,
+		id, userID, orderID, jsonx.RawOrEmptyArray(values), interpretation, idemKey)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		_ = tx.Rollback(ctx)
+		return r.getPetLabResultByIdem(ctx, userID, idemKey)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE doctor_pet_lab_orders SET status = 'resulted', updated_at = now()
+		WHERE id = $1 AND user_id = $2 AND status IN ('ordered','collected')`, orderID, userID); err != nil {
+		return nil, err
+	}
+	detail, _ := json.Marshal(map[string]any{"orderId": orderID, "resultId": id})
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO doctor_notifications (user_id, notif_type, title, body, group_key, detail)
+		VALUES ($1::uuid, 'new_lab_result', 'New lab result', 'Pet lab results are ready for review.', 'lab_result', $2::jsonb)`,
+		userID, detail); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return r.GetPetLabResult(ctx, userID, id)
+}
+
+func (r *Repository) getPetLabResultByIdem(ctx context.Context, userID, idemKey string) (*PetLabResult, error) {
+	const q = `
+		SELECT id, user_id, order_id, reviewed, reviewed_at, "values", interpretation, created_at, updated_at
+		FROM doctor_pet_lab_results WHERE user_id = $1 AND idempotency_key = $2`
+	res := &PetLabResult{}
+	err := r.db.QueryRow(ctx, q, userID, idemKey).Scan(&res.ID, &res.UserID, &res.OrderID,
+		&res.Reviewed, &res.ReviewedAt, &res.Values, &res.Interpretation, &res.CreatedAt, &res.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return res, err
+}
+
 func (r *Repository) ListPetLabResultInbox(ctx context.Context, userID string) ([]PetLabResult, error) {
 	const q = `
 		SELECT id, user_id, order_id, reviewed, reviewed_at, "values", interpretation, created_at, updated_at
@@ -434,9 +507,33 @@ func (r *Repository) ReviewPetLabResult(ctx context.Context, userID, resultID st
 	}
 	if tag.RowsAffected() == 0 {
 		// Already reviewed (replay) or not found.
-		return r.GetPetLabResult(ctx, userID, resultID)
+		res, err := r.GetPetLabResult(ctx, userID, resultID)
+		if err != nil {
+			return nil, err
+		}
+		r.closePetLabOrder(ctx, userID, res)
+		return res, nil
 	}
-	return r.GetPetLabResult(ctx, userID, resultID)
+	res, err := r.GetPetLabResult(ctx, userID, resultID)
+	if err != nil {
+		return nil, err
+	}
+	r.closePetLabOrder(ctx, userID, res)
+	return res, nil
+}
+
+// closePetLabOrder completes the LAB-007 state machine on the vet plane: an
+// order whose result the vet has reviewed moves resulted → reviewed. Best-
+// effort by design: the review itself is already committed, and a failed
+// status touch must not turn a successful review into an error (the next
+// review/interpretation replay retries it, and the rail is status-guarded).
+func (r *Repository) closePetLabOrder(ctx context.Context, userID string, res *PetLabResult) {
+	if res == nil || res.OrderID == nil || *res.OrderID == "" {
+		return
+	}
+	_, _ = r.db.Exec(ctx, `
+		UPDATE doctor_pet_lab_orders SET status = 'reviewed', updated_at = now()
+		WHERE id = $1 AND user_id = $2 AND status = 'resulted'`, *res.OrderID, userID)
 }
 
 // SetPetLabInterpretation writes the interpretation onto a pet lab result (scoped, idempotent overwrite).
@@ -452,7 +549,14 @@ func (r *Repository) SetPetLabInterpretation(ctx context.Context, userID, result
 	if tag.RowsAffected() == 0 {
 		return nil, ErrNotFound
 	}
-	return r.GetPetLabResult(ctx, userID, resultID)
+	res, err := r.GetPetLabResult(ctx, userID, resultID)
+	if err != nil {
+		return nil, err
+	}
+	// Writing the interpretation marks the result reviewed, so it closes the
+	// order the same way ReviewPetLabResult does (LAB-007).
+	r.closePetLabOrder(ctx, userID, res)
+	return res, nil
 }
 
 func (r *Repository) ListPetProducts(ctx context.Context, userID string) ([]PetProduct, error) {

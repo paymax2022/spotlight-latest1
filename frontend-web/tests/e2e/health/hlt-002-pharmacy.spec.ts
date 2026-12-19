@@ -177,8 +177,17 @@ test.describe('HLT-002 pharmacy order lifecycle', () => {
     });
     expect(dispatched.status).toBe(200);
     expect(dispatched.body.order.state).toBe('READY_FOR_PICKUP');
-    const pickupCode = dispatched.body.order.pickup_code as string;
-    expect(pickupCode).toBeTruthy();
+    // Pickup-code visibility is a deliberate PHARMACY-005 design: the code is
+    // minted at Dispatch but NILLED in every OWNER response — only the patient
+    // reads it (GET /orders/:id). Assert the redaction, then take the code from
+    // the patient's own view.
+    expect(dispatched.body.order.pickup_code ?? null).toBeNull();
+    const patientOrder = await goFetch(request, `/api/finance/health/pharmacy/orders/${orderId}`, {
+      token: patientToken,
+    });
+    expect(patientOrder.status).toBe(200);
+    const pickupCode = patientOrder.body.order.pickup_code as string;
+    expect(pickupCode, 'the patient view must carry the minted pickup code').toBeTruthy();
 
     // Complete requires the pickup code; wrong code refuses before money moves.
     const badComplete = await goFetch(request, `/api/finance/health/pharmacy/orders/${orderId}/complete`, {

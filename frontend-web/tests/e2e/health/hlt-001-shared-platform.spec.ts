@@ -301,6 +301,32 @@ test.describe('HLT-001 shared health platform', () => {
     const patient = await provisionVerifiedUser(request, 'hlt001-rx');
     const pharmacist = await provisionVerifiedUser(request, 'hlt001-pharm');
     const pharmacistToken = await goTrueToken(request, pharmacist.email, pharmacist.password);
+    // CR-004 prescriber gate: the human /api/finance/health/prescriptions rail
+    // only lets an MDCN-approved doctor issue (doctor_verifications approved OR
+    // doctor_profiles verification='approved'). Onboard the prescriber through
+    // the real telemedicine rails — same journey HLT-007 proves, so a bare
+    // member token no longer dead-ends in the Issue handler's 400.
+    const rxSeed = `${Date.now() % 100000}`;
+    const rxReg = await goFetch(request, '/api/v1/telemedicine/doctor/register', {
+      method: 'POST',
+      token: prescriberToken,
+      data: {
+        full_name: `Dr E2E Rx ${rxSeed}`,
+        email: prescriber.email,
+        phone: `0807${rxSeed.padStart(5, '0')}00`,
+        specialty: 'general',
+        years_experience: 6,
+        mdcn_number: `MDCN/E2E/RX-${rxSeed}`,
+      },
+    });
+    expect(rxReg.status, `V2 register: ${JSON.stringify(rxReg.body)}`).toBe(201);
+    const rxDashAdmin = await healthAdminToken(request);
+    const rxVerify = await goFetch(
+      request,
+      `/api/v1/telemedicine/admin/doctors/${prescriber.userId}/verify`,
+      { method: 'POST', token: rxDashAdmin, data: { decision: 'approved', reason: 'E2E HLT-001 prescriber' } },
+    );
+    expect(rxVerify.status).toBe(200);
     // The send edge pins a real pharmacy provider (FK) — onboard one.
     const { providerId: rxPharmacyId } = await onboardProvider(request, pharmacistToken, {
       domain: 'PHARMACY',
