@@ -109,8 +109,8 @@ Make staging look like prod's drift, then rehearse the exact prod steps.
    scripts/db/reconcile-pending.sh --db-url "$STAGING_URL" --apply --yes
    ```
 4. Work the **REVIEW** bucket by hand (§6).
-5. **Gate:** `--verify` shows `pending: 0`, and a `supabase db diff` between
-   staging and the desired DB shows **no schema delta**.
+5. **Gate:** `--verify` shows `pending: 0` **beside its denominator** (`proof: table rows=N
+   recorded=M`), and a `supabase db diff` between staging and the desired DB shows **no schema delta**.
 
 Only proceed to prod once staging reconciles to **0 pending** with an empty diff.
 
@@ -160,7 +160,7 @@ scripts/db/reconcile-pending.sh --db-url "$PROD_URL" --dry-run          # 1. rev
 scripts/db/reconcile-pending.sh --db-url "$PROD_URL" --repair --yes     # 2. PHASE R (8)
 scripts/db/reconcile-pending.sh --db-url "$PROD_URL" --apply  --yes     # 3. PHASE A (37, halts on error)
 # 4. work REVIEW (19) per §6, --apply-one each
-scripts/db/reconcile-pending.sh --db-url "$PROD_URL" --verify           # 5. expect pending: 0
+scripts/db/reconcile-pending.sh --db-url "$PROD_URL" --verify           # 5. expect pending: 0 + a proof line
 ```
 
 Each `--apply` step is a **single transaction per migration** with
@@ -172,7 +172,7 @@ fix one file, not a half-applied database.
 ## 8. Post-checks & rollback
 
 **Verify:**
-- `reconcile-pending.sh --verify` → `pending: 0`.
+- `reconcile-pending.sh --verify` → `pending: 0` **and** a `proof: table rows=N recorded=M` line; since #1017 an unread database exits 2 and prints no number at all.
 - `supabase migration list --db-url "$PROD_URL"` → every local version has a
   remote row.
 - App smoke: feature-flagged modules that gained tables still start; regression
