@@ -56,6 +56,8 @@ one is a **stop-ship**.
 | End-to-end decision pipeline | ✅ built, tested | `internal/trading/quant/pipeline` |
 | §12 promotion ladder (FSM + service + admin + member transparency) | ✅ built, live-DB verified | `internal/trading/ladder`, `internal/trading/promotion` |
 | `POST /trading/evaluate` (records nothing, `executed:false`) | ✅ built | `internal/trading/promotion_handler.go` |
+| Fund-integrity admin console — money windows + breaker census on screen | ✅ built, 30 spec cases; **no CI lane runs this package's tests** (§10) | admin `/admin/trading/fund` (`frontend-admin/app/admin/trading/fund/`) |
+| Fund-integrity admin console — the money windows and the breaker census, on screen | ✅ built, 30 spec cases; **no CI lane runs this package's tests** (§10) | admin `/admin/trading/fund` (`frontend-admin/app/admin/trading/fund/`) |
 | Venue-adapter **contract** (interface + fail-closed envelope + reject-all no-op) | ✅ built, tested | `internal/trading/venue`, `docs/ops/AI_TRADING_VENUE_ADAPTER_SPEC.md` |
 | **Venue adapter — paper implementation (fills, moves no money)** | ✅ built, tested — **nothing calls it** | `internal/trading/paper` — see §8 |
 | **Decision → transmit bridge** (approved `pipeline.Result` → `venue.Order` → `Transmit`) | ✅ built, tested — **nothing calls it** | `internal/trading/exec` — see §8 |
@@ -411,6 +413,20 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
   `loss_windows.day.loss_kobo == 0 → inside the daily cap` is therefore wrong in both of those
   states: zero here can mean "no loss" or "we could not see far enough back", and the flags are
   what tell them apart. That distinction is the failure mode this whole surface exists to close.
+  The screen now applies the same rule to its own rendering. `frontend-admin/app/admin/trading/fund`
+  gives each money cell one of five states — `unreported` (the API build predates the surface),
+  `unreadable` (the read failed: the card says NO VERDICT and prints no amount at all), `breached`,
+  `unobserved`, `within` — so an operator can never mistake the empty `money_breaches` of a fund
+  nobody could read for a compliant fund. The coverage card names a missing `wired` block as a
+  deploy skew instead of defaulting it, keeps `venue:"none"` distinct from `venue:"noop"`, and
+  credits the census only under the two-attestation rule above. `fund-health.test.tsx` holds 30
+  cases for it, mutation-censused against the page: of 22 distinct mutants all 22 are killed, and
+  the two that first survived are why the suite also calls `windowCell` directly — one printed
+  ₦0.00 for a never-marked fund while a coincidental substring kept the render test green, the other
+  sat on a branch no render path reaches. One point of honesty about the guarantee: **no CI lane
+  runs this package's vitest.** `frontend-admin` is gated on `type-check` + `check:mock-flags` and a
+  build, and only `frontend-web` has a test lane, so those 30 cases are local unless someone runs
+  them — recorded here rather than inferred from a green check list.
 - **Fees** — HWM performance-fee accruals reconcile to the ledger.
 
 ---

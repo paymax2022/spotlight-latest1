@@ -110,6 +110,298 @@ function anyDrift(h: TradingFundHealth): boolean {
   return AXES.some((a) => (h[a.key] as number) !== 0);
 }
 
+// ── The money windows (AI-trading §3, commits 5–7 of the reconcile arc) ──────────────────────
+//
+// The sentinel above answers "do the books agree with themselves". These two surfaces answer the
+// other half of the go/no-go: "is the fund allowed to lose this much", and "which of the guards
+// that decide that question can actually fire in this build". Both were added to the handler in the
+// same arc precisely because the wire shape lies: risk.Codes(nil) is an EMPTY array, so a fund whose
+// books could not be read serialises identically to a compliant one, and windowLossKobo returns
+// <= 0, so a profit and a flat fund are the same number.
+// The three windows the gate reads, in the order risk.LossWindowBreaches walks them, with the risk
+// code each one breaches. A fourth window added on the Go side shows up here as a missing row,
+// which is what the cap/window tests below are for.
+type WindowKey = 'day' | 'week' | 'month';
+
+const WINDOWS: { key: WindowKey; label: string; span: string; breach: string }[] = [
+  { key: 'day', label: 'Daily', span: '24h', breach: 'MAX_DAILY_LOSS' },
+  { key: 'week', label: 'Weekly', span: '7d', breach: 'MAX_WEEKLY_LOSS' },
+  { key: 'month', label: 'Monthly', span: '30d', breach: 'MAX_MONTHLY_LOSS' },
+];
+
+/**
+ * The five answers this half of the screen can give, in fail-closed order.
+ *
+ * `unreported` is first because deploy skew is the case with no data at all, and `unreadable`
+ * before `breached` because an empty breach list caused by a failed read must never be dressed as
+ * compliance — that inversion is the defect this whole arc exists to kill.
+ */
+export type MoneyState = 'unreported' | 'unreadable' | 'breached' | 'unobserved' | 'within';
+
+export function classifyMoney(h: TradingFundHealth): MoneyState {
+  if (h.money_limits_kobo === undefined || h.loss_windows_available === undefined) return 'unreported';
+  if (!h.loss_windows_available) return 'unreadable';
+  if ((h.money_breaches ?? []).length > 0) return 'breached';
+  if (h.loss_windows_unobserved) return 'unobserved';
+  return 'within';
+}
+
+// Deliberately worded so the unreadable verdict cannot contain the words the compliant verdict is
+// pinned against ("within", "no loss"): the fund’s state is unknown, and the copy has to survive
+// being skimmed by an operator at 2am.
+function moneyStateCopy(h: TradingFundHealth, state: MoneyState): string {
+  switch (state) {
+    case 'unreadable': return 'NO VERDICT — the live fund read failed, so nothing below was measured. The empty breach list is the sound of the calculator being put away, not a clean bill.';
+    case 'breached': return `OVER CAP — realised loss reached the declared limit (${(h.money_breaches ?? []).join(', ')}). New subscriptions are gated; redemptions stay open.`;
+    case 'unobserved': return 'No window can see its own start: this fund has no NAV mark at or before the opening instant of any window, so it has never been observed losing or holding. The figures below stand in from the oldest mark there is.';
+    case 'within': return 'Within every cap on the windows that could be read.';
+    default: return '';
+  }
+}
+
+/** Go’s zero time on the wire. It is an absent reading, and timeAgo() would print it as an age. */
+function zeroDate(s?: string | null): boolean {
+  return !s || s.startsWith('0001-01-01');
+}
+
+/**
+ * A cap of 0 means the platform declared NO such cap (risk.LossWindowBreaches guards each window
+ * with `> 0`), so it must not read as a zero-naira allowance. An absent caps block is already
+ * handled upstream as `unreported`, so the caller’s fallback lands here as “no cap declared” —
+ * never as a number nobody published.
+ */
+function capText(kobo: number): string {
+  return kobo > 0 ? formatKobo(kobo) : 'no cap declared';
+}
+
+interface WindowCell { value: string; note: string; flow: string }
+
+/**
+ * One window as the operator may honestly read it. The three refusals here are the point of the
+ * function: no figure when the read failed, no figure when there is no baseline to measure from,
+ * and no plus sign ever — `windowLossKobo` returns <= 0, so zero means "did not lose" and money
+ * that gained is indistinguishable from money that sat still.
+ */
+export function windowCell(h: TradingFundHealth, key: WindowKey): WindowCell {
+  if (!h.loss_windows_available) {
+    return { value: 'not measured', note: 'the live risk read failed, so no number is shown', flow: '—' };
+  }
+  const w = h.loss_windows?.[key];
+  if (!w || w.marks === 0) {
+    return { value: '—', note: 'no baseline recorded: the fund has no mark to measure a change from', flow: '—' };
+  }
+  const flow = signedKobo(w.net_flow_kobo);
+  if (!w.covered) {
+    return {
+      value: signedKobo(w.loss_kobo),
+      note: `${w.marks} marks · no mark at the window’s start — measured from the oldest one (${zeroDate(w.baseline_as_of) ? 'no baseline date' : timeAgo(w.baseline_as_of)})`,
+      flow,
+    };
+  }
+  return {
+    value: w.loss_kobo < 0 ? signedKobo(w.loss_kobo) : `${formatKobo(0)} — did not lose`,
+    note: `${w.marks} marks · baseline ${zeroDate(w.baseline_as_of) ? 'no baseline date' : timeAgo(w.baseline_as_of)}`,
+    flow,
+  };
+}
+
+// ── Breaker coverage (commits 6 and 8) ────────────────────────────────────────────────────────
+type Wired = NonNullable<TradingFundHealth['breaker_coverage']>['wired'];
+const WIRED_UNKNOWN: Wired = { venue: 'unknown', settles: false, reports_inputs: false };
+
+/**
+ * An adapter’s own measurements are believed only when it attests that its fills settle money and
+ * reports which inputs it measured (circuit_coverage.go `creditedInputs`). A §12 PAPER venue really
+ * does compute slippage over stored fills, and none of it is creditable — its fills cannot lose a
+ * naira — so a short gap list next to `settles: false` describes an unconnected build, not a safe
+ * fund. Saying so is the whole job of this card.
+ */
+export function coverageCredited(cov: NonNullable<TradingFundHealth['breaker_coverage']>): boolean {
+  return cov.wired.settles && cov.wired.reports_inputs;
+}
+
+const MONO = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.72rem' };
+
+/**
+ * The money half of the screen. Every cell is rendered from the payload’s own honesty fields, and
+ * the three states that are NOT measurements — surface absent, read failed, no baseline — each say
+ * so in the cell itself, because a risk table that shows ₦0.00 for a fund nobody could read is the
+ * same lie the Go side spent five commits killing.
+ */
+function MoneyCard({ h }: { h: TradingFundHealth }) {
+  const state = classifyMoney(h);
+  const breaches = h.money_breaches ?? [];
+  const good = state === 'within';
+  const bad = state === 'breached';
+  const tone = good
+    ? { border: '1px solid #bbf7d0', background: '#f0fdf4', color: '#15803d' }
+    : bad
+      ? { border: '1px solid #fca5a5', background: '#fef2f2', color: '#b91c1c' }
+      : { border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e' };
+  const chip = state === 'unreported' ? 'not reported'
+    : state === 'unreadable' ? 'no verdict'
+      : state === 'breached' ? 'over cap'
+        : state === 'unobserved' ? 'never observed' : 'within limits';
+  const right = <span data-testid="money-summary" style={{ fontSize: '0.78rem', fontWeight: 700, color: tone.color }}>{chip}</span>;
+
+  if (state === 'unreported') {
+    return (
+      <div data-testid="money-card">
+        <Card title="Loss windows — the money the fund may lose" right={right}>
+          <div data-testid="money-unreported" style={{ fontSize: '0.8rem', color: '#6b7280', maxWidth: 900 }}>
+            This API build does not report the fund’s loss windows, so nothing on this card is a verdict about
+            them. The caps live in <code>serverPolicy()</code> (backend/internal/trading/promotion_handler.go)
+            and the measurement in <code>wallet.FundRiskState</code>; both reach this screen once the backend
+            that answers <code>loss_windows_available</code> is deployed. The gate is still enforcing them —
+            this page simply cannot see the numbers.
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="money-card">
+      <Card title="Loss windows — the money the fund may lose" right={right}>
+        <div data-testid="money-state" style={{ ...tone, borderRadius: '0.5rem', padding: '0.6rem 0.8rem', marginBottom: '0.75rem', fontSize: '0.82rem' }}>
+          {moneyStateCopy(h, state)}
+        </div>
+
+        {state === 'unreadable' && (
+          <div data-testid="money-error" style={{ ...MONO, color: '#7f1d1d', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '0.375rem', padding: '0.4rem 0.6rem', marginBottom: '0.75rem', whiteSpace: 'pre-wrap' }}>
+            {h.loss_windows_error || 'the live read returned no error string'}
+          </div>
+        )}
+
+        {breaches.length > 0 && (
+          <div data-testid="money-breaches" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+            {breaches.map((c) => (
+              <span key={c} style={{ padding: '0.1rem 0.55rem', borderRadius: 9999, fontSize: '0.72rem', fontWeight: 700, color: '#b91c1c', background: '#fee2e2', whiteSpace: 'nowrap' }}>{c}</span>
+            ))}
+          </div>
+        )}
+
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead><tr>
+            <th style={th()}>Window</th><th style={th()}>Cap</th><th style={th()}>Realised loss, and how it was measured</th><th style={th()}>Net member flow</th>
+          </tr></thead>
+          <tbody>
+            {WINDOWS.map((w) => {
+              const cap = h.money_limits_kobo?.[w.key] ?? 0;
+              const cell = windowCell(h, w.key);
+              const breached = breaches.includes(w.breach);
+              const win = h.loss_windows?.[w.key];
+              const borrowed = !!win && !win.covered && win.marks > 0;
+              return (
+                <tr key={w.key} style={breached ? { background: '#fef2f2' } : undefined}>
+                  <td style={td()}>
+                    <span style={{ fontWeight: 600, color: '#374151' }}>{w.label}</span>
+                    <div style={{ fontSize: '0.68rem', color: '#9ca3af' }}><code>{w.span}</code> · <code>{w.breach}</code></div>
+                  </td>
+                  <td data-testid={`cap-${w.key}`} style={{ ...td(), fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: cap > 0 ? '#374151' : '#92400e' }}>{capText(cap)}</td>
+                  <td data-testid={`window-${w.key}`} style={{ ...td(), color: breached ? '#b91c1c' : '#374151' }}>
+                    <div style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontWeight: breached ? 700 : 400 }}>{cell.value}</div>
+                    <div style={{ color: borrowed ? '#92400e' : '#6b7280', fontSize: '0.7rem', maxWidth: 460 }}>{cell.note}</div>
+                  </td>
+                  <td style={{ ...td(), fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: '#4b5563' }}>{cell.flow}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p style={{ margin: '0.75rem 0 0', fontSize: '0.75rem', color: '#6b7280', maxWidth: 900 }}>
+          A loss is signed and never positive: <code>windowLossKobo</code> returns ≤ 0, so a zero reads
+          “did not lose” rather than “gained” — profit and a flat fund are the same number on this wire. Flow
+          is what members moved, shown apart because the drawdown gate stops on the loss, not the outflow.
+        </p>
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * The breaker census (commits 6 and 8). `configured` is the policy an operator signed off; `measured`
+ * is the subset with a live input; `wired` says why the two differ. The venue name is the only thing
+ * separating “install an adapter” from “wire the real one”, so it is rendered verbatim and an absent
+ * `wired` block is named rather than defaulted to something reassuring.
+ */
+function CoverageCard({ cov }: { cov?: TradingFundHealth['breaker_coverage'] }) {
+  if (!cov) {
+    return (
+      <div data-testid="coverage-card">
+        <Card title="Breaker coverage — which guards can actually fire">
+          <div data-testid="coverage-unreported" style={{ fontSize: '0.8rem', color: '#6b7280', maxWidth: 900 }}>
+            This API build does not report which circuit breakers have live inputs, so the number of asleep
+            guards is unknown here rather than zero. The census is derived from the venue adapter the handler
+            holds (<code>circuit_coverage.go</code>) and arrives with the backend that answers
+            <code>breaker_coverage</code>.
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const wired: Wired = (cov as { wired?: Wired }).wired ?? WIRED_UNKNOWN;
+  const credited = coverageCredited({ ...cov, wired });
+  const nothingWired = wired.venue === 'none';
+  const unknownWired = wired.venue === 'unknown';
+  const live = new Set(cov.measured);
+
+  return (
+    <div data-testid="coverage-card">
+      <Card
+        title="Breaker coverage — which guards can actually fire"
+        right={<span data-testid="coverage-summary" style={{ fontSize: '0.78rem', fontWeight: 700, color: credited ? '#15803d' : '#92400e' }}>{`${cov.measured.length} of ${cov.configured.length} measured`}</span>}
+      >
+        <div data-testid="coverage-wired" style={{ fontSize: '0.78rem', color: '#4b5563', marginBottom: '0.5rem' }}>
+          {unknownWired
+            ? 'This API build did not report which adapter it holds, so nothing below is credited from it. '
+            : nothingWired
+              ? 'No adapter is installed in this build at all, so the census below is the floor the NAV series gives, not a venue’s answer. '
+              : <>Derived from the adapter this build holds: <code>{wired.venue}</code>{' · '}</>}
+          settles real money: <b data-testid="wired-settles" style={{ color: wired.settles ? '#15803d' : '#b91c1c' }}>{wired.settles ? 'yes' : 'no'}</b>
+          {' · reports its own inputs: '}<b data-testid="wired-reports" style={{ color: wired.reports_inputs ? '#15803d' : '#b91c1c' }}>{wired.reports_inputs ? 'yes' : 'no'}</b>
+        </div>
+
+        <div data-testid="coverage-credit" style={{ fontSize: '0.78rem', color: credited ? '#4b5563' : '#92400e', background: credited ? '#f0fdf4' : '#fffbeb', border: `1px solid ${credited ? '#bbf7d0' : '#fde68a'}`, borderRadius: '0.5rem', padding: '0.5rem 0.7rem', marginBottom: '0.75rem', maxWidth: 980 }}>
+          {credited
+            ? 'The adapter’s own numbers are credited: it attests that its fills settle money and reports the inputs it measured, so the live list is what this build can actually enforce — not a threshold waiting for data.'
+            : 'The venue’s own numbers are not credited. An adapter counts only when it both attests that its fills settle money and reports the inputs it measured, so the gaps below describe what this build cannot see. A paper venue measures real slippage over real stored fills and still closes nothing, because its fills cannot lose a naira.'}
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+          {cov.configured.map((code) => (
+            <span
+              key={code}
+              data-testid={live.has(code) ? `live-${code}` : undefined}
+              style={{ padding: '0.1rem 0.55rem', borderRadius: 9999, fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap', color: live.has(code) ? '#15803d' : '#92400e', background: live.has(code) ? '#dcfce7' : '#fef3c7' }}
+            >
+              {code}
+            </span>
+          ))}
+        </div>
+
+        {cov.unmeasured.length > 0 && (
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr><th style={th()}>Guard with no input</th><th style={th()}>What is missing</th></tr></thead>
+            <tbody>
+              {cov.unmeasured.map((g) => (
+                <tr key={g.code} data-testid={`gap-${g.code}`}>
+                  <td style={{ ...td(), whiteSpace: 'nowrap' }}><code style={{ color: '#92400e', fontWeight: 600 }}>{g.code}</code></td>
+                  <td style={{ ...td(), color: '#4b5563', maxWidth: 640 }}>{g.why}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {cov.unmeasured.length === 0 && (
+          <p style={{ margin: 0, fontSize: '0.78rem', color: '#15803d' }}>Every declared breaker has a live input in this build.</p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 export default function TradingFundHealthPage() {
   const { allowed: canView } = useTradingPermission(TRADING_PERMS.auditRead);
   const [health, setHealth] = useState<TradingFundHealth | null>(null);
@@ -231,6 +523,9 @@ export default function TradingFundHealthPage() {
                 </p>
               )}
             </Card>
+
+            <MoneyCard h={health} />
+            <CoverageCard cov={health.breaker_coverage} />
 
             <Card title="NAV history">
               {health.snapshot_error ? (

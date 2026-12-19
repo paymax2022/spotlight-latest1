@@ -66,6 +66,12 @@ export interface TradingBypassEntry {
  *
  * unit_drift, aum_drift_kobo and orphan_kobo are SIGNED: the sign names the short side.
  * The other three are counts of pairings, so they are non-negative.
+ *
+ * The money windows and the breaker census are typed OPTIONAL although the current handler renders
+ * them on every response: frontend-admin and the Go backend ship on separate deploy lanes, so this
+ * console can be served against an API that predates those keys. Every one of them therefore has an
+ * explicit "this API does not report it" rendering rather than a blank, because a blank row on a
+ * risk screen reads as an all-clear.
  */
 export interface TradingFundHealth {
   success: boolean;
@@ -83,6 +89,72 @@ export interface TradingFundHealth {
   unposted_obligation: number;
   orphan_legs: number;
   orphan_kobo: number;
+  /** The three ABSOLUTE caps. A value of 0 means the platform declared NO such cap. */
+  money_limits_kobo?: { day: number; week: number; month: number };
+  /**
+   * Codes from risk.LossWindowBreaches — the same projection the decision path reports.
+   * EMPTY IS NOT AN ALL-CLEAR: on the failure branch the handler answers risk.Codes(nil), so an
+   * empty list here also means "the live read failed and no verdict was issued". Read
+   * loss_windows_available to tell the two apart.
+   */
+  money_breaches?: string[];
+  breaker_coverage?: TradingBreakerCoverage;
+  /** Whether the LIVE FundRiskState read succeeded. false means the windows block is absent. */
+  loss_windows_available?: boolean;
+  loss_windows_error?: string;
+  /** True when NONE of the three windows had a mark of its own — "has anyone been watching". */
+  loss_windows_unobserved?: boolean;
+  /** OMITTED entirely when loss_windows_available is false; never rendered as zeros. */
+  loss_windows?: TradingWindowSet;
+}
+
+/**
+ * One measured money window — backend/internal/trading/wallet/fundloss.go `LossWindow`.
+ *
+ * `loss_kobo` is SIGNED and `windowLossKobo` returns <= 0: negative is money lost, and 0 means the
+ * fund did not lose. It does NOT mean the fund gained — a profit and a flat fund are the same number
+ * on this wire, so a console must never print it with a plus.
+ *
+ * `covered` is the honesty field: false means no mark existed at or before the window's opening
+ * instant, so the figure was taken from the OLDEST mark the fund has and describes less than its own
+ * span. When even that is missing (a fund with no marks at all) the handler still serialises the
+ * struct: `loss_kobo` 0, `baseline_kobo` 0, and `baseline_as_of` Go's zero time — a zero that means
+ * "nobody looked", which must not render as a date or as an all-clear.
+ */
+export interface TradingLossWindow {
+  loss_kobo: number;
+  baseline_kobo: number;
+  baseline_as_of: string;
+  net_flow_kobo: number;
+  marks: number;
+  covered: boolean;
+}
+
+/** The three windows the platform's absolute caps are defined over: 24h, 7d, 30d. */
+export interface TradingWindowSet {
+  day: TradingLossWindow;
+  week: TradingLossWindow;
+  month: TradingLossWindow;
+}
+
+/**
+ * Which circuit breakers this build can actually watch —
+ * backend/internal/trading/circuit_coverage.go `breakerCoverageRow`, derived from the adapter the
+ * handler holds rather than from a constant.
+ *
+ * `configured` is the policy an operator signed off, `measured` the subset with a live input, and
+ * `unmeasured` carries the missing input in prose so each gap names its own dependency. `wired` is
+ * why the list is the length it is: an adapter's own numbers are credited only when it both reports
+ * its inputs AND attests that its fills settle money, so a short gap list next to `settles: false`
+ * describes a build with nothing connected, not a fund that is safe. `venue: "none"` (nothing
+ * installed) and `venue: "noop"` (the reject-all stand-in) answer identically and must stay
+ * distinguishable on screen, because they call for different fixes.
+ */
+export interface TradingBreakerCoverage {
+  configured: string[];
+  measured: string[];
+  unmeasured: { code: string; why: string }[];
+  wired: { venue: string; settles: boolean; reports_inputs: boolean };
 }
 
 // Wire-shape note: the Go promotion handlers serialize their structs WITHOUT json

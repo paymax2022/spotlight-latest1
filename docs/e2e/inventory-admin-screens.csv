@@ -519,6 +519,7 @@ route_path,file,layout_group,has_loading_state,has_error_state,dynamic
 /admin/telemedicine/consultations,frontend-admin/app/admin/telemedicine/consultations/page.tsx,admin,no,no,no
 /admin/telemedicine/dashboard,frontend-admin/app/admin/telemedicine/dashboard/page.tsx,admin,no,no,no
 /admin/trading/bypass,frontend-admin/app/admin/trading/bypass/page.tsx,admin,no,no,no
+/admin/trading/fund,frontend-admin/app/admin/trading/fund/page.tsx,admin,no,no,no
 /admin/trading/kyc,frontend-admin/app/admin/trading/kyc/page.tsx,admin,no,no,no
 /admin/trading/kyc/[id],frontend-admin/app/admin/trading/kyc/[id]/page.tsx,admin,no,no,yes
 /admin/trading/promotions,frontend-admin/app/admin/trading/promotions/page.tsx,admin,no,no,no
