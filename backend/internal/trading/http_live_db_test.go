@@ -32,6 +32,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -40,6 +41,7 @@ import (
 	"spotlight/backend/internal/middleware"
 	"spotlight/backend/internal/services"
 	"spotlight/backend/internal/testsupport"
+	"spotlight/backend/internal/trading/quant/risk"
 )
 
 // denyRBAC denies every CheckPermission — admin requests in this suite pass via
@@ -579,6 +581,37 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 		t.Errorf("a money threshold reached the member plane: control=%s breach=%s", ctrlRec.Body.String(), hurtRec.Body.String())
 	}
 
+	// Breaker coverage rides the member wire too, and with the same sanitization: the admin row
+	// explains every gap in prose ("no fill outcomes exist", "no point-in-time feed"), a member gets
+	// names only. Those sentences describe internal dependencies — what the platform has not built
+	// yet — and this route is callable by any Module-KYC member. Codes also must arrive as an array,
+	// never null, exactly like `circuit` and `blocked`.
+	for _, pair := range []struct {
+		name string
+		m    map[string]any
+		body string
+	}{
+		{"control", ctrl, ctrlRec.Body.String()},
+		{"breach", hurt, hurtRec.Body.String()},
+	} {
+		gapList, isList := pair.m["breaker_unmeasured"].([]any)
+		if !isList {
+			t.Fatalf("%s: breaker_unmeasured = %#v, want an array (never null)", pair.name, pair.m["breaker_unmeasured"])
+		}
+		if len(gapList) != 4 {
+			t.Errorf("%s: breaker_unmeasured = %v, want the four axes this build cannot observe", pair.name, gapList)
+		}
+		for _, e := range gapList {
+			code, _ := e.(string)
+			if code == "" || strings.ContainsAny(code, "0123456789 ") {
+				t.Errorf("%s: coverage entry %v is not a bare code", pair.name, e)
+			}
+		}
+		if strings.Contains(pair.body, "no venue fills") || strings.Contains(pair.body, "point-in-time") {
+			t.Errorf("%s: an internal dependency description reached the member plane: %s", pair.name, pair.body)
+		}
+	}
+
 	// 9. Ladder gate: paper→shadow without a validation verdict is denied 403.
 	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/admin/trading/promotions/"+strategyID+"/promote", `{"to_stage":"shadow","maker_id":"`+uuid.NewString()+`"}`, ""), 403, "promote without readiness")
 	if m["code"] != "LADDER_DENIED" {
@@ -588,6 +621,58 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/admin/trading/promotions/"+strategyID+"/halt", `{"reason":"e2e"}`, ""), 200, "halt")
 	if m["stage"] != "halted" {
 		t.Fatalf("halt stage = %v", m)
+	}
+}
+
+// wantBreakerCoverage asserts the admin census on any state of the health row. It runs three
+// times in this test — unobserved fund, measured fund, unreadable fund — because the census
+// describes the POLICY, not a measurement: a fund whose books cannot be read still has asleep
+// guards, and that is exactly the case an operator is most likely to misread as "nothing found".
+func wantBreakerCoverage(t *testing.T, body map[string]any, where string) {
+	t.Helper()
+	cov, _ := body["breaker_coverage"].(map[string]any)
+	if cov == nil {
+		t.Fatalf("breaker_coverage missing on %s: %v", where, body["breaker_coverage"])
+	}
+	declared, _ := cov["configured"].([]any)
+	un, _ := cov["unmeasured"].([]any)
+	live, _ := cov["measured"].([]any)
+	// Six axes are declared by the deployed policy; the split must always add up, or the row is
+	// showing a reader a list that does not describe the same table twice.
+	if len(declared) != len(live)+len(un) {
+		t.Errorf("%s: configured=%d but measured=%d + unmeasured=%d", where, len(declared), len(live), len(un))
+	}
+	got := map[string]bool{}
+	for _, e := range live {
+		if c, _ := e.(string); c != "" {
+			got[c] = true
+		}
+	}
+	for _, want := range []string{"VOL_SPIKE", "PRICE_ANOMALY"} {
+		if !got[want] {
+			t.Errorf("%s: %s is not in measured=%v, but pipeline.Evaluate derives it from the series", where, want, live)
+		}
+	}
+	// Every gap names itself and its missing input; a bare code list would be the same silence the
+	// member wire is allowed to have, on a surface whose whole job is explanation.
+	seen := map[string]bool{}
+	for _, e := range un {
+		row, _ := e.(map[string]any)
+		if row == nil {
+			t.Errorf("%s: unmeasured entry %#v is not an object with code+why", where, e)
+			continue
+		}
+		code, _ := row["code"].(string)
+		why, _ := row["why"].(string)
+		if code == "" || why == "" {
+			t.Errorf("%s: unmeasured row %v carries no explanation", where, row)
+		}
+		seen[code] = true
+	}
+	for _, want := range []string{"DATA_STALE", "CONSECUTIVE_LOSSES", "LOSS_RATE", "ABNORMAL_SLIPPAGE"} {
+		if !seen[want] {
+			t.Errorf("%s: %s not reported unmeasured, though this build has no fills and no point-in-time feed: %v", where, want, un)
+		}
 	}
 }
 
@@ -707,6 +792,7 @@ func TestLiveDB_TradingHTTP_FundHealthAndHalt(t *testing.T) {
 	if br, isList := win["money_breaches"].([]any); !isList || len(br) != 0 {
 		t.Fatalf("money_breaches = %#v with nothing measured, want an empty array (never null, never a verdict)", win["money_breaches"])
 	}
+	wantBreakerCoverage(t, win, "a fund with no marks yet")
 
 	// Now give the fund a history: a balance of ₦60k observed 26 hours ago, and a fund holding
 	// nothing now. The torn subscribe row is re-stamped ahead of that mark so the netted-flow term is
@@ -751,6 +837,12 @@ func TestLiveDB_TradingHTTP_FundHealthAndHalt(t *testing.T) {
 	if caps == nil || caps["day"].(float64) != float64(lim.MaxDailyLossKobo) || caps["month"].(float64) != float64(lim.MaxMonthlyLossKobo) {
 		t.Errorf("money_limits_kobo = %v, want the caps the verdict was computed against", win["money_limits_kobo"])
 	}
+	wantBreakerCoverage(t, win, "a measured fund")
+	// The census is policy, so it must agree with the same serverPolicy() the verdict used. A drift
+	// here means the row describes some other configuration than the one enforcing trades.
+	if _, _, circuit, _, _ := serverPolicy(); len(risk.CircuitDeclared(circuit)) != len(covDeclared(win)) {
+		t.Errorf("breaker_coverage configured disagrees with serverPolicy: %v", win["breaker_coverage"])
+	}
 
 	// An unreadable series is a third state, and it must not reuse the zeros of a healthy fund. The
 	// table rename is the same fault the evaluate route is tested with above.
@@ -771,9 +863,20 @@ func TestLiveDB_TradingHTTP_FundHealthAndHalt(t *testing.T) {
 	if br, _ := broken["money_breaches"].([]any); len(br) != 0 {
 		t.Errorf("money_breaches = %#v for a fund whose books could not be read, want no verdict", broken["money_breaches"])
 	}
+	// Third state: the money windows go silent when the books cannot be read, and the breaker
+	// census must NOT — asleep guards are a fact about the build, not about the fund.
+	wantBreakerCoverage(t, broken, "an unreadable fund")
 	// The halt axis is unaffected: this endpoint reports the sentinel's cached verdict, and the
 	// money windows are a live read layered beside it.
 	if broken["halted"] != true {
 		t.Errorf("the health row lost its verdict while the tables were swapped: %v", broken)
 	}
+}
+
+// covDeclared reads the configured list back out of a rendered row, so the assertion compares the
+// wire against serverPolicy() rather than against a number typed into this file.
+func covDeclared(body map[string]any) []any {
+	cov, _ := body["breaker_coverage"].(map[string]any)
+	out, _ := cov["configured"].([]any)
+	return out
 }

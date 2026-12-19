@@ -209,6 +209,10 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		// Codes only, for the same reason as `circuit` — Detail carries the thresholds.
 		"money_blocked": len(res.Blocked) > 0,
 		"blocked":       risk.Codes(res.Blocked),
+		// The same honesty for the breakers that could not be consulted. Codes only, as above: the
+		// "why" text names internal dependencies and belongs on the admin row. A member reading
+		// circuit:false now also reads which guards were awake to produce that false.
+		"breaker_unmeasured": risk.Codes(res.Unmeasured),
 	})
 }
 

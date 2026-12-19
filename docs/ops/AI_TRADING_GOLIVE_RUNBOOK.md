@@ -35,6 +35,13 @@ one is a **stop-ship**.
    ladder is *eligibility*, not execution.
 8. **Module KYC is decoupled** from the app's Tier 0–3 (`internal/trading/kyc`); trading
    access is granted only by an `APPROVED` (or unexpired `BYPASSED`) Module-KYC record.
+9. **A missing measurement never reads as a passing one.** Where the policy asks for a number that
+   nothing in this build computes, the surface reports the gap instead of the zero: an unreadable fund
+   is `FUND_STATE_UNAVAILABLE`, not an empty portfolio; a window the fund is too young to see is
+   `covered:false`, not a clean `loss_kobo`; a breaker with no feed is a row in `breaker_coverage.unmeasured`
+   / `Result.Unmeasured`, not a silent `circuit:false`. Adding an input may shrink those lists; a
+   refactor may not turn a gap into a guarantee. Proven by `TestBreakerCoverageDoesNotVeto`,
+   `TestCoverageSurvivesEveryEarlyReturn` and their loss-window siblings.
 
 ---
 
@@ -52,11 +59,18 @@ one is a **stop-ship**.
 | Venue-adapter **contract** (interface + fail-closed envelope + reject-all no-op) | ✅ built, tested | `internal/trading/venue`, `docs/ops/AI_TRADING_VENUE_ADAPTER_SPEC.md` |
 | **Venue adapter — real implementation (order execution)** | ❌ **NOT built** | — see §8 |
 | **Live market-data feed (validated, point-in-time)** | ❌ **NOT built** | — see §8 |
+| **Inputs for four of the six circuit breakers** | ❌ **NOT available** | no fills ⇒ no loss streak / loss rate / slippage; no timestamped quote ⇒ no feed age. Surfaced as `breaker_coverage` (§6, §10), never as a silent zero. |
 | **Legal sign-off** | ❌ external | — see §7 |
 
 **Consequence:** the earliest a real order could be placed is *after* §8 (venue adapter) is
 built, reviewed, and itself promoted through this same ladder. Everything before that is
 paper.
+
+The same dependency shows up one level down in the safety story, and it is worth stating plainly:
+`serverPolicy()` declares six circuit breakers, and the two missing components above are why only
+two of them can currently fire on server-side data. A clean `circuit:false` therefore means "the
+volatility and price-sanity guards saw nothing", not "six guards saw nothing". The code says which
+one it means — see §6 and §10.
 
 ---
 
@@ -173,6 +187,17 @@ mobile "How your fund is managed") — stage + eligibility only, never governanc
       Confirm `GET /admin/trading/fund/health` answers `loss_windows_available:true` before go-live —
       an unreadable fund state refuses every evaluation (`FUND_STATE_UNAVAILABLE`, 503) instead of
       approving against a zero.
+- [ ] Every declared circuit breaker is **fed, not just configured**. `serverPolicy()` declares six;
+      `GET /admin/trading/fund/health` → `breaker_coverage` splits them into `configured`, `measured`
+      and `unmeasured`, and each `unmeasured` row names its missing input in `why`. Today that list is
+      four long: `CONSECUTIVE_LOSSES`, `LOSS_RATE` and `ABNORMAL_SLIPPAGE` need venue fills that do not
+      exist yet, and `DATA_STALE` needs the point-in-time market-data feed required earlier in this
+      checklist. `POST /trading/evaluate` carries the same four codes as `breaker_unmeasured` on **every**
+      response, approved included. The request cannot shorten the list today — it carries
+      `strategy_id`, `asset`, `prices` and `liquidity_score_bps` and nothing else, so there is no age
+      for a client to declare; keep it that way, because a caller-supplied timestamp is an off-switch
+      for the `DATA_STALE` breaker. Do not sign off while the array is non-empty: an approval with
+      asleep guards is the dangerous reading, and it is exactly what a bare `circuit:false` hides.
 - [ ] Go/No-Go sheet (§13) signed by Head of Trading, Risk Officer, and Legal.
 
 If any box is unchecked, the answer is **no-go**.
@@ -266,6 +291,11 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
 - **Circuit trips & vetoes** — rate of hard vetoes / circuit trips per strategy. The codes are
   on the wire (`/trading/evaluate` → `circuit: ["VOL_SPIKE", …]`), so this is countable, not a
   guess; the thresholds themselves are deliberately absent from every member-facing body.
+- **Breaker coverage** — `breaker_coverage.unmeasured` on the health row, and the identical
+  `breaker_unmeasured` array on each evaluation. Alert when it is non-empty (that is the honest
+  baseline until a venue adapter exists) and when its **contents** change: the list growing means a
+  wired input was lost, and the list shrinking to `[]` is a go-live signal rather than noise. Like
+  the money windows, this surface exists so a zero is never read as a measurement.
 - **Decision pipeline** — `/trading/evaluate` outcomes distribution (approved vs. blocked and
   why, split by `circuit_tripped` so a market event never reads as a strategy regression, and by
   `money_blocked` so a fund that has spent its allowance never reads as a strategy regression
@@ -298,7 +328,10 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
    answers first — `Result.CircuitTrips` (the tape) and `Result.Blocked` (the fund's own money).
    Both describe the portfolio rather than a candidate, so they are reported even when nothing was
    screened; without them the only trace of either cause is the sentence "all candidates vetoed or
-   sub-threshold", which names no limit and so teaches nobody what stopped the fund.
+   sub-threshold", which names no limit and so teaches nobody what stopped the fund. For a decision
+   that came back **clean**, read the third field with them: `Result.Unmeasured` names the breakers
+   the policy declared but nothing fed, which is the difference between "the loss-streak breaker
+   watched and saw nothing" and "there was no loss-streak breaker".
 5. **Recover** — a halted strategy re-enters at `PAPER` and re-proves the ladder. Never
    re-promote around a gate.
 6. **Post-mortem** — blameless; update this runbook and the server-side limits/thresholds if

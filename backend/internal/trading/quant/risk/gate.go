@@ -104,6 +104,14 @@ type CircuitInputs struct {
 	VolSpikeRatioBps    Bps  // current vol / baseline vol (10000 = 1.0x)
 	DataStale           bool // price/feature feed is stale or failed validation
 	PriceAnomaly        bool // a bad-print / sanity-check failure was seen
+
+	// Observed claims which of the numeric conditions above were actually measured, as a
+	// CircuitField mask. Its whole purpose is the zero/unknown distinction: a zero in an
+	// unobserved field is an absence of data, not a clean bill of health, and a caller that
+	// measured a real zero sets the bit to say so. EvalCircuitBreakers ignores it (a non-zero
+	// value trips with or without the mask — see circuit_coverage.go), and CircuitUnmeasured
+	// reads it.
+	Observed CircuitField
 }
 
 // CircuitConfig are the trip thresholds. A zero threshold disables that breaker
@@ -113,33 +121,6 @@ type CircuitConfig struct {
 	MaxLossRateBps       Bps
 	MaxSlippageBps       Bps
 	MaxVolSpikeBps       Bps
-}
-
-// EvalCircuitBreakers returns every tripped breaker for the given inputs. A
-// non-empty result means new trading in this scope must stop and defensive mode
-// engages. Data/price anomalies ALWAYS trip (fail-closed: never trade on suspect
-// data, §9).
-func EvalCircuitBreakers(in CircuitInputs, cfg CircuitConfig) []Breach {
-	var b []Breach
-	if in.DataStale {
-		b = append(b, Breach{Code: "DATA_STALE", Detail: "market data stale or failed validation"})
-	}
-	if in.PriceAnomaly {
-		b = append(b, Breach{Code: "PRICE_ANOMALY", Detail: "price sanity check failed (bad print / outlier)"})
-	}
-	if cfg.MaxConsecutiveLosses > 0 && in.ConsecutiveLosses >= cfg.MaxConsecutiveLosses {
-		b = append(b, breach("CONSECUTIVE_LOSSES", int64(in.ConsecutiveLosses), int64(cfg.MaxConsecutiveLosses)))
-	}
-	if cfg.MaxLossRateBps > 0 && in.RecentLossRateBps >= cfg.MaxLossRateBps {
-		b = append(b, breach("LOSS_RATE", int64(in.RecentLossRateBps), int64(cfg.MaxLossRateBps)))
-	}
-	if cfg.MaxSlippageBps > 0 && in.ObservedSlippageBps >= cfg.MaxSlippageBps {
-		b = append(b, breach("ABNORMAL_SLIPPAGE", int64(in.ObservedSlippageBps), int64(cfg.MaxSlippageBps)))
-	}
-	if cfg.MaxVolSpikeBps > 0 && in.VolSpikeRatioBps >= cfg.MaxVolSpikeBps {
-		b = append(b, breach("VOL_SPIKE", int64(in.VolSpikeRatioBps), int64(cfg.MaxVolSpikeBps)))
-	}
-	return b
 }
 
 // Tripped reports whether any breaker fired.
