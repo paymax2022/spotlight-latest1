@@ -56,8 +56,7 @@ one is a **stop-ship**.
 | End-to-end decision pipeline | ✅ built, tested | `internal/trading/quant/pipeline` |
 | §12 promotion ladder (FSM + service + admin + member transparency) | ✅ built, live-DB verified | `internal/trading/ladder`, `internal/trading/promotion` |
 | `POST /trading/evaluate` (records nothing, `executed:false`) | ✅ built | `internal/trading/promotion_handler.go` |
-| Fund-integrity admin console — money windows + breaker census on screen | ✅ built, 30 spec cases; **no CI lane runs this package's tests** (§10) | admin `/admin/trading/fund` (`frontend-admin/app/admin/trading/fund/`) |
-| Fund-integrity admin console — the money windows and the breaker census, on screen | ✅ built, 30 spec cases; **no CI lane runs this package's tests** (§10) | admin `/admin/trading/fund` (`frontend-admin/app/admin/trading/fund/`) |
+| Fund-integrity admin console — money windows + breaker census on screen | ✅ built, 34 spec cases (30 render + 4 on the wire); **no CI lane runs this package's tests** (§10) | admin `/admin/trading/fund` (`frontend-admin/app/admin/trading/fund/`) |
 | Venue-adapter **contract** (interface + fail-closed envelope + reject-all no-op) | ✅ built, tested | `internal/trading/venue`, `docs/ops/AI_TRADING_VENUE_ADAPTER_SPEC.md` |
 | **Venue adapter — paper implementation (fills, moves no money)** | ✅ built, tested — **nothing calls it** | `internal/trading/paper` — see §8 |
 | **Decision → transmit bridge** (approved `pipeline.Result` → `venue.Order` → `Transmit`) | ✅ built, tested — **nothing calls it** | `internal/trading/exec` — see §8 |
@@ -427,6 +426,20 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
   runs this package's vitest.** `frontend-admin` is gated on `type-check` + `check:mock-flags` and a
   build, and only `frontend-web` has a test lane, so those 30 cases are local unless someone runs
   them — recorded here rather than inferred from a green check list.
+  **The request itself is pinned by a second spec, `fund-wire.test.tsx` (4 cases, no service mock).**
+  `fund-health.test.tsx` stubs `getFundHealth`, so it can never notice a wrong URL — and this package
+  has the scar: `tradingAdminBase()` used to rebuild the host by hand, drop `/api`, and invert
+  `admin/trading`, which 404'd every admin call once the routes went live. The wire spec renders the
+  real page against the real service with a URL-aware `fetch` stub, so it asserts the call the console
+  actually makes (`<origin>/api/admin-proxy/api/v1/admin/trading/fund/health`, `cache:'no-store'`),
+  that a handler-shaped body survives into `cap-day`/`window-day`/`coverage-summary` rather than being
+  narrowed away in the types, that an unset flag leaves the tab in fixture mode with **zero** network
+  calls, and that a 403 body becomes the backend's own refusal with no rows of zeros behind it. Five
+  mutants, five killed: the pre-fix base path reddens three of the four cases, a dropped `no-store`
+  the first, a swallowed `!res.ok` the fourth, a serialiser that forgets the commit-5/8 keys the
+  second, and a fail-open `resolveUseMock` the third. The stub is still a stub — this is the client
+  half of the wire, not a browser against a running backend; `http_live_db_test.go` owns the server
+  half, and (per the paragraph above) neither of these specs runs in CI.
 - **Fees** — HWM performance-fee accruals reconcile to the ledger.
 
 ---
