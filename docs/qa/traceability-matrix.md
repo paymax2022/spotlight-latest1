@@ -91,8 +91,11 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 - **`LIVE-DB`** — unit-tested **plus** a gated live-DB integration test (`DATABASE_URL`),
   exercising persistence + separation-of-duties end to end against Postgres.
 
-**Nothing in this cluster can place a real order:** the only venue adapter is a reject-all
-`NoopAdapter`, and `/trading/evaluate` returns `executed:false`. Both flags default OFF
+**Nothing in this cluster can place a real order.** `/trading/evaluate` returns `executed:false`
+because no deployed route calls the bridge: `internal/trading/exec` has **0 importers** and
+`internal/trading/paper` has exactly **1, which is a test file** (`exec/wire_test.go`). Of the two
+adapters now in the build — the reject-all `NoopAdapter` and the in-memory paper venue that actually
+fills — only `NoopAdapter` is wired to anything a request can reach. Both flags default OFF
 (`FEATURE_TRADING_ENABLED`, `FEATURE_AI_TRADING_ENABLED`).
 
 | Module | Package | Money | Go tests | FSM | Automation status |
@@ -111,6 +114,8 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 | §12 promotion ladder (pure FSM) | `trading/ladder` | gate | 9 | Y | AUTOMATED |
 | §12 promotion service (maker-checker) | `trading/promotion` | gate | 1 | Y | LIVE-DB |
 | Venue-adapter contract + envelope | `trading/venue` | exec-boundary | 6 | – | AUTOMATED |
+| Decision → transmit bridge (verbatim size/stop, refusal attribution, `Settles`) | `trading/exec` | exec-boundary | 14 | – | AUTOMATED |
+| Paper venue adapter (fills, no money, measured realised slippage) | `trading/paper` | **no** | 18 | – | AUTOMATED |
 
 > **How to re-measure the "Go tests" column** (dated 2026-12-19, because a table like this rots on
 > every merge; re-run in full for the money-windows slice, which moved `wallet` 67→75, `risk`
@@ -137,6 +142,30 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 > `TestLiveDB_*` functions rather than declaring new ones. So a flat count here does not mean an
 > unchanged suite — read the function names (`grep '^func Test' internal/trading/*_test.go`) and the
 > diffstat before concluding that.
+>
+> The `exec` + `paper` slice (2026-12-19) added the two rows above and moved nothing else: all
+> fourteen pre-existing rows were re-counted with the same recipe and came back identical (19, 14,
+> 75, 25, 5, 6, 6, 6, 9, 7, 25, 9, 1, 6). Whole-tree figures on that tree, from
+> `go test -v ./internal/trading/... ./internal/handlers/ -count=1 -p 1` with the local stack up:
+> **18 packages `ok`, exit 0, 460 top-level tests, 115 subtests, 0 failures.** The two new packages
+> were cross-checked by the executed counts, not just the grep: `exec` 14 top-level / 11 subtests,
+> `paper` 18 / 0 — a function-name grep and a run agree only when nothing is skipped, so both are
+> printed.
+>
+> Mutation census for the new sites: **24 probes, 23 killed by assertions, 1 survivor, 0 hollow
+> compiler-kills**, both source files restored byte-identically (sha256 `6fb0dcdd3b33f761` bridge,
+> `55bd244d0fa4ef00` venue, re-proved after every mutant). The survivor is the defensive
+> `ErrBadOrder` arm in `Run` — flipping its verdict to `ReasonVenue` changes no test outcome because
+> the grid test proves the bridge cannot emit an order the envelope calls malformed. That is the
+> same shape as commit 6's unreachable-axis survivor: a survival that *is* the finding.
+>
+> Two traps on the way there, both worth recording because each produced a plausible wrong number:
+> (1) the first probe for that arm added `ErrKilled` to the same `case`, so it was reachable and
+> died — a kill for the wrong reason still reads as a pass unless the mutant isolates one thing;
+> (2) `git grep -E` does not implement `\b`, so `git grep -lE '\brisk\.[A-Z]'` answers **0** for a
+> pattern the same tree matches 27 times, and dropping `\b` from the venue search answers 12 files
+> that are all `revenue.ID`. Anchor-sensitive greps need a positive control run through the *same*
+> binary that prints a non-zero count.
 
 > Key invariants proven here (keep green): `committee` veto-absolute + malformed-abstains;
 > `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit — now including that the
