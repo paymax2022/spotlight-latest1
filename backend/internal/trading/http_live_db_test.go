@@ -111,6 +111,36 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, want int, what str
 	return decode(t, rec)
 }
 
+// resetTradingFund empties the shared fund projection and drains the trading clearing
+// account, so the fund the /evaluate assertions reason about is exactly the one this test
+// builds. Mirrors internal/trading/wallet's resetFund (unexported there).
+func resetTradingFund(t *testing.T, ctx context.Context, pool *pgxpool.Pool, led *ledger.Service) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `TRUNCATE public.trading_fund_units, public.trading_fund_orders, public.trading_fee_accruals, public.trading_hwm_watermarks, public.trading_nav_snapshots`); err != nil {
+		t.Fatalf("truncate fund: %v", err)
+	}
+	clearing, err := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFundClearing)
+	if err != nil {
+		t.Fatalf("clearing account: %v", err)
+	}
+	sink, err := led.GetOrCreateStandingAccount(ctx, ledger.AccountProviderClearing)
+	if err != nil {
+		t.Fatalf("sink account: %v", err)
+	}
+	bal, err := led.GetAccountBalance(ctx, clearing.ID)
+	if err != nil {
+		t.Fatalf("clearing balance: %v", err)
+	}
+	if bal > 0 {
+		if err := led.PostJournal(ctx, ledger.JournalEntry{
+			Reference: "test:trading-http-reset", IdempotencyKey: "test:trading-http-reset:" + uuid.NewString(),
+			AmountKobo: bal, DebitAccountID: clearing.ID, CreditAccountID: sink.ID,
+		}); err != nil {
+			t.Fatalf("drain clearing: %v", err)
+		}
+	}
+}
+
 // evalPrices builds a "prices" JSON array of n bars for the /evaluate e2e, sized
 // against the handler's own constants instead of a literal. The fixture used to post
 // exactly 30 identical bars, which passed only because the route had no length policy
@@ -184,6 +214,12 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	router := tradingRouter(pool, led, member, admin)
 	strategyID := "e2e-" + uuid.NewString()
 	prices := evalPrices(minEvaluateBars+1, false)
+	// Own the fund state. /evaluate now sizes and de-risks against the FUND, so ambient
+	// rows from an earlier run (leftover clearing cash changes NAV-per-unit; a leftover
+	// snapshot creates a real drawdown) would silently flip approved:true↔false here. The
+	// wallet suites already TRUNCATE the same projection at their start, which is why this
+	// file documents `-p 1` in multi-package runs.
+	resetTradingFund(t, ctx, pool, led)
 
 	// 1. Member starts at NOT_STARTED and has no access.
 	m := wantStatus(t, do(t, router, http.MethodGet, "/api/v1/trading/kyc/status", "", ""), 200, "kyc status")
@@ -312,6 +348,96 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", huge, ""), 413, "evaluate with a >1MB body")
 	if m["code"] != "BODY_TOO_LARGE" {
 		t.Fatalf("oversized body code = %v, want BODY_TOO_LARGE", m)
+	}
+
+	// 8a. Sizing must come from the FUND, not from a constant the handler invented. The
+	// endpoint used to evaluate every strategy against paperEquityKobo (₦1,000,000), so
+	// MaxPositionFracBps / MaxPositionKobo were checked against a fiction and the answer
+	// could be a multiple of what the fund actually holds. The bound is derived from the
+	// clearing balance this test just funded, so it cannot drift with the policy.
+	limits, _, _, _, _ := serverPolicy()
+
+	// 8a-i. An empty fund must still evaluate. §12 says a strategy enters the PAPER ladder
+	// with no capital in the fund, so "the fund holds nothing" is a normal state, not a
+	// refusal and not a silent zero-size. Resetting here also proves the fallback is
+	// decided from live fund state: had the handler kept its constant, this response would be
+	// indistinguishable from the funded one.
+	resetTradingFund(t, ctx, pool, led)
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""), 200, "evaluate with no fund capital")
+	if m["equity_basis"] != "paper" {
+		t.Fatalf("equity_basis = %v on an empty fund, want \"paper\"", m["equity_basis"])
+	}
+
+	// 8a-ii. Now give the fund capital through the real money path and require the answer to
+	// move onto the fund basis.
+	subFundKey := "e2e-http-sub2:" + uuid.NewString()
+	wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/wallet/subscribe", `{"amount_kobo":2000000}`, subFundKey), 200, "subscribe after reset")
+	clearingAcct, err := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFundClearing)
+	if err != nil {
+		t.Fatalf("clearing account: %v", err)
+	}
+	fundCash, err := led.GetAccountBalance(ctx, clearingAcct.ID)
+	if err != nil {
+		t.Fatalf("clearing balance: %v", err)
+	}
+	if fundCash <= 0 {
+		t.Fatalf("e2e premise is wrong: the fund holds %d kobo, so the sizing bound would prove nothing", fundCash)
+	}
+	capKobo := fundCash * int64(limits.MaxPositionFracBps) / 10_000
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""), 200, "evaluate fund-sized")
+	if m["equity_basis"] != "fund" {
+		t.Fatalf("equity_basis = %v, want \"fund\" for a fund holding %d kobo", m["equity_basis"], fundCash)
+	}
+	gotOrder, _ := m["order"].(map[string]any)
+	if gotOrder == nil {
+		t.Fatalf("e2e premise is wrong: no order to bound: %v", m)
+	}
+	notional := gotOrder["NotionalKobo"].(float64)
+	if notional <= 0 {
+		t.Fatalf("e2e premise is wrong: sized order is %v kobo, so the cap check below would pass vacuously", notional)
+	}
+	if notional > float64(capKobo) {
+		t.Errorf("order of %.0f kobo exceeds the fund's own %d-bps cap of %d kobo on %d kobo of capital", notional, limits.MaxPositionFracBps, capKobo, fundCash)
+	}
+	// The fund cap is tighter than the paper-constant cap by construction here, which is
+	// what makes this an assertion about the FUND rather than about either number. Under the
+	// old basis the same 25% rule allowed paperEquityKobo×25% of position against a fund
+	// holding a few thousand naira.
+	if constCap := float64(paperEquityKobo) * float64(limits.MaxPositionFracBps) / 10_000; capKobo >= int64(constCap) {
+		t.Fatalf("e2e premise is wrong: fund cap %d is not below the constant-basis cap %.0f, so this test cannot tell the two bases apart", capKobo, constCap)
+	}
+
+	// 8a-iii. A fund the server cannot read must refuse loudly. The request cannot supply its
+	// own equity — that is the point of the guard — so the fault has to come from the database.
+	// trading_nav_snapshots is the table NO production code writes (see wallet.PeakObservedNav),
+	// which makes it the least invasive way to break exactly the fund query: the money-path
+	// gates above read different tables, so a 503 here can only come from FundRiskState.
+	const probeName = "trading_nav_snapshots_fundprobe"
+	restored := false
+	restoreSnaps := func() {
+		if restored {
+			return
+		}
+		if _, err := pool.Exec(ctx, `ALTER TABLE public.`+probeName+` RENAME TO trading_nav_snapshots`); err != nil {
+			t.Errorf("restore trading_nav_snapshots: %v", err)
+		}
+		restored = true
+	}
+	t.Cleanup(restoreSnaps)
+	if _, err := pool.Exec(ctx, `ALTER TABLE public.trading_nav_snapshots RENAME TO `+probeName); err != nil {
+		t.Fatalf("hide the snapshots table: %v", err)
+	}
+	rec := do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, "")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("evaluate with an unreadable fund = %d, want 503 (body %s)", rec.Code, rec.Body.String())
+	} else if code := decode(t, rec)["code"]; code != "FUND_STATE_UNAVAILABLE" {
+		t.Errorf("503 code = %v, want FUND_STATE_UNAVAILABLE", code)
+	}
+	restoreSnaps()
+	// The route works again, which also proves the refusal above came from that table and not
+	// from a broken fixture: same bytes, same clock, 200.
+	if back := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, "")); back["equity_basis"] != "fund" {
+		t.Fatalf("after restoring the fund history the basis is %v, want \"fund\"", back["equity_basis"])
 	}
 
 	// 8c. The trading calendar must reach the live route. risk.CheckLimits vetoes

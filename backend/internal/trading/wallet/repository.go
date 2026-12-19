@@ -34,6 +34,28 @@ func (r *Repository) TotalUnits(ctx context.Context) (int64, error) {
 	return u, err
 }
 
+// PeakObservedNav returns the highest fund NAV-per-unit the database has ever recorded,
+// and how many observations it drew that from.
+//
+// It reads BOTH tables on purpose. trading_nav_snapshots is the intended history, but it
+// has no production writer (no route, no cron) — a peak sourced only from snapshots would
+// stay empty forever and the drawdown ladder would remain unreachable, which is the exact
+// defect class this fixes. Every settled subscribe/redeem already records the NAV it saw in
+// trading_fund_orders, so the order journal is a real, continuously-written mark series.
+//
+// The peak is on NAV PER UNIT, not AUM: AUM rises with inflows and falls with redemptions,
+// so measuring drawdown against it would read a member withdrawing money as a trading loss
+// and de-risk the fund for no reason.
+func (r *Repository) PeakObservedNav(ctx context.Context) (navKobo int64, marks int, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT COALESCE(MAX(nav), 0), COUNT(nav) FROM (
+			SELECT nav_per_unit_kobo AS nav FROM public.trading_nav_snapshots
+			UNION ALL
+			SELECT nav_per_unit_kobo FROM public.trading_fund_orders
+		) observed`).Scan(&navKobo, &marks)
+	return navKobo, marks, err
+}
+
 // HWM returns a user's stored high-water mark (NAV/whole-unit). ok=false means no
 // row yet — the caller seeds it at the current NAV (or par) on first assessment.
 func (r *Repository) HWM(ctx context.Context, userID string) (hwmKobo int64, ok bool, err error) {
