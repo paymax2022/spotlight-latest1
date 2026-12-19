@@ -3,6 +3,8 @@ package wallet
 import (
 	"context"
 	"errors"
+	"time"
+
 	"spotlight/backend/go-common/dbutil"
 
 	"github.com/jackc/pgx/v5"
@@ -264,6 +266,100 @@ func (r *Repository) InsertNAVSnapshot(ctx context.Context, navPerUnit, totalUni
 	return id, err
 }
 
+// Pairing is the journal↔ledger-leg cross-check for one scan of the fund: does every
+// money movement the journals claim have a clearing leg, and does every clearing leg
+// have a journal that explains it. Unlike a Σ of order amounts, this is independent of
+// trading P&L, so it is a valid oracle while the fund still holds only cash.
+//
+// The ZERO VALUE IS NOT A PASS. Scanned distinguishes "the fund is clean" from "nobody
+// looked", and Reconcile treats the latter as drift. That rule exists because this
+// module's first defect of the kind was risk.Inputs.Circuit — a struct field no
+// production caller ever populated, which made the price-anomaly breaker structurally
+// unreachable while its unit test stayed green.
+type Pairing struct {
+	Scanned             bool  // set by the repository; false means no scan ran
+	MintsUnbacked       int   // settled subscribes with no credit leg on the clearing account
+	UnpostedObligations int   // settled redeems / non-zero fee accruals past grace with no debit leg
+	OrphanLegs          int   // clearing legs no order or fee row explains
+	OrphanKobo          int64 // their signed sum (+ = cash entered the fund unrecorded)
+}
+
+// OK is the pairing verdict: an unrun scan fails closed.
+func (p Pairing) OK() bool {
+	return p.Scanned && p.MintsUnbacked == 0 && p.UnpostedObligations == 0 && p.OrphanLegs == 0
+}
+
+// JournalPairing cross-checks the fund's immutable order/fee journals against the legs
+// on its clearing ledger account. grace is how long an unposted payout or fee leg may be
+// in flight before it counts as drift (the rail's own ErrCreditPending recovery is what
+// grace tolerates). since floors the scan by created_at — zero means all history. The
+// floor is not cosmetic: ledger_entries is immutable and shared, and a live suite's
+// resetFund TRUNCATEs the journals that explain its own legs, so an unbounded scan reads
+// that residue as unrecorded money. A periodic caller must floor at "before the last
+// sweep ended" so a torn write can never fall between two runs.
+func (r *Repository) JournalPairing(ctx context.Context, clearingAcct string, grace time.Duration, since time.Time) (Pairing, error) {
+	var p Pairing
+	// One statement, three counts, so the axes cannot disagree about the snapshot they
+	// were read from. The join keys are the rails' own leg suffixes, which are the ONLY
+	// durable identity linking a journal row to money: ledger_ref is written for a
+	// subscribe and left NULL for a redeem (see Subscribe vs. Redeem in service.go), so
+	// matching on it would make every real payout look like an unexplained leg.
+	//
+	// "enforce" is false only for an unsettled subscribe reservation: Subscribe posts the
+	// cash leg BEFORE SettleOrder, so between those two transactions the leg exists with no
+	// settled order behind it. Such a reservation still EXPLAINS its leg (it must not read
+	// as an orphan), it just cannot be an unbacked mint — units are only applied at settle.
+	//
+	// Legs are scoped to reference LIKE 'trading:%' because the clearing account is a
+	// shared standing account: P&L injections, test drains, and any operator correction
+	// post there under other references. Those are movements the FUND's journals were never
+	// meant to explain; treating them as orphans would make the sentinel cry on normal
+	// traffic (and the live suite proves the filter by reconciling after a test:pnl leg).
+	err := r.db.QueryRow(ctx, `
+		with legs as (
+			select idempotency_key as leg,
+			       case when type in ('CREDIT','REVERSAL_DEBIT') then amount_kobo else -amount_kobo end as signed_kobo
+			  from public.ledger_entries
+			 where account_id = $1::uuid
+			   and reference like 'trading:%'
+			   and created_at >= $3
+		),
+		wants as (
+			select idempotency_key || ':wallet:credit' as leg, 'mint' as axis, created_at, settled as enforce
+			  from public.trading_fund_orders
+			 where kind = 'subscribe' and cash_kobo > 0 and created_at >= $3
+			union all
+			select idempotency_key || ':redeem:debit', 'payout', created_at, settled
+			  from public.trading_fund_orders
+			 where kind = 'redeem' and cash_kobo > 0 and created_at >= $3
+			union all
+			select idempotency_key || ':fee:debit', 'fee', created_at, true
+			  from public.trading_fee_accruals
+			 where fee_kobo > 0 and created_at >= $3
+		)
+		select
+			(select count(*) from wants w
+			  where w.axis = 'mint' and w.enforce
+			    and not exists (select 1 from legs l where l.leg = w.leg)),
+			(select count(*) from wants w
+			  where w.axis <> 'mint' and w.enforce
+			    and not exists (select 1 from legs l where l.leg = w.leg)
+			    and w.created_at < now() - ($2::bigint * interval '1 microsecond')),
+			(select count(*) from legs l
+			  where not exists (select 1 from wants w where w.leg = l.leg)),
+			(select coalesce(sum(l.signed_kobo), 0) from legs l
+			  where not exists (select 1 from wants w where w.leg = l.leg))
+	`, clearingAcct, grace.Microseconds(), since).
+		Scan(&p.MintsUnbacked, &p.UnpostedObligations, &p.OrphanLegs, &p.OrphanKobo)
+	if err != nil {
+		// Leave Scanned false: an unreadable scan must fail closed, so a caller cannot
+		// report the fund as reconciled on the strength of a query that never ran.
+		return Pairing{}, err
+	}
+	p.Scanned = true
+	return p, nil
+}
+
 // JournalTotals are the cash/unit totals implied by the immutable order + fee
 // journals — the independent oracle the ledger balance and unit projection must
 // match. A torn write (order recorded but ledger leg lost, or vice-versa) shows
@@ -300,18 +396,26 @@ func (r *Repository) JournalTotals(ctx context.Context) (JournalTotals, error) {
 
 // ReconcileResult reports the outcome of a fund-integrity check.
 type ReconcileResult struct {
-	OK           bool  // both invariants hold within tolerance
+	OK           bool  // all three axes hold
 	UnitsOK      bool  // Σ per-user units == recorded total units
 	AUMOK        bool  // |AUM − clearing balance| ≤ tolerance
+	CashOK       bool  // the journal↔leg pairing ran and held
 	UnitDrift    int64 // sumUserUnits − totalUnits (0 when consistent)
 	AUMDriftKobo int64 // aumKobo − clearingBalanceKobo
+	// Pairing detail, so a halt can be triaged without re-running the scan by hand.
+	MintsUnbacked       int   // settled subscribes whose cash leg is missing
+	UnpostedObligations int   // settled redeems / fees past grace whose cash leg is missing
+	OrphanLegs          int   // clearing legs no journal row explains
+	OrphanKobo          int64 // their signed sum
 }
 
-// Reconcile checks the two fund invariants. Units must match EXACTLY (units are
+// Reconcile checks the three fund invariants. Units must match EXACTLY (units are
 // integer and every mint/redeem writes both the per-user row and the total in one
 // transaction — any drift is a bug, not rounding). AUM may differ from the
-// clearing balance by at most toleranceKobo (sub-unit valuation dust).
-func Reconcile(sumUserUnits, totalUnits, aumKobo, clearingBalanceKobo, toleranceKobo int64) ReconcileResult {
+// clearing balance by at most toleranceKobo (sub-unit valuation dust). Cash is the
+// pairing axis: an unrun scan (Pairing{}.Scanned == false) FAILS, so a caller that
+// forgets the cross-check cannot report the fund as reconciled.
+func Reconcile(sumUserUnits, totalUnits, aumKobo, clearingBalanceKobo, toleranceKobo int64, p Pairing) ReconcileResult {
 	unitDrift := sumUserUnits - totalUnits
 	aumDrift := aumKobo - clearingBalanceKobo
 
@@ -326,11 +430,17 @@ func Reconcile(sumUserUnits, totalUnits, aumKobo, clearingBalanceKobo, tolerance
 
 	unitsOK := unitDrift == 0
 	aumOK := absAUM <= tol
+	cashOK := p.OK()
 	return ReconcileResult{
-		OK:           unitsOK && aumOK,
-		UnitsOK:      unitsOK,
-		AUMOK:        aumOK,
-		UnitDrift:    unitDrift,
-		AUMDriftKobo: aumDrift,
+		OK:                  unitsOK && aumOK && cashOK,
+		UnitsOK:             unitsOK,
+		AUMOK:               aumOK,
+		CashOK:              cashOK,
+		UnitDrift:           unitDrift,
+		AUMDriftKobo:        aumDrift,
+		MintsUnbacked:       p.MintsUnbacked,
+		UnpostedObligations: p.UnpostedObligations,
+		OrphanLegs:          p.OrphanLegs,
+		OrphanKobo:          p.OrphanKobo,
 	}
 }
