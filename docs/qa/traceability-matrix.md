@@ -97,23 +97,25 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 
 | Module | Package | Money | Go tests | FSM | Automation status |
 |---|---|---|---|---|---|
-| Evaluate surface (body guard, trading window, circuit policy + wire) | `trading` | decision | 16 | – | LIVE-DB |
+| Evaluate surface (body guard, trading window, circuit + money limits and their wires) | `trading` | decision | 16 | – | LIVE-DB |
 | Module-KYC (access gate) | `trading/kyc` | access | 14 | Y | LIVE-DB |
-| Fund wallet (unitized NAV, HWM fees, integrity scan + sentinel) | `trading/wallet` | **yes** | 67 | – | LIVE-DB |
-| Risk engine (size + hard veto) | `trading/quant/risk` | decision | 13 | – | AUTOMATED |
+| Fund wallet (unitized NAV, HWM fees, integrity scan + sentinel, loss windows) | `trading/wallet` | **yes** | 75 | – | LIVE-DB |
+| Risk engine (size + hard veto) | `trading/quant/risk` | decision | 18 | – | AUTOMATED |
 | Regime detector | `trading/quant/regime` | decision | 5 | – | AUTOMATED |
 | Signals (rule-based candidates) | `trading/quant/signals` | decision | 6 | – | AUTOMATED |
 | Backtester (conservative costs) | `trading/quant/backtest` | decision | 6 | – | AUTOMATED |
 | Validation harness (deflated Sharpe) | `trading/quant/validate` | decision | 6 | – | AUTOMATED |
 | Committee consensus + schema boundary | `trading/quant/committee` | decision | 9 | – | AUTOMATED |
 | LLM reasoners + explanation narrator | `trading/quant/reasoner` | decision | 7 | – | AUTOMATED |
-| End-to-end decision pipeline | `trading/quant/pipeline` | decision | 15 | – | AUTOMATED |
+| End-to-end decision pipeline | `trading/quant/pipeline` | decision | 21 | – | AUTOMATED |
 | §12 promotion ladder (pure FSM) | `trading/ladder` | gate | 9 | Y | AUTOMATED |
 | §12 promotion service (maker-checker) | `trading/promotion` | gate | 1 | Y | LIVE-DB |
 | Venue-adapter contract + envelope | `trading/venue` | exec-boundary | 6 | – | AUTOMATED |
 
 > **How to re-measure the "Go tests" column** (dated 2026-12-19, because a table like this rots on
-> every merge). Run this from `backend/` for any row's package:
+> every merge; re-run in full for the money-windows slice, which moved `wallet` 67→75, `risk`
+> 13→18 and `pipeline` 15→21 and left every other row in this cluster correct). Run this from
+> `backend/` for any row's package:
 >
 > ```sh
 > p=internal/trading/wallet
@@ -123,6 +125,11 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 > The column had drifted badly before that was written — the wallet row read 27 with 67 functions on
 > disk, since three test-heavy slices landed without anyone re-reading this table. A stale count is
 > worse than no count: it reads as coverage.
+> The reverse caveat holds too: the `trading` row stayed **16** even though the money-windows slice
+> added +188/−2 lines to `http_live_db_test.go`, because those assertions extended two existing
+> `TestLiveDB_*` functions rather than declaring new ones. So a flat count here does not mean an
+> unchanged suite — read the function names (`grep '^func Test' internal/trading/*_test.go`) and the
+> diffstat before concluding that.
 
 > Key invariants proven here (keep green): `committee` veto-absolute + malformed-abstains;
 > `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit — now including that the
@@ -130,7 +137,14 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 > `CrisisVolRatioBps` is unreachable text) and that its codes reach the member wire while its
 > thresholds never do; `ladder` gate matrix;
 > `promotion` maker≠checker + Risk+legal-for-Live (live-DB); `venue` fail-closed Transmit +
-> no-op-never-trades. Admin console, mobile transparency, and the go-live runbook +
+> no-op-never-trades. The fund's own money windows are the newest invariant in this cluster: a
+> realised loss the fund can measure must **name the window it breached** (`MAX_DAILY_LOSS` alone
+> when only the day cap is over), member deposits and withdrawals must never read as a loss, a
+> window with no observation at its opening must say `covered:false` rather than print a confident
+> zero, and an unreadable fund state must refuse the evaluation instead of approving it — the veto
+> (`risk.CheckLimits`), the scope report (`pipeline.Result.Blocked`) and the admin row all project
+> the same `risk.LossWindowBreaches` call, which is what stops them drifting apart.
+> Admin console, mobile transparency, and the go-live runbook +
 > venue-adapter spec are tracked in the frontend/docs rows and `docs/ops/AI_TRADING_*`.
 
 ## Tier 1 — user-money-adjacent / sensitive

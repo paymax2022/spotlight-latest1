@@ -3,6 +3,7 @@ package wallet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"spotlight/backend/go-common/dbutil"
@@ -39,11 +40,12 @@ func (r *Repository) TotalUnits(ctx context.Context) (int64, error) {
 // PeakObservedNav returns the highest fund NAV-per-unit the database has ever recorded,
 // and how many observations it drew that from.
 //
-// It reads BOTH tables on purpose. trading_nav_snapshots is the intended history, but it
-// has no production writer (no route, no cron) — a peak sourced only from snapshots would
-// stay empty forever and the drawdown ladder would remain unreachable, which is the exact
-// defect class this fixes. Every settled subscribe/redeem already records the NAV it saw in
-// trading_fund_orders, so the order journal is a real, continuously-written mark series.
+// It reads BOTH tables on purpose. trading_nav_snapshots is the intended history and the fund
+// sentinel now writes one row per sweep (and at boot, so a restart cannot reopen a blind gap),
+// but the snapshots table is only as deep as the sentinel has been running: the settled
+// subscribe/redeem journal in trading_fund_orders records the NAV each order saw, so it carries
+// the marks that predate the sweeper. Reading only snapshots would report zero observations on a
+// fund that has been taking money for months, which is the defect class this fixes.
 //
 // The peak is on NAV PER UNIT, not AUM: AUM rises with inflows and falls with redemptions,
 // so measuring drawdown against it would read a member withdrawing money as a trading loss
@@ -56,6 +58,68 @@ func (r *Repository) PeakObservedNav(ctx context.Context) (navKobo int64, marks 
 			SELECT nav_per_unit_kobo FROM public.trading_fund_orders
 		) observed`).Scan(&navKobo, &marks)
 	return navKobo, marks, err
+}
+
+// FundLossInputs reads the two series the money windows are measured over: the fund's own balance
+// marks, and the member cash movements that must be netted off them. Both are bounded below by
+// `since`, which the caller derives from the SAME clock it hands to lossWindows — a query that
+// floored at the database's now() while Go windowed at its own would let the two disagree about
+// which marks exist in a window, and that disagreement is the whole content of the figure.
+//
+// `since` is deliberately the start of the WIDEST window (LossWindowMonth), so every read is
+// bounded: a fallback baseline can never measure further back than the longest limit asks about.
+// Enforcing a 30-day loss limit against a fund's whole life would halt a fund for ₦30k of drift
+// spread over a year, which is not what the policy declares.
+//
+// Marks come from trading_nav_snapshots.aum_kobo only. The order journal records the NAV each order
+// saw — which is why PeakObservedNav reads both tables for the drawdown ladder — but it records no
+// total balance, and an AUM invented from an order row would be a guess in a money path.
+//
+// Flows include EVERY order row, settled or not. Subscribe posts the wallet→clearing leg before
+// SettleOrder, so an unsettled reservation's cash is already in the fund and must be credited; a
+// reservation whose leg was refused is deleted (CancelReservation), so no phantom inflow survives.
+// The kind CHECK limits the column to subscribe/redeem, hence the two-way sign.
+func (r *Repository) FundLossInputs(ctx context.Context, since time.Time) ([]fundMark, []fundFlow, error) {
+	markRows, err := r.db.Query(ctx, `
+		SELECT as_of, aum_kobo FROM public.trading_nav_snapshots
+		 WHERE as_of >= $1 ORDER BY as_of`, since)
+	if err != nil {
+		return nil, nil, fmt.Errorf("wallet: fund marks: %w", err)
+	}
+	defer markRows.Close()
+	var marks []fundMark
+	for markRows.Next() {
+		var m fundMark
+		if err := markRows.Scan(&m.AsOf, &m.AUMKobo); err != nil {
+			return nil, nil, fmt.Errorf("wallet: fund mark scan: %w", err)
+		}
+		marks = append(marks, m)
+	}
+	if err := markRows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("wallet: fund marks: %w", err)
+	}
+
+	flowRows, err := r.db.Query(ctx, `
+		SELECT created_at,
+		       CASE kind WHEN 'subscribe' THEN cash_kobo ELSE -cash_kobo END
+		  FROM public.trading_fund_orders
+		 WHERE created_at >= $1 ORDER BY created_at`, since)
+	if err != nil {
+		return nil, nil, fmt.Errorf("wallet: fund flows: %w", err)
+	}
+	defer flowRows.Close()
+	var flows []fundFlow
+	for flowRows.Next() {
+		var f fundFlow
+		if err := flowRows.Scan(&f.AsOf, &f.CashKobo); err != nil {
+			return nil, nil, fmt.Errorf("wallet: fund flow scan: %w", err)
+		}
+		flows = append(flows, f)
+	}
+	if err := flowRows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("wallet: fund flows: %w", err)
+	}
+	return marks, flows, nil
 }
 
 // HWM returns a user's stored high-water mark (NAV/whole-unit). ok=false means no

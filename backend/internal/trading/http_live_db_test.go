@@ -409,8 +409,8 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 
 	// 8a-iii. A fund the server cannot read must refuse loudly. The request cannot supply its
 	// own equity — that is the point of the guard — so the fault has to come from the database.
-	// trading_nav_snapshots is the table NO production code writes (see wallet.PeakObservedNav),
-	// which makes it the least invasive way to break exactly the fund query: the money-path
+	// trading_nav_snapshots is written only by the fund sentinel, one row per sweep, which no HTTP
+	// test starts; that makes it the least invasive way to break exactly the fund query, as the money-path
 	// gates above read different tables, so a 503 here can only come from FundRiskState.
 	const probeName = "trading_nav_snapshots_fundprobe"
 	restored := false
@@ -482,6 +482,101 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	wedBTC := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""))
 	if satBTC["approved"] != wedBTC["approved"] || satBTC["reason"] != wedBTC["reason"] {
 		t.Errorf("crypto must ignore the FX calendar: saturday=%v wednesday=%v", satBTC, wedBTC)
+	}
+
+	// 8d. The fund's own money limits must reach the WIRE. risk.CheckLimits has always vetoed
+	// MAX_DAILY_LOSS, but nothing in production wrote PortfolioState.RealizedTodayKobo, so the
+	// comparison ran against a permanent zero and could never fire — and even with a live figure the
+	// route had no field naming it, so the refusal was only ever the prose "all candidates vetoed".
+	// This asserts both halves on the live endpoint: the handler supplying the windows, and the
+	// response surfacing the code.
+	//
+	// The fixture makes the measured loss EXACTLY the drain: order rows are re-stamped ahead of the
+	// baseline mark (so the netted-flow term is zero) and the mark records the balance the fund held
+	// before money left. 6,000,000 kobo breaches the ₦50k daily cap alone — the ₦120k weekly and
+	// ₦250k monthly caps stay clear — so a list of exactly one code also proves on the wire that the
+	// three windows are separate measurements rather than one number copied three times.
+	if err := led.PostJournal(ctx, ledger.JournalEntry{
+		Reference: "test:money-topup", IdempotencyKey: "e2e-money-topup:" + uuid.NewString(),
+		AmountKobo: 20_000_000, DebitAccountID: src.ID, CreditAccountID: clearingAcct.ID,
+	}); err != nil {
+		t.Fatalf("capitalise the fund past its daily cap: %v", err)
+	}
+	stamp, err := pool.Exec(ctx, `UPDATE public.trading_fund_orders SET created_at = $1`, time.Now().Add(-30*time.Hour))
+	if err != nil {
+		t.Fatalf("re-stamp fund orders: %v", err)
+	}
+	if stamp.RowsAffected() == 0 {
+		t.Fatalf("no fund order rows to re-stamp — the fund is not in the state this fixture assumes")
+	}
+	balBefore, err := led.GetAccountBalance(ctx, clearingAcct.ID)
+	if err != nil {
+		t.Fatalf("clearing balance before the drain: %v", err)
+	}
+	if balBefore <= 6_000_000 {
+		t.Fatalf("e2e premise is wrong: the fund holds %d kobo, so a 6,000,000 drain would empty it and NO_EQUITY would answer instead of the money limit", balBefore)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO public.trading_nav_snapshots (nav_per_unit_kobo,total_units,aum_kobo,clearing_kobo,as_of)
+		VALUES ($1,$2,$3,$3,$4)`, 1_000_000, 0, balBefore, time.Now().Add(-26*time.Hour)); err != nil {
+		t.Fatalf("seed the baseline mark: %v", err)
+	}
+	t.Cleanup(func() { resetTradingFund(t, ctx, pool, led) })
+
+	// Control first, and it must be an APPROVAL: otherwise "the drain caused this refusal" is not a
+	// differential, it is a coincidence. A calm fund sees an empty list — non-null, because a null
+	// here would let a client read "no field" and "no breach" as the same answer.
+	ctrlRec := do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, "")
+	ctrl := wantStatus(t, ctrlRec, 200, "evaluate a funded fund inside its money limits")
+	if ctrl["money_blocked"] != false {
+		t.Fatalf("money_blocked = %v with the mark equal to the balance: %v", ctrl["money_blocked"], ctrl)
+	}
+	if calm, isList := ctrl["blocked"].([]any); !isList || len(calm) != 0 {
+		t.Fatalf("blocked = %#v on a calm fund, want an empty array (not null, not a breach)", ctrl["blocked"])
+	}
+	if ctrl["approved"] != true {
+		t.Fatalf("e2e premise is wrong: the calm fund did not approve, so a refusal below cannot be attributed to the money limit: %v", ctrl)
+	}
+
+	if err := led.PostJournal(ctx, ledger.JournalEntry{
+		Reference: "test:money-drain", IdempotencyKey: "e2e-money-drain:" + uuid.NewString(),
+		AmountKobo: 6_000_000, DebitAccountID: clearingAcct.ID, CreditAccountID: src.ID,
+	}); err != nil {
+		t.Fatalf("drain the fund past its daily allowance: %v", err)
+	}
+	hurtRec := do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, "")
+	hurt := wantStatus(t, hurtRec, 200, "evaluate a fund over its daily money limit")
+	if hurt["money_blocked"] != true {
+		t.Fatalf("money_blocked = %v after an unexplained 6,000,000-kobo drain: %v", hurt["money_blocked"], hurt)
+	}
+	codes, isList := hurt["blocked"].([]any)
+	if !isList || len(codes) != 1 || codes[0] != "MAX_DAILY_LOSS" {
+		t.Fatalf("blocked = %#v, want exactly [MAX_DAILY_LOSS]: 6,000,000 is over the ₦50k daily cap and under the ₦120k and ₦250k ones", hurt["blocked"])
+	}
+	if hurt["approved"] != false || hurt["order"] != nil {
+		t.Errorf("a fund over its daily loss cap was still allowed to take risk: approved=%v order=%v", hurt["approved"], hurt["order"])
+	}
+	// The refusal must NAME the limit. "all candidates vetoed or sub-threshold" is the sentence that
+	// hides why a halted fund halted, and a scope-level field nobody can see is a second answer to
+	// the same question that no operator ever reads.
+	reason, _ := hurt["reason"].(string)
+	if !strings.Contains(reason, "MAX_DAILY_LOSS") {
+		t.Errorf("reason = %q does not name the money limit that stopped the trade", reason)
+	}
+	// Sanitization boundary, checked three ways: codes carry no figures, the reason is prose+codes
+	// only, and the deployed threshold string appears nowhere in the body. risk.Breach.Detail embeds
+	// the server's own caps (that is what makes it useful in a log), so projecting risk.Codes is the
+	// member-plane boundary — an authenticated member could otherwise bisect the platform's limits.
+	if strings.ContainsAny(reason, "0123456789") {
+		t.Errorf("reason leaked figures: %q", reason)
+	}
+	for _, code := range codes {
+		if s, _ := code.(string); strings.ContainsAny(s, "0123456789") {
+			t.Errorf("blocked entry %v is not a bare code", code)
+		}
+	}
+	if strings.Contains(ctrlRec.Body.String(), "5000000") || strings.Contains(hurtRec.Body.String(), "5000000") {
+		t.Errorf("a money threshold reached the member plane: control=%s breach=%s", ctrlRec.Body.String(), hurtRec.Body.String())
 	}
 
 	// 9. Ladder gate: paper→shadow without a validation verdict is denied 403.
@@ -589,5 +684,96 @@ func TestLiveDB_TradingHTTP_FundHealthAndHalt(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("the refused subscribe left %d order row(s) behind", n)
+	}
+
+	// 8. The fund's money windows belong on the ADMIN surface, and the three states must be told
+	// apart there: "measured, clean", "not measured yet", and "could not be read". A row of zeros is
+	// what let the limits read as satisfied for the whole life of the feature, so an unobserved or
+	// unreadable window has to say so rather than render as healthy.
+	//
+	// No mark exists yet (resetTradingFund truncated the series and nothing here starts the
+	// sentinel), so the honest answer is: available, unobserved, no figure.
+	lim, _, _, _, _ := serverPolicy()
+	win := wantStatus(t, do(t, r, http.MethodGet, "/api/v1/admin/trading/fund/health", "", ""), 200, "fund health with no history")
+	if win["loss_windows_available"] != true {
+		t.Fatalf("loss_windows_available = %v on a readable fund with no marks: %v", win["loss_windows_available"], win)
+	}
+	if win["loss_windows_unobserved"] != true {
+		t.Fatalf("a fund with no marks reported observed windows: %v", win["loss_windows_unobserved"])
+	}
+	if day, _ := win["loss_windows"].(map[string]any)["day"].(map[string]any); day == nil || day["covered"] != false || day["loss_kobo"].(float64) != 0 {
+		t.Fatalf("unmeasured day window = %v, want covered=false with no invented figure", win["loss_windows"])
+	}
+	if br, isList := win["money_breaches"].([]any); !isList || len(br) != 0 {
+		t.Fatalf("money_breaches = %#v with nothing measured, want an empty array (never null, never a verdict)", win["money_breaches"])
+	}
+
+	// Now give the fund a history: a balance of ₦60k observed 26 hours ago, and a fund holding
+	// nothing now. The torn subscribe row is re-stamped ahead of that mark so the netted-flow term is
+	// zero and the measured loss is exactly the baseline — 6,000,000 kobo, which breaches the daily
+	// cap only, so the response must name one limit and not the other two.
+	if _, err := pool.Exec(ctx, `UPDATE public.trading_fund_orders SET created_at = $1 WHERE idempotency_key = $2`,
+		time.Now().Add(-30*time.Hour), key); err != nil {
+		t.Fatalf("re-stamp the order row: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO public.trading_nav_snapshots (nav_per_unit_kobo,total_units,aum_kobo,clearing_kobo,as_of)
+		VALUES ($1,$2,$3,$3,$4)`, 1_000_000, 0, 6_000_000, time.Now().Add(-26*time.Hour)); err != nil {
+		t.Fatalf("seed a back-dated mark: %v", err)
+	}
+	win = wantStatus(t, do(t, r, http.MethodGet, "/api/v1/admin/trading/fund/health", "", ""), 200, "fund health with a measured loss")
+	if win["loss_windows_unobserved"] != false {
+		t.Fatalf("a fund with a baseline mark still reports unobserved windows: %v", win["loss_windows_unobserved"])
+	}
+	days, _ := win["loss_windows"].(map[string]any)["day"].(map[string]any)
+	if days == nil {
+		t.Fatalf("loss_windows = %v, want a day/week/month object", win["loss_windows"])
+	}
+	if days["loss_kobo"].(float64) != -6_000_000 || days["baseline_kobo"].(float64) != 6_000_000 || days["net_flow_kobo"].(float64) != 0 || days["covered"] != true {
+		t.Errorf("day window = %v, want loss -6000000 from a 6000000 baseline with no netted flow, covered", days)
+	}
+	// Marks counts observations strictly INSIDE the window, and the sweep from step 7 wrote one at
+	// "now" — so the density figure is non-zero here, which is also the proof that the windows are
+	// read from the series the sentinel maintains rather than a parallel one. baseline_as_of is the
+	// other half of the disclosure: this "daily" figure spans 26 hours, and the row says so.
+	if days["marks"].(float64) < 1 {
+		t.Errorf("day window marks = %v, want the sentinel's own observation counted: %v", days["marks"], days)
+	}
+	if asOf, _ := days["baseline_as_of"].(string); asOf == "" {
+		t.Errorf("day window has no baseline instant to disclose: %v", days)
+	} else if _, perr := time.Parse(time.RFC3339, asOf); perr != nil {
+		t.Errorf("baseline_as_of = %q, want an RFC3339 instant an operator can read: %v", asOf, perr)
+	}
+	if br, _ := win["money_breaches"].([]any); len(br) != 1 || br[0] != "MAX_DAILY_LOSS" {
+		t.Errorf("money_breaches = %#v, want exactly [MAX_DAILY_LOSS] against the deployed caps", win["money_breaches"])
+	}
+	caps, _ := win["money_limits_kobo"].(map[string]any)
+	if caps == nil || caps["day"].(float64) != float64(lim.MaxDailyLossKobo) || caps["month"].(float64) != float64(lim.MaxMonthlyLossKobo) {
+		t.Errorf("money_limits_kobo = %v, want the caps the verdict was computed against", win["money_limits_kobo"])
+	}
+
+	// An unreadable series is a third state, and it must not reuse the zeros of a healthy fund. The
+	// table rename is the same fault the evaluate route is tested with above.
+	const healProbe = "trading_nav_snapshots_healthprobe"
+	if _, err := pool.Exec(ctx, `ALTER TABLE public.trading_nav_snapshots RENAME TO `+healProbe); err != nil {
+		t.Fatalf("hide the snapshots table: %v", err)
+	}
+	broken := wantStatus(t, do(t, r, http.MethodGet, "/api/v1/admin/trading/fund/health", "", ""), 200, "fund health with an unreadable history")
+	if _, err := pool.Exec(ctx, `ALTER TABLE public.`+healProbe+` RENAME TO trading_nav_snapshots`); err != nil {
+		t.Fatalf("restore the snapshots table: %v", err)
+	}
+	if broken["loss_windows_available"] != false {
+		t.Fatalf("an unreadable fund claimed measured windows: %v", broken["loss_windows_available"])
+	}
+	if errMsg, _ := broken["loss_windows_error"].(string); errMsg == "" {
+		t.Errorf("the unreadable case carried no error text: %v", broken)
+	}
+	if br, _ := broken["money_breaches"].([]any); len(br) != 0 {
+		t.Errorf("money_breaches = %#v for a fund whose books could not be read, want no verdict", broken["money_breaches"])
+	}
+	// The halt axis is unaffected: this endpoint reports the sentinel's cached verdict, and the
+	// money windows are a live read layered beside it.
+	if broken["halted"] != true {
+		t.Errorf("the health row lost its verdict while the tables were swapped: %v", broken)
 	}
 }

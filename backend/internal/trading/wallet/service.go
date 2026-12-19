@@ -523,8 +523,8 @@ func (s *Service) SnapshotNAV(ctx context.Context, idem string) (navKobo, totalU
 	return nav, total, nil
 }
 
-// FundRiskState is the fund's own account of what it holds and what it held at its best,
-// in the units the risk engine works in (kobo).
+// FundRiskState is the fund's own account of what it holds, what it held at its best, and what it
+// has lost in each of the three money windows — in the units the risk engine works in (kobo).
 //
 // This exists because POST /trading/evaluate sized every order against a constant
 // paperEquityKobo instead of the fund. MaxPositionFracBps, MaxPositionKobo and the
@@ -535,7 +535,8 @@ type FundRiskState struct {
 	EquityKobo     int64 // cash the fund actually holds (the clearing balance)
 	PeakEquityKobo int64 // current units at the highest recorded NAV, never below EquityKobo
 	TotalUnits     int64
-	Observations   int // recorded NAV marks the peak was drawn from (0 = no history yet)
+	Observations   int         // recorded NAV marks the peak was drawn from (0 = no history yet)
+	Losses         LossWindows // the fund's own kobo over the three windows the limits are declared on
 }
 
 // HasCapital distinguishes "the fund holds nothing" from "the fund is at ₦X". A caller
@@ -548,6 +549,7 @@ func (f FundRiskState) HasCapital() bool { return f.TotalUnits > 0 && f.EquityKo
 // a read-only member route; an error means the fund state is unknown and the caller must
 // fail closed rather than fall back to a number it made up.
 func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
+	now := s.clock()
 	clearingAcct, err := s.clearing(ctx)
 	if err != nil {
 		return FundRiskState{}, err
@@ -561,6 +563,15 @@ func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
 		return FundRiskState{}, err
 	}
 	out := FundRiskState{EquityKobo: aumKobo, TotalUnits: totalUnits, Observations: marks}
+	// The money windows are measured from the same read as the equity above, so the balance they
+	// compare against is the balance this call just took. `since` is computed from the service clock
+	// for the same reason: the pure builder windowed at that instant must be handed marks filtered by
+	// that instant, not by the database's.
+	fundMarks, memberFlows, err := s.repo.FundLossInputs(ctx, now.Add(-(LossWindowMonth + LossWindowSlack)))
+	if err != nil {
+		return FundRiskState{}, err
+	}
+	out.Losses = LossWindowsFor(now, aumKobo, fundMarks, memberFlows)
 	// Peak is today's units valued at the best NAV ever recorded. Clamped up to equity so
 	// a fund at a new high reports a zero drawdown rather than a negative one — and so
 	// risk.CurrentDrawdownBps never sees PeakEquityKobo <= 0, which it reads as 100%.

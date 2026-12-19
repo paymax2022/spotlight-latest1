@@ -71,10 +71,13 @@ func TestLiveDB_FundRiskStateTracksRealEquity(t *testing.T) {
 	if !st.HasCapital() || st.TotalUnits <= 0 {
 		t.Fatalf("funded fund state = %+v, want capital", st)
 	}
-	// The mark must come from the ORDER JOURNAL. trading_nav_snapshots is the intended
-	// history, but nothing in this build writes it — no route, no cron — so a peak sourced
-	// only from snapshots would report zero observations forever and the drawdown ladder
-	// would never arm. Every settled subscribe already records the NAV it saw.
+	// The mark must come from the ORDER JOURNAL. trading_nav_snapshots is NOT a dead table — the
+	// fund sentinel writes it, once per sweep and again at boot, via SnapshotNAV (sentinel.go) — but
+	// no suite in this file starts that loop, so a fund this test just reset still has zero rows.
+	// That is why the guard below is a premise check rather than a description of reality: if some
+	// other process has been sweeping, this test says so loudly instead of quietly crediting the
+	// orders journal for observations it never read. PeakObservedNav reads BOTH series, and the
+	// assertion after it is what proves the orders half is live.
 	var snaps int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.trading_nav_snapshots`).Scan(&snaps); err != nil {
 		t.Fatalf("count snapshots: %v", err)

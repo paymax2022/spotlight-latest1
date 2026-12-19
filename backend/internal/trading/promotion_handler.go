@@ -152,9 +152,23 @@ func (h *Handler) Evaluate(c *gin.Context) {
 	state := risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo}
 	basis := "paper"
 	if fs.HasCapital() {
-		state = risk.PortfolioState{EquityKobo: fs.EquityKobo, PeakEquityKobo: fs.PeakEquityKobo}
+		state.EquityKobo = fs.EquityKobo
+		state.PeakEquityKobo = fs.PeakEquityKobo
 		basis = "fund"
 	}
+	// The fund's own realized-loss windows, written ONCE for both branches above. Until this line
+	// no production path filled these three fields at all: the handler built the state with two
+	// struct literals, neither of which mentioned them, so MaxDailyLossKobo / MaxWeeklyLossKobo /
+	// MaxMonthlyLossKobo (₦50k, ₦120k, ₦250k in the deployed policy) were compared against a
+	// permanent zero and could never fire. One literal plus one named projection is the structural
+	// half of the fix — there is no second construction site to forget, and the admin health surface
+	// reports through the SAME call, so the console and the gate cannot disagree about the figures.
+	//
+	// They are projected on the paper branch too. The caps are absolute kobo, so they belong to the
+	// fund that exists, not to the equity fiction used to size an order at the PAPER ladder stage:
+	// a fund that has already bled ₦50k must not gain a fresh allowance because it has no capital
+	// to trade with yet.
+	state = state.WithRealizedLosses(fs.Losses.Day.LossKobo, fs.Losses.Week.LossKobo, fs.Losses.Month.LossKobo)
 	// Positions stays empty and OpenPositionCount stays 0 because this build places no
 	// orders — that is the true state, not a stub. The per-position and correlated-position
 	// caps become live with the venue adapter.
@@ -189,6 +203,12 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		// risk limits through this endpoint.
 		"circuit_tripped": len(res.CircuitTrips) > 0,
 		"circuit":         risk.Codes(res.CircuitTrips),
+		// The same scope-level treatment for the fund's own money: MAX_DAILY_LOSS and its two
+		// siblings were invisible on this wire even after the gate began vetoing, because the only
+		// place they surfaced was inside a per-candidate veto list this endpoint never returns.
+		// Codes only, for the same reason as `circuit` — Detail carries the thresholds.
+		"money_blocked": len(res.Blocked) > 0,
+		"blocked":       risk.Codes(res.Blocked),
 	})
 }
 

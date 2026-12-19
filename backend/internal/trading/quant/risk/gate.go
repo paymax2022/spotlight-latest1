@@ -261,6 +261,28 @@ type TradeContext struct {
 // CheckLimits returns all violated hard limits for opening tc.Trade on top of st.
 // Empty slice == cleared. The proposed trade's notional is included in the
 // forward-looking exposure/leverage/position-count checks.
+// LossWindowBreaches answers the portfolio-only half of the limit set: the three ABSOLUTE money
+// windows. They are split out because they do not depend on the proposed trade at all — the fund is
+// either over its daily allowance or it is not — so the pipeline can say which limit stopped a trade
+// even when nothing was screened, exactly as it does for EvalCircuitBreakers.
+//
+// A loss arrives signed (negative = loss, 0 = none), which is why every comparison negates first: the
+// zero-that-means-unset convention is what made these checks decorative once already. A limit of 0
+// means the platform declared no such cap, per the style of every other gate above.
+func LossWindowBreaches(st PortfolioState, lim Limits) []Breach {
+	var b []Breach
+	if lim.MaxDailyLossKobo > 0 && -st.RealizedTodayKobo >= lim.MaxDailyLossKobo {
+		b = append(b, breach("MAX_DAILY_LOSS", -st.RealizedTodayKobo, lim.MaxDailyLossKobo))
+	}
+	if lim.MaxWeeklyLossKobo > 0 && -st.RealizedWeekKobo >= lim.MaxWeeklyLossKobo {
+		b = append(b, breach("MAX_WEEKLY_LOSS", -st.RealizedWeekKobo, lim.MaxWeeklyLossKobo))
+	}
+	if lim.MaxMonthlyLossKobo > 0 && -st.RealizedMonthKobo >= lim.MaxMonthlyLossKobo {
+		b = append(b, breach("MAX_MONTHLY_LOSS", -st.RealizedMonthKobo, lim.MaxMonthlyLossKobo))
+	}
+	return b
+}
+
 func CheckLimits(st PortfolioState, lim Limits, tc TradeContext) []Breach {
 	var b []Breach
 	t := tc.Trade
@@ -273,16 +295,8 @@ func CheckLimits(st PortfolioState, lim Limits, tc TradeContext) []Breach {
 		b = append(b, Breach{Code: "BAD_SIZE", Detail: "proposed notional is negative"})
 	}
 
-	// Realized loss windows (a loss is negative realized P&L).
-	if lim.MaxDailyLossKobo > 0 && -st.RealizedTodayKobo >= lim.MaxDailyLossKobo {
-		b = append(b, breach("MAX_DAILY_LOSS", -st.RealizedTodayKobo, lim.MaxDailyLossKobo))
-	}
-	if lim.MaxWeeklyLossKobo > 0 && -st.RealizedWeekKobo >= lim.MaxWeeklyLossKobo {
-		b = append(b, breach("MAX_WEEKLY_LOSS", -st.RealizedWeekKobo, lim.MaxWeeklyLossKobo))
-	}
-	if lim.MaxMonthlyLossKobo > 0 && -st.RealizedMonthKobo >= lim.MaxMonthlyLossKobo {
-		b = append(b, breach("MAX_MONTHLY_LOSS", -st.RealizedMonthKobo, lim.MaxMonthlyLossKobo))
-	}
+	// Realized loss windows, from the same function the pipeline reports at scope level.
+	b = append(b, LossWindowBreaches(st, lim)...)
 
 	// Drawdown.
 	if lim.MaxDrawdownBps > 0 {
