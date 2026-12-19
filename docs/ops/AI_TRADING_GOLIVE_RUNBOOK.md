@@ -61,7 +61,7 @@ one is a **stop-ship**.
 | **Decision → transmit bridge** (approved `pipeline.Result` → `venue.Order` → `Transmit`) | ✅ built, tested — **nothing calls it** | `internal/trading/exec` — see §8 |
 | **Venue adapter — real implementation (order execution)** | ❌ **NOT built** | — see §8 |
 | **Live market-data feed (validated, point-in-time)** | ❌ **NOT built** | — see §8 |
-| **Inputs for four of the six circuit breakers** | ❌ **NOT available on the wire** | no fills ⇒ no loss streak / loss rate / slippage; no timestamped quote ⇒ no feed age. Surfaced as `breaker_coverage` (§6, §10), never as a silent zero. Realised slippage is now *measurable* — `internal/trading/paper` computes it from stored fills (§8) — but the deployed projection is hardcoded to `risk.SeriesOnly`, so the on-wire array is still four long until a caller feeds an adapter into it. |
+| **Inputs for four of the six circuit breakers** | ❌ **NOT available on the wire** | no fills ⇒ no loss streak / loss rate / slippage; no timestamped quote ⇒ no feed age. Surfaced as `breaker_coverage` (§6, §10), never as a silent zero. Realised slippage is now *measurable* — `internal/trading/paper` computes it from stored fills (§8) — and the projection reads the adapter actually wired (§8, commit 8) rather than a constant, but the only adapter any deployed path holds is the reject-all `NoopAdapter`, which answers nothing, so the on-wire array is still four long: now by derivation rather than by coincidence. |
 | **Legal sign-off** | ❌ external | — see §7 |
 
 **Consequence:** the earliest a real order could be placed is *after* §8 (venue adapter) is
@@ -205,11 +205,14 @@ mobile "How your fund is managed") — stage + eligibility only, never governanc
       approving against a zero.
 - [ ] Every declared circuit breaker is **fed, not just configured**. `serverPolicy()` declares six;
       `GET /admin/trading/fund/health` → `breaker_coverage` splits them into `configured`, `measured`
-      and `unmeasured`, and each `unmeasured` row names its missing input in `why`. Measured on the
+      and `unmeasured`, each `unmeasured` row names its missing input in `why`, and a fourth block
+      `wired` names the adapter the whole row was derived from plus two booleans — whether it answers
+      the inputs question and whether it settles money. Measured on the
       wire 2026-12-19 that list is four long: `CONSECUTIVE_LOSSES`, `LOSS_RATE` and
       `ABNORMAL_SLIPPAGE` need venue fills that no deployed path produces — an adapter that fills now
-      exists (`internal/trading/paper`, §8) but nothing calls it, so the health row's projection is
-      unchanged — and `DATA_STALE` needs the point-in-time market-data feed required earlier in this
+      exists (`internal/trading/paper`, §8) but nothing calls it, and the adapter the deployed handler
+      does hold (`NoopAdapter`) answers nothing, so the row reads `venue:"noop"
+      reports_inputs:false settles:false` and still says four — and `DATA_STALE` needs the point-in-time market-data feed required earlier in this
       checklist. `POST /trading/evaluate` carries the same four codes as `breaker_unmeasured` on **every**
       response, approved included. The request cannot shorten the list today — it carries
       `strategy_id`, `asset`, `prices` and `liquidity_score_bps` and nothing else, so there is no age
@@ -306,10 +309,31 @@ Measured on the commit-7 tree: 2,690 Go files under `backend/` (+5 — these fil
 decision to a `Transmit` call exists and is exercised — that test runs a decision through the bridge
 into a real fill and asserts the receipt still says the fill is not money — **but no deployed route
 reaches it**. `handler.go` never calls `exec.Run`, so `/trading/evaluate` still answers
-`executed:false`, and `internal/trading/circuit_coverage.go` still projects the hardcoded
-`risk.SeriesOnly` rather than any adapter's book. Both are the next slice: a caller, plus a coverage
-projection that reads an adapter. Until then §6's four-entry `breaker_unmeasured` array is unchanged
-on the wire, and `NoopAdapter` remains the only adapter any deployed path can reach.
+`executed:false`, and `internal/trading/circuit_coverage.go` still projected the hardcoded
+`risk.SeriesOnly` rather than any adapter's book. The two next slices named there were: a caller, and
+a coverage projection that reads an adapter. **The second one landed as commit 8, described below; the
+first is still open** — so until a caller exists §6's four-entry `breaker_unmeasured` array is
+unchanged on the wire, and `NoopAdapter` remains the only adapter any deployed path can reach.
+
+**Commit 8: the coverage row reads an adapter instead of reciting a constant.** The defect was not the
+answer — four gaps is correct today — it was that the answer was *copied*: `breakerUnmeasured` passed
+`risk.SeriesOnly` into `risk.CircuitUnmeasured`, so the moment someone wired a filling adapter the row
+would have kept reporting four asleep guards while the measurements sat in the object next to it. Now
+`creditedInputs(adapter)` is the single authority for both surfaces (the gap list *and* the row that
+explains it), and an adapter's numbers are credited only when it implements `CircuitInputs()` **and**
+`Settles()` returns true; `risk.SeriesOnly` is unioned in afterwards as a floor, so a wired adapter can
+only ever *add* coverage. A nil adapter renders as `venue:"none"`, distinguishable from the shipped
+`venue:"noop"`; `handler.go` holds the reject-all `NoopAdapter` explicitly, and the live-DB suite asserts
+that block on the deployed JSON rather than on a helper.
+
+Measured on the commit-8 tree: 2,691 Go files under `backend/` (+1 — the new adapter-census spec file),
+`venue` has **9 importing files, 4 of them production** (adding `internal/trading/circuit_coverage.go`
+and `internal/trading/handler.go` to `exec/bridge.go` and `paper/venue.go`), `exec` still has
+**0 importers**, and `paper` has **2 importers, both test files**. What the deployed answer changed to:
+**nothing** — `/evaluate`'s `breaker_unmeasured` and the health row's `unmeasured` both still list
+`DATA_STALE CONSECUTIVE_LOSSES LOSS_RATE ABNORMAL_SLIPPAGE`, because the adapter in the build answers
+neither question. The row gained the `wired` block, which is additive JSON and is not yet rendered by the
+admin console (commit 9). The behaviour is unchanged and the derivation is no longer a coincidence.
 
 **This is not a real adapter and must not be reviewed as one.** A paper venue has no credentials to
 scope-check, so its `WithdrawalsDisabled()` is a vacuous attestation of the same kind
@@ -362,12 +386,15 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
   baseline until a venue adapter exists) and when its **contents** change: the list growing means a
   wired input was lost, and the list shrinking to `[]` is a go-live signal rather than noise. Like
   the money windows, this surface exists so a zero is never read as a measurement.
-  **One caveat on reading a shrink:** the health row's projection is currently the constant
-  `risk.SeriesOnly` in `internal/trading/circuit_coverage.go`, so this array describes what a
-  *deployed evaluation* can see, not what the codebase is capable of computing. A paper venue can
-  already measure realised slippage (§8) without that row changing by one entry, and it will keep
-  not changing until a caller feeds adapter observations into the projection. So `ABNORMAL_SLIPPAGE`
-  disappearing from this surface is proof a caller was wired — never proof an adapter was written.
+  **One caveat on reading a shrink:** the health row no longer recites a constant — `creditedInputs`
+  in `internal/trading/circuit_coverage.go` derives it from the adapter `handler.go` actually holds,
+  and the row's `wired` block names that adapter and its two answers. So this array describes what a
+  *deployed evaluation* can see, not what the codebase is capable of computing: the build ships
+  `NoopAdapter`, which answers neither question, and an adapter's numbers are credited only when it
+  both reports inputs and attests `Settles() == true`. A paper venue can already measure realised
+  slippage (§8) and it closes nothing on this row, because its fills settle no money. So
+  `ABNORMAL_SLIPPAGE` disappearing from this surface is proof a **settling** adapter was wired —
+  never proof an adapter was merely written.
 - **Decision pipeline** — `/trading/evaluate` outcomes distribution (approved vs. blocked and
   why, split by `circuit_tripped` so a market event never reads as a strategy regression, and by
   `money_blocked` so a fund that has spent its allowance never reads as a strategy regression

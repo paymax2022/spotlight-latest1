@@ -13,6 +13,7 @@ import (
 	"spotlight/backend/internal/trading/kyc"
 	"spotlight/backend/internal/trading/promotion"
 	"spotlight/backend/internal/trading/quant/risk"
+	"spotlight/backend/internal/trading/venue"
 	"spotlight/backend/internal/trading/wallet"
 	"strings"
 	"time"
@@ -45,10 +46,19 @@ type Handler struct {
 	kyc   *kyc.Service
 	wal   *wallet.Service
 	promo *promotion.Service
+
+	// venue is the adapter this build would transmit through, held so the breaker census can be a
+	// statement about the wiring rather than a copied constant. Register wires the reject-all
+	// NoopAdapter and nothing else: it is disabled, killed, and fills nothing, so naming it on the
+	// health row costs no coverage and buys an audit trail — the row now says which object it asked.
+	venue venue.Adapter
 }
 
-func NewHandler(k *kyc.Service, w *wallet.Service, p *promotion.Service) *Handler {
-	return &Handler{kyc: k, wal: w, promo: p}
+// NewHandler takes the venue adapter to report on. A nil adapter is kept as nil, not quietly
+// replaced: the census distinguishes "nothing is wired" from "a stand-in is wired", and installing a
+// default here would erase the first answer from the page.
+func NewHandler(k *kyc.Service, w *wallet.Service, p *promotion.Service, a venue.Adapter) *Handler {
+	return &Handler{kyc: k, wal: w, promo: p, venue: a}
 }
 
 // errMap maps typed service errors to status codes; unknown → 400.
@@ -142,7 +152,7 @@ func (h *Handler) AdminFundHealth(c *gin.Context) {
 		// same illusion this arc keeps closing, and the circuit table has the same shape: six declared,
 		// two observable. Rendered unconditionally, like the caps above, because it describes the policy
 		// rather than a measurement — a fund whose books cannot be read still has asleep guards.
-		"breaker_coverage": breakerCoverageRow(circuit),
+		"breaker_coverage": breakerCoverageRow(circuit, h.venue),
 	}
 	// FundRiskState is a LIVE read, unlike the cached verdict above: an operator looking at a money
 	// window needs the number the next evaluation will use, not the one from the last sweep. When it
@@ -351,7 +361,7 @@ func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.
 	kycSvc := kyc.NewService(pool)
 	walSvc := wallet.NewService(pool, led, kycSvc, feeBps, hurdleBps) // kycSvc satisfies wallet.AccessGate
 	promoSvc := promotion.NewService(pool)
-	h := NewHandler(kycSvc, walSvc, promoSvc)
+	h := NewHandler(kycSvc, walSvc, promoSvc, venue.NewNoopAdapter("noop"))
 	rp := func(perm string) gin.HandlerFunc { return middleware.RequirePermission(rbac, perm) }
 
 	member.GET("/kyc/status", h.KycStatus)

@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"spotlight/backend/internal/trading/quant/risk"
+	"spotlight/backend/internal/trading/venue"
 )
 
 func sameCodes(a, b []string) bool {
@@ -51,7 +52,7 @@ func TestDeployedPolicyDeclaresSixBreakers(t *testing.T) {
 // "why is this fund halted" reads one and the developer debugging the decision reads the other.
 func TestAdminBreakerCoverageAgreesWithTheDeployedEvaluation(t *testing.T) {
 	_, _, circuit, _, _ := serverPolicy()
-	admin := risk.Codes(breakerUnmeasured(circuit))
+	admin := risk.Codes(breakerUnmeasured(circuit, venue.NewNoopAdapter("noop")))
 	live := risk.Codes(evaluateWith(calmSeries).Unmeasured)
 	if !sameCodes(admin, live) {
 		t.Errorf("admin coverage %v disagrees with the pipeline's own %v", admin, live)
