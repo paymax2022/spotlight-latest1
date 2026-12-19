@@ -1,10 +1,14 @@
 # AI Trading — Venue Adapter Interface Spec (§8)
 
 The venue adapter is the **only** component that turns "Live eligibility" (§12 ladder)
-into a real order. It does not exist in this codebase yet, by design. This spec is the
+into a real order. A *real* one does not exist in this codebase yet, by design. This spec is the
 contract a real adapter must satisfy, and it is **enforced in code** by
 `backend/internal/trading/venue` — the interface, a fail-closed `Transmit` envelope,
-and a reject-all `NoopAdapter` (the only adapter that ships, so nothing here can trade).
+and a reject-all `NoopAdapter` (the only adapter any deployed path can reach, so nothing here can
+trade). As of 2026-12-19 the tree holds a second adapter, `backend/internal/trading/paper`, plus the
+`backend/internal/trading/exec` bridge that carries an approved decision to `Transmit`: both exist to
+make this contract exercisable end to end, neither has a caller, and a paper adapter can never
+discharge the security review below, because it has no credentials to scope-check.
 
 > Build the real adapter as a **separate, security-reviewed module**. It must itself
 > climb the §12 promotion ladder (paper → shadow → canary → live) before full
@@ -148,6 +152,12 @@ per-venue once its adapter is at canary/live.
 - [ ] No secret in logs/telemetry (verified).
 - [ ] Security review passed; adapter promoted through the ladder to at least canary.
 - [ ] Go/No-Go sheet (runbook §13) signed.
+
+Two of these boxes now have an executable reference in-tree: `internal/trading/paper` demonstrates
+the idempotency and reconciliation shapes (one fill per `ClientOrderID`, a replay returning
+byte-identical fill bytes, `Reconcile` in submission order), and `internal/trading/exec` demonstrates
+the "driven exclusively through `Transmit`" rule. The scope-verification, ledger-drift and security
+boxes cannot be borrowed from a paper adapter — it has no key to inspect and no money to reconcile.
 
 Until every box is checked, the adapter stays disabled and `NoopAdapter` remains the only
 one wired — so the platform continues to execute nothing.

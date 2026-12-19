@@ -57,9 +57,11 @@ one is a **stop-ship**.
 | §12 promotion ladder (FSM + service + admin + member transparency) | ✅ built, live-DB verified | `internal/trading/ladder`, `internal/trading/promotion` |
 | `POST /trading/evaluate` (records nothing, `executed:false`) | ✅ built | `internal/trading/promotion_handler.go` |
 | Venue-adapter **contract** (interface + fail-closed envelope + reject-all no-op) | ✅ built, tested | `internal/trading/venue`, `docs/ops/AI_TRADING_VENUE_ADAPTER_SPEC.md` |
+| **Venue adapter — paper implementation (fills, moves no money)** | ✅ built, tested — **nothing calls it** | `internal/trading/paper` — see §8 |
+| **Decision → transmit bridge** (approved `pipeline.Result` → `venue.Order` → `Transmit`) | ✅ built, tested — **nothing calls it** | `internal/trading/exec` — see §8 |
 | **Venue adapter — real implementation (order execution)** | ❌ **NOT built** | — see §8 |
 | **Live market-data feed (validated, point-in-time)** | ❌ **NOT built** | — see §8 |
-| **Inputs for four of the six circuit breakers** | ❌ **NOT available** | no fills ⇒ no loss streak / loss rate / slippage; no timestamped quote ⇒ no feed age. Surfaced as `breaker_coverage` (§6, §10), never as a silent zero. |
+| **Inputs for four of the six circuit breakers** | ❌ **NOT available on the wire** | no fills ⇒ no loss streak / loss rate / slippage; no timestamped quote ⇒ no feed age. Surfaced as `breaker_coverage` (§6, §10), never as a silent zero. Realised slippage is now *measurable* — `internal/trading/paper` computes it from stored fills (§8) — but the deployed projection is hardcoded to `risk.SeriesOnly`, so the on-wire array is still four long until a caller feeds an adapter into it. |
 | **Legal sign-off** | ❌ external | — see §7 |
 
 **Consequence:** the earliest a real order could be placed is *after* §8 (venue adapter) is
@@ -71,6 +73,13 @@ The same dependency shows up one level down in the safety story, and it is worth
 two of them can currently fire on server-side data. A clean `circuit:false` therefore means "the
 volatility and price-sanity guards saw nothing", not "six guards saw nothing". The code says which
 one it means — see §6 and §10.
+
+The `exec` + `paper` slice (2026-12-19) changes the *supply* side of that sentence, not the deployed
+side. A paper adapter can now produce a third input — realised slippage, measured from fills it
+stored — and the bridge can carry an approved decision to it. Nothing deployed calls either, so the
+paragraph above still describes exactly what `/trading/evaluate` and the health row report. §8 keeps
+both halves of that distinction, because "a breaker is reachable" and "a breaker is wired" are
+different claims and this runbook has been wrong about that boundary before.
 
 ---
 
@@ -136,6 +145,13 @@ decisions are recorded/observed. **Exit criteria before proposing SHADOW:** the 
 a clean paper run and a *passing* validation verdict recorded via **Readiness**
 (`trading.promotion.risk`): set `validation_passed=true`, `track_record_days ≥ 30`.
 
+As of 2026-12-19 this rung has, for the first time, an adapter that can actually be run against:
+`internal/trading/paper` fills what the `internal/trading/exec` bridge hands it and keeps a book that
+`Reconcile` reads back in submission order. What it does **not** have is a caller — the promotion
+service records a ladder stage, and no code drives a strategy's decisions through this adapter on a
+schedule — so a "clean paper run" is still something an operator arranges by hand, not something the
+build produces. Do not read the existence of a paper venue as a paper run having happened.
+
 **→ SHADOW** (checker + maker) — gate: passing verdict + ≥ 30 track-record days. The strategy
 runs alongside a benchmark; still no money. **Exit before CANARY:** verdict still passing,
 `track_record_days ≥ 60`, no unresolved incidents.
@@ -189,9 +205,11 @@ mobile "How your fund is managed") — stage + eligibility only, never governanc
       approving against a zero.
 - [ ] Every declared circuit breaker is **fed, not just configured**. `serverPolicy()` declares six;
       `GET /admin/trading/fund/health` → `breaker_coverage` splits them into `configured`, `measured`
-      and `unmeasured`, and each `unmeasured` row names its missing input in `why`. Today that list is
-      four long: `CONSECUTIVE_LOSSES`, `LOSS_RATE` and `ABNORMAL_SLIPPAGE` need venue fills that do not
-      exist yet, and `DATA_STALE` needs the point-in-time market-data feed required earlier in this
+      and `unmeasured`, and each `unmeasured` row names its missing input in `why`. Measured on the
+      wire 2026-12-19 that list is four long: `CONSECUTIVE_LOSSES`, `LOSS_RATE` and
+      `ABNORMAL_SLIPPAGE` need venue fills that no deployed path produces — an adapter that fills now
+      exists (`internal/trading/paper`, §8) but nothing calls it, so the health row's projection is
+      unchanged — and `DATA_STALE` needs the point-in-time market-data feed required earlier in this
       checklist. `POST /trading/evaluate` carries the same four codes as `breaker_unmeasured` on **every**
       response, approved included. The request cannot shorten the list today — it carries
       `strategy_id`, `asset`, `prices` and `liquidity_score_bps` and nothing else, so there is no age
@@ -251,18 +269,52 @@ Until a real adapter exists, is reviewed, and is promoted, `NoopAdapter` remains
 wired, `executed:false` is the only correct response from `/trading/evaluate`, and no go-live
 is possible.
 
-**Measured 2026-12-19 at `c80e037ad`, not merely asserted:** the package has no importer outside
-itself — 0 references to any `venue.<Exported>` identifier across all 2,685 Go files under
-`backend/` (re-check with
-`grep -rn '\bvenue\.[A-Z]' --include='*.go' backend/internal | grep -v 'backend/internal/trading/venue/'`,
-whose pattern fires on a control like `risk\.[A-Z]` → 13 importer files). So the stronger statement
-is true: no code path from an approved decision to a `Transmit` call exists in this build at all.
-`NoopAdapter` is not a net that a future caller could trip over — the bridge itself is missing
-(approved `pipeline.Order` → `venue.Order`, plus the `ClientOrderID` idempotency key and the
-fill/position records the four unmeasured breakers in §10 wait on). Building that bridge against a
-**paper** venue is the first rung of the §5 ladder and a precondition for any real adapter review;
-it must not be confused with one, because a paper adapter has no credentials to scope-check and
-therefore cannot be promoted past `paper` by construction.
+**Measured 2026-12-19 at `c80e037ad`, not merely asserted:** the package had no importer outside
+itself — **0 files** under `backend/` imported `spotlight/backend/internal/trading/venue`, and 0
+references to any `venue.<Exported>` identifier existed outside the package, across 2,685 Go files.
+Re-check with `grep -rln '"spotlight/backend/internal/trading/venue"' --include='*.go' backend`,
+cross-checked by
+`grep -rln '\bvenue\.[A-Z]' --include='*.go' backend/internal | grep -v '/trading/venue/'`.
+**The `\b` is load-bearing, and two traps sit on it.** Without the anchor the same search answers
+12 files on that tree, and every hit is `revenue.ID` or `s.revenue.RevenueAccountID` — the substring
+`venue.` inside `revenue`, not a venue reference. `git grep -E` is worse in the opposite direction:
+it does not support `\b` at all, so `git grep -lE '\brisk\.[A-Z]' c80e037ad -- backend/internal`
+answers **0** for a pattern whose anchored equivalent — spell the boundary as a character class,
+`git grep -lE '(^|[^A-Za-z0-9_])risk\.[A-Z]'` — answers 26 files. A control written with either
+mistake reports a false negative as a finding, so the venue claim above was re-proved with the
+package-path form (unambiguous) *and* the class form (0 files), with the risk pattern as the positive
+control that the recipe can find something.
+
+**That finding is closed one layer down, and commit 7 is why.** The bridge now exists:
+
+- `internal/trading/exec/bridge.go` turns an approved `pipeline.Result` into a `venue.Order` —
+  verbatim on size and stop, with the caller's `ClientOrderID` as the idempotency key — and hands it
+  to `venue.Transmit`. It never sizes and never re-decides; a refusal by this layer is reported as
+  `reason:"policy"` *before* the venue is consulted, so "the committee said no" and "the venue said
+  no" stay separable.
+- `internal/trading/paper` is an in-memory adapter for the §5 `PAPER` rung: it fills what it is
+  handed, derives execution prices deterministically (no clock, no random), slips both sides
+  adversely, refuses an order with no quote instead of inventing a print, stores exactly one fill
+  per `ClientOrderID`, and answers `Settles() == false` so no caller can book a ledger leg from a
+  simulation. Its `CircuitInputs()` is the first place in the build that reports realised slippage
+  *measured from a stored fill* rather than echoed from a configuration value.
+
+Measured on the commit-7 tree: 2,690 Go files under `backend/` (+5 — these files), `venue` now has
+**5 importing files, 2 of them production** (`exec/bridge.go`, `paper/venue.go`), `exec` has
+**0 importers at all**, and `paper` has **1 importer, which is a test file**
+(`exec/wire_test.go`). So the claim narrows without disappearing: a code path from an approved
+decision to a `Transmit` call exists and is exercised — that test runs a decision through the bridge
+into a real fill and asserts the receipt still says the fill is not money — **but no deployed route
+reaches it**. `handler.go` never calls `exec.Run`, so `/trading/evaluate` still answers
+`executed:false`, and `internal/trading/circuit_coverage.go` still projects the hardcoded
+`risk.SeriesOnly` rather than any adapter's book. Both are the next slice: a caller, plus a coverage
+projection that reads an adapter. Until then §6's four-entry `breaker_unmeasured` array is unchanged
+on the wire, and `NoopAdapter` remains the only adapter any deployed path can reach.
+
+**This is not a real adapter and must not be reviewed as one.** A paper venue has no credentials to
+scope-check, so its `WithdrawalsDisabled()` is a vacuous attestation of the same kind
+`NoopAdapter` makes, and the rung cannot be passed: it can be promoted to `PAPER` and by
+construction no further.
 
 ---
 
@@ -310,6 +362,12 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
   baseline until a venue adapter exists) and when its **contents** change: the list growing means a
   wired input was lost, and the list shrinking to `[]` is a go-live signal rather than noise. Like
   the money windows, this surface exists so a zero is never read as a measurement.
+  **One caveat on reading a shrink:** the health row's projection is currently the constant
+  `risk.SeriesOnly` in `internal/trading/circuit_coverage.go`, so this array describes what a
+  *deployed evaluation* can see, not what the codebase is capable of computing. A paper venue can
+  already measure realised slippage (§8) without that row changing by one entry, and it will keep
+  not changing until a caller feeds adapter observations into the projection. So `ABNORMAL_SLIPPAGE`
+  disappearing from this surface is proof a caller was wired — never proof an adapter was written.
 - **Decision pipeline** — `/trading/evaluate` outcomes distribution (approved vs. blocked and
   why, split by `circuit_tripped` so a market event never reads as a strategy regression, and by
   `money_blocked` so a fund that has spent its allowance never reads as a strategy regression
