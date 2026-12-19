@@ -111,7 +111,7 @@ func (h *Handler) KycStatus(c *gin.Context) {
 // must reconcile it). The counts are admin-only: the member-facing refusal is sanitized.
 func (h *Handler) AdminFundHealth(c *gin.Context) {
 	hh, ok := h.wal.FundStatus()
-	lim, _, _, _, _ := serverPolicy()
+	lim, _, circuit, _, _ := serverPolicy()
 	body := gin.H{
 		keySuccess:    true,
 		"has_verdict": ok,
@@ -138,6 +138,11 @@ func (h *Handler) AdminFundHealth(c *gin.Context) {
 		"money_limits_kobo": gin.H{
 			"day": lim.MaxDailyLossKobo, "week": lim.MaxWeeklyLossKobo, "month": lim.MaxMonthlyLossKobo,
 		},
+		// Which of those breakers can actually fire. Cap numbers without an input behind them are the
+		// same illusion this arc keeps closing, and the circuit table has the same shape: six declared,
+		// two observable. Rendered unconditionally, like the caps above, because it describes the policy
+		// rather than a measurement — a fund whose books cannot be read still has asleep guards.
+		"breaker_coverage": breakerCoverageRow(circuit),
 	}
 	// FundRiskState is a LIVE read, unlike the cached verdict above: an operator looking at a money
 	// window needs the number the next evaluation will use, not the one from the last sweep. When it

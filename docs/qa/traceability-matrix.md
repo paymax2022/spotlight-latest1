@@ -97,24 +97,31 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 
 | Module | Package | Money | Go tests | FSM | Automation status |
 |---|---|---|---|---|---|
-| Evaluate surface (body guard, trading window, circuit + money limits and their wires) | `trading` | decision | 16 | – | LIVE-DB |
+| Evaluate surface (body guard, trading window, circuit + money limits and their wires) | `trading` | decision | 19 | – | LIVE-DB |
 | Module-KYC (access gate) | `trading/kyc` | access | 14 | Y | LIVE-DB |
 | Fund wallet (unitized NAV, HWM fees, integrity scan + sentinel, loss windows) | `trading/wallet` | **yes** | 75 | – | LIVE-DB |
-| Risk engine (size + hard veto) | `trading/quant/risk` | decision | 18 | – | AUTOMATED |
+| Risk engine (size + hard veto, breaker coverage) | `trading/quant/risk` | decision | 25 | – | AUTOMATED |
 | Regime detector | `trading/quant/regime` | decision | 5 | – | AUTOMATED |
 | Signals (rule-based candidates) | `trading/quant/signals` | decision | 6 | – | AUTOMATED |
 | Backtester (conservative costs) | `trading/quant/backtest` | decision | 6 | – | AUTOMATED |
 | Validation harness (deflated Sharpe) | `trading/quant/validate` | decision | 6 | – | AUTOMATED |
 | Committee consensus + schema boundary | `trading/quant/committee` | decision | 9 | – | AUTOMATED |
 | LLM reasoners + explanation narrator | `trading/quant/reasoner` | decision | 7 | – | AUTOMATED |
-| End-to-end decision pipeline | `trading/quant/pipeline` | decision | 21 | – | AUTOMATED |
+| End-to-end decision pipeline (incl. breaker coverage) | `trading/quant/pipeline` | decision | 25 | – | AUTOMATED |
 | §12 promotion ladder (pure FSM) | `trading/ladder` | gate | 9 | Y | AUTOMATED |
 | §12 promotion service (maker-checker) | `trading/promotion` | gate | 1 | Y | LIVE-DB |
 | Venue-adapter contract + envelope | `trading/venue` | exec-boundary | 6 | – | AUTOMATED |
 
 > **How to re-measure the "Go tests" column** (dated 2026-12-19, because a table like this rots on
 > every merge; re-run in full for the money-windows slice, which moved `wallet` 67→75, `risk`
-> 13→18 and `pipeline` 15→21 and left every other row in this cluster correct). Run this from
+> 13→18 and `pipeline` 15→21 and left every other row in this cluster correct). The breaker-coverage
+> slice, same day, moved `risk` 18→25 (seven axis-table tests), `pipeline` 21→25 (four wiring tests)
+> and `trading` 16→19 (three admin/handler pins); all fourteen rows were re-counted with the recipe
+> below and the other eleven came back unchanged. `risk` read 24 mid-slice and 25 at commit, and the
+> reason is worth keeping: the mutation census's first pass let three mutants survive. Two were holes
+> in assertions, closed by naming the exact four-code list on the flat series and by measuring a
+> sub-threshold case; the third is unreachable, and the new `risk` function — the exhaustive
+> trips-versus-gaps grid — is what proves it. Run this from
 > `backend/` for any row's package:
 >
 > ```sh
@@ -144,6 +151,18 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 > zero, and an unreadable fund state must refuse the evaluation instead of approving it — the veto
 > (`risk.CheckLimits`), the scope report (`pipeline.Result.Blocked`) and the admin row all project
 > the same `risk.LossWindowBreaches` call, which is what stops them drifting apart.
+> Breaker coverage extends that rule from the fund's money to the guards themselves: the breakers a
+> policy declares but nothing feeds must be **named** on both surfaces — `Result.Unmeasured` on the
+> decision wire, `breaker_coverage` on the console — and the two answers must be identical because
+> they project one `circuitAxes` walk in `quant/risk/circuit_coverage.go`, which `EvalCircuitBreakers`
+> was moved onto so trips, gaps and the declared list are the same loop rather than three lists. The
+> rule that makes adding the mask safe: a non-zero input always counts as measured, so coverage can
+> only ever reveal a gap and never hide a trip. `TestBreakerCoverageDoesNotVeto` keeps the report a
+> report; `TestAdminBreakerCoverageAgreesWithTheDeployedEvaluation` fails the day the console and a
+> live evaluation disagree.
+> Counts above are top-level `func Test` declarations; the suite that actually ran at 2026-12-19
+> 20:11Z was **428 top-level tests + 104 subtests, 0 failures, 0 skips, 16 packages `ok`** under
+> `go test -v ./internal/trading/... ./internal/handlers/ -count=1 -p 1` against the local stack.
 > Admin console, mobile transparency, and the go-live runbook +
 > venue-adapter spec are tracked in the frontend/docs rows and `docs/ops/AI_TRADING_*`.
 

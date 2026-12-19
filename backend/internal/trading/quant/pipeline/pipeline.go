@@ -97,6 +97,17 @@ type Result struct {
 	// to "is the fund over its limit" — the drift this whole arc keeps chasing. money_wiring_test.go
 	// pins that the two paths agree, so a gate that dropped its money checks cannot pass.
 	Blocked []risk.Breach
+
+	// Unmeasured lists the breakers the policy declares but this evaluation had no input for —
+	// the difference between "the loss-streak breaker watched and saw nothing" and "there is no
+	// loss-streak breaker, because this build has no fills to report". It is computed from the
+	// same in.Circuit that produced CircuitTrips, one line below it, so the two can never
+	// disagree about what was observed; their code sets are provably disjoint.
+	//
+	// This is a report, not a veto: no code in here blocks anything, and it appears on approved
+	// decisions too, which is the whole point — a green verdict with asleep guards is the
+	// dangerous reading, not a red one.
+	Unmeasured []risk.Breach
 }
 
 // Evaluate runs the full pipeline and returns the decision + trace.
@@ -110,6 +121,11 @@ func Evaluate(in Inputs) Result {
 	if r := marketdata.Check(in.Prices); r.PriceAnomaly {
 		in.Circuit.PriceAnomaly = true
 	}
+	// The guard ran on every series that reaches this function, so the sanity half of the data
+	// axes is observed here by construction — and declaring that is what lets the coverage report
+	// below claim it. The age half is not: nothing compares the series to a timestamp, because this
+	// build has no point-in-time feed, and DATA_STALE stays on the unmeasured list until it does.
+	in.Circuit.Observed |= risk.CircuitPriceSanity
 
 	rs := regime.Classify(regime.RegimeInputs{
 		Prices: in.Prices, Returns: in.Returns,
@@ -131,6 +147,11 @@ func Evaluate(in Inputs) Result {
 	if in.Circuit.VolSpikeRatioBps == 0 {
 		in.Circuit.VolSpikeRatioBps = risk.Bps(rs.VolRatioBps)
 	}
+	// The axis is observed either way — derived here or supplied by a caller that measured it —
+	// so the coverage report below may claim it. This is the only circuit input this build can
+	// derive from a posted price series; the three fill axes and the feed's age have no source
+	// until a venue adapter exists, and saying so is what Result.Unmeasured is for.
+	in.Circuit.Observed |= risk.CircuitVolSpike
 
 	res := Result{Regime: rs}
 
@@ -140,6 +161,9 @@ func Evaluate(in Inputs) Result {
 	// it. The per-candidate trips inside screenCandidate are kept as well — the same inputs
 	// trip through the vetted screen, and a caller reading Evals gets the same answer.
 	res.CircuitTrips = risk.EvalCircuitBreakers(in.Circuit, in.CircuitConfig)
+	// Coverage is read from the same inputs, on the next line, for the same reason the trips
+	// are: whoever assembles CircuitInputs is the only party that knows what went into them.
+	res.Unmeasured = risk.CircuitUnmeasured(in.Circuit, in.CircuitConfig)
 	tripped := ""
 	if len(res.CircuitTrips) > 0 {
 		tripped = "; circuit breaker tripped: " + strings.Join(risk.Codes(res.CircuitTrips), ", ")

@@ -75,11 +75,14 @@ func TestEvaluateTripsPriceAnomalyBreakerOnImpossibleSeries(t *testing.T) {
 // emits nothing for a non-Tradeable regime. This pins that second line of defence so a
 // future "optimisation" of the vol shortcut cannot quietly make a dead feed tradeable.
 //
-// It also records the honest scope limit of this branch: risk.CircuitInputs.DataStale is
-// still never set by a production caller (only by these tests). The request carries no
-// timestamp at all, so a series that is stale but not flat is undetectable here; it needs
-// the point-in-time feed the runbook marks as missing (§6). Letting the client declare the
-// age would let it switch the breaker off — the same reason risk limits are server-fixed.
+// It also records the honest scope limit of this branch — a limit the code now reports for itself
+// instead of leaving to prose: risk.CircuitInputs.DataStale is still set by no production caller
+// (only by these tests), so DATA_STALE is listed in Result.Unmeasured and in the admin
+// breaker_coverage.unmeasured row of every evaluation, on this path included
+// (TestCoverageSurvivesEveryEarlyReturn). The request carries no timestamp at all, so a series that
+// is stale but not flat is undetectable here; it needs the point-in-time feed the runbook gates
+// go-live on (§6). Letting the client declare the age would let it switch the breaker off — the
+// same reason risk limits are server-fixed.
 //
 // Mutation notes (measured, not assumed): deleting the rvol==0 branch makes the regime
 // read "ranging" — a tradeable label for a dead feed — which this test catches. Deleting
