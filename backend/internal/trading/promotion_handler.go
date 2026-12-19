@@ -39,7 +39,16 @@ func serverPolicy() (risk.Limits, risk.DrawdownLadderConfig, risk.CircuitConfig,
 		MinConfidenceBps: 6000, AllowedAssets: []string{"BTC", "ETH", "EURUSD", "GBPUSD"},
 	}
 	ldr := risk.DrawdownLadderConfig{ReduceAtBps: 500, HedgeAtBps: 1000, FlatAtBps: 1500, HaltAtBps: 2000}
-	circuit := risk.CircuitConfig{MaxConsecutiveLosses: 5, MaxLossRateBps: 6000, MaxSlippageBps: 50, MaxVolSpikeBps: 30_000}
+	// MaxVolSpikeBps is 2.0x, and the number is placed rather than picked. regime.Classify
+	// refuses a Crisis series (>=3.0x) before any candidate is screened, so a breaker at or above
+	// that ratio can never be reached: it shipped at 30_000 — the crisis ratio itself — which
+	// made the axis unreachable no matter who populated it. 2.0x sits strictly inside the band the
+	// classifier leaves tradeable, above the 1.5x high_vol label so it is not a duplicate of it.
+	// Measured on the deployed policy, a 2.18x series was previously labelled trending and
+	// approved at the full 25,000,000-kobo size because the trend label outranks the vol band;
+	// circuit_policy_test.go pins both edges so the threshold cannot drift back into the dead zone
+	// or into the regime's own.
+	circuit := risk.CircuitConfig{MaxConsecutiveLosses: 5, MaxLossRateBps: 6000, MaxSlippageBps: 50, MaxVolSpikeBps: 20_000}
 	comm := committee.Config{QuorumBps: 6000, MinConfidenceBps: 6000, RequireSupervisor: true}
 	return limits, ldr, circuit, comm, 1000 // target vol 10%
 }
@@ -170,6 +179,16 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		// Which equity the size was derived from. "paper" means the fund holds no capital
 		// yet, which is the normal state at the PAPER ladder stage (§12).
 		"equity_basis": basis,
+		// A refusal has two very different causes a client must not conflate: the signal was
+		// weak, or the market is dangerous. Without this pair, a member sees only
+		// approved:false + a prose reason, and a breaker that protects the fund reads as a
+		// strategy underperforming. circuit carries the machine codes ONLY — risk.Breach.Detail
+		// embeds the server's own thresholds (that is what makes it useful in a log), so
+		// projecting Codes is the sanitization boundary: the answer crosses, the policy
+		// configuration does not. An authenticated member could otherwise bisect the platform's
+		// risk limits through this endpoint.
+		"circuit_tripped": len(res.CircuitTrips) > 0,
+		"circuit":         risk.Codes(res.CircuitTrips),
 	})
 }
 

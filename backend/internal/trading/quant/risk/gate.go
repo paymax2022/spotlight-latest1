@@ -145,6 +145,25 @@ func EvalCircuitBreakers(in CircuitInputs, cfg CircuitConfig) []Breach {
 // Tripped reports whether any breaker fired.
 func Tripped(breaches []Breach) bool { return len(breaches) > 0 }
 
+// Codes projects breaches to their stable machine codes, in trip order.
+//
+// It exists because Breach.Detail is specified to carry "the offending numbers", and on the
+// member plane those numbers are the server's own risk thresholds. Every outward-facing
+// projection of a trip goes through here so the code is what crosses the boundary and the
+// policy config never does.
+//
+// No deduplication: EvalCircuitBreakers appends at most one breach per distinct condition, and
+// each of its six codes is a different literal, so a duplicate cannot reach here. An empty
+// result returns an EMPTY SLICE rather than nil, because this projection is what a member-facing
+// JSON body carries — `null` makes every client null-check a field that always has an answer.
+func Codes(breaches []Breach) []string {
+	out := make([]string, 0, len(breaches))
+	for _, b := range breaches {
+		out = append(out, b.Code)
+	}
+	return out
+}
+
 // String renders a breach for logs / explanations.
 func (b Breach) String() string { return fmt.Sprintf("%s(%s)", b.Code, b.Detail) }
 

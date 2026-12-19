@@ -12,6 +12,8 @@
 package pipeline
 
 import (
+	"strings"
+
 	"spotlight/backend/internal/trading/marketdata"
 	"spotlight/backend/internal/trading/quant/committee"
 	"spotlight/backend/internal/trading/quant/regime"
@@ -72,6 +74,16 @@ type Result struct {
 	Final    *Order // the chosen approved candidate, or nil for NO TRADE
 	Approved bool
 	Reason   string
+
+	// CircuitTrips is the SCOPE-level breaker answer, evaluated once from the inputs this
+	// function derived. It is deliberately not just the union of Evals[].Risk.CircuitTrips: a
+	// breaker describes the market, not a candidate, so it must be reported even when the
+	// regime generated nothing to screen — which is exactly what a violent choppy tape does
+	// (high_vol is tradeable, but no strategy declares it). Without this field that case
+	// reaches an operator as "no candidates generated", with the real cause nowhere on the
+	// wire. Detail embeds the server's own thresholds, so a caller that answers a member must
+	// project codes only.
+	CircuitTrips []risk.Breach
 }
 
 // Evaluate runs the full pipeline and returns the decision + trace.
@@ -90,11 +102,39 @@ func Evaluate(in Inputs) Result {
 		Prices: in.Prices, Returns: in.Returns,
 		BaselineVolBps: in.BaselineVolBps, LiquidityScoreBps: in.LiquidityScoreBps,
 	}, in.RegimeConfig)
+
+	// The volatility axis is derived HERE rather than by the caller, for the same reason the
+	// sanity check above is: Evaluate has already computed realized/baseline for the regime
+	// label, and every caller that failed to copy that number into risk.CircuitInputs turned
+	// the VOL_SPIKE breaker into decoration. Measured on the deployed policy before this line
+	// existed: a BTC series running at 2.18x its own baseline classified trending and came back
+	// Approved with a 25,000,000-kobo order and no trip anywhere — the table, and the threshold
+	// mutant that reproduces it, live in internal/trading/circuit_policy_test.go.
+	//
+	// Zero means unset, so a caller that measured its own spike — a venue adapter with real
+	// fills, the only party that ever sees true per-venue slippage — stays authoritative. An
+	// unconditional assignment would be the silent twin of the same bug: the classifier's proxy
+	// overwriting a better number, invisibly.
+	if in.Circuit.VolSpikeRatioBps == 0 {
+		in.Circuit.VolSpikeRatioBps = risk.Bps(rs.VolRatioBps)
+	}
+
 	res := Result{Regime: rs}
+
+	// Breakers are a property of the MARKET, not of a candidate, so they are evaluated once
+	// here rather than only as a side effect of screening: the two refusals below both happen
+	// with nothing screened, and a violent tape must still arrive saying which breaker stopped
+	// it. The per-candidate trips inside screenCandidate are kept as well — the same inputs
+	// trip through the vetted screen, and a caller reading Evals gets the same answer.
+	res.CircuitTrips = risk.EvalCircuitBreakers(in.Circuit, in.CircuitConfig)
+	tripped := ""
+	if len(res.CircuitTrips) > 0 {
+		tripped = "; circuit breaker tripped: " + strings.Join(risk.Codes(res.CircuitTrips), ", ")
+	}
 
 	// Gate 1: the regime must permit new risk at all (§6).
 	if !rs.Tradeable() {
-		res.Reason = "regime not tradeable: " + string(rs.Regime)
+		res.Reason = "regime not tradeable: " + string(rs.Regime) + tripped
 		return res
 	}
 
@@ -104,7 +144,7 @@ func Evaluate(in Inputs) Result {
 	}
 	candidates := signals.GenerateCandidates(signals.Context{Asset: in.Asset, Prices: in.Prices, Regime: rs}, catalog)
 	if len(candidates) == 0 {
-		res.Reason = "no candidates generated in regime " + string(rs.Regime)
+		res.Reason = "no candidates generated in regime " + string(rs.Regime) + tripped
 		return res
 	}
 
@@ -119,7 +159,7 @@ func Evaluate(in Inputs) Result {
 	}
 
 	if best == nil {
-		res.Reason = "all candidates vetoed or sub-threshold — no trade"
+		res.Reason = "all candidates vetoed or sub-threshold — no trade" + tripped
 		return res
 	}
 	res.Approved = true

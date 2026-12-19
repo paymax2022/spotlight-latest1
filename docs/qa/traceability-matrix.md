@@ -97,8 +97,9 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 
 | Module | Package | Money | Go tests | FSM | Automation status |
 |---|---|---|---|---|---|
+| Evaluate surface (body guard, trading window, circuit policy + wire) | `trading` | decision | 16 | – | LIVE-DB |
 | Module-KYC (access gate) | `trading/kyc` | access | 14 | Y | LIVE-DB |
-| Fund wallet (unitized NAV, HWM fees) | `trading/wallet` | **yes** | 27 | – | LIVE-DB |
+| Fund wallet (unitized NAV, HWM fees, integrity scan + sentinel) | `trading/wallet` | **yes** | 67 | – | LIVE-DB |
 | Risk engine (size + hard veto) | `trading/quant/risk` | decision | 13 | – | AUTOMATED |
 | Regime detector | `trading/quant/regime` | decision | 5 | – | AUTOMATED |
 | Signals (rule-based candidates) | `trading/quant/signals` | decision | 6 | – | AUTOMATED |
@@ -106,13 +107,28 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 | Validation harness (deflated Sharpe) | `trading/quant/validate` | decision | 6 | – | AUTOMATED |
 | Committee consensus + schema boundary | `trading/quant/committee` | decision | 9 | – | AUTOMATED |
 | LLM reasoners + explanation narrator | `trading/quant/reasoner` | decision | 7 | – | AUTOMATED |
-| End-to-end decision pipeline | `trading/quant/pipeline` | decision | 4 | – | AUTOMATED |
+| End-to-end decision pipeline | `trading/quant/pipeline` | decision | 15 | – | AUTOMATED |
 | §12 promotion ladder (pure FSM) | `trading/ladder` | gate | 9 | Y | AUTOMATED |
 | §12 promotion service (maker-checker) | `trading/promotion` | gate | 1 | Y | LIVE-DB |
 | Venue-adapter contract + envelope | `trading/venue` | exec-boundary | 6 | – | AUTOMATED |
 
+> **How to re-measure the "Go tests" column** (dated 2026-12-19, because a table like this rots on
+> every merge). Run this from `backend/` for any row's package:
+>
+> ```sh
+> p=internal/trading/wallet
+> find "$p" -maxdepth 1 -name '*_test.go' -exec grep -c '^func Test' {} + | awk -F: '{s+=$NF} END{print s+0}'
+> ```
+>
+> The column had drifted badly before that was written — the wallet row read 27 with 67 functions on
+> disk, since three test-heavy slices landed without anyone re-reading this table. A stale count is
+> worse than no count: it reads as coverage.
+
 > Key invariants proven here (keep green): `committee` veto-absolute + malformed-abstains;
-> `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit; `ladder` gate matrix;
+> `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit — now including that the
+> VOL_SPIKE breaker sits strictly inside the band `regime` leaves tradeable (a threshold at or above
+> `CrisisVolRatioBps` is unreachable text) and that its codes reach the member wire while its
+> thresholds never do; `ladder` gate matrix;
 > `promotion` maker≠checker + Risk+legal-for-Live (live-DB); `venue` fail-closed Transmit +
 > no-op-never-trades. Admin console, mobile transparency, and the go-live runbook +
 > venue-adapter spec are tracked in the frontend/docs rows and `docs/ops/AI_TRADING_*`.
