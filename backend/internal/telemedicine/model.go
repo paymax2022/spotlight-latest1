@@ -220,6 +220,11 @@ type RegisterDoctorV2Request struct {
 	Specialty       string `json:"specialty" binding:"required"`
 	YearsExperience int    `json:"years_experience"`
 	MDCNNumber      string `json:"mdcn_number" binding:"required"`
+	// ConsultFeeKobo is OPTIONAL: 0 (absent) records an unpriced doctor, which
+	// stays unbookable through the fail-closed "consultation fee is not
+	// bookable" guard until a fee or a consult package is published. When
+	// given it must respect the legacy API floor (>= 100 kobo).
+	ConsultFeeKobo int64 `json:"consult_fee_kobo,omitempty" binding:"omitempty,min=100"`
 }
 
 // BookAppointmentRequest is the body for POST /telemedicine/appointments.

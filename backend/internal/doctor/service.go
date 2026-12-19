@@ -277,6 +277,33 @@ func (s *Service) ReviewLabResult(ctx context.Context, userID, resultID, idemKey
 	return s.repo.ReviewLabResult(ctx, userID, resultID, idemKey, req)
 }
 
+// RecordLabResult attaches a reported lab result to the doctor's own lab
+// order (the LAB-007 intake rail). Idempotency-Key is required because the
+// rail posts rows + a notification: a lab retrying an upload must replay, not
+// duplicate. The flag enum is validated here so a bad spelling is a 400, not
+// the values-table CHECK surfacing as a 500.
+func (s *Service) RecordLabResult(ctx context.Context, userID, orderID, idemKey string, req RecordLabResultRequest) (*LabResult, error) {
+	if idemKey == "" {
+		return nil, ErrIdempotencyRequired
+	}
+	for i := range req.Values {
+		f := ""
+		if req.Values[i].Flag != nil {
+			f = strings.ToLower(strings.TrimSpace(*req.Values[i].Flag))
+		}
+		if f == "" {
+			req.Values[i].Flag = nil
+			continue
+		}
+		if f != "normal" && f != "low" && f != "high" {
+			return nil, ErrInvalidLabFlag
+		}
+		norm := f
+		req.Values[i].Flag = &norm
+	}
+	return s.repo.RecordLabResult(ctx, userID, orderID, idemKey, req)
+}
+
 // UpdateSettings applies the settings screen's partial update.
 //
 // `autoAcceptInstant` is the same decision as the availability screen's instant

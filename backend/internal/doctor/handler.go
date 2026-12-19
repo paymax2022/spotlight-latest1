@@ -95,6 +95,13 @@ func (h *Handler) fail(c *gin.Context, err error) {
 	// screen says "something went wrong" for a request that will never succeed.
 	case errors.Is(err, ErrStatusUnsupported):
 		c.JSON(http.StatusBadRequest, gin.H{"error": httperr.Msg(c, http.StatusBadRequest, err)})
+	// LAB-007 result intake: a cancelled order refusing a result is the caller's
+	// conflict to see (409), and a bad flag spelling is their 400 — neither is
+	// an outage.
+	case errors.Is(err, ErrLabOrderCancelled):
+		c.JSON(http.StatusConflict, gin.H{"error": httperr.Msg(c, http.StatusConflict, err)})
+	case errors.Is(err, ErrInvalidLabFlag):
+		c.JSON(http.StatusBadRequest, gin.H{"error": httperr.Msg(c, http.StatusBadRequest, err)})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": httperr.Msg(c, http.StatusInternalServerError, err)})
 	}
@@ -428,6 +435,26 @@ func (h *Handler) CreateLabOrder(c *gin.Context) {
 		return
 	}
 	res, err := h.svc.CreateLabOrder(c.Request.Context(), uid, ginutil.IdempotencyKey(c), req)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, res)
+}
+
+// RecordLabResult — POST /lab-orders/:orderId/result (LAB-007 intake).
+// 201 for a fresh record and for the idempotent replay, matching CreateLabOrder.
+func (h *Handler) RecordLabResult(c *gin.Context) {
+	uid, ok := h.userID(c)
+	if !ok {
+		return
+	}
+	var req RecordLabResultRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": httperr.Msg(c, http.StatusBadRequest, err)})
+		return
+	}
+	res, err := h.svc.RecordLabResult(c.Request.Context(), uid, c.Param("orderId"), ginutil.IdempotencyKey(c), req)
 	if err != nil {
 		h.fail(c, err)
 		return

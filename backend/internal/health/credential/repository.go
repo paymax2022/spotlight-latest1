@@ -206,6 +206,29 @@ func (r *Repository) GetApplicationMeta(ctx context.Context, applicationID strin
 	return &m, nil
 }
 
+// ProjectVetApproval mirrors a VCN approval onto the vet's discoverable listing
+// gate in doctor_vet_profiles: verification='approved' AND is_published=true,
+// creating the row when the vet never touched the doctor-plane onboarding.
+// Without this projection no rail ever writes 'approved' to that column
+// (defaults 'unsubmitted'/false), so an admin-approved VET could never satisfy
+// health/vet/listing.go listingSQL: GET /vets/:id/availability 404'd and every
+// app-shaped POST /appointments refused "vet not found" — the mobile vet booking
+// rail was dead-on-arrival for fresh signups. This is the vet twin of the
+// human-side MDCN approve projection (doctor/repository_mdcn_review.go:216,
+// which sets the same verification+is_published pair in one statement).
+// Naturally idempotent: re-applying the same verdict is a no-op merge.
+func (r *Repository) ProjectVetApproval(ctx context.Context, ownerUserID string) error {
+	const q = `
+		INSERT INTO doctor_vet_profiles (user_id, verification, is_published)
+		VALUES ($1, 'approved', true)
+		ON CONFLICT (user_id) DO UPDATE
+		SET verification = 'approved', is_published = true, updated_at = now()`
+	if _, err := r.db.Exec(ctx, q, ownerUserID); err != nil {
+		return fmt.Errorf("credential: project vet approval: %w", err)
+	}
+	return nil
+}
+
 func normalizeName(s string) string {
 	toks := strings.Fields(strings.ToLower(strings.TrimSpace(s)))
 	sort.Strings(toks)

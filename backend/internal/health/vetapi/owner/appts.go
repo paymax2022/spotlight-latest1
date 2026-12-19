@@ -250,6 +250,21 @@ func (h *Handler) BookAppointment(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 
+	// Idempotent replay must be judged BEFORE the slot gate: the accepted
+	// booking already holds its own slot, so re-running slotIsOpen first turns a
+	// client retry into 422 "that time is no longer available" and healthvet.Book
+	// (which carries this same owner-scoped replay inside) never runs. Lookup
+	// mirrors vet.getByIdem: payments row keyed by (idempotency_key, owner).
+	var replayID string
+	if err := h.db.QueryRow(ctx,
+		`SELECT appointment_id FROM vet_appointment_payments WHERE idempotency_key=$1 AND owner_id=$2`,
+		idem, uid).Scan(&replayID); err == nil {
+		if out, oerr := h.oneAppointment(ctx, uid, replayID); oerr == nil {
+			c.JSON(http.StatusCreated, out)
+			return
+		}
+	}
+
 	var serviceID string
 	if strings.TrimSpace(req.PackageID) == "" {
 		err := h.db.QueryRow(ctx, `

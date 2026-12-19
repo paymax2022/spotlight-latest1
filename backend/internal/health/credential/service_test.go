@@ -10,12 +10,13 @@ import (
 )
 
 type fakeStore struct {
-	records   map[string]*VerificationRecord
-	meta      map[string]*AppMeta // applicationID → meta
-	docs      map[string]*DocRef
-	accessLog []string // "docID:accessor:basis"
-	expirySet map[string]time.Time
-	seq       int
+	records      map[string]*VerificationRecord
+	meta         map[string]*AppMeta // applicationID → meta
+	docs         map[string]*DocRef
+	accessLog    []string // "docID:accessor:basis"
+	expirySet    map[string]time.Time
+	vetProjected []string // owner IDs the listing projection was applied for
+	seq          int
 }
 
 func newFakeStore() *fakeStore {
@@ -71,6 +72,10 @@ func (f *fakeStore) DecideRecord(_ context.Context, id string, from, to Status, 
 }
 func (f *fakeStore) SetLicenceExpiryOnDoc(_ context.Context, appID string, expiry time.Time) error {
 	f.expirySet[appID] = expiry
+	return nil
+}
+func (f *fakeStore) ProjectVetApproval(_ context.Context, ownerUserID string) error {
+	f.vetProjected = append(f.vetProjected, ownerUserID)
 	return nil
 }
 func (f *fakeStore) GetDoc(_ context.Context, docID string) (*DocRef, error) {
@@ -351,6 +356,12 @@ func TestDecide_ApproveGrantsCapabilityAndExpiry(t *testing.T) {
 	if got, ok := store.expirySet[appID]; !ok || !got.Equal(exp) {
 		t.Errorf("licence expiry not mirrored onto ANNUAL_LICENCE doc: %v", store.expirySet)
 	}
+	// Vet listing projection: without it the approved vet is invisible to
+	// health/vet/listing.go and the app-shaped booking rail refuses "vet not
+	// found" forever (the availability gate needs a LISTED vet).
+	if len(store.vetProjected) != 1 || store.vetProjected[0] != vetOwner {
+		t.Errorf("expected exactly one vet listing projection for %s, got %v", vetOwner, store.vetProjected)
+	}
 	if sched.calls != 1 {
 		t.Errorf("expected one expiry-sweep schedule, got %d", sched.calls)
 	}
@@ -381,6 +392,34 @@ func TestDecide_Idempotent(t *testing.T) {
 	}
 	if len(prov.decisions) != 1 {
 		t.Errorf("capability granted more than once: %v", prov.decisions)
+	}
+	// Self-healing: a record approved BEFORE the projection existed must still
+	// gain it on re-approval (the SM has no VERIFIED→VERIFIED transition, so
+	// this is the only repair path).
+	if len(store.vetProjected) != 2 {
+		t.Errorf("re-approval must re-apply the listing projection, got %v", store.vetProjected)
+	}
+}
+
+func TestDecide_ApproveProjectionIsVetScoped(t *testing.T) {
+	svc, store, _, _, _ := newHarness(t) //nolint:dogsled // tuple unpack
+	store.meta[appID].ProviderType = "lab"
+	rec := mustSubmit(t, svc, store)
+	exp := time.Now().Add(24 * time.Hour)
+	if _, err := svc.Decide(context.Background(), reviewer, rec.ID, "approve", &exp, "ok"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if len(store.vetProjected) != 0 {
+		t.Errorf("non-vet application must not touch doctor_vet_profiles, got %v", store.vetProjected)
+	}
+	// A reject on a genuine vet must not project either.
+	svc3, store3, _, _, _ := newHarness(t) //nolint:dogsled // tuple unpack
+	rec3 := mustSubmit(t, svc3, store3)
+	if _, err := svc3.Decide(context.Background(), reviewer, rec3.ID, "reject", nil, "forged"); err != nil {
+		t.Fatalf("reject: %v", err)
+	}
+	if len(store3.vetProjected) != 0 {
+		t.Errorf("reject must not project approval, got %v", store3.vetProjected)
 	}
 }
 

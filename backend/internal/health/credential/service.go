@@ -8,6 +8,7 @@ import (
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/go-common/httperr"
 	providers "spotlight/backend/internal/health/providers"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -73,6 +74,7 @@ type Store interface {
 	ListQueue(ctx context.Context, status Status, limit int) ([]QueueItem, error)
 	DecideRecord(ctx context.Context, id string, from, to Status, reviewerID, notes string, licenceExpiry *time.Time) (bool, error)
 	SetLicenceExpiryOnDoc(ctx context.Context, applicationID string, expiry time.Time) error
+	ProjectVetApproval(ctx context.Context, ownerUserID string) error
 	GetDoc(ctx context.Context, docID string) (*DocRef, error)
 	LogDocAccess(ctx context.Context, docID, accessorID, basis string) error
 	GetApplicationMeta(ctx context.Context, applicationID string) (*AppMeta, error)
@@ -309,6 +311,14 @@ func (s *Service) Decide(ctx context.Context, reviewerID, recordID, action strin
 	}
 	// Idempotency: a repeated identical terminal decision is a no-op success.
 	if rec.Status == to {
+		// Re-approval still self-heals the listing projection: records approved
+		// BEFORE this projection existed would otherwise stay unlisted forever,
+		// because the SM has no VERIFIED→VERIFIED transition to run through.
+		if action == "approve" && strings.EqualFold(meta.ProviderType, "vet") {
+			if err := s.repo.ProjectVetApproval(ctx, meta.OwnerUserID); err != nil {
+				return nil, err
+			}
+		}
 		return rec, nil
 	}
 	if !canTransitionStatus(rec.Status, to) {
@@ -334,6 +344,17 @@ func (s *Service) Decide(ctx context.Context, reviewerID, recordID, action strin
 		// providers.SuspendExpired HL-2 sweep auto-suspends on expiry.
 		if err := s.repo.SetLicenceExpiryOnDoc(ctx, rec.ProviderApplicationID, *licenceExpiry); err != nil {
 			return nil, err
+		}
+		// Vet twin of the MDCN approve projection: the vet listing gate
+		// (health/vet/listing.go) reads doctor_vet_profiles.verification/
+		// is_published, which no other rail ever approves. Without this, an
+		// approved VET is unbookable on the app's availability-gated rail.
+		// Scoped to the vet provider type so a future non-vet credential on
+		// this service cannot flip a vet profile it does not own.
+		if strings.EqualFold(meta.ProviderType, "vet") {
+			if err := s.repo.ProjectVetApproval(ctx, meta.OwnerUserID); err != nil {
+				return nil, err
+			}
 		}
 	}
 
