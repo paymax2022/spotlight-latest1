@@ -79,6 +79,11 @@ const FIXTURE_EVENTS: Record<string, TradingKycEvent[]> = {
 // console that reported "clean" with no backend behind it is the exact lie the seeded
 // never_swept row exists to prevent; declining to show a healthy verdict is the honest
 // substitute for fabricating one.
+//
+// The money windows and the breaker census are absent here for the same reason, not by omission:
+// with no API behind it there is no live FundRiskState read to report and no wired adapter to
+// census, and the page has a distinct "this API does not report it" rendering for exactly that case.
+// Inventing caps or a coverage row would put a fabricated guard count on a risk screen.
 export async function getFundHealth(): Promise<TradingFundHealth> {
   if (USE_FIXTURES) {
     return delay({
