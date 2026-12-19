@@ -162,6 +162,17 @@ mobile "How your fund is managed") — stage + eligibility only, never governanc
 - [ ] Incident runbook (§11) reviewed by Risk + Eng on-call.
 - [ ] Position/loss limits (`serverPolicy()` in `promotion_handler.go`) reviewed by Risk and
       set to conservative go-live values — **server-side only; never client-supplied.**
+- [ ] Loss caps are **measured, not declared**: `MaxDailyLossKobo` / `MaxWeeklyLossKobo` /
+      `MaxMonthlyLossKobo` are compared against the fund's own books. The loss is the balance
+      recorded at or before each window's opening, plus member subscribe/redeem cash netted over the
+      window, minus the live clearing balance (§10) — so member money moving in and out is never
+      itself a loss. They are **rolling** (24h / 7d / 30d), not calendar, so
+      midnight does not hand a losing fund a fresh allowance. Review the three numbers together with
+      the sentinel's sweep density: a fund younger than the window it is judged on cannot see its own
+      start, and the health row reports that as `covered:false` rather than as a clean window.
+      Confirm `GET /admin/trading/fund/health` answers `loss_windows_available:true` before go-live —
+      an unreadable fund state refuses every evaluation (`FUND_STATE_UNAVAILABLE`, 503) instead of
+      approving against a zero.
 - [ ] Go/No-Go sheet (§13) signed by Head of Trading, Risk Officer, and Legal.
 
 If any box is unchecked, the answer is **no-go**.
@@ -256,20 +267,38 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
   on the wire (`/trading/evaluate` → `circuit: ["VOL_SPIKE", …]`), so this is countable, not a
   guess; the thresholds themselves are deliberately absent from every member-facing body.
 - **Decision pipeline** — `/trading/evaluate` outcomes distribution (approved vs. blocked and
-  why, split by `circuit_tripped` so a market event never reads as a strategy regression); a
-  sudden shift is a signal.
+  why, split by `circuit_tripped` so a market event never reads as a strategy regression, and by
+  `money_blocked` so a fund that has spent its allowance never reads as a strategy regression
+  either); a sudden shift is a signal.
+- **Fund money windows** — `GET /admin/trading/fund/health` reports the three loss windows the
+  gate enforces against: `loss_windows.{day,week,month}` with the measured figure, the baseline it
+  was taken from and when, the flows netted out, and `covered`. `money_breaches` carries the same
+  codes `/evaluate` returns (`["MAX_DAILY_LOSS", …]`) and `money_limits_kobo` the caps they are
+  compared to, so the console and the gate cannot disagree about why the fund is not trading.
+  **Read the flags, not the zero:** `loss_windows_available:false` means the number could not be
+  computed at all (the same call is what `/evaluate` sizes against, so the gate fails closed and
+  answers 503), and `covered:false` means the window fell back to the oldest mark the fund has
+  because its history starts after the window opened. An alert written as
+  `loss_windows.day.loss_kobo == 0 → inside the daily cap` is therefore wrong in both of those
+  states: zero here can mean "no loss" or "we could not see far enough back", and the flags are
+  what tell them apart. That distinction is the failure mode this whole surface exists to close.
 - **Fees** — HWM performance-fee accruals reconcile to the ledger.
 
 ---
 
 ## 11. Incident response (abridged)
 
-1. **Detect** — an alert fires (ledger drift, unexpected `→ live`, circuit storm, venue error).
+1. **Detect** — an alert fires (ledger drift, unexpected `→ live`, circuit storm, money-window
+   breach, venue error).
 2. **Contain** — halt the affected strategy (§9.1); if platform-wide, flag off (§9.4).
 3. **Preserve** — do **not** delete or edit ledger entries or audit events; corrections are
    *reversing entries only*. Snapshot `trading_promotion_events` and relevant ledger refs.
 4. **Diagnose** — with Risk + Eng on-call; use the audit trail and the pipeline's recorded
-   reasoning (`Result.Evals`, committee `Deliberation`).
+   reasoning (`Result.Evals`, committee `Deliberation`). For a refusal, read the two scope-level
+   answers first — `Result.CircuitTrips` (the tape) and `Result.Blocked` (the fund's own money).
+   Both describe the portfolio rather than a candidate, so they are reported even when nothing was
+   screened; without them the only trace of either cause is the sentence "all candidates vetoed or
+   sub-threshold", which names no limit and so teaches nobody what stopped the fund.
 5. **Recover** — a halted strategy re-enters at `PAPER` and re-proves the ladder. Never
    re-promote around a gate.
 6. **Post-mortem** — blameless; update this runbook and the server-side limits/thresholds if

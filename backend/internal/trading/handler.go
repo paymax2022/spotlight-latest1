@@ -12,6 +12,7 @@ import (
 	"spotlight/backend/internal/services"
 	"spotlight/backend/internal/trading/kyc"
 	"spotlight/backend/internal/trading/promotion"
+	"spotlight/backend/internal/trading/quant/risk"
 	"spotlight/backend/internal/trading/wallet"
 	"strings"
 	"time"
@@ -110,7 +111,8 @@ func (h *Handler) KycStatus(c *gin.Context) {
 // must reconcile it). The counts are admin-only: the member-facing refusal is sanitized.
 func (h *Handler) AdminFundHealth(c *gin.Context) {
 	hh, ok := h.wal.FundStatus()
-	c.JSON(http.StatusOK, gin.H{
+	lim, _, _, _, _ := serverPolicy()
+	body := gin.H{
 		keySuccess:    true,
 		"has_verdict": ok,
 		"halted":      ok && !hh.OK,
@@ -128,7 +130,57 @@ func (h *Handler) AdminFundHealth(c *gin.Context) {
 		"unposted_obligation": hh.Pairing.UnpostedObligations,
 		"orphan_legs":         hh.Pairing.OrphanLegs,
 		"orphan_kobo":         hh.Pairing.OrphanKobo,
-	})
+
+		// The three ABSOLUTE money limits, with the figures they are enforced against. This surface
+		// exists to answer "why is the fund not trading", and until the windows were derived from the
+		// fund's own books the honest answer for a halted fund could only ever be a candidate veto.
+		// Caps are policy, so they are rendered whether or not the measurement succeeded.
+		"money_limits_kobo": gin.H{
+			"day": lim.MaxDailyLossKobo, "week": lim.MaxWeeklyLossKobo, "month": lim.MaxMonthlyLossKobo,
+		},
+	}
+	// FundRiskState is a LIVE read, unlike the cached verdict above: an operator looking at a money
+	// window needs the number the next evaluation will use, not the one from the last sweep. When it
+	// cannot be read the row says so and issues no verdict — the failure mode this whole arc is about
+	// is a zero standing in for an unknown, and a health endpoint that printed zeros here would be
+	// the last place that lie survived.
+	fs, err := h.wal.FundRiskState(c.Request.Context())
+	if err != nil {
+		body["loss_windows_available"] = false
+		body["loss_windows_error"] = err.Error()
+		body["money_breaches"] = risk.Codes(nil)
+		c.JSON(http.StatusOK, body)
+		return
+	}
+	body["loss_windows_available"] = true
+	body["loss_windows_error"] = ""
+	// Same projection the decision path uses, so the console and the gate cannot disagree about which
+	// caps the fund is over. Codes only for the badge; the figures are on the row itself, which is an
+	// audit-permission surface.
+	body["money_breaches"] = risk.Codes(risk.LossWindowBreaches(
+		risk.PortfolioState{}.WithRealizedLosses(fs.Losses.Day.LossKobo, fs.Losses.Week.LossKobo, fs.Losses.Month.LossKobo), lim))
+	body["loss_windows_unobserved"] = fs.Losses.WindowsUnobserved()
+	body["loss_windows"] = gin.H{
+		"day":   lossWindowRow(fs.Losses.Day),
+		"week":  lossWindowRow(fs.Losses.Week),
+		"month": lossWindowRow(fs.Losses.Month),
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+// lossWindowRow renders one measured window for the admin surface. Every field is disclosure, not
+// arithmetic: covered=false means the fund has no observation at or before the window's opening
+// instant, so the figure below is taken from the oldest mark it DOES have — a window that cannot see
+// its own start is not a clean window, and baseline_as_of plus marks are how a reader sees that.
+func lossWindowRow(w wallet.LossWindow) gin.H {
+	return gin.H{
+		"loss_kobo":      w.LossKobo,
+		"baseline_kobo":  w.BaselineKobo,
+		"baseline_as_of": w.BaselineAsOf.UTC().Format(time.RFC3339),
+		"net_flow_kobo":  w.NetFlowKobo,
+		"marks":          w.Marks,
+		"covered":        w.Covered,
+	}
 }
 
 func (h *Handler) KycSubmit(c *gin.Context) {

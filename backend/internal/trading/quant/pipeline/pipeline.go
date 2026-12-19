@@ -84,6 +84,19 @@ type Result struct {
 	// wire. Detail embeds the server's own thresholds, so a caller that answers a member must
 	// project codes only.
 	CircuitTrips []risk.Breach
+
+	// Blocked is the SCOPE-level answer for the fund's own money: the absolute loss windows the
+	// deployed policy declares (daily / weekly / monthly kobo caps). Like CircuitTrips it is not
+	// merely the union of Evals[].Risk.Vetoes, because the refusal it describes belongs to the
+	// portfolio rather than to a candidate — a tape that screens nothing must still arrive saying
+	// the fund is over its allowance. Without this field, the only place a money breach could
+	// surface at all was inside "all candidates vetoed", which is the sentence that hides WHY.
+	//
+	// Reporting is scope-level; the veto itself stays in risk.CheckLimits, which the per-candidate
+	// screen calls. That is deliberate: a second enforcement point here would be a second answer
+	// to "is the fund over its limit" — the drift this whole arc keeps chasing. money_wiring_test.go
+	// pins that the two paths agree, so a gate that dropped its money checks cannot pass.
+	Blocked []risk.Breach
 }
 
 // Evaluate runs the full pipeline and returns the decision + trace.
@@ -132,9 +145,22 @@ func Evaluate(in Inputs) Result {
 		tripped = "; circuit breaker tripped: " + strings.Join(risk.Codes(res.CircuitTrips), ", ")
 	}
 
+	// The fund's own money windows are a property of the PORTFOLIO, so they are read here once
+	// from the state this function was handed, exactly like the breakers. Every no-trade reason
+	// below carries the codes: before this, a fund over its ₦50k daily cap could only ever reach
+	// an operator as "all candidates vetoed or sub-threshold", which names no limit and so teaches
+	// nobody that the fund was halted. The veto itself stays in risk.CheckLimits (called by the
+	// per-candidate screen) — this is the report, not a second authority.
+	res.Blocked = risk.LossWindowBreaches(in.State, in.Limits)
+	money := ""
+	if len(res.Blocked) > 0 {
+		money = "; fund money limit reached: " + strings.Join(risk.Codes(res.Blocked), ", ")
+	}
+	stopped := tripped + money
+
 	// Gate 1: the regime must permit new risk at all (§6).
 	if !rs.Tradeable() {
-		res.Reason = "regime not tradeable: " + string(rs.Regime) + tripped
+		res.Reason = "regime not tradeable: " + string(rs.Regime) + stopped
 		return res
 	}
 
@@ -144,7 +170,7 @@ func Evaluate(in Inputs) Result {
 	}
 	candidates := signals.GenerateCandidates(signals.Context{Asset: in.Asset, Prices: in.Prices, Regime: rs}, catalog)
 	if len(candidates) == 0 {
-		res.Reason = "no candidates generated in regime " + string(rs.Regime) + tripped
+		res.Reason = "no candidates generated in regime " + string(rs.Regime) + stopped
 		return res
 	}
 
@@ -159,7 +185,7 @@ func Evaluate(in Inputs) Result {
 	}
 
 	if best == nil {
-		res.Reason = "all candidates vetoed or sub-threshold — no trade" + tripped
+		res.Reason = "all candidates vetoed or sub-threshold — no trade" + stopped
 		return res
 	}
 	res.Approved = true
