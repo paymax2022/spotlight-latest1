@@ -93,14 +93,15 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 
 **Nothing in this cluster can place a real order.** `/trading/evaluate` returns `executed:false`
 because no deployed route calls the bridge: `internal/trading/exec` has **0 importers** and
-`internal/trading/paper` has exactly **1, which is a test file** (`exec/wire_test.go`). Of the two
+`internal/trading/paper` has exactly **2, both test files** (`exec/wire_test.go` and
+`circuit_coverage_adapter_test.go`, which drives a filled paper venue through the admin projection). Of the two
 adapters now in the build — the reject-all `NoopAdapter` and the in-memory paper venue that actually
 fills — only `NoopAdapter` is wired to anything a request can reach. Both flags default OFF
 (`FEATURE_TRADING_ENABLED`, `FEATURE_AI_TRADING_ENABLED`).
 
 | Module | Package | Money | Go tests | FSM | Automation status |
 |---|---|---|---|---|---|
-| Evaluate surface (body guard, trading window, circuit + money limits and their wires) | `trading` | decision | 19 | – | LIVE-DB |
+| Evaluate surface (body guard, trading window, circuit + money limits and their wires, adapter-sourced breaker coverage) | `trading` | decision | 30 | – | LIVE-DB |
 | Module-KYC (access gate) | `trading/kyc` | access | 14 | Y | LIVE-DB |
 | Fund wallet (unitized NAV, HWM fees, integrity scan + sentinel, loss windows) | `trading/wallet` | **yes** | 75 | – | LIVE-DB |
 | Risk engine (size + hard veto, breaker coverage) | `trading/quant/risk` | decision | 25 | – | AUTOMATED |
@@ -167,6 +168,28 @@ fills — only `NoopAdapter` is wired to anything a request can reach. Both flag
 > that are all `revenue.ID`. Anchor-sensitive greps need a positive control run through the *same*
 > binary that prints a non-zero count.
 
+> The adapter-sourced coverage slice (2026-12-19, commit 8) moved exactly one row: `trading` **19→30**
+> (eleven functions in `circuit_coverage_adapter_test.go`); every other row was re-counted with the same
+> recipe and came back identical, and the whole-tree run agrees with the grep — **18 packages `ok`, exit
+> 0, 471 top-level tests (460 + 11), 115 subtests, 0 failures, 0 skips, 0 data races, 0 panics, 0
+> `warning:` lines**, with the one `gofmt` hit being `internal/handlers/auth_login_error_classes_test.go`,
+> byte-identical to `origin/main` (sha256 prefix `5a13666173b66d68` both), i.e. pre-existing.
+> Mutation census for the new derivation: **11 probes, 0 survivors** — but seven killed by assertions and
+> four killed only by the compiler, which is not the same evidence. Each of those four orphaned a local
+> (`sr`, `w`, `in`, `reports` → `declared and not used`), so the mutant died before a single test ran. Re-
+> probed in non-degenerate form, keeping every local live so only a test can object: **4/4 killed by
+> assertions** (C3b credits an adapter for *having* `Settles`, C6b drops the two booleans from `wired`,
+> C7b makes the row and the function derive from different inputs, C9b publishes `reports_inputs` from the
+> settlement attestation). All three touched files were restored byte-identically and re-hashed after every
+> mutant (`198003d011cc7226` circuit_coverage, `6e3ed484b414d7dc` handler, `55bd244d0fa4ef00` paper/venue —
+> the last unchanged since the commit-7 census, which is itself the cross-check that the census did not
+> leak). A count of "killed" that mixes those two kinds overstates the suite: report the split.
+>
+> Second trap from the same slice: the paper-venue importer count moved **1→2** with no production caller
+> appearing, because the new importer is a *test* file. So an importer claim has to name its layer or it
+> reads as "someone wired it" — the production counts for `paper` are still zero, and that is the sentence
+> §8 of the runbook is about.
+
 > Key invariants proven here (keep green): `committee` veto-absolute + malformed-abstains;
 > `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit — now including that the
 > VOL_SPIKE breaker sits strictly inside the band `regime` leaves tradeable (a threshold at or above
@@ -188,7 +211,14 @@ fills — only `NoopAdapter` is wired to anything a request can reach. Both flag
 > rule that makes adding the mask safe: a non-zero input always counts as measured, so coverage can
 > only ever reveal a gap and never hide a trip. `TestBreakerCoverageDoesNotVeto` keeps the report a
 > report; `TestAdminBreakerCoverageAgreesWithTheDeployedEvaluation` fails the day the console and a
-> live evaluation disagree.
+> live evaluation disagree. The console half of that disagreement is now impossible by construction
+> rather than by convention: `breakerUnmeasured` and `breakerCoverageRow` take the adapter as an
+> argument and call one `creditedInputs`, and `TestCoverageRowAndFunctionAgreeForEveryAdapter` walks
+> seven adapter shapes asserting the two surfaces say the same codes **and** that a gap moved only when
+> the adapter both reported inputs and attested settlement — the iff, not either half alone. The
+> adapter-layer counterpart to the non-zero rule above is the credit rule: `risk.SeriesOnly` is unioned
+> in *after* the adapter's report, so a wired adapter can only add coverage, and an adapter that cannot
+> answer is reported (`wired: {venue, settles, reports_inputs}`) rather than guessed away.
 > Counts above are top-level `func Test` declarations; the suite that actually ran at 2026-12-19
 > 20:11Z was **428 top-level tests + 104 subtests, 0 failures, 0 skips, 16 packages `ok`** under
 > `go test -v ./internal/trading/... ./internal/handlers/ -count=1 -p 1` against the local stack.

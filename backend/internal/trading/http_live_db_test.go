@@ -674,6 +674,20 @@ func wantBreakerCoverage(t *testing.T, body map[string]any, where string) {
 			t.Errorf("%s: %s not reported unmeasured, though this build has no fills and no point-in-time feed: %v", where, want, un)
 		}
 	}
+	// And the row must say which object it derived all of that from. Before the adapter was wired into
+	// the projection this list came from a constant, so "the census has a source" was a claim about a
+	// comment; these fields make it a claim about the response, and they fail if the deployed path ever
+	// reports coverage it cannot defend — a wired venue that settles money must be visible here.
+	wired, _ := cov["wired"].(map[string]any)
+	if wired == nil {
+		t.Fatalf("%s: breaker_coverage carries no `wired` block: %v", where, cov)
+	}
+	if wired["venue"] != "noop" {
+		t.Errorf("%s: census derived from venue=%v, want the reject-all noop adapter that Register wires", where, wired["venue"])
+	}
+	if wired["settles"] != false || wired["reports_inputs"] != false {
+		t.Errorf("%s: wired=%v, want settles:false reports_inputs:false — the shipped adapter neither moves money nor claims to have measured anything", where, wired)
+	}
 }
 
 // The sentinel must be legible from the wire, not only in the process log: an operator
