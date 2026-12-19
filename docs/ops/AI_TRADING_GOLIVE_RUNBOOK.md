@@ -136,8 +136,10 @@ verdict passing, `track_record_days ≥ 90`, Risk sign-off obtained, legal sign-
 risk/committee-gated on every trade.
 
 **HALT / DE-RISK** (`trading.promotion.halt`) — any admin with the halt permission can drop a
-strategy to a lower rung (with a reason) or straight to `HALTED` at any time. Automatic on a
-circuit trip (record via Readiness `circuit_tripped=true`, which blocks all promotion).
+strategy to a lower rung (with a reason) or straight to `HALTED` at any time. A breaker trip is
+visible on the decision surface (`/trading/evaluate` → `circuit_tripped` + `circuit` codes) but
+does **not** move the ladder by itself — record `circuit_tripped=true` via Readiness to block all
+promotion (§9.2 explains why that stays human).
 `HALTED` re-enters only at `PAPER` — a halted strategy must re-prove the whole ladder.
 
 Every transition writes an immutable `trading_promotion_events` row (maker, checker, sign-off
@@ -221,10 +223,15 @@ From fastest/narrowest to broadest:
 1. **Per-strategy halt** — `POST /admin/trading/promotions/{id}/halt` (or the console "Halt"
    button), `trading.promotion.halt`. Drops the strategy to `HALTED`; it can no longer be
    evaluated. Reason mandatory, audited.
-2. **Circuit breaker (automatic)** — stale data, price anomaly, abnormal loss rate/slippage,
-   or vol spike trips `quant/risk` breakers, which force the risk `Screen` to veto and (once
-   §8 exists) abort transmission. Record `circuit_tripped=true` via Readiness to freeze all
-   promotion.
+2. **Circuit breaker (automatic in the engine, manual in the ladder)** — stale data, price
+   anomaly, abnormal loss rate/slippage, or vol spike trips `quant/risk` breakers, which force
+   the risk `Screen` to veto and (once §8 exists) abort transmission. `/trading/evaluate`
+   reports the answer as `circuit_tripped:true` plus `circuit:["VOL_SPIKE", …]` — codes only,
+   never the thresholds, so a member can be told *that* the tape was stopped without being able
+   to map the risk policy. **Halting the promotion ladder is still a human step:** set
+   `circuit_tripped=true` via Readiness (admin-only, audited). That asymmetry is deliberate —
+   `/evaluate` is callable by any Module-KYC member with market data they supply themselves, so
+   deriving ladder state from it would let one caller freeze a strategy's promotions.
 3. **Venue kill switch** (future, §8) — stops all transmission to a venue while leaving the
    rest of the platform up.
 4. **Flag off** — `FEATURE_AI_TRADING_ENABLED=false` (decision surface dark) or
@@ -245,9 +252,12 @@ Watch continuously once `FEATURE_TRADING_ENABLED` is on:
 - **Promotion events** — every `trading_promotion_events` insert; alert on any `→ live`, any
   `halt`, and any promotion where maker/checker look automated.
 - **KYC bypass register** — every bypass; alert on volume spikes.
-- **Circuit trips & vetoes** — rate of hard vetoes / circuit trips per strategy.
+- **Circuit trips & vetoes** — rate of hard vetoes / circuit trips per strategy. The codes are
+  on the wire (`/trading/evaluate` → `circuit: ["VOL_SPIKE", …]`), so this is countable, not a
+  guess; the thresholds themselves are deliberately absent from every member-facing body.
 - **Decision pipeline** — `/trading/evaluate` outcomes distribution (approved vs. blocked and
-  why); a sudden shift is a signal.
+  why, split by `circuit_tripped` so a market event never reads as a strategy regression); a
+  sudden shift is a signal.
 - **Fees** — HWM performance-fee accruals reconcile to the ledger.
 
 ---
