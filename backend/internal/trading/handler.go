@@ -56,7 +56,7 @@ var errMap = httperr.New(http.StatusBadRequest,
 	// Tier-limit refusals: 403 — the same mapping the canonical transfer rail
 	// uses (E2E-FIN-046). An unwired/degraded gate is a dependency failure: 503.
 	httperr.R(http.StatusForbidden, tiers.ErrWalletDisabled, tiers.ErrDailyLimitExceeded),
-	httperr.R(http.StatusServiceUnavailable, wallet.ErrTierGateUnwired),
+	httperr.R(http.StatusServiceUnavailable, wallet.ErrTierGateUnwired, wallet.ErrFundHalted),
 	httperr.R(http.StatusPaymentRequired, wallet.ErrInsufficientCash),
 	httperr.R(http.StatusConflict, wallet.ErrInsufficientUnit, wallet.ErrIdemConflict, kyc.ErrInvalidTransition, kyc.ErrVersionConflict),
 	httperr.R(http.StatusAccepted, wallet.ErrDebitPending, wallet.ErrCreditPending),
@@ -73,6 +73,15 @@ func httpErr(c *gin.Context, err error) {
 		c.JSON(http.StatusForbidden, gin.H{keySuccess: false, keyError: httperr.Msg(c, http.StatusForbidden, err), keyCode: "MODULE_KYC_REQUIRED"})
 	case errors.Is(err, wallet.ErrDebitPending), errors.Is(err, wallet.ErrCreditPending):
 		c.JSON(http.StatusAccepted, gin.H{keySuccess: false, keyError: httperr.Msg(c, http.StatusAccepted, err), "retryable": true})
+	case errors.Is(err, wallet.ErrFundHalted):
+		// The integrity sentinel closed the fund. The STATUS is declared once, in errMap,
+		// and read back here — a duplicated literal would let the two drift apart, and the
+		// mutation census showed that a literal makes the errMap entry unobservable. This
+		// case exists only for the envelope fields the mapper cannot express (code,
+		// retryable). The scan's own reason, which counts the fund's damage, stays on the
+		// ADMIN surface: httperr sanitizes 5xx bodies, so a member gets the generic copy.
+		status := errMap.Code(err)
+		c.JSON(status, gin.H{keySuccess: false, keyError: httperr.Msg(c, status, err), keyCode: "FUND_HALTED", "retryable": true})
 	case errors.Is(err, promotion.ErrDenied):
 		// A ladder gate rejection (illegal transition / unmet evidence) — the
 		// request was well-formed but the promotion is not permitted.
@@ -92,6 +101,34 @@ func (h *Handler) KycStatus(c *gin.Context) {
 	}
 	access, _ := h.kyc.HasTradingAccess(c.Request.Context(), ginutil.UserID(c))
 	c.JSON(http.StatusOK, gin.H{keySuccess: true, keyStatus: rec.Status, "has_access": access, "bypass_expires_at": rec.BypassExpiresAt})
+}
+
+// AdminFundHealth reports the integrity sentinel's last verdict. Three states must be
+// distinguishable from the wire, because they call for three different actions:
+// has_verdict=false (nobody has swept — a wiring or boot problem), halted=false
+// (clean), halted=true with a reason (the fund is closed to new deposits and an operator
+// must reconcile it). The counts are admin-only: the member-facing refusal is sanitized.
+func (h *Handler) AdminFundHealth(c *gin.Context) {
+	hh, ok := h.wal.FundStatus()
+	c.JSON(http.StatusOK, gin.H{
+		keySuccess:    true,
+		"has_verdict": ok,
+		"halted":      ok && !hh.OK,
+		"reason":      hh.Reason,
+		"swept_at":    hh.SweptAt,
+		"snapshot_error": func() string {
+			if hh.SnapshotErr == nil {
+				return ""
+			}
+			return hh.SnapshotErr.Error()
+		}(),
+		"unit_drift":          hh.Pairing.UnitDrift,
+		"aum_drift_kobo":      hh.Pairing.AUMDriftKobo,
+		"mints_unbacked":      hh.Pairing.MintsUnbacked,
+		"unposted_obligation": hh.Pairing.UnpostedObligations,
+		"orphan_legs":         hh.Pairing.OrphanLegs,
+		"orphan_kobo":         hh.Pairing.OrphanKobo,
+	})
 }
 
 func (h *Handler) KycSubmit(c *gin.Context) {
@@ -267,6 +304,7 @@ func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.
 	member.POST("/wallet/redeem", h.Redeem)       // Idempotency-Key
 
 	admin.GET("/kyc/queue", rp(kyc.PermReview), h.AdminQueue)
+	admin.GET("/fund/health", rp(kyc.PermAuditRead), h.AdminFundHealth)
 	admin.GET("/kyc/bypass-register", rp(kyc.PermAuditRead), h.AdminBypassRegister)
 	admin.GET("/kyc/:id", rp(kyc.PermReview), h.AdminCase)
 	admin.POST("/kyc/:id/review", rp(kyc.PermReview), h.AdminReview)
