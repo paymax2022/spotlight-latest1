@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/tiers"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,7 +28,16 @@ type Service struct {
 	feeBps    int64
 	hurdleBps int64
 	tiers     walletDebitLimiter
+	// now is the fund sweep's instant (indirected so the scan floor and the NAV
+	// idempotency key are testable without sleeping). nil falls back to time.Now.
+	now timeNow
+	// healthMu guards the sentinel's last verdict, which Subscribe reads on every call.
+	healthMu sync.RWMutex
+	health   *FundHealth
 }
+
+// timeNow is the clock seam.
+type timeNow func() time.Time
 
 // AccessGate is the Module-KYC access check (§16B.1). Deposits are refused unless
 // the user has trading access. Injected so this package doesn't depend on the kyc
@@ -55,7 +65,7 @@ type walletDebitLimiter interface {
 // social.NewService. A nil pool leaves the gate nil, and the subscribe debit
 // then fails closed via ErrTierGateUnwired.
 func NewService(pool *pgxpool.Pool, led *ledger.Service, gate AccessGate, feeBps, hurdleBps int64) *Service {
-	s := &Service{pool: pool, repo: NewRepository(pool), led: led, gate: gate, feeBps: feeBps, hurdleBps: hurdleBps}
+	s := &Service{pool: pool, repo: NewRepository(pool), led: led, gate: gate, feeBps: feeBps, hurdleBps: hurdleBps, now: time.Now}
 	if pool != nil {
 		s.tiers = tiers.NewService(pool)
 	}
@@ -136,6 +146,15 @@ func (s *Service) Subscribe(ctx context.Context, userID, idemKey string, cashKob
 	}
 	if cashKobo <= 0 {
 		return nil, ErrBadAmount
+	}
+	// Fund integrity (sentinel.go): while the last sweep reports drift, NEW cash is
+	// refused. This sits before the access gate and before any ledger call, so a halted
+	// fund reserves nothing and moves nothing — a refusal that left a reservation behind
+	// would mint units the moment the fund reopened. Redeem is deliberately NOT gated:
+	// the fund's integrity is the platform's problem, and freezing payouts would trap a
+	// member's own money behind it.
+	if h, halted := s.halted(); halted {
+		return nil, fmt.Errorf("%w: %s", ErrFundHalted, h.Reason)
 	}
 	// Access gate (fail-closed): a nil gate or no access blocks the deposit.
 	if s.gate == nil {

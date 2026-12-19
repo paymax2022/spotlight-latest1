@@ -495,3 +495,99 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 		t.Fatalf("halt stage = %v", m)
 	}
 }
+
+// The sentinel must be legible from the wire, not only in the process log: an operator
+// needs to tell "clean", "halted, and why", and "nobody has swept yet" apart, and a
+// deposit refused by the halt must read as a retryable 503 with a code, never as a 400.
+func TestLiveDB_TradingHTTP_FundHealthAndHalt(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("no TEST_DATABASE_URL — skipping trading HTTP fund-health e2e")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	led := ledger.NewService(ledger.NewRepository(pool), (*goredis.Client)(nil))
+	member := uuid.NewString()
+	admin := uuid.NewString()
+	for _, u := range []string{member, admin} {
+		if _, err := pool.Exec(ctx, `INSERT INTO auth.users (id, email) VALUES ($1,$2) ON CONFLICT DO NOTHING`, u, u+"@seed.test"); err != nil {
+			t.Fatalf("seed user: %v", err)
+		}
+	}
+	testsupport.CleanupUsers(t, pool, member, admin)
+	testsupport.SetKycTier(t, ctx, pool, member, testsupport.KycTierUnlimited)
+	floor := time.Now()
+	resetTradingFund(t, ctx, pool, led)
+	t.Cleanup(func() { resetTradingFund(t, ctx, pool, led) })
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	memberG := r.Group("/api/v1/trading")
+	memberG.Use(injectUser(member))
+	adminG := r.Group("/api/v1/admin/trading")
+	adminG.Use(injectUser(admin, "super-admin"))
+	walSvc, _ := Register(memberG, adminG, pool, denyRBAC{}, led, 2000, 0, true)
+	if walSvc == nil {
+		t.Fatalf("Register returned no wallet service — nothing to sweep")
+	}
+
+	// Before any sweep: reachable, and explicitly NOT a clean bill of health.
+	m := wantStatus(t, do(t, r, http.MethodGet, "/api/v1/admin/trading/fund/health", "", ""), 200, "fund health before any sweep")
+	if m["halted"] != false || m["has_verdict"] != false {
+		t.Fatalf("un-swept fund health = %v, want halted=false has_verdict=false", m)
+	}
+
+	// A settled subscribe with no cash leg: the phantom mint the pairing axis exists to
+	// see. units_delta stays 0 so only the money axis can fire (same construction as the
+	// wallet suite's insertOrder).
+	key := "http-halt:" + uuid.NewString()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO public.trading_fund_orders
+			(user_id,kind,cash_kobo,units_delta,nav_per_unit_kobo,ledger_ref,idempotency_key,settled)
+		VALUES ($1,'subscribe',900000,0,10000000,$2,$3,true)`, member, "trading:subscribe:"+key, key); err != nil {
+		t.Fatalf("insert torn subscribe: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM public.trading_fund_orders WHERE idempotency_key=$1`, key)
+	})
+	if h := walSvc.RunFundSweep(ctx, floor); h.OK {
+		t.Fatalf("the sweep reported a torn fund healthy: %+v", h)
+	}
+
+	m = wantStatus(t, do(t, r, http.MethodGet, "/api/v1/admin/trading/fund/health", "", ""), 200, "halted fund health")
+	if m["halted"] != true || m["has_verdict"] != true {
+		t.Fatalf("halted fund health = %v", m)
+	}
+	if reason, _ := m["reason"].(string); !strings.Contains(reason, "unbacked mints=1") {
+		t.Fatalf("health reason = %q, want the unbacked-mint count", reason)
+	}
+	// The wire refusal: 503 + a code the clients can branch on. The scan's REASON is
+	// deliberately NOT disclosed to a member — httperr sanitizes every 5xx body to a
+	// generic string, and the counts describing the fund's damage are exactly the kind of
+	// internal detail that belongs on the admin surface instead. The assertion is paired:
+	// the same string must appear for an admin above and must NOT appear here.
+	m = wantStatus(t, do(t, r, http.MethodPost, "/api/v1/trading/wallet/subscribe", `{"amount_kobo":500000}`, "halted:"+uuid.NewString()), 503, "subscribe on a halted fund")
+	if m["code"] != "FUND_HALTED" {
+		t.Fatalf("halt response = %v, want code FUND_HALTED", m)
+	}
+	if m["retryable"] != true {
+		t.Errorf("halt response = %v, want retryable=true so the client can back off instead of failing the deposit", m)
+	}
+	if errMsg, _ := m["error"].(string); errMsg == "" {
+		t.Errorf("halt response carried no error message at all: %v", m)
+	} else if strings.Contains(errMsg, "unbacked mints") {
+		t.Errorf("member-facing halt body leaked the scan detail: %q", errMsg)
+	}
+	// Nothing was reserved by the refusal.
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.trading_fund_orders WHERE idempotency_key LIKE 'halted:%'`).Scan(&n); err != nil {
+		t.Fatalf("count reserved orders: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("the refused subscribe left %d order row(s) behind", n)
+	}
+}
