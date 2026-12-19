@@ -110,6 +110,22 @@ var overviewSpecs = []moduleSpec{
 		Volume: "Approved", VolSQL: `SELECT count(*) FROM public.trading_kyc WHERE status='APPROVED'`,
 		Attn: "Awaiting review", AttnSQL: `SELECT count(*) FROM public.trading_kyc WHERE status IN ('SUBMITTED','UNDER_REVIEW')`,
 		AttnHref: "/admin/trading/kyc", Severity: "critical"},
+	// The AI-trading fund's integrity sentinel. TWO rows for one table on purpose: "the fund
+	// is closed to new deposits" and "nothing is still watching the fund" are different
+	// incidents with different fixes, and one row would let a ticker that stopped read as a
+	// healthy fund. Both read the durable singleton the sentinel writes — not one process's
+	// memory — so neither signal disappears when the pod that learned it restarts.
+	{Key: "trading-fund-halt", Label: "Trading fund halted", Group: "Money", Href: "/admin/trading/fund",
+		Volume: "Open to deposits", VolSQL: `SELECT count(*) FROM public.trading_fund_health WHERE state='clean'`,
+		Attn: "Fund closed by the integrity sentinel", AttnSQL: `SELECT count(*) FROM public.trading_fund_health WHERE state='halted'`,
+		AttnHref: "/admin/trading/fund", Severity: "critical"},
+	// The sentinel sweeps hourly, so anything past three hours is a stopped runner rather than
+	// a slow one. The EXISTS keeps a deployment where the trading module was never used from
+	// carrying a permanent warn tile: no orders means no member money to watch.
+	{Key: "trading-sentinel", Label: "Fund integrity scan", Group: "Money", Href: "/admin/trading/fund",
+		Volume: "Sentinel has reported", VolSQL: `SELECT count(*) FROM public.trading_fund_health WHERE state IN ('clean','halted')`,
+		Attn: "No sweep in 3 hours", AttnSQL: `SELECT count(*) FROM public.trading_fund_health WHERE swept_at < now() - interval '3 hours' AND EXISTS (SELECT 1 FROM public.trading_fund_orders)`,
+		AttnHref: "/admin/trading/fund", Severity: "warn"},
 	{Key: "adjustments", Label: "Wallet adjustments", Group: "Money", Href: "/admin/payments-finance/adjustments",
 		Volume: "Executed", VolSQL: `SELECT count(*) FROM public.admin_adjustments WHERE status='executed'`,
 		Attn: "Awaiting a second approver", AttnSQL: `SELECT count(*) FROM public.admin_adjustments WHERE status='pending_approval'`,

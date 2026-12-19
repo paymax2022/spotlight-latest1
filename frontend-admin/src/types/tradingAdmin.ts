@@ -53,6 +53,38 @@ export interface TradingBypassEntry {
   active: boolean;
 }
 
+/**
+ * GET /api/v1/admin/trading/fund/health — the integrity sentinel's last verdict
+ * (backend/internal/trading/wallet/sentinel.go, mirrored in
+ * public.trading_fund_health).
+ *
+ * has_verdict is NOT redundant with halted: "nobody has swept" and "the last sweep was
+ * clean" are different answers that call for different actions, and the handler's zero
+ * FundHealth would otherwise serialize as a clean-looking object. Swept-at is therefore
+ * only meaningful when has_verdict is true — the no-verdict payload carries Go's zero
+ * time, which must never be rendered as a date.
+ *
+ * unit_drift, aum_drift_kobo and orphan_kobo are SIGNED: the sign names the short side.
+ * The other three are counts of pairings, so they are non-negative.
+ */
+export interface TradingFundHealth {
+  success: boolean;
+  has_verdict: boolean;
+  halted: boolean;
+  /** The sentinel's own triage string — every failed axis, with its counts. */
+  reason: string;
+  swept_at: string;
+  /** A NAV-history write failure. Bookkeeping; it does NOT halt the fund. */
+  snapshot_error: string;
+  unit_drift: number;
+  aum_drift_kobo: number;
+  mints_unbacked: number;
+  /** Singular on the wire: it mirrors the handler's one-field response key. */
+  unposted_obligation: number;
+  orphan_legs: number;
+  orphan_kobo: number;
+}
+
 // Wire-shape note: the Go promotion handlers serialize their structs WITHOUT json
 // tags, so the API returns PascalCase field names (StrategyID, Stage, …). These
 // types match that wire shape so the live fetch path needs no mapping.

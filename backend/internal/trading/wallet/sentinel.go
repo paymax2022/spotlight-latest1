@@ -14,7 +14,11 @@ package wallet
 //     Redeem stays open — the fund's integrity is the platform's problem, and freezing
 //     payouts would trap a member's own money behind it;
 //   - a clean sweep releases the halt by itself. Nothing is one-way: the moment the
-//     missing leg is posted, deposits resume on the next pass.
+//     missing leg is posted, deposits resume on the next pass;
+//   - every verdict is ALSO written to public.trading_fund_health, because the in-memory
+//     copy dies with the process and cannot be read by an operator or by the Operations
+//     console. The write is an echo, never a gate: a database that cannot store the verdict
+//     must not reopen a torn fund.
 //
 // The scan window is floored at the PREVIOUS SWEEP'S START, never its end. ledger_entries
 // is append-only here (the no_update_delete / no_truncate triggers raise 23001), so drift
@@ -52,6 +56,28 @@ const (
 	// fundSweepTimeout bounds one pass, so a stalled database cannot pin the goroutine and
 	// silently stop every later sweep.
 	fundSweepTimeout = 5 * time.Minute
+
+	// fundHealthWriteTimeout bounds only the durable echo of a verdict. It is short because
+	// the write is not the point of the sweep — losing the row is a dashboard gap, and the
+	// next pass rewrites it. Without a bound, one stalled write would hold the sweep goroutine
+	// and silently stop every later pass: the failure this sentinel exists to catch.
+	//
+	// A const on purpose. The budget a test shortens lives on the Service
+	// (withFundHealthBudget), so rewriting the shared value is not even possible: a test that
+	// overrode THIS would prove only that its own number is honoured, and a constant quietly
+	// widened to "forever" would sail through it.
+	fundHealthWriteTimeout = 10 * time.Second
+)
+
+// The stored vocabulary of public.trading_fund_health (migration
+// 20272700000000_trading_fund_health.sql). FundStateNeverSwept is written ONLY by that
+// migration's seed row: a sweep that ran has always looked at something, so no Go path
+// produces it. Keeping it here (rather than inline in the SQL) is what lets the operations
+// registry and this module agree on what the three states mean.
+const (
+	FundStateClean      = "clean"
+	FundStateHalted     = "halted"
+	FundStateNeverSwept = "never_swept"
 )
 
 // ErrFundHalted is returned when the fund's last sentinel verdict is drift. It carries the
@@ -134,13 +160,53 @@ func fundDriftReason(r ReconcileResult) string {
 	return "fund integrity: " + strings.Join(axes, "; ")
 }
 
-// recordHealth stores a verdict and announces it. Logging happens here rather than at the
+// fundHealthState maps a verdict onto the stored vocabulary.
+func fundHealthState(h FundHealth) string {
+	if h.OK {
+		return FundStateClean
+	}
+	return FundStateHalted
+}
+
+// fundHealthWriter is the durable half of the verdict. *Repository satisfies it; a Service
+// with no usable database leaves it nil, and then the sentinel behaves exactly as it did
+// before this table existed.
+type fundHealthWriter interface {
+	StoreFundHealth(ctx context.Context, h FundHealth) error
+}
+
+// storeFundHealth writes the verdict on its own short budget, detached from the caller's
+// cancellation. That detachment is deliberate and load-bearing: the verdict most worth
+// storing is the one produced by a TIMED-OUT scan ("we could not look"), and by then the
+// sweep's context is already done. Writing on it would drop exactly the row an operator needs.
+func (s *Service) storeFundHealth(ctx context.Context, h FundHealth) error {
+	if s.store == nil {
+		return nil
+	}
+	budget := fundHealthWriteTimeout
+	if s.healthWriteBudget > 0 {
+		budget = s.healthWriteBudget
+	}
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
+	defer cancel()
+	return s.store.StoreFundHealth(wctx, h)
+}
+
+// recordHealth stores a verdict and announces it — in memory (which Subscribe enforces with)
+// and durably (which the operations console reads). Logging happens here rather than at the
 // call site so every path that changes the fund's state — the ticker, an operator-triggered
-// sweep, a test — says the same thing in the same shape.
-func (s *Service) recordHealth(h FundHealth) {
+// sweep, a test — says the same thing in the same shape. A failed durable write is reported
+// and NEVER changes the halt: the echo must not become the gate.
+func (s *Service) recordHealth(ctx context.Context, h FundHealth) {
 	s.healthMu.Lock()
 	s.health = &h
 	s.healthMu.Unlock()
+	// The budget comes from the Service, defaulting to fundHealthWriteTimeout, so a test can
+	// shorten the wait it measures. The package value is a const for exactly that reason: an
+	// override of the shared number would prove only that the test's own value is honoured.
+	if err := s.storeFundHealth(ctx, h); err != nil {
+		log.Printf("[trading] fund verdict NOT stored (this process still enforces it): %v", err)
+	}
 	if h.OK {
 		log.Printf("[trading] fund sweep ok at %s (unit drift=%d aum drift=%dkobo mints=%d obligations=%d orphans=%d)",
 			h.SweptAt.Format(time.RFC3339), h.Pairing.UnitDrift, h.Pairing.AUMDriftKobo,
@@ -166,7 +232,7 @@ func (s *Service) RunFundSweep(ctx context.Context, prevFloor time.Time) FundHea
 			return s.Reconcile(ctx, toleranceKobo, grace, since)
 		},
 	}, start, prevFloor, fundSweepGrace, fundSweepToleranceKobo)
-	s.recordHealth(h)
+	s.recordHealth(ctx, h)
 	return h
 }
 

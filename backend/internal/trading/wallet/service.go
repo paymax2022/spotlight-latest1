@@ -34,6 +34,12 @@ type Service struct {
 	// healthMu guards the sentinel's last verdict, which Subscribe reads on every call.
 	healthMu sync.RWMutex
 	health   *FundHealth
+	// store mirrors each verdict into public.trading_fund_health so the halt survives the
+	// process and reaches the operations console. Nil means "no database to echo to".
+	store fundHealthWriter
+	// healthWriteBudget overrides fundHealthWriteTimeout for tests only (see
+	// withFundHealthBudget). Zero means "use the production bound".
+	healthWriteBudget time.Duration
 }
 
 // timeNow is the clock seam.
@@ -68,7 +74,32 @@ func NewService(pool *pgxpool.Pool, led *ledger.Service, gate AccessGate, feeBps
 	s := &Service{pool: pool, repo: NewRepository(pool), led: led, gate: gate, feeBps: feeBps, hurdleBps: hurdleBps, now: time.Now}
 	if pool != nil {
 		s.tiers = tiers.NewService(pool)
+		// NewRepository hands back a struct even for a nil pool, so the durable echo is
+		// bound here rather than by a nil check on s.repo: an unwired service must stay
+		// exactly as inert as it was before this table existed.
+		s.store = s.repo
 	}
+	return s
+}
+
+// withHealthWriter overrides the durable echo (in-package tests). A nil argument is ignored,
+// mirroring WithTiers: an unwired injection can never strip a wired control.
+func (s *Service) withHealthWriter(w fundHealthWriter) *Service {
+	if w != nil {
+		s.store = w
+	}
+	return s
+}
+
+// withFundHealthBudget shortens the durable echo's bound for a test (in-package only).
+//
+// It exists so the budget can be MEASURED without touching fundHealthWriteTimeout — which is
+// why that constant is a const: a test that rewrote the shared value would prove only that
+// its own number is honoured, and a bound quietly widened to "forever" would pass it. Zero
+// here keeps the real production bound, which is the case
+// TestDurableWriteAppliesTheProductionBudget measures.
+func (s *Service) withFundHealthBudget(d time.Duration) *Service {
+	s.healthWriteBudget = d
 	return s
 }
 
