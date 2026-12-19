@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/tiers"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -520,10 +521,15 @@ func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
 	return out, nil
 }
 
-// Reconcile checks fund integrity: the unit projection and the ledger clearing
-// balance must each equal what the immutable order/fee journals imply. A torn
-// write shows up as drift and the caller HALTS the fund (§3.4/§7.7).
-func (s *Service) Reconcile(ctx context.Context, toleranceKobo int64) (ReconcileResult, error) {
+// Reconcile runs the fund-integrity scan: unit-projection consistency, the AUM/cash
+// axis, and the journal↔leg pairing. A torn write shows up as drift and the caller
+// HALTS the fund (§3.4/§7.7).
+//
+// grace is how long an unposted payout or fee leg may be in flight before it counts as
+// drift (the rail's own ErrCreditPending recovery is what grace tolerates); since floors
+// the pairing scan by created_at (zero = all history) and must sit BEFORE the previous
+// sweep ended, so a torn write cannot fall between two runs.
+func (s *Service) Reconcile(ctx context.Context, toleranceKobo int64, grace time.Duration, since time.Time) (ReconcileResult, error) {
 	clearingAcct, err := s.clearing(ctx)
 	if err != nil {
 		return ReconcileResult{}, err
@@ -540,14 +546,17 @@ func (s *Service) Reconcile(ctx context.Context, toleranceKobo int64) (Reconcile
 	if err != nil {
 		return ReconcileResult{}, err
 	}
-	// The active integrity guard is UNIT-projection consistency: summed per-user
-	// units MUST equal what the immutable order + fee journals imply — a torn
-	// write shows up here. The fund holds only cash, so AUM ≡ the clearing
-	// balance and the AUM check is tautological (clearingBal passed twice);
-	// jt.ExpectedClearingKobo is not the cash oracle because it excludes trading
-	// P&L. When position valuation lands this becomes a genuine cross-check.
-	_ = jt.ExpectedClearingKobo // reserved for the position-valuation phase
-	return Reconcile(sumUnits, jt.ExpectedUnits, clearingBal, clearingBal, toleranceKobo), nil
+	pairing, err := s.repo.JournalPairing(ctx, clearingAcct, grace, since)
+	if err != nil {
+		return ReconcileResult{}, err
+	}
+	// The AUM axis is deliberately still a self-comparison: with no venue positions the
+	// fund's mark-to-market AUM IS its clearing balance, so it reports drift only once
+	// positions exist and add to it. The live cash integrity control is the pairing
+	// axis, which needs no positions and no P&L assumption — it asks whether each
+	// journal has its leg and each leg its journal. jt.ExpectedClearingKobo stays
+	// reserved for the day a venue adapter makes AUM ≠ cash.
+	return Reconcile(sumUnits, jt.ExpectedUnits, clearingBal, clearingBal, toleranceKobo, pairing), nil
 }
 
 func max64(a, b int64) int64 {
