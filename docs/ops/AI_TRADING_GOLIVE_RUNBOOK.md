@@ -221,7 +221,8 @@ The one component that turns "Live eligibility" into execution. The **contract**
 exists in code and is tested — `internal/trading/venue` — but there is **no real venue
 implementation**, so nothing can transmit. Full spec: `AI_TRADING_VENUE_ADAPTER_SPEC.md`.
 
-**What exists (`internal/trading/venue`, 12 tests):**
+**What exists (`internal/trading/venue`, 6 test functions — measured 2026-12-19 with the recipe in
+`docs/qa/traceability-matrix.md`):**
 - `Adapter` interface — `Name/Enabled/WithdrawalsDisabled/Killed/Kill/Submit/Cancel/Reconcile`.
 - `Guard` — the pre-trade re-check run at the edge.
 - `Transmit` — the **one** safe entry point. Fail-closed checks IN ORDER: order well-formed →
@@ -249,6 +250,19 @@ by `Transmit`, verified in the adapter's own review):
 Until a real adapter exists, is reviewed, and is promoted, `NoopAdapter` remains the only one
 wired, `executed:false` is the only correct response from `/trading/evaluate`, and no go-live
 is possible.
+
+**Measured 2026-12-19 at `c80e037ad`, not merely asserted:** the package has no importer outside
+itself — 0 references to any `venue.<Exported>` identifier across all 2,685 Go files under
+`backend/` (re-check with
+`grep -rn '\bvenue\.[A-Z]' --include='*.go' backend/internal | grep -v 'backend/internal/trading/venue/'`,
+whose pattern fires on a control like `risk\.[A-Z]` → 13 importer files). So the stronger statement
+is true: no code path from an approved decision to a `Transmit` call exists in this build at all.
+`NoopAdapter` is not a net that a future caller could trip over — the bridge itself is missing
+(approved `pipeline.Order` → `venue.Order`, plus the `ClientOrderID` idempotency key and the
+fill/position records the four unmeasured breakers in §10 wait on). Building that bridge against a
+**paper** venue is the first rung of the §5 ladder and a precondition for any real adapter review;
+it must not be confused with one, because a paper adapter has no credentials to scope-check and
+therefore cannot be promoted past `paper` by construction.
 
 ---
 
