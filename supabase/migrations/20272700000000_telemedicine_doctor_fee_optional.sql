@@ -1,5 +1,5 @@
 -- Telemedicine doctor onboarding: consult_fee_kobo becomes OPTIONAL (E2E-HLT-007).
--- Relax-only — no DROP TABLE, no RENAME, no type narrowing, no data rewrite.
+-- Relax-only: SET DEFAULT, CHECK re-slot (IF EXISTS guarded). Additive-safe.
 --
 -- doctors.consult_fee_kobo came from the 2026-06-16 legacy schema as
 --   BIGINT NOT NULL CHECK (consult_fee_kobo >= 100)   -- with NO DEFAULT
