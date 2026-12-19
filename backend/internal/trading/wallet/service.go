@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/tiers"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -26,7 +28,22 @@ type Service struct {
 	feeBps    int64
 	hurdleBps int64
 	tiers     walletDebitLimiter
+	// now is the fund sweep's instant (indirected so the scan floor and the NAV
+	// idempotency key are testable without sleeping). nil falls back to time.Now.
+	now timeNow
+	// healthMu guards the sentinel's last verdict, which Subscribe reads on every call.
+	healthMu sync.RWMutex
+	health   *FundHealth
+	// store mirrors each verdict into public.trading_fund_health so the halt survives the
+	// process and reaches the operations console. Nil means "no database to echo to".
+	store fundHealthWriter
+	// healthWriteBudget overrides fundHealthWriteTimeout for tests only (see
+	// withFundHealthBudget). Zero means "use the production bound".
+	healthWriteBudget time.Duration
 }
+
+// timeNow is the clock seam.
+type timeNow func() time.Time
 
 // AccessGate is the Module-KYC access check (§16B.1). Deposits are refused unless
 // the user has trading access. Injected so this package doesn't depend on the kyc
@@ -54,10 +71,35 @@ type walletDebitLimiter interface {
 // social.NewService. A nil pool leaves the gate nil, and the subscribe debit
 // then fails closed via ErrTierGateUnwired.
 func NewService(pool *pgxpool.Pool, led *ledger.Service, gate AccessGate, feeBps, hurdleBps int64) *Service {
-	s := &Service{pool: pool, repo: NewRepository(pool), led: led, gate: gate, feeBps: feeBps, hurdleBps: hurdleBps}
+	s := &Service{pool: pool, repo: NewRepository(pool), led: led, gate: gate, feeBps: feeBps, hurdleBps: hurdleBps, now: time.Now}
 	if pool != nil {
 		s.tiers = tiers.NewService(pool)
+		// NewRepository hands back a struct even for a nil pool, so the durable echo is
+		// bound here rather than by a nil check on s.repo: an unwired service must stay
+		// exactly as inert as it was before this table existed.
+		s.store = s.repo
 	}
+	return s
+}
+
+// withHealthWriter overrides the durable echo (in-package tests). A nil argument is ignored,
+// mirroring WithTiers: an unwired injection can never strip a wired control.
+func (s *Service) withHealthWriter(w fundHealthWriter) *Service {
+	if w != nil {
+		s.store = w
+	}
+	return s
+}
+
+// withFundHealthBudget shortens the durable echo's bound for a test (in-package only).
+//
+// It exists so the budget can be MEASURED without touching fundHealthWriteTimeout — which is
+// why that constant is a const: a test that rewrote the shared value would prove only that
+// its own number is honoured, and a bound quietly widened to "forever" would pass it. Zero
+// here keeps the real production bound, which is the case
+// TestDurableWriteAppliesTheProductionBudget measures.
+func (s *Service) withFundHealthBudget(d time.Duration) *Service {
+	s.healthWriteBudget = d
 	return s
 }
 
@@ -135,6 +177,15 @@ func (s *Service) Subscribe(ctx context.Context, userID, idemKey string, cashKob
 	}
 	if cashKobo <= 0 {
 		return nil, ErrBadAmount
+	}
+	// Fund integrity (sentinel.go): while the last sweep reports drift, NEW cash is
+	// refused. This sits before the access gate and before any ledger call, so a halted
+	// fund reserves nothing and moves nothing — a refusal that left a reservation behind
+	// would mint units the moment the fund reopened. Redeem is deliberately NOT gated:
+	// the fund's integrity is the platform's problem, and freezing payouts would trap a
+	// member's own money behind it.
+	if h, halted := s.halted(); halted {
+		return nil, fmt.Errorf("%w: %s", ErrFundHalted, h.Reason)
 	}
 	// Access gate (fail-closed): a nil gate or no access blocks the deposit.
 	if s.gate == nil {
@@ -472,8 +523,8 @@ func (s *Service) SnapshotNAV(ctx context.Context, idem string) (navKobo, totalU
 	return nav, total, nil
 }
 
-// FundRiskState is the fund's own account of what it holds and what it held at its best,
-// in the units the risk engine works in (kobo).
+// FundRiskState is the fund's own account of what it holds, what it held at its best, and what it
+// has lost in each of the three money windows — in the units the risk engine works in (kobo).
 //
 // This exists because POST /trading/evaluate sized every order against a constant
 // paperEquityKobo instead of the fund. MaxPositionFracBps, MaxPositionKobo and the
@@ -484,7 +535,8 @@ type FundRiskState struct {
 	EquityKobo     int64 // cash the fund actually holds (the clearing balance)
 	PeakEquityKobo int64 // current units at the highest recorded NAV, never below EquityKobo
 	TotalUnits     int64
-	Observations   int // recorded NAV marks the peak was drawn from (0 = no history yet)
+	Observations   int         // recorded NAV marks the peak was drawn from (0 = no history yet)
+	Losses         LossWindows // the fund's own kobo over the three windows the limits are declared on
 }
 
 // HasCapital distinguishes "the fund holds nothing" from "the fund is at ₦X". A caller
@@ -497,6 +549,7 @@ func (f FundRiskState) HasCapital() bool { return f.TotalUnits > 0 && f.EquityKo
 // a read-only member route; an error means the fund state is unknown and the caller must
 // fail closed rather than fall back to a number it made up.
 func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
+	now := s.clock()
 	clearingAcct, err := s.clearing(ctx)
 	if err != nil {
 		return FundRiskState{}, err
@@ -510,6 +563,15 @@ func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
 		return FundRiskState{}, err
 	}
 	out := FundRiskState{EquityKobo: aumKobo, TotalUnits: totalUnits, Observations: marks}
+	// The money windows are measured from the same read as the equity above, so the balance they
+	// compare against is the balance this call just took. `since` is computed from the service clock
+	// for the same reason: the pure builder windowed at that instant must be handed marks filtered by
+	// that instant, not by the database's.
+	fundMarks, memberFlows, err := s.repo.FundLossInputs(ctx, now.Add(-(LossWindowMonth + LossWindowSlack)))
+	if err != nil {
+		return FundRiskState{}, err
+	}
+	out.Losses = LossWindowsFor(now, aumKobo, fundMarks, memberFlows)
 	// Peak is today's units valued at the best NAV ever recorded. Clamped up to equity so
 	// a fund at a new high reports a zero drawdown rather than a negative one — and so
 	// risk.CurrentDrawdownBps never sees PeakEquityKobo <= 0, which it reads as 100%.
@@ -520,10 +582,15 @@ func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
 	return out, nil
 }
 
-// Reconcile checks fund integrity: the unit projection and the ledger clearing
-// balance must each equal what the immutable order/fee journals imply. A torn
-// write shows up as drift and the caller HALTS the fund (§3.4/§7.7).
-func (s *Service) Reconcile(ctx context.Context, toleranceKobo int64) (ReconcileResult, error) {
+// Reconcile runs the fund-integrity scan: unit-projection consistency, the AUM/cash
+// axis, and the journal↔leg pairing. A torn write shows up as drift and the caller
+// HALTS the fund (§3.4/§7.7).
+//
+// grace is how long an unposted payout or fee leg may be in flight before it counts as
+// drift (the rail's own ErrCreditPending recovery is what grace tolerates); since floors
+// the pairing scan by created_at (zero = all history) and must sit BEFORE the previous
+// sweep ended, so a torn write cannot fall between two runs.
+func (s *Service) Reconcile(ctx context.Context, toleranceKobo int64, grace time.Duration, since time.Time) (ReconcileResult, error) {
 	clearingAcct, err := s.clearing(ctx)
 	if err != nil {
 		return ReconcileResult{}, err
@@ -540,14 +607,17 @@ func (s *Service) Reconcile(ctx context.Context, toleranceKobo int64) (Reconcile
 	if err != nil {
 		return ReconcileResult{}, err
 	}
-	// The active integrity guard is UNIT-projection consistency: summed per-user
-	// units MUST equal what the immutable order + fee journals imply — a torn
-	// write shows up here. The fund holds only cash, so AUM ≡ the clearing
-	// balance and the AUM check is tautological (clearingBal passed twice);
-	// jt.ExpectedClearingKobo is not the cash oracle because it excludes trading
-	// P&L. When position valuation lands this becomes a genuine cross-check.
-	_ = jt.ExpectedClearingKobo // reserved for the position-valuation phase
-	return Reconcile(sumUnits, jt.ExpectedUnits, clearingBal, clearingBal, toleranceKobo), nil
+	pairing, err := s.repo.JournalPairing(ctx, clearingAcct, grace, since)
+	if err != nil {
+		return ReconcileResult{}, err
+	}
+	// The AUM axis is deliberately still a self-comparison: with no venue positions the
+	// fund's mark-to-market AUM IS its clearing balance, so it reports drift only once
+	// positions exist and add to it. The live cash integrity control is the pairing
+	// axis, which needs no positions and no P&L assumption — it asks whether each
+	// journal has its leg and each leg its journal. jt.ExpectedClearingKobo stays
+	// reserved for the day a venue adapter makes AUM ≠ cash.
+	return Reconcile(sumUnits, jt.ExpectedUnits, clearingBal, clearingBal, toleranceKobo, pairing), nil
 }
 
 func max64(a, b int64) int64 {

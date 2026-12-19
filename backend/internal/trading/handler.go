@@ -12,6 +12,8 @@ import (
 	"spotlight/backend/internal/services"
 	"spotlight/backend/internal/trading/kyc"
 	"spotlight/backend/internal/trading/promotion"
+	"spotlight/backend/internal/trading/quant/risk"
+	"spotlight/backend/internal/trading/venue"
 	"spotlight/backend/internal/trading/wallet"
 	"strings"
 	"time"
@@ -44,10 +46,19 @@ type Handler struct {
 	kyc   *kyc.Service
 	wal   *wallet.Service
 	promo *promotion.Service
+
+	// venue is the adapter this build would transmit through, held so the breaker census can be a
+	// statement about the wiring rather than a copied constant. Register wires the reject-all
+	// NoopAdapter and nothing else: it is disabled, killed, and fills nothing, so naming it on the
+	// health row costs no coverage and buys an audit trail — the row now says which object it asked.
+	venue venue.Adapter
 }
 
-func NewHandler(k *kyc.Service, w *wallet.Service, p *promotion.Service) *Handler {
-	return &Handler{kyc: k, wal: w, promo: p}
+// NewHandler takes the venue adapter to report on. A nil adapter is kept as nil, not quietly
+// replaced: the census distinguishes "nothing is wired" from "a stand-in is wired", and installing a
+// default here would erase the first answer from the page.
+func NewHandler(k *kyc.Service, w *wallet.Service, p *promotion.Service, a venue.Adapter) *Handler {
+	return &Handler{kyc: k, wal: w, promo: p, venue: a}
 }
 
 // errMap maps typed service errors to status codes; unknown → 400.
@@ -56,7 +67,7 @@ var errMap = httperr.New(http.StatusBadRequest,
 	// Tier-limit refusals: 403 — the same mapping the canonical transfer rail
 	// uses (E2E-FIN-046). An unwired/degraded gate is a dependency failure: 503.
 	httperr.R(http.StatusForbidden, tiers.ErrWalletDisabled, tiers.ErrDailyLimitExceeded),
-	httperr.R(http.StatusServiceUnavailable, wallet.ErrTierGateUnwired),
+	httperr.R(http.StatusServiceUnavailable, wallet.ErrTierGateUnwired, wallet.ErrFundHalted),
 	httperr.R(http.StatusPaymentRequired, wallet.ErrInsufficientCash),
 	httperr.R(http.StatusConflict, wallet.ErrInsufficientUnit, wallet.ErrIdemConflict, kyc.ErrInvalidTransition, kyc.ErrVersionConflict),
 	httperr.R(http.StatusAccepted, wallet.ErrDebitPending, wallet.ErrCreditPending),
@@ -73,6 +84,15 @@ func httpErr(c *gin.Context, err error) {
 		c.JSON(http.StatusForbidden, gin.H{keySuccess: false, keyError: httperr.Msg(c, http.StatusForbidden, err), keyCode: "MODULE_KYC_REQUIRED"})
 	case errors.Is(err, wallet.ErrDebitPending), errors.Is(err, wallet.ErrCreditPending):
 		c.JSON(http.StatusAccepted, gin.H{keySuccess: false, keyError: httperr.Msg(c, http.StatusAccepted, err), "retryable": true})
+	case errors.Is(err, wallet.ErrFundHalted):
+		// The integrity sentinel closed the fund. The STATUS is declared once, in errMap,
+		// and read back here — a duplicated literal would let the two drift apart, and the
+		// mutation census showed that a literal makes the errMap entry unobservable. This
+		// case exists only for the envelope fields the mapper cannot express (code,
+		// retryable). The scan's own reason, which counts the fund's damage, stays on the
+		// ADMIN surface: httperr sanitizes 5xx bodies, so a member gets the generic copy.
+		status := errMap.Code(err)
+		c.JSON(status, gin.H{keySuccess: false, keyError: httperr.Msg(c, status, err), keyCode: "FUND_HALTED", "retryable": true})
 	case errors.Is(err, promotion.ErrDenied):
 		// A ladder gate rejection (illegal transition / unmet evidence) — the
 		// request was well-formed but the promotion is not permitted.
@@ -92,6 +112,90 @@ func (h *Handler) KycStatus(c *gin.Context) {
 	}
 	access, _ := h.kyc.HasTradingAccess(c.Request.Context(), ginutil.UserID(c))
 	c.JSON(http.StatusOK, gin.H{keySuccess: true, keyStatus: rec.Status, "has_access": access, "bypass_expires_at": rec.BypassExpiresAt})
+}
+
+// AdminFundHealth reports the integrity sentinel's last verdict. Three states must be
+// distinguishable from the wire, because they call for three different actions:
+// has_verdict=false (nobody has swept — a wiring or boot problem), halted=false
+// (clean), halted=true with a reason (the fund is closed to new deposits and an operator
+// must reconcile it). The counts are admin-only: the member-facing refusal is sanitized.
+func (h *Handler) AdminFundHealth(c *gin.Context) {
+	hh, ok := h.wal.FundStatus()
+	lim, _, circuit, _, _ := serverPolicy()
+	body := gin.H{
+		keySuccess:    true,
+		"has_verdict": ok,
+		"halted":      ok && !hh.OK,
+		"reason":      hh.Reason,
+		"swept_at":    hh.SweptAt,
+		"snapshot_error": func() string {
+			if hh.SnapshotErr == nil {
+				return ""
+			}
+			return hh.SnapshotErr.Error()
+		}(),
+		"unit_drift":          hh.Pairing.UnitDrift,
+		"aum_drift_kobo":      hh.Pairing.AUMDriftKobo,
+		"mints_unbacked":      hh.Pairing.MintsUnbacked,
+		"unposted_obligation": hh.Pairing.UnpostedObligations,
+		"orphan_legs":         hh.Pairing.OrphanLegs,
+		"orphan_kobo":         hh.Pairing.OrphanKobo,
+
+		// The three ABSOLUTE money limits, with the figures they are enforced against. This surface
+		// exists to answer "why is the fund not trading", and until the windows were derived from the
+		// fund's own books the honest answer for a halted fund could only ever be a candidate veto.
+		// Caps are policy, so they are rendered whether or not the measurement succeeded.
+		"money_limits_kobo": gin.H{
+			"day": lim.MaxDailyLossKobo, "week": lim.MaxWeeklyLossKobo, "month": lim.MaxMonthlyLossKobo,
+		},
+		// Which of those breakers can actually fire. Cap numbers without an input behind them are the
+		// same illusion this arc keeps closing, and the circuit table has the same shape: six declared,
+		// two observable. Rendered unconditionally, like the caps above, because it describes the policy
+		// rather than a measurement — a fund whose books cannot be read still has asleep guards.
+		"breaker_coverage": breakerCoverageRow(circuit, h.venue),
+	}
+	// FundRiskState is a LIVE read, unlike the cached verdict above: an operator looking at a money
+	// window needs the number the next evaluation will use, not the one from the last sweep. When it
+	// cannot be read the row says so and issues no verdict — the failure mode this whole arc is about
+	// is a zero standing in for an unknown, and a health endpoint that printed zeros here would be
+	// the last place that lie survived.
+	fs, err := h.wal.FundRiskState(c.Request.Context())
+	if err != nil {
+		body["loss_windows_available"] = false
+		body["loss_windows_error"] = err.Error()
+		body["money_breaches"] = risk.Codes(nil)
+		c.JSON(http.StatusOK, body)
+		return
+	}
+	body["loss_windows_available"] = true
+	body["loss_windows_error"] = ""
+	// Same projection the decision path uses, so the console and the gate cannot disagree about which
+	// caps the fund is over. Codes only for the badge; the figures are on the row itself, which is an
+	// audit-permission surface.
+	body["money_breaches"] = risk.Codes(risk.LossWindowBreaches(
+		risk.PortfolioState{}.WithRealizedLosses(fs.Losses.Day.LossKobo, fs.Losses.Week.LossKobo, fs.Losses.Month.LossKobo), lim))
+	body["loss_windows_unobserved"] = fs.Losses.WindowsUnobserved()
+	body["loss_windows"] = gin.H{
+		"day":   lossWindowRow(fs.Losses.Day),
+		"week":  lossWindowRow(fs.Losses.Week),
+		"month": lossWindowRow(fs.Losses.Month),
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+// lossWindowRow renders one measured window for the admin surface. Every field is disclosure, not
+// arithmetic: covered=false means the fund has no observation at or before the window's opening
+// instant, so the figure below is taken from the oldest mark it DOES have — a window that cannot see
+// its own start is not a clean window, and baseline_as_of plus marks are how a reader sees that.
+func lossWindowRow(w wallet.LossWindow) gin.H {
+	return gin.H{
+		"loss_kobo":      w.LossKobo,
+		"baseline_kobo":  w.BaselineKobo,
+		"baseline_as_of": w.BaselineAsOf.UTC().Format(time.RFC3339),
+		"net_flow_kobo":  w.NetFlowKobo,
+		"marks":          w.Marks,
+		"covered":        w.Covered,
+	}
 }
 
 func (h *Handler) KycSubmit(c *gin.Context) {
@@ -257,7 +361,7 @@ func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.
 	kycSvc := kyc.NewService(pool)
 	walSvc := wallet.NewService(pool, led, kycSvc, feeBps, hurdleBps) // kycSvc satisfies wallet.AccessGate
 	promoSvc := promotion.NewService(pool)
-	h := NewHandler(kycSvc, walSvc, promoSvc)
+	h := NewHandler(kycSvc, walSvc, promoSvc, venue.NewNoopAdapter("noop"))
 	rp := func(perm string) gin.HandlerFunc { return middleware.RequirePermission(rbac, perm) }
 
 	member.GET("/kyc/status", h.KycStatus)
@@ -267,6 +371,7 @@ func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.
 	member.POST("/wallet/redeem", h.Redeem)       // Idempotency-Key
 
 	admin.GET("/kyc/queue", rp(kyc.PermReview), h.AdminQueue)
+	admin.GET("/fund/health", rp(kyc.PermAuditRead), h.AdminFundHealth)
 	admin.GET("/kyc/bypass-register", rp(kyc.PermAuditRead), h.AdminBypassRegister)
 	admin.GET("/kyc/:id", rp(kyc.PermReview), h.AdminCase)
 	admin.POST("/kyc/:id/review", rp(kyc.PermReview), h.AdminReview)

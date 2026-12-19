@@ -2,6 +2,7 @@ import { apiRoot } from '@/config/env';
 import { resolveUseMock } from '@/config/useMock';
 import type {
   TradingKycRecord, TradingKycStatus, TradingKycEvent, TradingKycBypassRequest, TradingBypassEntry,
+  TradingFundHealth,
   StrategyPromotion, PromotionEvent, PromoteRequest, ReadinessRequest, DemoteRequest, TradingStage,
 } from '@/types/tradingAdmin';
 
@@ -71,6 +72,30 @@ const FIXTURE_EVENTS: Record<string, TradingKycEvent[]> = {
     { event_type: 'start_review', old_status: 'SUBMITTED', new_status: 'UNDER_REVIEW', actor_id: 'adm_rev', reason: null, created_at: iso(240) },
   ],
 };
+
+// The fund sentinel's last verdict, read live from the process that swept
+// (GET /api/v1/admin/trading/fund/health). This is a MONITOR, so fixture mode answers with
+// the PESSIMISTIC state — "no sweep has run" — rather than an invented all-clear. A dev
+// console that reported "clean" with no backend behind it is the exact lie the seeded
+// never_swept row exists to prevent; declining to show a healthy verdict is the honest
+// substitute for fabricating one.
+//
+// The money windows and the breaker census are absent here for the same reason, not by omission:
+// with no API behind it there is no live FundRiskState read to report and no wired adapter to
+// census, and the page has a distinct "this API does not report it" rendering for exactly that case.
+// Inventing caps or a coverage row would put a fabricated guard count on a risk screen.
+export async function getFundHealth(): Promise<TradingFundHealth> {
+  if (USE_FIXTURES) {
+    return delay({
+      success: true, has_verdict: false, halted: false, reason: '', swept_at: '0001-01-01T00:00:00Z',
+      snapshot_error: '', unit_drift: 0, aum_drift_kobo: 0, mints_unbacked: 0,
+      unposted_obligation: 0, orphan_legs: 0, orphan_kobo: 0,
+    });
+  }
+  const res = await fetch(`${tradingAdminBase()}/fund/health`, { cache: 'no-store', headers: authHeaders() });
+  if (!res.ok) throw new Error(await parseErr(res, 'Fund health fetch failed'));
+  return res.json();
+}
 
 export async function listReviewQueue(): Promise<TradingKycRecord[]> {
   if (USE_FIXTURES) return delay([...FIXTURE_QUEUE]);

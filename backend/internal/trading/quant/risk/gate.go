@@ -104,6 +104,14 @@ type CircuitInputs struct {
 	VolSpikeRatioBps    Bps  // current vol / baseline vol (10000 = 1.0x)
 	DataStale           bool // price/feature feed is stale or failed validation
 	PriceAnomaly        bool // a bad-print / sanity-check failure was seen
+
+	// Observed claims which of the numeric conditions above were actually measured, as a
+	// CircuitField mask. Its whole purpose is the zero/unknown distinction: a zero in an
+	// unobserved field is an absence of data, not a clean bill of health, and a caller that
+	// measured a real zero sets the bit to say so. EvalCircuitBreakers ignores it (a non-zero
+	// value trips with or without the mask — see circuit_coverage.go), and CircuitUnmeasured
+	// reads it.
+	Observed CircuitField
 }
 
 // CircuitConfig are the trip thresholds. A zero threshold disables that breaker
@@ -115,35 +123,27 @@ type CircuitConfig struct {
 	MaxVolSpikeBps       Bps
 }
 
-// EvalCircuitBreakers returns every tripped breaker for the given inputs. A
-// non-empty result means new trading in this scope must stop and defensive mode
-// engages. Data/price anomalies ALWAYS trip (fail-closed: never trade on suspect
-// data, §9).
-func EvalCircuitBreakers(in CircuitInputs, cfg CircuitConfig) []Breach {
-	var b []Breach
-	if in.DataStale {
-		b = append(b, Breach{Code: "DATA_STALE", Detail: "market data stale or failed validation"})
-	}
-	if in.PriceAnomaly {
-		b = append(b, Breach{Code: "PRICE_ANOMALY", Detail: "price sanity check failed (bad print / outlier)"})
-	}
-	if cfg.MaxConsecutiveLosses > 0 && in.ConsecutiveLosses >= cfg.MaxConsecutiveLosses {
-		b = append(b, breach("CONSECUTIVE_LOSSES", int64(in.ConsecutiveLosses), int64(cfg.MaxConsecutiveLosses)))
-	}
-	if cfg.MaxLossRateBps > 0 && in.RecentLossRateBps >= cfg.MaxLossRateBps {
-		b = append(b, breach("LOSS_RATE", int64(in.RecentLossRateBps), int64(cfg.MaxLossRateBps)))
-	}
-	if cfg.MaxSlippageBps > 0 && in.ObservedSlippageBps >= cfg.MaxSlippageBps {
-		b = append(b, breach("ABNORMAL_SLIPPAGE", int64(in.ObservedSlippageBps), int64(cfg.MaxSlippageBps)))
-	}
-	if cfg.MaxVolSpikeBps > 0 && in.VolSpikeRatioBps >= cfg.MaxVolSpikeBps {
-		b = append(b, breach("VOL_SPIKE", int64(in.VolSpikeRatioBps), int64(cfg.MaxVolSpikeBps)))
-	}
-	return b
-}
-
 // Tripped reports whether any breaker fired.
 func Tripped(breaches []Breach) bool { return len(breaches) > 0 }
+
+// Codes projects breaches to their stable machine codes, in trip order.
+//
+// It exists because Breach.Detail is specified to carry "the offending numbers", and on the
+// member plane those numbers are the server's own risk thresholds. Every outward-facing
+// projection of a trip goes through here so the code is what crosses the boundary and the
+// policy config never does.
+//
+// No deduplication: EvalCircuitBreakers appends at most one breach per distinct condition, and
+// each of its six codes is a different literal, so a duplicate cannot reach here. An empty
+// result returns an EMPTY SLICE rather than nil, because this projection is what a member-facing
+// JSON body carries — `null` makes every client null-check a field that always has an answer.
+func Codes(breaches []Breach) []string {
+	out := make([]string, 0, len(breaches))
+	for _, b := range breaches {
+		out = append(out, b.Code)
+	}
+	return out
+}
 
 // String renders a breach for logs / explanations.
 func (b Breach) String() string { return fmt.Sprintf("%s(%s)", b.Code, b.Detail) }
@@ -242,6 +242,28 @@ type TradeContext struct {
 // CheckLimits returns all violated hard limits for opening tc.Trade on top of st.
 // Empty slice == cleared. The proposed trade's notional is included in the
 // forward-looking exposure/leverage/position-count checks.
+// LossWindowBreaches answers the portfolio-only half of the limit set: the three ABSOLUTE money
+// windows. They are split out because they do not depend on the proposed trade at all — the fund is
+// either over its daily allowance or it is not — so the pipeline can say which limit stopped a trade
+// even when nothing was screened, exactly as it does for EvalCircuitBreakers.
+//
+// A loss arrives signed (negative = loss, 0 = none), which is why every comparison negates first: the
+// zero-that-means-unset convention is what made these checks decorative once already. A limit of 0
+// means the platform declared no such cap, per the style of every other gate above.
+func LossWindowBreaches(st PortfolioState, lim Limits) []Breach {
+	var b []Breach
+	if lim.MaxDailyLossKobo > 0 && -st.RealizedTodayKobo >= lim.MaxDailyLossKobo {
+		b = append(b, breach("MAX_DAILY_LOSS", -st.RealizedTodayKobo, lim.MaxDailyLossKobo))
+	}
+	if lim.MaxWeeklyLossKobo > 0 && -st.RealizedWeekKobo >= lim.MaxWeeklyLossKobo {
+		b = append(b, breach("MAX_WEEKLY_LOSS", -st.RealizedWeekKobo, lim.MaxWeeklyLossKobo))
+	}
+	if lim.MaxMonthlyLossKobo > 0 && -st.RealizedMonthKobo >= lim.MaxMonthlyLossKobo {
+		b = append(b, breach("MAX_MONTHLY_LOSS", -st.RealizedMonthKobo, lim.MaxMonthlyLossKobo))
+	}
+	return b
+}
+
 func CheckLimits(st PortfolioState, lim Limits, tc TradeContext) []Breach {
 	var b []Breach
 	t := tc.Trade
@@ -254,16 +276,8 @@ func CheckLimits(st PortfolioState, lim Limits, tc TradeContext) []Breach {
 		b = append(b, Breach{Code: "BAD_SIZE", Detail: "proposed notional is negative"})
 	}
 
-	// Realized loss windows (a loss is negative realized P&L).
-	if lim.MaxDailyLossKobo > 0 && -st.RealizedTodayKobo >= lim.MaxDailyLossKobo {
-		b = append(b, breach("MAX_DAILY_LOSS", -st.RealizedTodayKobo, lim.MaxDailyLossKobo))
-	}
-	if lim.MaxWeeklyLossKobo > 0 && -st.RealizedWeekKobo >= lim.MaxWeeklyLossKobo {
-		b = append(b, breach("MAX_WEEKLY_LOSS", -st.RealizedWeekKobo, lim.MaxWeeklyLossKobo))
-	}
-	if lim.MaxMonthlyLossKobo > 0 && -st.RealizedMonthKobo >= lim.MaxMonthlyLossKobo {
-		b = append(b, breach("MAX_MONTHLY_LOSS", -st.RealizedMonthKobo, lim.MaxMonthlyLossKobo))
-	}
+	// Realized loss windows, from the same function the pipeline reports at scope level.
+	b = append(b, LossWindowBreaches(st, lim)...)
 
 	// Drawdown.
 	if lim.MaxDrawdownBps > 0 {

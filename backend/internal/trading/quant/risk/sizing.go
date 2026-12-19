@@ -193,6 +193,18 @@ type PortfolioState struct {
 	OpenPositionCount int
 }
 
+// WithRealizedLosses returns a copy of the state carrying the fund's measured money windows, in the
+// engine's sign convention (negative = loss). It exists so the code that DECIDES and the surface that
+// REPORTS project the fund's books through one call: an admin console that rebuilt PortfolioState its
+// own way could otherwise display a figure no gate ever compared, and a future fourth window would
+// have to be threaded through every construction site by hand.
+func (p PortfolioState) WithRealizedLosses(day, week, month int64) PortfolioState {
+	p.RealizedTodayKobo = day
+	p.RealizedWeekKobo = week
+	p.RealizedMonthKobo = month
+	return p
+}
+
 // Limits are the user- and platform-defined HARD limits (§8). Any breach BLOCKS
 // or unwinds — never a soft warning. A zero value on a limit means "unset / no
 // cap" EXCEPT where noted (min confidence, allowed assets, trading window are

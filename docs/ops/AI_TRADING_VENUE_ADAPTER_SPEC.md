@@ -1,10 +1,17 @@
 # AI Trading — Venue Adapter Interface Spec (§8)
 
 The venue adapter is the **only** component that turns "Live eligibility" (§12 ladder)
-into a real order. It does not exist in this codebase yet, by design. This spec is the
+into a real order. A *real* one does not exist in this codebase yet, by design. This spec is the
 contract a real adapter must satisfy, and it is **enforced in code** by
 `backend/internal/trading/venue` — the interface, a fail-closed `Transmit` envelope,
-and a reject-all `NoopAdapter` (the only adapter that ships, so nothing here can trade).
+and a reject-all `NoopAdapter` (the only adapter any deployed path can reach, so nothing here can
+trade). As of 2026-12-19 the tree holds a second adapter, `backend/internal/trading/paper`, plus the
+`backend/internal/trading/exec` bridge that carries an approved decision to `Transmit`: both exist to
+make this contract exercisable end to end, neither has a caller, and a paper adapter can never
+discharge the security review below, because it has no credentials to scope-check. What did change on
+2026-12-19 is that the package is no longer only spoken to by executors: `internal/trading` now holds
+an adapter and *asks* it the two questions in §3, so the adapter wired into `NewHandler` determines
+what the admin breaker-coverage row is allowed to claim (see §3 and runbook §10).
 
 > Build the real adapter as a **separate, security-reviewed module**. It must itself
 > climb the §12 promotion ladder (paper → shadow → canary → live) before full
@@ -77,6 +84,33 @@ adapter computes none of them.
 (`accepted`/`partially_filled`/`filled`/`rejected`/`canceled`), `FilledNotionalKobo`,
 `AvgPriceKobo`, `FeeKobo`.
 
+**Two optional answers, and what each one buys.** Neither is in the `Adapter` interface, because an
+adapter written before them must still render. `internal/trading/circuit_coverage.go` asks for each
+with a type assertion and publishes what it gets on the admin health row (`breaker_coverage.wired`):
+
+```go
+CircuitInputs() risk.CircuitInputs   // which breaker axes this adapter actually measured
+Settles() bool                       // do these fills move real money?
+```
+
+An adapter's inputs are credited to the breaker census **only when both answers are present and
+`Settles()` is true** — the `Observed` bitmask is not trusted on its own, because a §12 `PAPER`
+venue genuinely measures realised slippage and that number must not look like live protection to an
+operator. Two consequences a real adapter must live with:
+
+- **Silence is the safe reading, and it reads against you.** No `Settles` method means `false`, so the
+  gap list stays long. That is deliberate and it is the same polarity rule as `Transmit`'s scope check
+  (§4): the default must be the reading that keeps a gap open, since a false alarm costs an operator a
+  look and a false all-clear costs the fund its only halt.
+- **An adapter can only add coverage, never remove it.** `risk.SeriesOnly` (vol spike, price anomaly)
+  is unioned in as a floor after the adapter's report, because those two axes come from the pipeline's
+  own series. A `CircuitInputs()` that omits them cannot make a watched guard look asleep.
+
+Proven by `TestCoverageSimulatedFillsCloseNothing` (a filled paper venue closes nothing),
+`TestCoverageUnattestedSettlementClosesNothing` (an adapter that reports inputs but never attests
+settlement closes nothing — and the identical object with `Settles() == true` closes everything it
+named) and `TestCoverageAdapterCannotStealTheSeriesAxes`.
+
 ---
 
 ## 4. The safety envelope — `venue.Transmit`
@@ -140,6 +174,9 @@ per-venue once its adapter is at canary/live.
 ## 8. Acceptance criteria (before the adapter may carry real capital)
 
 - [ ] Implements `venue.Adapter`; driven exclusively through `venue.Transmit`.
+- [ ] Answers `CircuitInputs()` and `Settles()` truthfully, and after wiring the admin
+      `breaker_coverage` row is re-read: the gap list may shorten **only** because of axes this
+      adapter measured, and `wired` must show `settles:true` before any guard reads as live (§3).
 - [ ] `WithdrawalsDisabled()` verifies key scopes at the venue (proven in review).
 - [ ] Idempotency proven under retry/duplicate/concurrent submit.
 - [ ] Pre-trade `Guard` wired to live `risk.Screen` / `committee.Decide`.
@@ -148,6 +185,14 @@ per-venue once its adapter is at canary/live.
 - [ ] No secret in logs/telemetry (verified).
 - [ ] Security review passed; adapter promoted through the ladder to at least canary.
 - [ ] Go/No-Go sheet (runbook §13) signed.
+
+Three of these boxes now have an executable reference in-tree: `internal/trading/paper` demonstrates
+the idempotency and reconciliation shapes (one fill per `ClientOrderID`, a replay returning
+byte-identical fill bytes, `Reconcile` in submission order), `internal/trading/exec` demonstrates
+the "driven exclusively through `Transmit`" rule, and `internal/trading/circuit_coverage.go` now
+implements the coverage box's consumer — it asks the wired adapter both questions and credits its
+numbers only when the settlement attestation comes with them. The scope-verification, ledger-drift and security
+boxes cannot be borrowed from a paper adapter — it has no key to inspect and no money to reconcile.
 
 Until every box is checked, the adapter stays disabled and `NoopAdapter` remains the only
 one wired — so the platform continues to execute nothing.

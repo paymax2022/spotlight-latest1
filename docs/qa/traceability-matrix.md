@@ -91,30 +91,138 @@ Two automation statuses apply here, both stronger than `PARTIAL`:
 - **`LIVE-DB`** — unit-tested **plus** a gated live-DB integration test (`DATABASE_URL`),
   exercising persistence + separation-of-duties end to end against Postgres.
 
-**Nothing in this cluster can place a real order:** the only venue adapter is a reject-all
-`NoopAdapter`, and `/trading/evaluate` returns `executed:false`. Both flags default OFF
+**Nothing in this cluster can place a real order.** `/trading/evaluate` returns `executed:false`
+because no deployed route calls the bridge: `internal/trading/exec` has **0 importers** and
+`internal/trading/paper` has exactly **2, both test files** (`exec/wire_test.go` and
+`circuit_coverage_adapter_test.go`, which drives a filled paper venue through the admin projection). Of the two
+adapters now in the build — the reject-all `NoopAdapter` and the in-memory paper venue that actually
+fills — only `NoopAdapter` is wired to anything a request can reach. Both flags default OFF
 (`FEATURE_TRADING_ENABLED`, `FEATURE_AI_TRADING_ENABLED`).
 
 | Module | Package | Money | Go tests | FSM | Automation status |
 |---|---|---|---|---|---|
+| Evaluate surface (body guard, trading window, circuit + money limits and their wires, adapter-sourced breaker coverage) | `trading` | decision | 30 | – | LIVE-DB |
 | Module-KYC (access gate) | `trading/kyc` | access | 14 | Y | LIVE-DB |
-| Fund wallet (unitized NAV, HWM fees) | `trading/wallet` | **yes** | 27 | – | LIVE-DB |
-| Risk engine (size + hard veto) | `trading/quant/risk` | decision | 13 | – | AUTOMATED |
+| Fund wallet (unitized NAV, HWM fees, integrity scan + sentinel, loss windows) | `trading/wallet` | **yes** | 75 | – | LIVE-DB |
+| Risk engine (size + hard veto, breaker coverage) | `trading/quant/risk` | decision | 25 | – | AUTOMATED |
 | Regime detector | `trading/quant/regime` | decision | 5 | – | AUTOMATED |
 | Signals (rule-based candidates) | `trading/quant/signals` | decision | 6 | – | AUTOMATED |
 | Backtester (conservative costs) | `trading/quant/backtest` | decision | 6 | – | AUTOMATED |
 | Validation harness (deflated Sharpe) | `trading/quant/validate` | decision | 6 | – | AUTOMATED |
 | Committee consensus + schema boundary | `trading/quant/committee` | decision | 9 | – | AUTOMATED |
 | LLM reasoners + explanation narrator | `trading/quant/reasoner` | decision | 7 | – | AUTOMATED |
-| End-to-end decision pipeline | `trading/quant/pipeline` | decision | 4 | – | AUTOMATED |
+| End-to-end decision pipeline (incl. breaker coverage) | `trading/quant/pipeline` | decision | 25 | – | AUTOMATED |
 | §12 promotion ladder (pure FSM) | `trading/ladder` | gate | 9 | Y | AUTOMATED |
 | §12 promotion service (maker-checker) | `trading/promotion` | gate | 1 | Y | LIVE-DB |
 | Venue-adapter contract + envelope | `trading/venue` | exec-boundary | 6 | – | AUTOMATED |
+| Decision → transmit bridge (verbatim size/stop, refusal attribution, `Settles`) | `trading/exec` | exec-boundary | 14 | – | AUTOMATED |
+| Paper venue adapter (fills, no money, measured realised slippage) | `trading/paper` | **no** | 18 | – | AUTOMATED |
+
+> **How to re-measure the "Go tests" column** (dated 2026-12-19, because a table like this rots on
+> every merge; re-run in full for the money-windows slice, which moved `wallet` 67→75, `risk`
+> 13→18 and `pipeline` 15→21 and left every other row in this cluster correct). The breaker-coverage
+> slice, same day, moved `risk` 18→25 (seven axis-table tests), `pipeline` 21→25 (four wiring tests)
+> and `trading` 16→19 (three admin/handler pins); all fourteen rows were re-counted with the recipe
+> below and the other eleven came back unchanged. `risk` read 24 mid-slice and 25 at commit, and the
+> reason is worth keeping: the mutation census's first pass let three mutants survive. Two were holes
+> in assertions, closed by naming the exact four-code list on the flat series and by measuring a
+> sub-threshold case; the third is unreachable, and the new `risk` function — the exhaustive
+> trips-versus-gaps grid — is what proves it. Run this from
+> `backend/` for any row's package:
+>
+> ```sh
+> p=internal/trading/wallet
+> find "$p" -maxdepth 1 -name '*_test.go' -exec grep -c '^func Test' {} + | awk -F: '{s+=$NF} END{print s+0}'
+> ```
+>
+> The column had drifted badly before that was written — the wallet row read 27 with 67 functions on
+> disk, since three test-heavy slices landed without anyone re-reading this table. A stale count is
+> worse than no count: it reads as coverage.
+> The reverse caveat holds too: the `trading` row stayed **16** even though the money-windows slice
+> added +188/−2 lines to `http_live_db_test.go`, because those assertions extended two existing
+> `TestLiveDB_*` functions rather than declaring new ones. So a flat count here does not mean an
+> unchanged suite — read the function names (`grep '^func Test' internal/trading/*_test.go`) and the
+> diffstat before concluding that.
+>
+> The `exec` + `paper` slice (2026-12-19) added the two rows above and moved nothing else: all
+> fourteen pre-existing rows were re-counted with the same recipe and came back identical (19, 14,
+> 75, 25, 5, 6, 6, 6, 9, 7, 25, 9, 1, 6). Whole-tree figures on that tree, from
+> `go test -v ./internal/trading/... ./internal/handlers/ -count=1 -p 1` with the local stack up:
+> **18 packages `ok`, exit 0, 460 top-level tests, 115 subtests, 0 failures.** The two new packages
+> were cross-checked by the executed counts, not just the grep: `exec` 14 top-level / 11 subtests,
+> `paper` 18 / 0 — a function-name grep and a run agree only when nothing is skipped, so both are
+> printed.
+>
+> Mutation census for the new sites: **24 probes, 23 killed by assertions, 1 survivor, 0 hollow
+> compiler-kills**, both source files restored byte-identically (sha256 `6fb0dcdd3b33f761` bridge,
+> `55bd244d0fa4ef00` venue, re-proved after every mutant). The survivor is the defensive
+> `ErrBadOrder` arm in `Run` — flipping its verdict to `ReasonVenue` changes no test outcome because
+> the grid test proves the bridge cannot emit an order the envelope calls malformed. That is the
+> same shape as commit 6's unreachable-axis survivor: a survival that *is* the finding.
+>
+> Two traps on the way there, both worth recording because each produced a plausible wrong number:
+> (1) the first probe for that arm added `ErrKilled` to the same `case`, so it was reachable and
+> died — a kill for the wrong reason still reads as a pass unless the mutant isolates one thing;
+> (2) `git grep -E` does not implement `\b`, so `git grep -lE '\brisk\.[A-Z]'` answers **0** for a
+> pattern the same tree matches 27 times, and dropping `\b` from the venue search answers 12 files
+> that are all `revenue.ID`. Anchor-sensitive greps need a positive control run through the *same*
+> binary that prints a non-zero count.
+
+> The adapter-sourced coverage slice (2026-12-19, commit 8) moved exactly one row: `trading` **19→30**
+> (eleven functions in `circuit_coverage_adapter_test.go`); every other row was re-counted with the same
+> recipe and came back identical, and the whole-tree run agrees with the grep — **18 packages `ok`, exit
+> 0, 471 top-level tests (460 + 11), 115 subtests, 0 failures, 0 skips, 0 data races, 0 panics, 0
+> `warning:` lines**, with the one `gofmt` hit being `internal/handlers/auth_login_error_classes_test.go`,
+> byte-identical to `origin/main` (sha256 prefix `5a13666173b66d68` both), i.e. pre-existing.
+> Mutation census for the new derivation: **11 probes, 0 survivors** — but seven killed by assertions and
+> four killed only by the compiler, which is not the same evidence. Each of those four orphaned a local
+> (`sr`, `w`, `in`, `reports` → `declared and not used`), so the mutant died before a single test ran. Re-
+> probed in non-degenerate form, keeping every local live so only a test can object: **4/4 killed by
+> assertions** (C3b credits an adapter for *having* `Settles`, C6b drops the two booleans from `wired`,
+> C7b makes the row and the function derive from different inputs, C9b publishes `reports_inputs` from the
+> settlement attestation). All three touched files were restored byte-identically and re-hashed after every
+> mutant (`198003d011cc7226` circuit_coverage, `6e3ed484b414d7dc` handler, `55bd244d0fa4ef00` paper/venue —
+> the last unchanged since the commit-7 census, which is itself the cross-check that the census did not
+> leak). A count of "killed" that mixes those two kinds overstates the suite: report the split.
+>
+> Second trap from the same slice: the paper-venue importer count moved **1→2** with no production caller
+> appearing, because the new importer is a *test* file. So an importer claim has to name its layer or it
+> reads as "someone wired it" — the production counts for `paper` are still zero, and that is the sentence
+> §8 of the runbook is about.
 
 > Key invariants proven here (keep green): `committee` veto-absolute + malformed-abstains;
-> `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit; `ladder` gate matrix;
+> `reasoner` compromised-LLM-can't-force-a-trade; `risk` veto/circuit — now including that the
+> VOL_SPIKE breaker sits strictly inside the band `regime` leaves tradeable (a threshold at or above
+> `CrisisVolRatioBps` is unreachable text) and that its codes reach the member wire while its
+> thresholds never do; `ladder` gate matrix;
 > `promotion` maker≠checker + Risk+legal-for-Live (live-DB); `venue` fail-closed Transmit +
-> no-op-never-trades. Admin console, mobile transparency, and the go-live runbook +
+> no-op-never-trades. The fund's own money windows are the newest invariant in this cluster: a
+> realised loss the fund can measure must **name the window it breached** (`MAX_DAILY_LOSS` alone
+> when only the day cap is over), member deposits and withdrawals must never read as a loss, a
+> window with no observation at its opening must say `covered:false` rather than print a confident
+> zero, and an unreadable fund state must refuse the evaluation instead of approving it — the veto
+> (`risk.CheckLimits`), the scope report (`pipeline.Result.Blocked`) and the admin row all project
+> the same `risk.LossWindowBreaches` call, which is what stops them drifting apart.
+> Breaker coverage extends that rule from the fund's money to the guards themselves: the breakers a
+> policy declares but nothing feeds must be **named** on both surfaces — `Result.Unmeasured` on the
+> decision wire, `breaker_coverage` on the console — and the two answers must be identical because
+> they project one `circuitAxes` walk in `quant/risk/circuit_coverage.go`, which `EvalCircuitBreakers`
+> was moved onto so trips, gaps and the declared list are the same loop rather than three lists. The
+> rule that makes adding the mask safe: a non-zero input always counts as measured, so coverage can
+> only ever reveal a gap and never hide a trip. `TestBreakerCoverageDoesNotVeto` keeps the report a
+> report; `TestAdminBreakerCoverageAgreesWithTheDeployedEvaluation` fails the day the console and a
+> live evaluation disagree. The console half of that disagreement is now impossible by construction
+> rather than by convention: `breakerUnmeasured` and `breakerCoverageRow` take the adapter as an
+> argument and call one `creditedInputs`, and `TestCoverageRowAndFunctionAgreeForEveryAdapter` walks
+> seven adapter shapes asserting the two surfaces say the same codes **and** that a gap moved only when
+> the adapter both reported inputs and attested settlement — the iff, not either half alone. The
+> adapter-layer counterpart to the non-zero rule above is the credit rule: `risk.SeriesOnly` is unioned
+> in *after* the adapter's report, so a wired adapter can only add coverage, and an adapter that cannot
+> answer is reported (`wired: {venue, settles, reports_inputs}`) rather than guessed away.
+> Counts above are top-level `func Test` declarations; the suite that actually ran at 2026-12-19
+> 20:11Z was **428 top-level tests + 104 subtests, 0 failures, 0 skips, 16 packages `ok`** under
+> `go test -v ./internal/trading/... ./internal/handlers/ -count=1 -p 1` against the local stack.
+> Admin console, mobile transparency, and the go-live runbook +
 > venue-adapter spec are tracked in the frontend/docs rows and `docs/ops/AI_TRADING_*`.
 
 ## Tier 1 — user-money-adjacent / sensitive
