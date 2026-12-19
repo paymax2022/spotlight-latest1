@@ -16,6 +16,19 @@ package wallet
 // The NAV snapshot axis is deliberately separate: a snapshot failure is a lost history
 // row, not corruption, so it is recorded and reported but must NOT halt the fund — a
 // halt would take member deposits down for a bookkeeping miss.
+//
+// The last block pins the DURABLE echo. The in-memory verdict is what Subscribe enforces,
+// but it dies with the pod and exists only inside one process, so an operator (and the
+// Operations → Needs attention dashboard) cannot read it: the sweep must also land in
+// public.trading_fund_health. Two rules make that safe:
+//
+//   - the write is an ECHO, never a gate — a database that cannot store the verdict must
+//     not change what the money path does with it;
+//   - the state vocabulary is three-valued, and 'never_swept' belongs to the migration's
+//     seed row alone. A Go sweep has always looked at something, so it writes clean or
+//     halted. Without that seeded row, a database that has never swept makes the
+//     dashboard's staleness count answer ZERO: "the sentinel never started" would render
+//     as "the sentinel is current".
 
 import (
 	"context"
@@ -218,7 +231,7 @@ func TestRunFundSweepSnapshotKeyIsDeterministicPerMinute(t *testing.T) {
 // refuses new cash from anyone.
 func TestSubscribeRefusedWhileTheFundIsHalted(t *testing.T) {
 	svc := NewService(nil, nil, allowGate{allow: false}, 0, 0)
-	svc.recordHealth(FundHealth{OK: false, Reason: "unbacked mints=1", SweptAt: time.Now()})
+	svc.recordHealth(context.Background(), FundHealth{OK: false, Reason: "unbacked mints=1", SweptAt: time.Now()})
 	_, err := svc.Subscribe(context.Background(), "user-1", "idem-1", 1_000_000)
 	if !errors.Is(err, ErrFundHalted) {
 		t.Fatalf("Subscribe on a halted fund = %v, want ErrFundHalted", err)
@@ -244,14 +257,14 @@ func TestSubscribeRefusedWhileTheFundIsHalted(t *testing.T) {
 // torn fund behind ErrNoAccess and the operator sees the wrong problem.
 func TestHaltOutranksAnUnwiredGate(t *testing.T) {
 	svc := NewService(nil, nil, nil, 0, 0)
-	svc.recordHealth(FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
+	svc.recordHealth(context.Background(), FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
 	_, err := svc.Subscribe(context.Background(), "user-1", "idem-1", 1_000_000)
 	if !errors.Is(err, ErrFundHalted) {
 		t.Fatalf("Subscribe with a nil gate on a halted fund = %v, want ErrFundHalted ahead of the access decision", err)
 	}
 	// Same ordering for a member the gate ALREADY refuses: eligibility never shadows integrity.
 	svc2 := NewService(nil, nil, allowGate{allow: false}, 0, 0)
-	svc2.recordHealth(FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
+	svc2.recordHealth(context.Background(), FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
 	if _, err := svc2.Subscribe(context.Background(), "user-1", "idem-1", 1_000_000); !errors.Is(err, ErrFundHalted) {
 		t.Fatalf("a denied member on a torn fund got %v, want ErrFundHalted", err)
 	}
@@ -429,11 +442,11 @@ func TestStartFundSentinelIsInertWithoutAService(t *testing.T) {
 // control is a one-way door and the fund stays closed after the money is fixed.
 func TestHealthyVerdictReleasesTheHalt(t *testing.T) {
 	svc := NewService(nil, nil, allowGate{allow: false}, 0, 0)
-	svc.recordHealth(FundHealth{OK: false, Reason: "orphan legs=1"})
+	svc.recordHealth(context.Background(), FundHealth{OK: false, Reason: "orphan legs=1"})
 	if _, err := svc.Subscribe(context.Background(), "u", "i", 1); !errors.Is(err, ErrFundHalted) {
 		t.Fatalf("want ErrFundHalted while halted, got %v", err)
 	}
-	svc.recordHealth(FundHealth{OK: true, SweptAt: time.Now()})
+	svc.recordHealth(context.Background(), FundHealth{OK: true, SweptAt: time.Now()})
 	if _, err := svc.Subscribe(context.Background(), "u", "i", 1); errors.Is(err, ErrFundHalted) {
 		t.Fatalf("fund still halted after a clean verdict: %v", err)
 	} else if !errors.Is(err, ErrNoAccess) {
@@ -441,5 +454,230 @@ func TestHealthyVerdictReleasesTheHalt(t *testing.T) {
 	}
 	if h, ok := svc.FundStatus(); !ok || !h.OK {
 		t.Fatalf("FundStatus = %+v/%v after a clean sweep", h, ok)
+	}
+}
+
+// ---- the durable echo -------------------------------------------------------
+
+// healthWriterFake records what the sweep asked the database to store. It is the only way
+// to pin the state mapping and the best-effort rule without a live database; the column
+// mapping itself is pinned by TestLiveDB_FundSentinelStoresItsVerdict.
+type healthWriterFake struct {
+	calls  int
+	last   FundHealth
+	stored []FundHealth
+	err    error
+	// deadOnArrival is sampled INSIDE the call: a context that arrives already cancelled
+	// cannot write, and the deferred cancel in storeFundHealth makes any later check useless.
+	deadOnArrival bool
+	// hadDeadline and budget are ALSO sampled inside the call, because they are the only
+	// evidence of WHICH bound the sweep applied. A missing deadline is "the echo is unbounded";
+	// a budget far longer than the package constant is "someone widened it and nothing noticed".
+	hadDeadline bool
+	budget      time.Duration
+}
+
+func (f *healthWriterFake) StoreFundHealth(ctx context.Context, h FundHealth) error {
+	f.calls++
+	f.last = h
+	f.stored = append(f.stored, h)
+	f.deadOnArrival = ctx.Err() != nil
+	deadline, ok := ctx.Deadline()
+	f.hadDeadline = ok
+	if ok {
+		f.budget = time.Until(deadline)
+	}
+	return f.err
+}
+
+// The dashboard cannot read a process's memory. Every verdict — including the halt — must
+// reach the durable singleton row, or the control is visible only in that pod's log.
+func TestRecordHealthWritesTheDurableVerdict(t *testing.T) {
+	w := &healthWriterFake{}
+	svc := NewService(nil, nil, nil, 0, 0).withHealthWriter(w)
+	h := FundHealth{OK: false, Reason: "fund integrity: orphan legs=1", SweptAt: time.Unix(1_700_000_000, 0).UTC(),
+		Pairing: ReconcileResult{OrphanLegs: 1, OrphanKobo: -250_000}}
+	svc.recordHealth(context.Background(), h)
+	if w.calls != 1 {
+		t.Fatalf("durable writes = %d, want exactly 1 per verdict", w.calls)
+	}
+	if w.last.Reason != h.Reason || !w.last.SweptAt.Equal(h.SweptAt) {
+		t.Fatalf("the stored verdict is not the one that was decided: %+v", w.last)
+	}
+	if got, ok := svc.FundStatus(); !ok || got.OK {
+		t.Fatalf("storing the verdict changed the in-memory halt: %+v ok=%v", got, ok)
+	}
+}
+
+// The echo must never become a gate. A database that cannot store the verdict still leaves
+// the fund halted in the process that knows the money is torn — otherwise a write failure
+// would silently REOPEN a torn fund to new deposits, which is worse than the missing row.
+func TestDurableWriteFailureKeepsTheHalt(t *testing.T) {
+	w := &healthWriterFake{err: errors.New("database is unreachable")}
+	svc := NewService(nil, nil, allowGate{allow: false}, 0, 0).withHealthWriter(w)
+	svc.recordHealth(context.Background(), FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
+	if w.calls != 1 {
+		t.Fatalf("the store was called %d times — the failure path must still attempt the write", w.calls)
+	}
+	if _, err := svc.Subscribe(context.Background(), "u", "i", 1_000_000); !errors.Is(err, ErrFundHalted) {
+		t.Fatalf("a failed durable write released the halt: %v", err)
+	}
+}
+
+// The durable echo is an echo, so it must never outlive its welcome. A database that stops
+// answering would otherwise hold the sweep goroutine open forever: the ticker fires again,
+// the old write is still pending, and the fund silently stops being watched while the log
+// says "fund sentinel started". The writer here ignores everything but its context — the
+// worst realistic driver — so only the budget can release the sweep.
+func TestDurableWriteBudgetReleasesTheSweep(t *testing.T) {
+	const budget = 50 * time.Millisecond
+
+	w := &stalledHealthWriter{}
+	// The budget comes from the Service, NOT from a rewritten fundHealthWriteTimeout: the
+	// package constant is what production uses, and an override test cannot see it change.
+	svc := NewService(nil, nil, nil, 0, 0).withHealthWriter(w).withFundHealthBudget(budget)
+	started := time.Now()
+	done := make(chan struct{})
+	go func() {
+		// The caller is a sweep whose own budget already ran out — the real shape, and the
+		// reason the write has to be detached before it can be bounded.
+		expired, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		defer cancel()
+		time.Sleep(30 * time.Millisecond)
+		svc.recordHealth(expired, FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("recordHealth is still waiting on a stalled write — the durable echo has no bound, " +
+			"so one hung database stops every later sweep and no halt is ever recorded")
+	}
+	// The budget must be the caller's own, not inherited. An expired parent is the shape the
+	// real caller has — the sweep's 5-minute budget is already spent when a scan times out —
+	// so a context that reaches this writer cannot already be done. If it were, "never store a
+	// timed-out verdict" and "always store it" would both look green here.
+	w.mu.Lock()
+	dead := w.arrivedDead
+	w.mu.Unlock()
+	if dead {
+		t.Fatal("the stalled writer was handed an already-expired context: the echo is not detached, " +
+			"so the budget under test is not the one the sweep uses")
+	}
+	// And the bound is honoured, not merely declared: the writer answers the instant its
+	// context dies, so the wait can only be as long as the budget on the Service — never the
+	// parent's deadline, and never the production constant the override was meant to replace.
+	if over := time.Since(started); over > budget+250*time.Millisecond {
+		t.Fatalf("recordHealth waited %s with a %s budget", over, budget)
+	}
+	// A writer that reaches its own 30-second fallback proves the timeout was never applied
+	// at all, which is what an unbounded echo looks like from the outside.
+	if w.fellThrough {
+		t.Fatal("the stalled writer reached its fallback branch — no deadline was ever applied")
+	}
+	// Timing out on the echo must not lose the verdict itself.
+	if _, ok := svc.FundStatus(); !ok {
+		t.Fatal("the write budget swallowed the in-memory halt")
+	}
+}
+
+// Which budget? The test above shortens it, so only this one reads the value production ships.
+// A Service with no override must hand its writer a deadline equal to fundHealthWriteTimeout:
+// short enough that a hung database cannot stall the sweep, and specifically the package
+// constant rather than an inherited parent deadline or a value that grew unnoticed.
+func TestDurableWriteAppliesTheProductionBudget(t *testing.T) {
+	if fundHealthWriteTimeout > time.Minute {
+		t.Fatalf("fundHealthWriteTimeout = %s: the echo is a dashboard write, and a bound this long "+
+			"means one stalled database holds the sweep goroutine for the whole interval", fundHealthWriteTimeout)
+	}
+	w := &healthWriterFake{}
+	// Deliberately NO withFundHealthBudget — this case exists to measure the real number.
+	NewService(nil, nil, nil, 0, 0).withHealthWriter(w).recordHealth(context.Background(),
+		FundHealth{OK: false, Reason: "orphan legs=1", SweptAt: time.Now()})
+	if w.calls != 1 {
+		t.Fatalf("the write was attempted %d times, want 1", w.calls)
+	}
+	if !w.hadDeadline {
+		t.Fatal("the durable echo runs with no deadline — an unresponsive database pins the sweep goroutine")
+	}
+	// Generous on the low side (a slow scheduler cannot make the deadline look LONGER than the
+	// budget, only slightly shorter) and tight on the high side, which is the direction a
+	// widening mistake moves in.
+	if w.budget > fundHealthWriteTimeout+50*time.Millisecond {
+		t.Fatalf("the write context was given %s, want the %s production budget", w.budget, fundHealthWriteTimeout)
+	}
+	if w.budget < time.Second {
+		t.Fatalf("the write context was given %s: a verdict this short-lived cannot survive a real round trip", w.budget)
+	}
+}
+
+// stalledHealthWriter models a driver that never answers: it returns only when its context
+// is released, so the test can see whether the caller bounded it.
+type stalledHealthWriter struct {
+	mu          sync.Mutex
+	arrivedDead bool
+	fellThrough bool
+}
+
+func (w *stalledHealthWriter) StoreFundHealth(ctx context.Context, _ FundHealth) error {
+	w.mu.Lock()
+	w.arrivedDead = w.arrivedDead || ctx.Err() != nil
+	w.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(30 * time.Second):
+		w.mu.Lock()
+		w.fellThrough = true
+		w.mu.Unlock()
+		return nil
+	}
+}
+
+// A Service with no usable database (nil pool, or a literal) must stay exactly as it was
+// before this control existed: recordHealth cannot panic, and it cannot invent a row.
+func TestRecordHealthIsInertWithoutAStore(t *testing.T) {
+	for name, svc := range map[string]*Service{"literal": {}, "nil pool": NewService(nil, nil, nil, 0, 0)} {
+		if err := svc.storeFundHealth(context.Background(), FundHealth{OK: true, SweptAt: time.Now()}); err != nil {
+			t.Errorf("%s: storeFundHealth on an unwired service = %v, want no attempt and no panic", name, err)
+		}
+		svc.recordHealth(context.Background(), FundHealth{OK: false, Reason: "orphan legs=1"})
+		if _, ok := svc.FundStatus(); !ok {
+			t.Errorf("%s: recordHealth stopped remembering the verdict", name)
+		}
+	}
+}
+
+// A sweep whose scan TIMED OUT is the verdict most needing storage, and by then the caller's
+// context is already cancelled. The write must ride past that cancellation (with its own
+// budget) or "we could not look" never reaches the operator who needs to know.
+func TestDurableWriteSurvivesACancelledSweepContext(t *testing.T) {
+	w := &healthWriterFake{}
+	svc := NewService(nil, nil, nil, 0, 0).withHealthWriter(w)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	svc.recordHealth(ctx, FundHealth{OK: false, Reason: "integrity scan failed: context canceled", SweptAt: time.Now()})
+	if w.calls != 1 {
+		t.Fatalf("the verdict was not stored after the sweep context ended (calls=%d)", w.calls)
+	}
+	if w.deadOnArrival {
+		t.Fatal("the write was handed an already-cancelled context — a timed-out scan would never be stored")
+	}
+}
+
+// Three states, because the dashboard must not merge "clean" with "nobody has looked", and
+// 'never_swept' is the seed row's alone — a sweep that ran always knows something.
+func TestFundHealthStateVocabulary(t *testing.T) {
+	if got := fundHealthState(FundHealth{OK: true}); got != FundStateClean {
+		t.Errorf("clean verdict stored as %q, want %q", got, FundStateClean)
+	}
+	if got := fundHealthState(FundHealth{OK: false, Reason: "orphan legs=1"}); got != FundStateHalted {
+		t.Errorf("halt stored as %q, want %q", got, FundStateHalted)
+	}
+	if fundHealthState(FundHealth{}) == FundStateNeverSwept {
+		t.Error("a Go sweep wrote the seed state — 'never swept' must not be producible by code that swept")
+	}
+	if FundStateClean == FundStateHalted || FundStateHalted == FundStateNeverSwept {
+		t.Error("the three stored states must be distinct")
 	}
 }

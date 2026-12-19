@@ -201,3 +201,162 @@ func TestLiveDB_FundSweepReflooringKeepsSeenDriftVisible(t *testing.T) {
 		t.Errorf("a floor after the torn mint still reported it: %+v — the floor must bound the scan", h)
 	}
 }
+
+// storedHealthRow is one read of the durable singleton verdict — the row the Operations
+// dashboard counts, and the only version of this signal that survives the process.
+type storedHealthRow struct {
+	state         string
+	sweptAt       time.Time
+	reason        string
+	unitDrift     int64
+	aumDriftKobo  int64
+	mintsUnbacked int64
+	unpostedOblig int64
+	orphanLegs    int64
+	orphanKobo    int64
+	snapshotError string
+}
+
+func readFundHealthRow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) storedHealthRow {
+	t.Helper()
+	var r storedHealthRow
+	err := pool.QueryRow(ctx, `
+		SELECT state, swept_at, reason, unit_drift, aum_drift_kobo, mints_unbacked,
+		       unposted_obligations, orphan_legs, orphan_kobo, snapshot_error
+		FROM public.trading_fund_health WHERE id = true`).Scan(
+		&r.state, &r.sweptAt, &r.reason, &r.unitDrift, &r.aumDriftKobo, &r.mintsUnbacked,
+		&r.unpostedOblig, &r.orphanLegs, &r.orphanKobo, &r.snapshotError)
+	if err != nil {
+		t.Fatalf("read public.trading_fund_health: %v", err)
+	}
+	return r
+}
+
+func fundHealthRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.trading_fund_health`).Scan(&n); err != nil {
+		t.Fatalf("count trading_fund_health: %v", err)
+	}
+	return n
+}
+
+// resetFundHealthRow restores the migration's seed row, so this suite is independent of the
+// sweeps other tests in this package performed on the same shared fund.
+func resetFundHealthRow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `
+		UPDATE public.trading_fund_health
+		   SET state='never_swept', swept_at='1970-01-01T00:00:00+00',
+		       reason='the fund sentinel has not swept yet', unit_drift=0,
+		       aum_drift_kobo=0, mints_unbacked=0, unposted_obligations=0, orphan_legs=0,
+		       orphan_kobo=0, snapshot_error=''
+		 WHERE id = true`)
+	if err != nil {
+		t.Fatalf("reset trading_fund_health: %v", err)
+	}
+}
+
+// The sweep's verdict must reach the database, WHOLE. Asserted per column because the
+// dashboard's two Money rows read exactly these columns: a halt stored with the reason but
+// without the counts cannot be triaged, and a sweep that appends instead of replacing turns
+// "the fund's current state" into "some past state", which is how a stale halt keeps paging.
+func TestLiveDB_FundSentinelStoresItsVerdict(t *testing.T) {
+	svc, led, pool := liveFund(t, 2000, 0, true)
+	t.Cleanup(pool.Close)
+	ctx := context.Background()
+	floor := resetFund(t, ctx, pool, led)
+	resetFundHealthRow(t, ctx, pool)
+	t.Cleanup(func() {
+		resetFundHealthRow(t, context.Background(), pool)
+		resetFund(t, context.Background(), pool, led)
+	})
+	if n := fundHealthRowCount(t, ctx, pool); n != 1 {
+		t.Fatalf("trading_fund_health holds %d rows; the migration's seed row is what makes an "+
+			"un-swept sentinel countable instead of invisible", n)
+	}
+	user := seedUser(t, ctx, pool)
+	fundWallet(t, ctx, led, user, 5_000_000)
+	ghost := uuid.NewString() + ":"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM public.trading_fund_orders WHERE idempotency_key LIKE $1`, ghost+"%")
+	})
+
+	// 1. A clean sweep stores 'clean' with an empty reason and zeroed axes.
+	if h := svc.RunFundSweep(ctx, floor); !h.OK {
+		t.Fatalf("premise: clean sweep halted: %+v", h)
+	}
+	r := readFundHealthRow(t, ctx, pool)
+	if r.state != FundStateClean {
+		t.Fatalf("stored state %q after a clean sweep, want %q", r.state, FundStateClean)
+	}
+	if r.reason != "" || r.mintsUnbacked != 0 || r.orphanLegs != 0 {
+		t.Errorf("a clean sweep stored drift detail: %+v", r)
+	}
+	if time.Since(r.sweptAt) > time.Minute || r.sweptAt.After(time.Now().Add(time.Minute)) {
+		t.Errorf("stored swept_at %s is not this sweep's instant", r.sweptAt)
+	}
+
+	// 2. A halt stores the SAME reason the money path enforced, with the counts that make it
+	//    triageable, so the dashboard row and the operator's fix agree.
+	key := ghost + "phantom"
+	repo := NewRepository(pool)
+	if _, err := repo.ReserveOrder(ctx, FundOrder{
+		UserID: user, Kind: "subscribe", CashKobo: 700_000, UnitsDelta: 700_000,
+		NAVPerUnitKobo: ParNAVKobo, IdempotencyKey: key, LedgerRef: "trading:subscribe:" + key,
+	}); err != nil {
+		t.Fatalf("reserve phantom: %v", err)
+	}
+	if _, err := repo.SettleOrder(ctx, key); err != nil {
+		t.Fatalf("settle phantom: %v", err)
+	}
+	drift := svc.RunFundSweep(ctx, floor)
+	if drift.OK {
+		t.Fatalf("premise: the torn fund swept clean: %+v", drift)
+	}
+	r = readFundHealthRow(t, ctx, pool)
+	if r.state != FundStateHalted {
+		t.Fatalf("stored state %q after drift, want %q", r.state, FundStateHalted)
+	}
+	if r.reason != drift.Reason {
+		t.Errorf("stored reason %q is not the enforced one %q", r.reason, drift.Reason)
+	}
+	if r.mintsUnbacked != int64(drift.Pairing.MintsUnbacked) || r.orphanLegs != int64(drift.Pairing.OrphanLegs) {
+		t.Errorf("stored counts %+v do not match the scan %+v", r, drift.Pairing)
+	}
+	if r.mintsUnbacked == 0 {
+		t.Error("the halt stored no count of unbacked mints — the dashboard can say WHAT but not HOW MUCH")
+	}
+
+	// 3. The row is REPLACED, not merged: after a clean sweep the halt's counts must be gone.
+	//    A leftover mints_unbacked=1 on a clean row is a phantom page on the next incident.
+	if h := svc.RunFundSweep(ctx, time.Now().Add(time.Minute)); !h.OK {
+		t.Fatalf("premise: a floored sweep still reports the old drift: %+v", h)
+	}
+	r = readFundHealthRow(t, ctx, pool)
+	if r.state != FundStateClean || r.mintsUnbacked != 0 || r.reason != "" {
+		t.Fatalf("the release did not overwrite the halt: %+v", r)
+	}
+	if n := fundHealthRowCount(t, ctx, pool); n != 1 {
+		t.Fatalf("trading_fund_health now holds %d rows — the sentinel must maintain the singleton", n)
+	}
+
+	// 4. Every column is written from the verdict, including the signed drift axes and the
+	//    snapshot failure that deliberately does NOT halt the fund. Written directly here
+	//    because forcing a live NAV-snapshot failure needs a broken ledger, and the operator
+	//    surface must show a bookkeeping miss either way.
+	sent := FundHealth{OK: false, Reason: "fund integrity: units drift=-3; aum drift=-400kobo",
+		SweptAt: time.Unix(1_700_000_000, 0).UTC(), SnapshotErr: errors.New("snapshot rejected"),
+		Pairing: ReconcileResult{UnitDrift: -3, AUMDriftKobo: -400, UnpostedObligations: 2, OrphanKobo: -150_000}}
+	if err := svc.storeFundHealth(ctx, sent); err != nil {
+		t.Fatalf("storeFundHealth: %v", err)
+	}
+	r = readFundHealthRow(t, ctx, pool)
+	want := storedHealthRow{state: FundStateHalted, sweptAt: sent.SweptAt, reason: sent.Reason, unitDrift: -3,
+		aumDriftKobo: -400, unpostedOblig: 2, orphanKobo: -150_000, snapshotError: "snapshot rejected"}
+	if r.state != want.state || r.reason != want.reason || !r.sweptAt.Equal(want.sweptAt) ||
+		r.unitDrift != want.unitDrift || r.aumDriftKobo != want.aumDriftKobo ||
+		r.unpostedOblig != want.unpostedOblig || r.orphanKobo != want.orphanKobo || r.snapshotError != want.snapshotError {
+		t.Fatalf("stored row %+v does not carry the verdict %+v", r, want)
+	}
+}

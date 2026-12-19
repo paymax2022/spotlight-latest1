@@ -289,6 +289,39 @@ func (p Pairing) OK() bool {
 	return p.Scanned && p.MintsUnbacked == 0 && p.UnpostedObligations == 0 && p.OrphanLegs == 0
 }
 
+// StoreFundHealth writes the sentinel's verdict to its singleton row, replacing whatever was
+// there. Replaced rather than appended on purpose: this row answers "what is the fund's
+// state NOW", and a row per sweep would turn the dashboard's count into a count of history —
+// a resolved halt would keep paging. swept_at is the sweep's own instant (the value the next
+// sweep uses as its floor), not now(), so the dashboard's staleness predicate measures the
+// scan the verdict came from.
+func (r *Repository) StoreFundHealth(ctx context.Context, h FundHealth) error {
+	snapshotErr := ""
+	if h.SnapshotErr != nil {
+		snapshotErr = h.SnapshotErr.Error()
+	}
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO public.trading_fund_health
+			(id, state, swept_at, reason, unit_drift, aum_drift_kobo, mints_unbacked,
+			 unposted_obligations, orphan_legs, orphan_kobo, snapshot_error)
+		VALUES (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (id) DO UPDATE SET
+			state              = EXCLUDED.state,
+			swept_at           = EXCLUDED.swept_at,
+			reason             = EXCLUDED.reason,
+			unit_drift         = EXCLUDED.unit_drift,
+			aum_drift_kobo     = EXCLUDED.aum_drift_kobo,
+			mints_unbacked     = EXCLUDED.mints_unbacked,
+			unposted_obligations = EXCLUDED.unposted_obligations,
+			orphan_legs        = EXCLUDED.orphan_legs,
+			orphan_kobo        = EXCLUDED.orphan_kobo,
+			snapshot_error     = EXCLUDED.snapshot_error`,
+		fundHealthState(h), h.SweptAt.UTC(), h.Reason, h.Pairing.UnitDrift, h.Pairing.AUMDriftKobo,
+		int64(h.Pairing.MintsUnbacked), int64(h.Pairing.UnpostedObligations), int64(h.Pairing.OrphanLegs),
+		h.Pairing.OrphanKobo, snapshotErr)
+	return err
+}
+
 // JournalPairing cross-checks the fund's immutable order/fee journals against the legs
 // on its clearing ledger account. grace is how long an unposted payout or fee leg may be
 // in flight before it counts as drift (the rail's own ErrCreditPending recovery is what

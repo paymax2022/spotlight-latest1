@@ -33,6 +33,9 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function TradingTabs({ active }: { active: string }) {
   const tabs = [
+    // First because it is the only tab that answers "is the fund open at all" — the
+    // integrity sentinel's verdict gates every deposit on the other three.
+    { href: '/admin/trading/fund', label: 'Fund Health', key: 'fund' },
     { href: '/admin/trading/kyc', label: 'KYC Review', key: 'kyc' },
     { href: '/admin/trading/bypass', label: 'Bypass Register', key: 'bypass' },
     { href: '/admin/trading/promotions', label: 'Promotion Ladder', key: 'promotions' },
