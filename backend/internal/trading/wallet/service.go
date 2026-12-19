@@ -472,6 +472,54 @@ func (s *Service) SnapshotNAV(ctx context.Context, idem string) (navKobo, totalU
 	return nav, total, nil
 }
 
+// FundRiskState is the fund's own account of what it holds and what it held at its best,
+// in the units the risk engine works in (kobo).
+//
+// This exists because POST /trading/evaluate sized every order against a constant
+// paperEquityKobo instead of the fund. MaxPositionFracBps, MaxPositionKobo and the
+// drawdown ladder are all defined against real equity, so with a constant the endpoint
+// reported a clean "approved" for a position that could be many times the fund's actual
+// size — and a venue adapter built on this pipeline would inherit the fiction.
+type FundRiskState struct {
+	EquityKobo     int64 // cash the fund actually holds (the clearing balance)
+	PeakEquityKobo int64 // current units at the highest recorded NAV, never below EquityKobo
+	TotalUnits     int64
+	Observations   int // recorded NAV marks the peak was drawn from (0 = no history yet)
+}
+
+// HasCapital distinguishes "the fund holds nothing" from "the fund is at ₦X". A caller
+// must not size against zero: every order would floor to SIZED_TO_ZERO and the PAPER
+// stage — which the go-live runbook says a strategy enters with no capital at all — could
+// never be evaluated.
+func (f FundRiskState) HasCapital() bool { return f.TotalUnits > 0 && f.EquityKobo > 0 }
+
+// FundRiskState reads fund equity + high-water equity. It never mutates, so it is safe on
+// a read-only member route; an error means the fund state is unknown and the caller must
+// fail closed rather than fall back to a number it made up.
+func (s *Service) FundRiskState(ctx context.Context) (FundRiskState, error) {
+	clearingAcct, err := s.clearing(ctx)
+	if err != nil {
+		return FundRiskState{}, err
+	}
+	_, totalUnits, aumKobo, err := s.currentNAV(ctx, clearingAcct)
+	if err != nil {
+		return FundRiskState{}, err
+	}
+	peakNav, marks, err := s.repo.PeakObservedNav(ctx)
+	if err != nil {
+		return FundRiskState{}, err
+	}
+	out := FundRiskState{EquityKobo: aumKobo, TotalUnits: totalUnits, Observations: marks}
+	// Peak is today's units valued at the best NAV ever recorded. Clamped up to equity so
+	// a fund at a new high reports a zero drawdown rather than a negative one — and so
+	// risk.CurrentDrawdownBps never sees PeakEquityKobo <= 0, which it reads as 100%.
+	out.PeakEquityKobo = CashForUnits(totalUnits, peakNav)
+	if out.PeakEquityKobo < out.EquityKobo {
+		out.PeakEquityKobo = out.EquityKobo
+	}
+	return out, nil
+}
+
 // Reconcile checks fund integrity: the unit projection and the ledger clearing
 // balance must each equal what the immutable order/fee journals imply. A torn
 // write shows up as drift and the caller HALTS the fund (§3.4/§7.7).

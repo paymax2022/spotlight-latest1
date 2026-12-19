@@ -20,11 +20,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	goredis "github.com/redis/go-redis/v9"
 
@@ -108,6 +111,72 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, want int, what str
 	return decode(t, rec)
 }
 
+// resetTradingFund empties the shared fund projection and drains the trading clearing
+// account, so the fund the /evaluate assertions reason about is exactly the one this test
+// builds. Mirrors internal/trading/wallet's resetFund (unexported there).
+func resetTradingFund(t *testing.T, ctx context.Context, pool *pgxpool.Pool, led *ledger.Service) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `TRUNCATE public.trading_fund_units, public.trading_fund_orders, public.trading_fee_accruals, public.trading_hwm_watermarks, public.trading_nav_snapshots`); err != nil {
+		t.Fatalf("truncate fund: %v", err)
+	}
+	clearing, err := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFundClearing)
+	if err != nil {
+		t.Fatalf("clearing account: %v", err)
+	}
+	sink, err := led.GetOrCreateStandingAccount(ctx, ledger.AccountProviderClearing)
+	if err != nil {
+		t.Fatalf("sink account: %v", err)
+	}
+	bal, err := led.GetAccountBalance(ctx, clearing.ID)
+	if err != nil {
+		t.Fatalf("clearing balance: %v", err)
+	}
+	if bal > 0 {
+		if err := led.PostJournal(ctx, ledger.JournalEntry{
+			Reference: "test:trading-http-reset", IdempotencyKey: "test:trading-http-reset:" + uuid.NewString(),
+			AmountKobo: bal, DebitAccountID: clearing.ID, CreditAccountID: sink.ID,
+		}); err != nil {
+			t.Fatalf("drain clearing: %v", err)
+		}
+	}
+}
+
+// evalPrices builds a "prices" JSON array of n bars for the /evaluate e2e, sized
+// against the handler's own constants instead of a literal. The fixture used to post
+// exactly 30 identical bars, which passed only because the route had no length policy
+// at all; once the floor became honest (regimeMinSamples+1 = 31) that body correctly
+// stopped being accepted.
+//
+// The SHAPE matters as much as the count, and that was measured rather than assumed.
+// A linear ramp (100, 101, 102 …) is valid data but scores ~2,096 bps of confidence,
+// under serverPolicy's MinConfidenceBps = 6000 floor, so risk.SizeVolTarget scales it
+// to zero and every evaluation answers approved:false for CONFIDENCE reasons. A
+// weekend-vs-midweek assertion built on that body would pass even with the calendar
+// wiring deleted — the exact structurally-dead-guard class this branch is fixing.
+// The series below (0.5%/bar drift plus a sine jitter) is the smallest perturbation
+// that clears the floor: midweek it approves a 25,000,000-kobo order and with the
+// window shut it refuses, so the differential can only come from the calendar.
+//
+// When poison is set the last bar is 0 — a price that cannot exist in any market.
+func evalPrices(n int, poison bool) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	p := 100.0
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+			p *= 1 + 0.005 + 0.015*math.Sin(float64(i)*1.7)
+		}
+		v := p
+		if poison && i == n-1 {
+			v = 0
+		}
+		b.WriteString(strconv.FormatFloat(v, 'f', 2, 64))
+	}
+	b.WriteByte(']')
+	return b.String()
+}
+
 func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -144,7 +213,13 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 
 	router := tradingRouter(pool, led, member, admin)
 	strategyID := "e2e-" + uuid.NewString()
-	prices := `[` + strings.TrimRight(strings.Repeat("100,", 30), ",") + `]`
+	prices := evalPrices(minEvaluateBars+1, false)
+	// Own the fund state. /evaluate now sizes and de-risks against the FUND, so ambient
+	// rows from an earlier run (leftover clearing cash changes NAV-per-unit; a leftover
+	// snapshot creates a real drawdown) would silently flip approved:true↔false here. The
+	// wallet suites already TRUNCATE the same projection at their start, which is why this
+	// file documents `-p 1` in multi-package runs.
+	resetTradingFund(t, ctx, pool, led)
 
 	// 1. Member starts at NOT_STARTED and has no access.
 	m := wantStatus(t, do(t, router, http.MethodGet, "/api/v1/trading/kyc/status", "", ""), 200, "kyc status")
@@ -232,6 +307,181 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""), 200, "evaluate paper strategy")
 	if m["executed"] != false || m["stage"] != "paper" {
 		t.Fatalf("evaluate response = %v", m)
+	}
+
+	// 8b. The same mounted route refuses suspect market data instead of scoring it.
+	// Before this guard, a body with a zero price reached pipeline.Evaluate and the
+	// unit reported approved:true with a maximum-size order — and an out-of-range
+	// liquidity score silently disabled the illiquidity veto. These are the wire-level
+	// proofs of evaluateGuard; the unit tests only exercise the pure function.
+	evalOf := func(ps string) string {
+		return fmt.Sprintf(`{"strategy_id":%q,"asset":"BTC","prices":%s,"liquidity_score_bps":8000}`, strategyID, ps)
+	}
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalOf(evalPrices(minEvaluateBars+1, true)), ""),
+		400, "evaluate with a zero-priced bar")
+	if m["code"] != "INVALID_MARKET_DATA" {
+		t.Fatalf("impossible price code = %v, want INVALID_MARKET_DATA", m)
+	}
+	// The DoS bound: every strategy in the catalog scans the array, so the length cap
+	// is policy, not a hint.
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalOf(evalPrices(maxEvaluateBars+1, false)), ""),
+		400, "evaluate with an oversized series")
+	if m["code"] != "SERIES_TOO_LONG" {
+		t.Fatalf("oversized series code = %v, want SERIES_TOO_LONG", m)
+	}
+	// An out-of-range bps score must be refused, not silently read as "liquid".
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate",
+		fmt.Sprintf(`{"strategy_id":%q,"asset":"BTC","prices":%s,"liquidity_score_bps":99999}`, strategyID, evalPrices(minEvaluateBars+1, false)), ""),
+		400, "evaluate with liquidity above 10000 bps")
+	if m["code"] != "LIQUIDITY_OUT_OF_RANGE" {
+		t.Fatalf("liquidity code = %v, want LIQUIDITY_OUT_OF_RANGE", m)
+	}
+	// The body cap is enforced before decode, so an oversized request is a 413 from
+	// MaxBytesReader rather than an allocation followed by a 400.
+	hugePrices := strings.Repeat("100.00,", evaluateMaxBodyBytes/6+1) // 7 bytes per entry
+	if len(hugePrices) <= evaluateMaxBodyBytes {
+		t.Fatalf("e2e premise is wrong: padded array is %d bytes, want it to exceed the %d-byte cap",
+			len(hugePrices), evaluateMaxBodyBytes)
+	}
+	huge := fmt.Sprintf(`{"strategy_id":%q,"asset":"BTC","prices":[%s0],"liquidity_score_bps":8000}`,
+		strategyID, hugePrices)
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", huge, ""), 413, "evaluate with a >1MB body")
+	if m["code"] != "BODY_TOO_LARGE" {
+		t.Fatalf("oversized body code = %v, want BODY_TOO_LARGE", m)
+	}
+
+	// 8a. Sizing must come from the FUND, not from a constant the handler invented. The
+	// endpoint used to evaluate every strategy against paperEquityKobo (₦1,000,000), so
+	// MaxPositionFracBps / MaxPositionKobo were checked against a fiction and the answer
+	// could be a multiple of what the fund actually holds. The bound is derived from the
+	// clearing balance this test just funded, so it cannot drift with the policy.
+	limits, _, _, _, _ := serverPolicy()
+
+	// 8a-i. An empty fund must still evaluate. §12 says a strategy enters the PAPER ladder
+	// with no capital in the fund, so "the fund holds nothing" is a normal state, not a
+	// refusal and not a silent zero-size. Resetting here also proves the fallback is
+	// decided from live fund state: had the handler kept its constant, this response would be
+	// indistinguishable from the funded one.
+	resetTradingFund(t, ctx, pool, led)
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""), 200, "evaluate with no fund capital")
+	if m["equity_basis"] != "paper" {
+		t.Fatalf("equity_basis = %v on an empty fund, want \"paper\"", m["equity_basis"])
+	}
+
+	// 8a-ii. Now give the fund capital through the real money path and require the answer to
+	// move onto the fund basis.
+	subFundKey := "e2e-http-sub2:" + uuid.NewString()
+	wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/wallet/subscribe", `{"amount_kobo":2000000}`, subFundKey), 200, "subscribe after reset")
+	clearingAcct, err := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFundClearing)
+	if err != nil {
+		t.Fatalf("clearing account: %v", err)
+	}
+	fundCash, err := led.GetAccountBalance(ctx, clearingAcct.ID)
+	if err != nil {
+		t.Fatalf("clearing balance: %v", err)
+	}
+	if fundCash <= 0 {
+		t.Fatalf("e2e premise is wrong: the fund holds %d kobo, so the sizing bound would prove nothing", fundCash)
+	}
+	capKobo := fundCash * int64(limits.MaxPositionFracBps) / 10_000
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""), 200, "evaluate fund-sized")
+	if m["equity_basis"] != "fund" {
+		t.Fatalf("equity_basis = %v, want \"fund\" for a fund holding %d kobo", m["equity_basis"], fundCash)
+	}
+	gotOrder, _ := m["order"].(map[string]any)
+	if gotOrder == nil {
+		t.Fatalf("e2e premise is wrong: no order to bound: %v", m)
+	}
+	notional := gotOrder["NotionalKobo"].(float64)
+	if notional <= 0 {
+		t.Fatalf("e2e premise is wrong: sized order is %v kobo, so the cap check below would pass vacuously", notional)
+	}
+	if notional > float64(capKobo) {
+		t.Errorf("order of %.0f kobo exceeds the fund's own %d-bps cap of %d kobo on %d kobo of capital", notional, limits.MaxPositionFracBps, capKobo, fundCash)
+	}
+	// The fund cap is tighter than the paper-constant cap by construction here, which is
+	// what makes this an assertion about the FUND rather than about either number. Under the
+	// old basis the same 25% rule allowed paperEquityKobo×25% of position against a fund
+	// holding a few thousand naira.
+	if constCap := float64(paperEquityKobo) * float64(limits.MaxPositionFracBps) / 10_000; capKobo >= int64(constCap) {
+		t.Fatalf("e2e premise is wrong: fund cap %d is not below the constant-basis cap %.0f, so this test cannot tell the two bases apart", capKobo, constCap)
+	}
+
+	// 8a-iii. A fund the server cannot read must refuse loudly. The request cannot supply its
+	// own equity — that is the point of the guard — so the fault has to come from the database.
+	// trading_nav_snapshots is the table NO production code writes (see wallet.PeakObservedNav),
+	// which makes it the least invasive way to break exactly the fund query: the money-path
+	// gates above read different tables, so a 503 here can only come from FundRiskState.
+	const probeName = "trading_nav_snapshots_fundprobe"
+	restored := false
+	restoreSnaps := func() {
+		if restored {
+			return
+		}
+		if _, err := pool.Exec(ctx, `ALTER TABLE public.`+probeName+` RENAME TO trading_nav_snapshots`); err != nil {
+			t.Errorf("restore trading_nav_snapshots: %v", err)
+		}
+		restored = true
+	}
+	t.Cleanup(restoreSnaps)
+	if _, err := pool.Exec(ctx, `ALTER TABLE public.trading_nav_snapshots RENAME TO `+probeName); err != nil {
+		t.Fatalf("hide the snapshots table: %v", err)
+	}
+	rec := do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, "")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("evaluate with an unreadable fund = %d, want 503 (body %s)", rec.Code, rec.Body.String())
+	} else if code := decode(t, rec)["code"]; code != "FUND_STATE_UNAVAILABLE" {
+		t.Errorf("503 code = %v, want FUND_STATE_UNAVAILABLE", code)
+	}
+	restoreSnaps()
+	// The route works again, which also proves the refusal above came from that table and not
+	// from a broken fixture: same bytes, same clock, 200.
+	if back := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, "")); back["equity_basis"] != "fund" {
+		t.Fatalf("after restoring the fund history the basis is %v, want \"fund\"", back["equity_basis"])
+	}
+
+	// 8c. The trading calendar must reach the live route. risk.CheckLimits vetoes
+	// OUTSIDE_TRADING_HOURS and veto_test.go proves it fires, but the handler passed
+	// WithinWindow:true unconditionally, so on the deployed endpoint the calendar never
+	// applied — the same structurally-dead-guard class as the PriceAnomaly breaker. The
+	// window comes from the SERVER clock, never the request: a caller that declares its own
+	// opening hours has switched the guard off.
+	restoreClock := tradingWindowNow
+	defer func() { tradingWindowNow = restoreClock }()
+	fxBody := fmt.Sprintf(`{"strategy_id":%q,"asset":"EURUSD","prices":%s,"liquidity_score_bps":8000}`,
+		strategyID, evalPrices(minEvaluateBars+1, false))
+
+	// Midweek control first: if FX is not tradeable on a Wednesday, the weekend assertion
+	// below would prove nothing. The control asserts an ORDER, not merely approved:true —
+	// an earlier version of this fixture asserted the boolean on a series the confidence
+	// floor sized to zero, so it stayed false with the calendar wired and with it deleted.
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC) }
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", fxBody, ""), 200, "evaluate FX midweek")
+	if m["approved"] != true {
+		t.Fatalf("e2e premise is wrong: FX not approved on a Wednesday, want a tradeable baseline to differ against: %v", m)
+	}
+	order, _ := m["order"].(map[string]any)
+	if order == nil || order["NotionalKobo"].(float64) <= 0 {
+		t.Fatalf("e2e premise is wrong: midweek FX approved without sizing an order: %v", m)
+	}
+
+	// Same strategy, same bytes, one second after the Friday New York close.
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 18, 21, 0, 0, 0, time.UTC) }
+	m = wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", fxBody, ""), 200, "evaluate FX after the Friday close")
+	if m["approved"] != false {
+		t.Errorf("FX was scored as tradeable while the market is shut: %v", m)
+	}
+	if m["order"] != nil {
+		t.Errorf("outside the window must produce no order at all, got %v", m["order"])
+	}
+	// And the veto must be per-instrument, not a blanket stop: crypto trades continuously,
+	// so the identical instant has to produce the identical answer.
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 18, 21, 0, 0, 0, time.UTC) }
+	satBTC := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""))
+	tradingWindowNow = func() time.Time { return time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC) }
+	wedBTC := decode(t, do(t, router, http.MethodPost, "/api/v1/trading/evaluate", evalBody, ""))
+	if satBTC["approved"] != wedBTC["approved"] || satBTC["reason"] != wedBTC["reason"] {
+		t.Errorf("crypto must ignore the FX calendar: saturday=%v wednesday=%v", satBTC, wedBTC)
 	}
 
 	// 9. Ladder gate: paper→shadow without a validation verdict is denied 403.

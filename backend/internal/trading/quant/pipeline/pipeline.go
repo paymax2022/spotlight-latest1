@@ -12,6 +12,7 @@
 package pipeline
 
 import (
+	"spotlight/backend/internal/trading/marketdata"
 	"spotlight/backend/internal/trading/quant/committee"
 	"spotlight/backend/internal/trading/quant/regime"
 	"spotlight/backend/internal/trading/quant/risk"
@@ -75,6 +76,16 @@ type Result struct {
 
 // Evaluate runs the full pipeline and returns the decision + trace.
 func Evaluate(in Inputs) Result {
+	// Fail-closed at the data boundary. risk/gate.go documents price anomalies as an
+	// absolute breaker, but its callers were responsible for *detecting* one and did
+	// not: without this line a series containing a zero or negative price classifies
+	// as a calm trend and yields an approved, maximum-size order. Checking here means
+	// every caller — including a future venue adapter's pre-trade re-check — inherits
+	// the guard, and the breaker trips through the same vetted path as every other.
+	if r := marketdata.Check(in.Prices); r.PriceAnomaly {
+		in.Circuit.PriceAnomaly = true
+	}
+
 	rs := regime.Classify(regime.RegimeInputs{
 		Prices: in.Prices, Returns: in.Returns,
 		BaselineVolBps: in.BaselineVolBps, LiquidityScoreBps: in.LiquidityScoreBps,

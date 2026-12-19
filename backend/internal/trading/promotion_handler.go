@@ -1,18 +1,27 @@
 package trading
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/internal/trading/ladder"
+	"spotlight/backend/internal/trading/marketdata"
 	"spotlight/backend/internal/trading/quant/committee"
 	"spotlight/backend/internal/trading/quant/pipeline"
 	"spotlight/backend/internal/trading/quant/regime"
 	"spotlight/backend/internal/trading/quant/risk"
 )
+
+// tradingWindowNow is the handler's clock, and it is a variable only so the e2e can pin an
+// instant. The window is NEVER taken from the request: a caller that supplies its own
+// timestamp can declare any market open, which is the same reason the risk limits, quorum,
+// and ladder above are server-fixed. Production reads the wall clock in UTC.
+var tradingWindowNow = func() time.Time { return time.Now().UTC() }
 
 // paperEquityKobo is the notional equity a paper evaluation is sized against
 // (₦1,000,000). It is a display/sizing basis only — no real cash is involved.
@@ -56,6 +65,10 @@ func returnsFrom(prices []float64) []float64 {
 // SERVER-fixed. It never places an order — the response is explicitly labelled
 // executed:false because this build has no venue adapter.
 func (h *Handler) Evaluate(c *gin.Context) {
+	// Cap the body before it is decoded: prices is an unbounded array and every
+	// strategy in the catalog scans it, so without this one authenticated member can
+	// make the server allocate and loop for as long as they like.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, evaluateMaxBodyBytes)
 	var body struct {
 		StrategyID        string    `json:"strategy_id"`
 		Asset             string    `json:"asset"`
@@ -63,11 +76,19 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		LiquidityScoreBps int64     `json:"liquidity_score_bps"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
+				"success": false, "error": fmt.Sprintf("request body exceeds %d bytes", evaluateMaxBodyBytes),
+				"code": "BODY_TOO_LARGE",
+			})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "invalid body"})
 		return
 	}
-	if strings.TrimSpace(body.StrategyID) == "" || strings.TrimSpace(body.Asset) == "" || len(body.Prices) < 30 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "strategy_id, asset, and >=30 prices required"})
+	if code, msg := evaluateGuard(body.StrategyID, body.Asset, body.Prices, body.LiquidityScoreBps); code != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": msg, "code": code})
 		return
 	}
 	ctx := c.Request.Context()
@@ -95,13 +116,46 @@ func (h *Handler) Evaluate(c *gin.Context) {
 
 	limits, ldr, circuit, comm, targetVol := serverPolicy()
 	rets := returnsFrom(body.Prices)
+	// Classify measures the most recent window against the longer history, which is
+	// the only way a volatility spike can read as a spike. See volWindows.
+	recentRets, baselineVol := volWindows(rets)
+
+	// Size and de-risk against the FUND. Every cap below (MaxPositionFracBps,
+	// MaxPositionKobo, the drawdown ladder) is defined against real equity, so the constant
+	// this handler used to pass made them meaningless: a fund holding ₦25,000 was told a
+	// ₦250,000 position was a clean risk approval.
+	fs, err := h.wal.FundRiskState(ctx)
+	if err != nil {
+		// A fund the server cannot read is a DEPENDENCY failure, not bad input — the shared
+		// error mapper's default here is 400, which would blame the caller for the database.
+		// Falling back to the paper constant instead would be a guard that fails open, so the
+		// answer is loud, retryable, and never a decision built on a number we invented.
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"success": false, "error": "fund risk state unavailable",
+			"code": "FUND_STATE_UNAVAILABLE", "retryable": true,
+		})
+		return
+	}
+	// A fund with no capital is the NORMAL state at the PAPER ladder stage (§12): sizing
+	// against zero would floor every order to SIZED_TO_ZERO and no strategy could ever be
+	// evaluated there. The fallback is deliberate, and it is reported to the caller as
+	// equity_basis:"paper" so nobody mistakes it for the fund's own number.
+	state := risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo}
+	basis := "paper"
+	if fs.HasCapital() {
+		state = risk.PortfolioState{EquityKobo: fs.EquityKobo, PeakEquityKobo: fs.PeakEquityKobo}
+		basis = "fund"
+	}
+	// Positions stays empty and OpenPositionCount stays 0 because this build places no
+	// orders — that is the true state, not a stub. The per-position and correlated-position
+	// caps become live with the venue adapter.
 	res := pipeline.Evaluate(pipeline.Inputs{
-		Asset: body.Asset, Prices: body.Prices, Returns: rets,
-		BaselineVolBps: regime.RealizedVolBps(rets), LiquidityScoreBps: regime.Bps(body.LiquidityScoreBps),
+		Asset: body.Asset, Prices: body.Prices, Returns: recentRets,
+		BaselineVolBps: baselineVol, LiquidityScoreBps: regime.Bps(body.LiquidityScoreBps),
 		RegimeConfig: regime.DefaultConfig(),
-		State:        risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo},
+		State:        state,
 		Limits:       limits, Ladder: ldr, CircuitConfig: circuit,
-		WithinWindow: true, TargetVolBps: targetVol, Committee: comm,
+		WithinWindow: marketdata.WithinTradingWindow(body.Asset, tradingWindowNow()), TargetVolBps: targetVol, Committee: comm,
 	})
 
 	c.JSON(http.StatusOK, gin.H{
@@ -113,6 +167,9 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		"approved": res.Approved,
 		"reason":   res.Reason,
 		"order":    res.Final,
+		// Which equity the size was derived from. "paper" means the fund holds no capital
+		// yet, which is the normal state at the PAPER ladder stage (§12).
+		"equity_basis": basis,
 	})
 }
 
