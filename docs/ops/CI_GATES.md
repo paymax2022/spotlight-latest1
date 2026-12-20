@@ -110,6 +110,33 @@ the field, not only in fixtures: with the package's `node_modules` absent, the l
 produced a 73-byte log (`sh: vitest: command not found`), no `Test Files` line, and exited 1 with the
 guard's message instead of reporting green.
 
+## The 5 s ceiling, and why the budget lives in the config
+
+The container investigation above found 79 of 90 local reds reading `Test timed out in 5000ms`, blamed
+the 16-fork oversubscription, and left vitest's default budget alone. The same shape then reproduced
+without Docker: at `e85b3b258`, a whole-package run on a loaded host (load average 214, the load owned
+by `corespotlightd` at 231 % CPU rather than by anything in this repo) reddened **7 of 110 files** with
+`Test timed out in 5000ms` — `merchant-onboarding/page`, `AdminDashboard`, `contest-locality`,
+`leaderboard-links`, `crypto/deposits`, `trading/fund/fund-wire`, `navigation-funnel` — and those same
+seven files reported **7 passed / 44 tests** in isolation minutes later at the same commit, the slowest
+single test costing 1892 ms warm. A ceiling 2.6× the warm cost of one render test is a false-red
+generator on a shared runner, which is precisely the unreadable red this job exists to avoid.
+
+So `frontend-admin/vitest.config.ts` carries `testTimeout: 20000`, with the measurement in its comment.
+The budget belongs to the suite, not to the lane command: keeping `npm run test` byte-identical is what
+keeps the eight-fixture proof above valid against the bytes GitHub actually runs. The line is load-bearing
+rather than decorative, proven with a throwaway 7 s spec and three states — no `testTimeout` → rc 1,
+`Test timed out in 5000ms`; with the line → rc 0, `1 passed (1)`; config restored byte-identically
+(sha256 `ca654a0b44b3`) → rc 1 at 5000 ms again. The probe file was deleted and
+`git status --porcelain -- vitest.config.ts src` read 0 lines before the commit. With both changes in the
+tree, on a host still carrying load 38/176/135, the lane's own extracted command reads
+`Test Files 110 passed (110)` / `Tests 1141 passed (1141)` and exits 0 in 60.39 s.
+
+Recorded, deliberately not done here: vitest's own summary says the jsdom environment was created 110
+times and cost 450.78 s — 59 % of tracked time — and suggests `pool: 'vmThreads'` or `isolate: false`.
+Either changes cross-file state sharing, which is a guarantee this suite currently gets for free, so that
+is a separate measured change and not a line to slip into a gate PR.
+
 ## Resolved: `test:regression` now exists
 
 `frontend-web/package.json` defines:
