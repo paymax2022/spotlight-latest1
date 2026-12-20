@@ -894,3 +894,137 @@ func covDeclared(body map[string]any) []any {
 	out, _ := cov["configured"].([]any)
 	return out
 }
+
+// The KYC bypass rail, driven from the wire.
+//
+// Why this function exists: the console's `bypassKyc` threw "no backend endpoint exists yet" before it
+// reached its own fetch, so this route was never exercised from either side — the service suites call
+// kyc.Service.Bypass directly (which proves the state machine) and the HTTP suite skipped it entirely.
+// A mounted-but-untested route and an unmounted route look identical to an operator, which is the whole
+// reason the dead button survived.
+//
+// What only the wire can show: the route is registered behind `trading.kyc.bypass.approve`; a refused
+// two-person rule returns 400 *without* transitioning the case; the ack body is exactly
+// {success,status} (frontend-admin's TradingWriteAck, which the case page reads); and the register row
+// the compliance tab lists is the row this call wrote, carrying the requested time-box and cap.
+func TestLiveDB_TradingHTTP_KycBypassRoute(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("no TEST_DATABASE_URL — skipping trading HTTP KYC-bypass e2e")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	led := ledger.NewService(ledger.NewRepository(pool), (*goredis.Client)(nil))
+
+	member := uuid.NewString()
+	maker := uuid.NewString()   // the acting admin; the handler takes the maker from the token
+	checker := uuid.NewString() // named in the body — the second approver
+	for _, u := range []string{member, maker, checker} {
+		if _, err := pool.Exec(ctx, `INSERT INTO auth.users (id, email) VALUES ($1,$2) ON CONFLICT DO NOTHING`, u, u+"@seed.test"); err != nil {
+			t.Fatalf("seed user: %v", err)
+		}
+	}
+	// Neither trading_kyc nor trading_kyc_bypass declares an FK to auth.users (the DDL keeps them
+	// standalone), so testsupport's CASCADE does not reach them. Delete them by hand or the register
+	// accumulates rows no test owns and the census below stops being about this run.
+	t.Cleanup(func() {
+		clean := context.Background()
+		for _, id := range []string{member, maker, checker} {
+			_, _ = pool.Exec(clean, `DELETE FROM public.trading_kyc_bypass WHERE user_id=$1 OR maker_id=$1 OR checker_id=$1`, id)
+		}
+		_, _ = pool.Exec(clean, `DELETE FROM public.trading_kyc WHERE user_id=$1`, member)
+		_, _ = pool.Exec(clean, `DELETE FROM public.user_profiles WHERE id = ANY($1)`, []string{member, maker, checker})
+		_, _ = pool.Exec(clean, `DELETE FROM auth.users WHERE id = ANY($1)`, []string{member, maker, checker})
+	})
+	testsupport.SetKycTier(t, ctx, pool, member, testsupport.KycTierUnlimited)
+
+	router := tradingRouter(pool, led, member, maker)
+	bypassPath := "/api/v1/admin/trading/kyc/" + member + "/bypass"
+	wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/kyc/submit", "", ""), 200, "member submits module KYC")
+
+	// 1. One approver is not a bypass. The service refuses before the transition, and the table has a
+	//    CHECK for the same rule — so a 200 here would mean both layers are inert.
+	self := wantStatus(t, do(t, router, http.MethodPost, bypassPath, `{"checker_id":"`+maker+`","reason":"self-approved","ttl_days":14}`, ""), 400, "bypass with maker == checker")
+	if self["success"] != false {
+		t.Errorf("single-approver bypass body = %v, want success:false", self)
+	}
+	if still := wantStatus(t, do(t, router, http.MethodGet, "/api/v1/trading/kyc/status", "", ""), 200, "status after the refusal"); still["status"] != "SUBMITTED" {
+		t.Errorf("refused bypass left the case at %v, want SUBMITTED", still["status"])
+	}
+
+	// 2. No written justification, and a window past the ceiling, are both refusals on their own terms.
+	//    MAX_BYPASS_DAYS in the admin client is 30, which is kyc.MaxBypassTTL restated; 31 days proves
+	//    the two agree without this file importing either constant.
+	noWhy := wantStatus(t, do(t, router, http.MethodPost, bypassPath, `{"checker_id":"`+checker+`","reason":"   ","ttl_days":14}`, ""), 400, "bypass without a reason")
+	if noWhy["success"] != false {
+		t.Errorf("blank-reason bypass body = %v", noWhy)
+	}
+	tooLong := wantStatus(t, do(t, router, http.MethodPost, bypassPath, `{"checker_id":"`+checker+`","reason":"loose window","ttl_days":31}`, ""), 400, "bypass past MaxBypassTTL")
+	if tooLong["success"] != false {
+		t.Errorf("31-day bypass body = %v", tooLong)
+	}
+	for _, refused := range []map[string]any{self, noWhy, tooLong} {
+		if msg, _ := refused["error"].(string); msg == "" {
+			t.Errorf("a bypass refusal reached the wire with no reason an operator can act on: %v", refused)
+		}
+	}
+
+	// 3. The real thing: two people, a reason, a bounded window, a reduced cap.
+	ack := wantStatus(t, do(t, router, http.MethodPost, bypassPath, `{"checker_id":"`+checker+`","reason":"institutional client — docs verified offline","ttl_days":14,"exposure_cap_kobo":5000000}`, ""), 200, "two-person bypass")
+	if ack["success"] != true || ack["status"] != "BYPASSED" {
+		t.Fatalf("bypass ack = %v, want {success:true, status:BYPASSED} — TradingWriteAck is this shape", ack)
+	}
+	if len(ack) != 2 {
+		t.Errorf("bypass ack carries %d keys (%v); the client types exactly success+status and the case page reloads for the record", len(ack), ack)
+	}
+
+	// 4. Bypass grants access WITH a time-box — the member rail must agree, or the exception is
+	//    invisible to the account it was granted to.
+	got := wantStatus(t, do(t, router, http.MethodGet, "/api/v1/trading/kyc/status", "", ""), 200, "status after bypass")
+	if got["status"] != "BYPASSED" || got["has_access"] != true {
+		t.Errorf("post-bypass status = %v, want BYPASSED with has_access true", got)
+	}
+	exp, _ := got["bypass_expires_at"].(string)
+	if exp == "" {
+		t.Fatalf("bypass_expires_at = %v; an untimed bypass is the §16B.1 failure this control exists to prevent", got["bypass_expires_at"])
+	}
+	expiry, err := time.Parse(time.RFC3339, exp)
+	if err != nil {
+		t.Fatalf("bypass_expires_at %q is not RFC3339: %v", exp, err)
+	}
+	if d := time.Until(expiry); d < 13*24*time.Hour || d > 15*24*time.Hour {
+		t.Errorf("time-box = %v from now, want ~14 days", d)
+	}
+
+	// 5. The compliance register the admin console lists.
+	reg := wantStatus(t, do(t, router, http.MethodGet, "/api/v1/admin/trading/kyc/bypass-register", "", ""), 200, "bypass register")
+	rows, _ := reg["data"].([]any)
+	var mine []map[string]any
+	for _, raw := range rows {
+		if r, _ := raw.(map[string]any); r["user_id"] == member {
+			mine = append(mine, r)
+		}
+	}
+	if len(mine) != 1 {
+		t.Fatalf("register rows for this member = %d, want exactly 1 (%v)", len(mine), mine)
+	}
+	row := mine[0]
+	if row["maker_id"] != maker || row["checker_id"] != checker {
+		t.Errorf("register two-person columns = maker %v / checker %v, want %s / %s", row["maker_id"], row["checker_id"], maker, checker)
+	}
+	if row["reason"] != "institutional client — docs verified offline" {
+		t.Errorf("register reason = %v — the justification is the audit trail", row["reason"])
+	}
+	// JSON numbers arrive as float64; the column is bigint, so a nil here means the cap was dropped
+	// between the handler's bind and the INSERT — a bypass with no reduced exposure.
+	if capped, _ := row["exposure_cap_kobo"].(float64); capped != 5_000_000 {
+		t.Errorf("register exposure_cap_kobo = %T %v, want 5000000", row["exposure_cap_kobo"], row["exposure_cap_kobo"])
+	}
+	if _, hasID := row["id"].(string); !hasID {
+		t.Errorf("register row has no id an operator could revoke by: %v", row)
+	}
+}
