@@ -628,7 +628,7 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		tAdmin := r.Group("/api/v1/admin/trading")
 		tAdmin.Use(mapsAuth())
 		tAdmin.Use(requireUserID())
-		walSvc, _ := trading.Register(tMember, tAdmin, pool, rbac, ledgerSvc,
+		walSvc, _ := trading.Register(ctx, tMember, tAdmin, pool, rbac, ledgerSvc,
 			int64(cfg.TradingFeeBps), int64(cfg.TradingHurdleBps), cfg.FeatureAITradingEnabled)
 		// The fund-integrity scan is worthless without a caller — Reconcile and
 		// SnapshotNAV both existed with none, the same defect class as

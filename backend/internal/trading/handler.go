@@ -1,6 +1,7 @@
 package trading
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -364,7 +365,11 @@ func (h *Handler) AdminBypassRegister(c *gin.Context) {
 // deterministic decision pipeline (/evaluate) and the §12 promotion-ladder admin
 // routes are exposed only when aiEnabled is also true. Neither executes a real
 // order in this build.
-func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService, led *ledger.Service, feeBps, hurdleBps int64, aiEnabled bool) (*wallet.Service, *kyc.Service) {
+//
+// ctx owns the background work the mount starts, currently the §16B.1 bypass-expiry sweeper, and
+// it is honoured only on this path: the nil-pool early return below registers nothing and starts
+// nothing, so a module that is not mounted cannot leave a ticker running.
+func Register(ctx context.Context, member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService, led *ledger.Service, feeBps, hurdleBps int64, aiEnabled bool) (*wallet.Service, *kyc.Service) {
 	if pool == nil || led == nil {
 		log.Println("[trading] nil pool/ledger — skipping trading routes")
 		return nil, nil
@@ -376,6 +381,12 @@ func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.
 	// live-DB suite reaches Subscribe through this router, which is what keeps "recorded but
 	// never enforced" from coming back here.
 	walSvc := wallet.NewService(pool, led, kycSvc, feeBps, hurdleBps).WithExposureCeiling(kycSvc)
+	// The §16B.1 time-box is only a control if something closes it. Started HERE rather than at the
+	// mount for the same reason the ceiling is injected here: Register is the one production call
+	// site, so the live-DB suite that builds a router through it exercises the wiring itself, and a
+	// hand-built Service cannot satisfy the claim. Without this line
+	// TestLiveDB_MountExpiresDueBypasses is red.
+	kyc.StartBypassSweeper(ctx, kycSvc, bypassSweepInterval)
 	promoSvc := promotion.NewService(pool)
 	h := NewHandler(kycSvc, walSvc, promoSvc, venue.NewNoopAdapter("noop"))
 	rp := func(perm string) gin.HandlerFunc { return middleware.RequirePermission(rbac, perm) }

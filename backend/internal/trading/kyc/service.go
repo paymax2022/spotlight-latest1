@@ -152,8 +152,8 @@ func (s *Service) Bypass(ctx context.Context, makerID, checkerID, userID, reason
 	})
 }
 
-// ExpireDue sweeps BYPASSED records past their time-box to EXPIRED (§16B.1). Meant
-// to be run by the trading cron. Returns the count expired.
+// ExpireDue sweeps BYPASSED records past their time-box to EXPIRED (§16B.1). Run periodically by
+// the mount — see StartBypassSweeper, which trading.Register wires. Returns the count expired.
 func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 	ids, err := s.repo.DueBypasses(ctx, s.now(), 500)
 	if err != nil {
@@ -302,6 +302,15 @@ func IsValidStatus(s Status) bool {
 // MaxBypassTTL is the hard ceiling on how long a bypass may grant access before
 // full KYC must be completed (§16B.1 recommends ≤ 30 days).
 const MaxBypassTTL = 30 * 24 * time.Hour
+
+// BypassSweepInterval is how often the mount should run ExpireDue. The box itself is enforced at
+// read time by HasTradingAccess, so this cadence governs only how quickly the RECORD catches up
+// with the rule — how long a closed bypass still reads as BYPASSED to an operator, and how coarse
+// the 'expire' audit timestamp is. Five minutes is well inside any review cycle a compliance
+// officer would notice, and cheap enough (one indexed SELECT on a table bounded by MaxBypassTTL)
+// to run from every API process, the same way restaurant/referral/fractionalre start their own
+// in-process sweeps from the finance mount rather than from a separate deploy target.
+const BypassSweepInterval = 5 * time.Minute
 
 // BypassError enumerates why a bypass request is rejected.
 type BypassError string

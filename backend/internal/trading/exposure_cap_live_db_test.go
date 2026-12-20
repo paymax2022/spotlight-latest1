@@ -133,7 +133,7 @@ func TestLiveDB_BypassExposureCapGatesSubscribes(t *testing.T) {
 	}
 
 	// ── A. the capped member ──────────────────────────────────────────────────────────────
-	capRouter := tradingRouter(pool, led, capped, maker)
+	capRouter := tradingRouter(t, pool, led, capped, maker)
 	submit(capRouter, "capped member")
 	ack := bypass(capRouter, capped, fmt.Sprintf(`{"checker_id":%q,"reason":"institutional client — docs verified offline","ttl_days":14,"exposure_cap_kobo":%d}`, checker, capKobo))
 	if ack["status"] != "BYPASSED" {
@@ -208,7 +208,7 @@ func TestLiveDB_BypassExposureCapGatesSubscribes(t *testing.T) {
 	wantStatus(t, do(t, capRouter, http.MethodPost, "/api/v1/trading/wallet/subscribe", `{"amount_kobo":3000000}`, "cap:again:"+uuid.NewString()), 200, "re-deposit after exiting")
 
 	// ── B. control: a bypass with NO recorded cap stays unbounded ─────────────────────────
-	noCapRouter := tradingRouter(pool, led, uncapped, maker)
+	noCapRouter := tradingRouter(t, pool, led, uncapped, maker)
 	submit(noCapRouter, "uncapped member")
 	if ack := bypass(noCapRouter, uncapped, fmt.Sprintf(`{"checker_id":%q,"reason":"pilot cohort — full KYC in progress","ttl_days":14}`, checker)); ack["status"] != "BYPASSED" {
 		t.Fatalf("uncapped bypass ack = %v", ack)
@@ -227,7 +227,7 @@ func TestLiveDB_BypassExposureCapGatesSubscribes(t *testing.T) {
 	// instead of the record, an approved — fully verified — member would stay capped by a
 	// decision that no longer applies to them. That is the mirror image of the stale-badge
 	// defect step 5b removed from the console, so this case pins the direction deliberately.
-	approveRouter := tradingRouter(pool, led, capped, maker)
+	approveRouter := tradingRouter(t, pool, led, capped, maker)
 	wantStatus(t, do(t, approveRouter, http.MethodPost, "/api/v1/admin/trading/kyc/"+capped+"/review", "", ""), 200, "take the bypassed member into review")
 	if _, val := position(t, approveRouter); val != 3_000_000 {
 		t.Fatalf("position during review = %v, want the 3000000 still held — review must not liquidate", val)
