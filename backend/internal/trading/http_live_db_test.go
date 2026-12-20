@@ -67,14 +67,14 @@ func injectUser(id string, roles ...string) gin.HandlerFunc {
 // tradingRouter mounts the module exactly as finance_routes.go does (member +
 // admin groups behind auth + user_id), with aiEnabled=true so /evaluate and the
 // promotion-ladder routes exist.
-func tradingRouter(pool *pgxpool.Pool, led *ledger.Service, memberID, adminID string) *gin.Engine {
+func tradingRouter(t *testing.T, pool *pgxpool.Pool, led *ledger.Service, memberID, adminID string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	member := r.Group("/api/v1/trading")
 	member.Use(injectUser(memberID))
 	admin := r.Group("/api/v1/admin/trading")
 	admin.Use(injectUser(adminID, "super-admin"))
-	Register(member, admin, pool, denyRBAC{}, led, 2000, 0, true)
+	Register(t.Context(), member, admin, pool, denyRBAC{}, led, 2000, 0, true)
 	return r
 }
 
@@ -213,7 +213,7 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 		t.Fatalf("fund wallet: %v", err)
 	}
 
-	router := tradingRouter(pool, led, member, admin)
+	router := tradingRouter(t, pool, led, member, admin)
 	strategyID := "e2e-" + uuid.NewString()
 	prices := evalPrices(minEvaluateBars+1, false)
 	// Own the fund state. /evaluate now sizes and de-risks against the FUND, so ambient
@@ -295,7 +295,7 @@ func TestLiveDB_TradingHTTP_EndToEnd(t *testing.T) {
 	mem2.Use(injectUser(member))
 	adm2 := memberSide.Group("/api/v1/admin/trading")
 	adm2.Use(injectUser(member))
-	Register(mem2, adm2, pool, denyRBAC{}, led, 2000, 0, true)
+	Register(t.Context(), mem2, adm2, pool, denyRBAC{}, led, 2000, 0, true)
 	wantStatus(t, do(t, memberSide, http.MethodGet, "/api/v1/admin/trading/kyc/queue", "", ""), 403, "member on admin route")
 
 	// 8. /evaluate is strategy-stage gated: unregistered → 403; paper → 200.
@@ -724,7 +724,7 @@ func TestLiveDB_TradingHTTP_FundHealthAndHalt(t *testing.T) {
 	memberG.Use(injectUser(member))
 	adminG := r.Group("/api/v1/admin/trading")
 	adminG.Use(injectUser(admin, "super-admin"))
-	walSvc, _ := Register(memberG, adminG, pool, denyRBAC{}, led, 2000, 0, true)
+	walSvc, _ := Register(t.Context(), memberG, adminG, pool, denyRBAC{}, led, 2000, 0, true)
 	if walSvc == nil {
 		t.Fatalf("Register returned no wallet service — nothing to sweep")
 	}
@@ -942,7 +942,7 @@ func TestLiveDB_TradingHTTP_KycBypassRoute(t *testing.T) {
 	})
 	testsupport.SetKycTier(t, ctx, pool, member, testsupport.KycTierUnlimited)
 
-	router := tradingRouter(pool, led, member, maker)
+	router := tradingRouter(t, pool, led, member, maker)
 	bypassPath := "/api/v1/admin/trading/kyc/" + member + "/bypass"
 	wantStatus(t, do(t, router, http.MethodPost, "/api/v1/trading/kyc/submit", "", ""), 200, "member submits module KYC")
 

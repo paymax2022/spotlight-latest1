@@ -76,7 +76,7 @@ func TestLiveDB_TradingHTTP_VolSpikeBreakerOnTheWire(t *testing.T) {
 	memberG.Use(injectUser(member))
 	adminG := r.Group("/api/v1/admin/trading")
 	adminG.Use(injectUser(admin, "super-admin"))
-	Register(memberG, adminG, pool, denyRBAC{}, led, 2000, 0, true)
+	Register(t.Context(), memberG, adminG, pool, denyRBAC{}, led, 2000, 0, true)
 
 	// Module-KYC access is granted the way the product grants it: submit → review → approve over
 	// HTTP. testsupport.SetKycTier would be the wrong lever — it sets the wallet's tier, while
