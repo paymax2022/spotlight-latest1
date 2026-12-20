@@ -64,6 +64,10 @@ func NewHandler(k *kyc.Service, w *wallet.Service, p *promotion.Service, a venue
 // errMap maps typed service errors to status codes; unknown → 400.
 var errMap = httperr.New(http.StatusBadRequest,
 	httperr.R(http.StatusForbidden, wallet.ErrNoAccess),
+	// The bypass exposure ceiling refused a deposit: the account IS cleared to trade, it has
+	// simply used the room the two-person bypass granted. 403, the same status as the tier-limit
+	// refusals below — it is a compliance ceiling, not a bad request.
+	httperr.R(http.StatusForbidden, wallet.ErrExposureCapExceeded),
 	// Tier-limit refusals: 403 — the same mapping the canonical transfer rail
 	// uses (E2E-FIN-046). An unwired/degraded gate is a dependency failure: 503.
 	httperr.R(http.StatusForbidden, tiers.ErrWalletDisabled, tiers.ErrDailyLimitExceeded),
@@ -93,6 +97,13 @@ func httpErr(c *gin.Context, err error) {
 		// ADMIN surface: httperr sanitizes 5xx bodies, so a member gets the generic copy.
 		status := errMap.Code(err)
 		c.JSON(status, gin.H{keySuccess: false, keyError: httperr.Msg(c, status, err), keyCode: "FUND_HALTED", "retryable": true})
+	case errors.Is(err, wallet.ErrExposureCapExceeded):
+		// Distinct code, and deliberately NOT retryable: the same deposit would be refused again
+		// at the same NAV, so a client that retries gets the 403 twice. Without the code the
+		// member sees only a 403 indistinguishable from MODULE_KYC_REQUIRED and is sent to do KYC
+		// they have already done — the whole reason this error is a separate sentinel.
+		status := errMap.Code(err)
+		c.JSON(status, gin.H{keySuccess: false, keyError: httperr.Msg(c, status, err), keyCode: "EXPOSURE_CAP_EXCEEDED"})
 	case errors.Is(err, promotion.ErrDenied):
 		// A ladder gate rejection (illegal transition / unmet evidence) — the
 		// request was well-formed but the promotion is not permitted.
@@ -359,7 +370,12 @@ func Register(member, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.
 		return nil, nil
 	}
 	kycSvc := kyc.NewService(pool)
-	walSvc := wallet.NewService(pool, led, kycSvc, feeBps, hurdleBps) // kycSvc satisfies wallet.AccessGate
+	// kycSvc satisfies wallet.AccessGate, and — as the exposure ceiling — it is also the only
+	// reader of the cap the bypass transition records. Both seams are injected HERE, at the one
+	// production call site, so no test can satisfy the control with a hand-built Service; the
+	// live-DB suite reaches Subscribe through this router, which is what keeps "recorded but
+	// never enforced" from coming back here.
+	walSvc := wallet.NewService(pool, led, kycSvc, feeBps, hurdleBps).WithExposureCeiling(kycSvc)
 	promoSvc := promotion.NewService(pool)
 	h := NewHandler(kycSvc, walSvc, promoSvc, venue.NewNoopAdapter("noop"))
 	rp := func(perm string) gin.HandlerFunc { return middleware.RequirePermission(rbac, perm) }
