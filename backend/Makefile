@@ -26,8 +26,16 @@ build:
 vet:
 	go vet ./...
 
+# -p 1 is load-bearing, not a speed choice: several live-DB suites mutate GLOBAL
+# state on one shared Postgres — internal/trading/http_live_db_test.go:121 and
+# internal/trading/wallet/service_live_db_test.go:57 both TRUNCATE the five
+# trading_fund_* tables and drain the shared clearing account — so two package
+# binaries running at once delete each other's fixtures and a different victim
+# reddens on each run. -race only catches in-process memory races, not a
+# cross-process race against external DB state. The repo-root `make test`
+# (Makefile:75-81) carries the same rule and adds -race; use it for the full gate.
 test:
-	go test ./... -count=1
+	go test ./... -p 1 -count=1
 
 # Focused FX orchestration tests (no DB / network needed).
 test-fx:
