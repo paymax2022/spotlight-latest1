@@ -52,10 +52,15 @@ anything, and a green lane that executed zero tests is worse than no lane becaus
 retires the question. So the real exit code is preserved **and** the `Test Files` summary
 line must name at least one collected file — the parenthesised total, so a genuinely red run
 (`Test Files  2 failed | 104 passed (106)`) fails on vitest's own code with its reasons
-printed, while `Test Files  no tests` and `Test Files  0 passed (0)` trip the guard. That was
-mutation-proved against seven fixtures: green summary exits 0; `no tests`, `0 passed (0)` and
-an empty log each exit 1 with the guard's message; partial-red, all-failed and a
-reporter-death log (the Node-20 shape) also exit 1, the first two with the guard silent.
+printed, while `Test Files  no tests` and `Test Files  0 passed (0)` trip the guard. The claim was
+re-checked by extracting the command from the YAML itself (`yaml.safe_load` of `ci.yml` →
+`jobs.frontend-admin-tests.with.typecheck-command`, 430 bytes) and running it over eight fixtures with
+nothing but the npm invocation replaced by a fixture copy: green summary exits 0; `no tests`,
+`0 passed (0)`, an empty log, an ANSI-coloured summary (the shape a forgotten `NO_COLOR` yields) and a
+`sh: vitest: command not found` log each exit 1 carrying the guard's message; partial-red and
+all-failed exit 1 on vitest's own code with the guard silent. Then the pattern was mutated in place —
+`\(([1-9][0-9]*)\)` → `\(([0-9]+)\)` — and the `0 passed (0)` fixture flipped from exit 1 to exit 0.
+That is what shows the leading `[1-9]`, not the line anchors around it, is doing the work.
 
 The same pair of runs is why the lane pins Node 22 rather than only trusting the engines
 fields: at this commit the node:20 container's log ends in the `Map.groupBy` `Unhandled Error`
@@ -84,6 +89,26 @@ So #1298 targets `main` and carries #1295's commits rather than staying stacked 
 run it produces is over the same content the lane will gate after #1295 lands. If #1295 merges as a
 squash first, re-point this branch at `origin/main` (`git rebase --onto origin/main <old-base>`) so
 the diff shrinks back to the two files here.
+
+## The red this lane was about to inherit
+
+The first CI run of this job (`156139458302`, at head `8783ea580`) was honestly green: 106 files /
+1095 tests. That tree predated `e85b3b258`, so it did not contain
+`src/services/tradingAdminRoutesSync.test.ts`. Rebasing onto current `main` pulls that spec in, and the
+same command at the merged tree reported `Test Files 1 failed | 109 passed (110)` /
+`Tests 3 failed | 1138 passed (1141)` — three cases in one file, one cause: the spec parses
+`func Register(...)` with a regex, and `e85b3b258` both added the spec and gave it a leading
+`ctx context.Context`, so the run of `\w+` before `*gin.RouterGroup` swallowed the type tail
+(`["Context","member","admin"]`) and threw. The contract test that exists to prevent a vacuous green
+was itself red from the day it landed, because no lane ran this package. Fixed by parsing the
+parameter list instead of matching it, in #1295.
+
+Two things worth pinning before this gate is trusted. **A green lane result is a statement about a
+tree, not about a workflow** — `106/1095` and `110/1141` are both correct readings of the same job on
+different bases, and only the second describes what a merge would ship. And the guard is fail-closed in
+the field, not only in fixtures: with the package's `node_modules` absent, the lane's own command
+produced a 73-byte log (`sh: vitest: command not found`), no `Test Files` line, and exited 1 with the
+guard's message instead of reporting green.
 
 ## Resolved: `test:regression` now exists
 
