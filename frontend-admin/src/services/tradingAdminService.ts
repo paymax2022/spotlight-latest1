@@ -2,17 +2,22 @@ import { apiRoot } from '@/config/env';
 import { resolveUseMock } from '@/config/useMock';
 import type {
   TradingKycRecord, TradingKycStatus, TradingKycEvent, TradingKycBypassRequest, TradingBypassEntry,
+  TradingWriteAck,
   TradingFundHealth,
   StrategyPromotion, PromotionEvent, PromoteRequest, ReadinessRequest, DemoteRequest, TradingStage,
 } from '@/types/tradingAdmin';
 
-// Trading admin console — service layer. Backend routes hang off /v1/trading/admin
-// two-person maker≠checker). Fixture-backed until the routes are live (USE_FIXTURES),
-// mirroring the marketplace admin service.
+// Trading admin console — service layer. Go mounts these routes at /api/v1/admin/trading (see
+// tradingAdminBase), every write is RBAC-gated, and the two-person rules (maker≠checker, Risk/legal
+// sign-off) are enforced server-side. `resolveUseMock` fails closed to live in production: fixture
+// mode is a dev convenience, so here reads answer from the fixtures below and every mutation refuses
+// rather than reporting a decision it did not perform. See docs/audit/ADMIN_SIMULATED_WRITES.md.
 export function tradingAdminBase(): string {
-  // The Go module mounts admin routes at /api/v1/admin/trading/* — confirmed
-  // against backend/internal/app/finance_routes.go:557,560
-  // (`tMember := r.Group("/api/v1/trading")`, `tAdmin := r.Group("/api/v1/admin/trading")`).
+  // The Go module mounts admin routes at /api/v1/admin/trading/* — the two gin groups declared in
+  // backend/internal/app/finance_routes.go (`tMember := r.Group("/api/v1/trading")`,
+  // `tAdmin := r.Group("/api/v1/admin/trading")`), passed positionally into trading.Register.
+  // Cited by the declaration text rather than line numbers on purpose: those lines move with every
+  // route added, and `src/services/tradingAdminRoutesSync.test.ts` re-parses both files on every run.
   // This previously did a 3-step manual host-recovery chain
   // to strip `/api/v1` off apiBaseUrl and re-append `/v1/trading/admin`, which both
   // dropped `/api` entirely and inverted admin/trading — every admin call 404'd
@@ -35,10 +40,10 @@ export function formatKobo(kobo: number | null | undefined): string {
 
 const USE_FIXTURES = resolveUseMock(process.env.NEXT_PUBLIC_TRADING_ADMIN_USE_MOCK);
 
-// Every write below has a real, RBAC-gated live endpoint (verified against
-// backend/internal/trading/routes.go), so fixture mode has nothing to add and
-// refuses loudly instead of reporting a decision it did not perform — the
-// same treatment bypassKyc above already got. See
+// Every write below has a real, RBAC-gated live endpoint — the registrations are `Register`'s own
+// body in backend/internal/trading/handler.go, and src/services/tradingAdminRoutesSync.test.ts fails
+// if this file and that one ever disagree on a path. So fixture mode has nothing to add and refuses
+// loudly instead of reporting a decision it did not perform. See
 // docs/audit/ADMIN_SIMULATED_WRITES.md.
 const NOT_IN_FIXTURE_MODE =
   'is unavailable in fixture mode: this console will not report a write it did not perform. ' +
@@ -114,21 +119,21 @@ export async function getKycCase(userId: string): Promise<{ record: TradingKycRe
   return res.json();
 }
 
-export async function startReview(userId: string): Promise<TradingKycRecord> {
+export async function startReview(userId: string): Promise<TradingWriteAck> {
   if (USE_FIXTURES) throw new Error(`Starting a KYC review ${NOT_IN_FIXTURE_MODE}`);
   const res = await fetch(`${tradingAdminBase()}/kyc/${encodeURIComponent(userId)}/review`, { method: 'POST', headers: authHeaders() });
   if (!res.ok) throw new Error(await parseErr(res, 'Start review failed'));
   return res.json();
 }
 
-export async function approveKyc(userId: string, reason: string): Promise<TradingKycRecord> {
+export async function approveKyc(userId: string, reason: string): Promise<TradingWriteAck> {
   if (USE_FIXTURES) throw new Error(`Approving KYC ${NOT_IN_FIXTURE_MODE}`);
   const res = await fetch(`${tradingAdminBase()}/kyc/${encodeURIComponent(userId)}/approve`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ reason_code: reason }) });
   if (!res.ok) throw new Error(await parseErr(res, 'Approve failed'));
   return res.json();
 }
 
-export async function rejectKyc(userId: string, reasonCode: string): Promise<TradingKycRecord> {
+export async function rejectKyc(userId: string, reasonCode: string): Promise<TradingWriteAck> {
   if (!reasonCode.trim()) throw new Error('reason_code is required to reject.');
   if (USE_FIXTURES) throw new Error(`Rejecting KYC ${NOT_IN_FIXTURE_MODE}`);
   const res = await fetch(`${tradingAdminBase()}/kyc/${encodeURIComponent(userId)}/reject`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ reason_code: reasonCode }) });
@@ -137,17 +142,15 @@ export async function rejectKyc(userId: string, reasonCode: string): Promise<Tra
 }
 
 // bypassKyc — the current admin is the MAKER; checker_id must differ (two-person).
-export async function bypassKyc(userId: string, input: TradingKycBypassRequest): Promise<TradingKycRecord> {
+// Go: POST /api/v1/admin/trading/kyc/:id/bypass under perm `trading.kyc.bypass.approve`, which
+// supabase/migrations/20261029000200_trading_kyc.sql grants to `trading-compliance`. This function
+// used to throw "no backend endpoint exists yet" *before* its own fetch, which made a working,
+// permissioned control into a dead button and left the register un-expirable by hand.
+export async function bypassKyc(userId: string, input: TradingKycBypassRequest): Promise<TradingWriteAck> {
   if (!input.reason.trim()) throw new Error('A written justification is required to bypass.');
   if (!input.checker_id.trim()) throw new Error('A second approver (checker) is required.');
   if (input.ttl_days <= 0 || input.ttl_days > MAX_BYPASS_DAYS) throw new Error(`Bypass window must be 1–${MAX_BYPASS_DAYS} days.`);
-    // No endpoint exists for this action, so there is nothing this can do but
-    // say so. Returning a success value here told the operator the decision had
-    // been applied when nothing had — see docs/audit/ADMIN_SIMULATED_WRITES.md.
-    // Client-side validation above still runs, so bad input is still caught.
-    throw new Error(
-      'KYC bypass is not available in this environment — no backend endpoint exists yet. Nothing was changed.',
-    );
+  if (USE_FIXTURES) throw new Error(`Bypassing KYC ${NOT_IN_FIXTURE_MODE}`);
   const res = await fetch(`${tradingAdminBase()}/kyc/${encodeURIComponent(userId)}/bypass`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(input) });
   if (!res.ok) throw new Error(await parseErr(res, 'Bypass failed'));
   return res.json();

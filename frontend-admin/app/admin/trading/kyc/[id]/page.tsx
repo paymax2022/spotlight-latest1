@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   getKycCase, startReview, approveKyc, rejectKyc, bypassKyc, formatKobo, MAX_BYPASS_DAYS,
 } from '@/services/tradingAdminService';
-import type { TradingKycRecord, TradingKycEvent } from '@/types/tradingAdmin';
+import type { TradingKycRecord, TradingKycEvent, TradingWriteAck } from '@/types/tradingAdmin';
 import {
   PageHeader, TradingTabs, Card, StatusBadge, DisclosureNote, AuditNote, PermissionBanner, BypassWarning,
   btn, btnPrimary, btnDanger, btnDisabled, input, textarea, label as lbl, fmtDate,
@@ -42,9 +42,13 @@ export default function TradingKycCasePage() {
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
 
-  async function act(key: string, fn: () => Promise<TradingKycRecord>, note: string) {
+  // Go's four KYC write handlers answer `{success, status}` — an acknowledgement, not the case record
+  // (see TradingWriteAck) — so this must not write the result into `rec`: the ack has no
+  // display_name, and the card would render "KYC — undefined". The note carries the status the
+  // server applied rather than the one this file assumed, then `load()` fetches the real record.
+  async function act(key: string, fn: () => Promise<TradingWriteAck>, note: string) {
     setBusy(key); setMsg(null); setError(null);
-    try { setRec(await fn()); setMsg(note); await load(); }
+    try { const ack = await fn(); setMsg(`${note} Backend status: ${ack.status}.`); await load(); }
     catch (e) { setError(String(e)); }
     finally { setBusy(null); }
   }
