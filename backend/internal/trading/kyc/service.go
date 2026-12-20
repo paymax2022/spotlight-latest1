@@ -3,6 +3,7 @@ package kyc
 import (
 	"context"
 	"errors"
+	"strings"
 	"spotlight/backend/go-common/fsm"
 	"spotlight/backend/go-common/ptr"
 	"time"
@@ -99,6 +100,14 @@ func (s *Service) Reject(ctx context.Context, reviewerID, userID, reason string)
 // two distinct admins (maker ≠ checker), a written justification, and a positive,
 // bounded time-box (≤ MaxBypassTTL). Records the compliance-register row. §16B.1.
 func (s *Service) Bypass(ctx context.Context, makerID, checkerID, userID, reason string, ttl time.Duration, exposureCapKobo *int64) error {
+	// Trim before validating: the HTTP handler passes the JSON body verbatim, and a justification of
+	// three spaces satisfied `reason != ""` while leaving the compliance register with a bypass nobody
+	// can explain. AdminReject already trims its reason_code; this rail now matches it. Whitespace
+	// around the two admin ids is the same trick against maker ≠ checker, which the table also CHECKs.
+	// Pinned from the wire by TestLiveDB_TradingHTTP_KycBypassRoute.
+	makerID = strings.TrimSpace(makerID)
+	checkerID = strings.TrimSpace(checkerID)
+	reason = strings.TrimSpace(reason)
 	if err := ValidateBypass(makerID, checkerID, reason, ttl); err != nil {
 		return err
 	}
