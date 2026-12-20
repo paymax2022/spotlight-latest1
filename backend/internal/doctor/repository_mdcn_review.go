@@ -310,23 +310,61 @@ func (r *Repository) GetIdentityName(ctx context.Context, userID string) (string
 }
 
 // SuspendExpiredDoctorLicences is the HL-2 auto-suspend sweep: any APPROVED doctor
-// whose latest verification licence has expired is suspended + de-listed.
-// Idempotent (already-suspended rows are skipped by the verification='approved' guard).
+// whose latest verification licence has expired is suspended + de-listed — which means
+// offline in both tables, not just a status change in one (issue #1016). Each clinician
+// is written by TakeClinicianOffline, the single owner of that state, inside one
+// transaction, so the sweep cannot leave a doctor suspended in the console and online in
+// the patient directory. Idempotent (already-suspended rows are skipped by the
+// verification='approved' guard) and the returned count is the number of clinicians whose
+// state was written, which is what the audit breadcrumb reports.
 func (r *Repository) SuspendExpiredDoctorLicences(ctx context.Context, now time.Time) (int, error) {
-	const q = `
-		UPDATE doctor_profiles p
-		SET verification='suspended', is_published=false, updated_at=now()
+	// FOR UPDATE OF p: the subquery reads doctor_verifications, but the rows being
+	// written are profiles, and a concurrent review decision on the same profile must
+	// not interleave with the sweep's statement pair.
+	const expired = `
+		SELECT p.user_id
+		FROM doctor_profiles p
 		WHERE p.verification='approved'
 		  AND EXISTS (
 		    SELECT 1 FROM doctor_verifications v
 		    WHERE v.user_id = p.user_id AND v.status='approved'
 		      AND v.licence_expiry IS NOT NULL AND v.licence_expiry < $1
-		  )`
-	ct, err := r.db.Exec(ctx, q, now)
+		  )
+		ORDER BY p.user_id
+		FOR UPDATE OF p`
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return int(ct.RowsAffected()), nil
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	rows, err := tx.Query(ctx, expired, now)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	for _, id := range ids {
+		if err := TakeClinicianOffline(ctx, tx, id, "suspended"); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return len(ids), nil
 }
 
 func decodeMatched(b []byte) map[string]string {
