@@ -14,13 +14,60 @@ DRY and individually re-runnable:
 |---|---|---|
 | frontend-web | `_reusable-frontend-web.yml` | `test:regression` (golden-path), `test:money`, `contract:check`, `tsc --noEmit`, `npm run lint` |
 | frontend-admin | `_reusable-node-typecheck.yml` | `cd frontend-admin && npm run type-check` |
+| frontend-admin-tests | `_reusable-node-typecheck.yml` (Node 22) | `cd frontend-admin && npm run test` — the admin vitest suite, with a guard that the suite really collected files |
 | backend | `_reusable-go-verify.yml` | `go build ./...` + `go vet ./...` (Go 1.25) |
 | openapi | `_reusable-openapi-validate.yml` | YAML validity + Redocly structural lint of every `contracts/*.yaml` |
 | migration-guard | `_reusable-migration-guard.yml` | additive-only: rejects DROP / RENAME / type-narrowing in changed `supabase/migrations/*.sql` |
 
-A merge to `main` should be blocked unless all five jobs are green. Configure
+A merge to `main` should be blocked unless the jobs above are green. Configure
 these as **required status checks** on the protected branch (branch-protection is
 a GitHub setting, not committed config — set it in repo settings).
+
+## `frontend-admin (vitest)` — why its own job, and why Node 22
+
+Until this job existed, no workflow under `.github/workflows/` ran
+`frontend-admin`'s vitest suite. Two greps prove it on `origin/main`:
+`git grep -l vitest origin/main -- .github/workflows/` answers with one file,
+`_reusable-frontend-web.yml`, and every `npm run test` hit — `test:regression` /
+`test:money` in the web lanes, and `test:modules` / `test:voting` / `test:dues` /
+`test:crowdfunding` in `ci.yml` — has a `working-directory` other than
+`frontend-admin`. So the console's specs were laptop-only guarantees.
+Type-checking cannot see a wrong number reaching the DOM, which is most of what
+those specs assert.
+
+It is a separate job from `frontend-admin (type-check)` because the two need
+different Node versions, and the type-check lane is a **required** context named in
+`.github/required-checks.txt` — raising a required lane's runtime to add an
+optional test is the bigger risk. Node 22 is what the suite's own dependencies
+demand: `vitest@5.1.2` declares `^22.12.0 || ^24.0.0 || >=26.0.0`, and `jsdom@31`
+pulls `undici@8.12.3` (`>=22.19.0`), `whatwg-url@17` and `w3c-xmlserializer@6`.
+Measured in CI's own images at the same commit: `node -e 'typeof Map.groupBy'` is
+`undefined` on 20.20.2 and `function` on 22.24.0, and vitest 5.1's
+`formatErrorAttempts` calls `Map.groupBy` — so on Node 20 a failing admin suite
+dies inside the reporter and prints **no `Test Files` summary at all**, which is a
+red nobody can attribute.
+
+The job also asserts that the suite *ran*. `vitest run` can exit without collecting
+anything, and a green lane that executed zero tests is worse than no lane because it
+retires the question. So the real exit code is preserved **and** the `Test Files` summary
+line must name at least one collected file — the parenthesised total, so a genuinely red run
+(`Test Files  2 failed | 104 passed (106)`) fails on vitest's own code with its reasons
+printed, while `Test Files  no tests` and `Test Files  0 passed (0)` trip the guard. That was
+mutation-proved against seven fixtures: green summary exits 0; `no tests`, `0 passed (0)` and
+an empty log each exit 1 with the guard's message; partial-red, all-failed and a
+reporter-death log (the Node-20 shape) also exit 1, the first two with the guard silent.
+
+The same pair of runs is why the lane pins Node 22 rather than only trusting the engines
+fields: at this commit the node:20 container's log ends in the `Map.groupBy` `Unhandled Error`
+with no summary at all, while the node:22 container of the identical tree reaches the end and
+prints both totals (`Test Files  … (106)`, `Tests  … (1095)`). A red you cannot read is not a
+gate.
+
+Non-required, like the mobile suite lanes in `ci.yml`. Promoting it means adding its
+check-run name — `frontend-admin (vitest) / typecheck`, the `caller / inner-job` form
+GitHub records for a reusable-workflow call — to the `@main` section of
+`.github/required-checks.txt`, then running `scripts/ci/apply-branch-protection.sh`,
+which needs a repo-admin token and is an owner action.
 
 ## Resolved: `test:regression` now exists
 
