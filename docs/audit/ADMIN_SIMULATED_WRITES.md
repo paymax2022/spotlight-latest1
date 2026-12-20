@@ -153,18 +153,41 @@ with an integration pass — different semantics, not a rename. Worth folding in
   `ValidateBypass`, matching what `AdminReject` already does to its `reason_code`. `./internal/trading/...`
   measured green after that: 17 packages `ok`, 0 failures, against the live DB (`supabase_db_spotlight`, :54322).
 
-**Still open in the trading console, same failure family (measured 2026-12-20, deliberately deferred).** The
-client types declare fields Go never sends. `kyc.Record` serialises nine fields — `user_id, status,
+**Step 5b done** (2026-12-20, same branch) — the read-side twin of §3, which step 5 had recorded as deferred. The
+client types declared fields Go never sends: `kyc.Record` serialises nine fields — `user_id, status,
 submitted_at, reviewed_at, reviewer_id, reason_code, bypass_expires_at, exposure_cap_kobo, version` — so
 `TradingKycRecord.display_name` and `.email_masked` are undefined on the live plane, and `kyc.Bypass` carries no
-`display_name` or `active` either. Two consequences, one cosmetic and one not: the review queue renders blank
-applicant names, and the case page's Screening row prints a green **"clear"** whenever `sanctions_hit` and
-`pep_hit` are undefined — which is always, because `trading_kyc` has no screening columns. That second one is
-this audit's own shape: a compliance assurance fabricated from an absent field. It should read "not assessed"
-until the server has something to report. When the join is built, both halves already have precedent in-tree:
+`display_name` either. Two consequences, one cosmetic and one not: the review queue rendered blank applicant
+names, and the Screening row printed a green **"clear"** whenever `sanctions_hit` and `pep_hit` were undefined —
+which is always, because `trading_kyc` has no screening columns. That second one is this audit's own shape: a
+compliance assurance fabricated from an absent field, and the fixtures hid it the same way the old buttons did
+(they *do* carry the flags, so fixture mode rendered a real assessment while the live plane silently invented one).
+
+`app/admin/trading/_ui.tsx` now owns the answer — `subjectLabel()` (served name, else the user id, never blank and
+never the literal "undefined"), `ScreeningCell()` ("clear" only when both booleans were actually sent, otherwise
+"not assessed"), `NOT_REPORTED` — and all three KYC/bypass surfaces render through them. The asymmetry in
+`ScreeningCell` is deliberate: a truthy flag still renders its hit, so an absent field can only down-grade a
+claim, never hide one. `TradingBypassEntry.active` is gone entirely — the server never sent it, no code read it
+(`bypass/page.tsx` derives active/revoked/expired from `revoked_at` + `expires_at`), and a field nobody owns is
+how a stale badge gets invented later. `TradingWriteAck`'s note explains why the case page reads the ack instead
+of adopting it: `subjectLabel()` removed the word "undefined" from the header, not the reason the header was
+empty.
+
+Pinned by `app/admin/trading/kyc/honestRendering.test.tsx` (6 cases, four states: not sent, assessed-clean,
+assessed-hit, never "undefined") with the live payload built as exactly the nine served keys — including
+`version`, which nothing renders, kept so the drift stays visible rather than type-erased. Mutation-proved in
+both directions: forcing `assessed = true` → 3 red, dropping the id fallback → 3 red, forcing `assessed = false`
+→ exactly 1 red (the assessed-clean case), so that case is a live guard rather than decoration; all restores
+`cp` + sha256-compared at `ee8dafba0494…`, and the patched-count was asserted before each run because a
+substitution that silently fails produces a fake pass.
+
+**Still open in the trading console (server-side, deliberately not faked client-side).** Showing a real applicant
+name and a masked email on the live plane needs a join, and `trading_kyc` has no FK to `auth.users` — so this is
+a backend change, not a rendering one. Both halves have precedent in-tree when it is built:
 `finance/ledger/admin_transactions.go:158` (`COALESCE(NULLIF(up.full_name,''), up.display_name) AS user_name`
 over `public.user_profiles`, with the same columns in its search predicate) and
-`stays/admin/users.go:30`, whose `maskEmail` is pinned by `stays/admin/users_test.go:19`.
+`stays/admin/users.go:30`, whose `maskEmail` is pinned by `stays/admin/users_test.go:19`. Until then the console
+says "not assessed" and links the id, which is the honest state of the data.
 
 ## Recommended sequence
 

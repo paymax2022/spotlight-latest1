@@ -6,8 +6,16 @@ export type TradingKycStatus =
 
 export interface TradingKycRecord {
   user_id: string;
-  display_name: string;
-  email_masked: string;
+  /**
+   * Optional because `kyc.Record` (backend/internal/trading/kyc/service.go) marshals nine fields and
+   * none of them is a name or an address: `trading_kyc` stores no profile data. The live review queue
+   * therefore has nothing to show here, which is why surfaces render `subjectLabel()` (id fallback)
+   * instead of this field directly. Fixtures still populate it — that is a design preview, not a
+   * server guarantee, and the split is exactly what hid the "clear" fabrication (see
+   * app/admin/trading/_ui.tsx and kyc/honestRendering.test.tsx).
+   */
+  display_name?: string;
+  email_masked?: string;
   status: TradingKycStatus;
   submitted_at: string | null;
   reviewed_at: string | null;
@@ -16,6 +24,8 @@ export interface TradingKycRecord {
   bypass_expires_at: string | null;
   exposure_cap_kobo: number | null;
   // Documents / screening summary shown in the case detail (masked).
+  // Absent on the live plane: `trading_kyc` has no screening columns, so an undefined flag means
+  // "nobody assessed it" and must not render as clean. Renders through ScreeningCell().
   sanctions_hit?: boolean;
   pep_hit?: boolean;
   source_of_funds?: string | null;
@@ -56,10 +66,22 @@ export interface TradingWriteAck {
   status: TradingKycStatus;
 }
 
+/**
+ * Mirrors `kyc.Bypass` — the compliance register rows Go serves from `trading_kyc_bypass`.
+ * Nine fields: id, user_id, maker_id, checker_id, reason, exposure_cap_kobo, granted_at,
+ * expires_at, revoked_at.
+ *
+ * There used to be an `active: boolean` here, and no code ever read it: `app/admin/trading/bypass/
+ * page.tsx` derives the state from `revoked_at` + `expires_at`, which is the only source of truth
+ * (Go sweeps BYPASSED → EXPIRED in `kyc.Service.ExpireDue`). A field the server does not send and
+ * the client does not read is how a stale "active" badge gets invented later, so it is gone.
+ * `display_name` is fixture-only, for the same reason as on `TradingKycRecord`; render it through
+ * `subjectLabel()`.
+ */
 export interface TradingBypassEntry {
   id: string;
   user_id: string;
-  display_name: string;
+  display_name?: string;
   maker_id: string;
   checker_id: string;
   reason: string;
@@ -67,7 +89,6 @@ export interface TradingBypassEntry {
   granted_at: string;
   expires_at: string;
   revoked_at: string | null;
-  active: boolean;
 }
 
 /**

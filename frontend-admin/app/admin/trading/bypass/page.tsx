@@ -6,12 +6,17 @@ import { listBypassRegister, formatKobo } from '@/services/tradingAdminService';
 import type { TradingBypassEntry } from '@/types/tradingAdmin';
 import {
   PageHeader, TradingTabs, Card, StatusBadge, DisclosureNote, StateBlock, PermissionBanner,
+  subjectLabel,
   btn, th, td, fmtDate, TRADING_PERMS, useTradingPermission,
 } from '../_ui';
 
 // Bypass register (§16B.1/16B.5): every BYPASSED grant — maker/checker pair,
 // justification, time-box, exposure cap, and active/revoked/expired state — for
 // standing compliance review + audit export.
+// The state column is DERIVED above from revoked_at + expires_at, because `kyc.Bypass` serves
+// neither an `active` flag nor a name: the subject link goes through subjectLabel() so a live row
+// links the user id instead of an empty cell (fixture rows still carry display_name, which is why
+// this gap was invisible in fixture mode — see kyc/honestRendering.test.tsx).
 export default function TradingBypassRegisterPage() {
   const { allowed: canView } = useTradingPermission(TRADING_PERMS.auditRead, TRADING_PERMS.bypassApprove);
   const [rows, setRows] = useState<TradingBypassEntry[]>([]);
@@ -64,7 +69,7 @@ export default function TradingBypassRegisterPage() {
                 const state = r.revoked_at != null ? 'revoked' : active ? 'active' : 'expired';
                 return (
                   <tr key={r.id}>
-                    <td style={td()}><Link href={`/admin/trading/kyc/${r.user_id}`} style={{ color: '#340075', fontWeight: 600, textDecoration: 'none' }}>{r.display_name}</Link><div style={{ fontSize: '0.7rem', color: '#9ca3af' }}><code>{r.user_id}</code></div></td>
+                    <td style={td()}><Link href={`/admin/trading/kyc/${r.user_id}`} style={{ color: '#340075', fontWeight: 600, textDecoration: 'none' }}>{subjectLabel(r)}</Link><div style={{ fontSize: '0.7rem', color: '#9ca3af' }}><code>{r.user_id}</code></div></td>
                     <td style={td()}><span style={{ fontSize: '0.78rem' }}><code>{r.maker_id}</code> → <code>{r.checker_id}</code></span></td>
                     <td style={td()}><span style={{ maxWidth: 280, display: 'inline-block', color: '#4b5563' }}>{r.reason}</span></td>
                     <td style={td()}>{formatKobo(r.exposure_cap_kobo)}</td>

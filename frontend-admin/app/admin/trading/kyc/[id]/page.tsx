@@ -9,6 +9,7 @@ import {
 import type { TradingKycRecord, TradingKycEvent, TradingWriteAck } from '@/types/tradingAdmin';
 import {
   PageHeader, TradingTabs, Card, StatusBadge, DisclosureNote, AuditNote, PermissionBanner, BypassWarning,
+  ScreeningCell, NOT_REPORTED, subjectLabel,
   btn, btnPrimary, btnDanger, btnDisabled, input, textarea, label as lbl, fmtDate,
   TRADING_PERMS, useTradingPermission, useCurrentAdminId,
 } from '../../_ui';
@@ -43,9 +44,12 @@ export default function TradingKycCasePage() {
   useEffect(() => { void load(); }, [load]);
 
   // Go's four KYC write handlers answer `{success, status}` — an acknowledgement, not the case record
-  // (see TradingWriteAck) — so this must not write the result into `rec`: the ack has no
-  // display_name, and the card would render "KYC — undefined". The note carries the status the
-  // server applied rather than the one this file assumed, then `load()` fetches the real record.
+  // (see TradingWriteAck) — so this must not write the result into `rec`: the ack has no user_id
+  // either, so the header degrades to "KYC — " and every Applicant row goes blank for the frame
+  // before the reload. (Before subjectLabel() existed this printed the literal "KYC — undefined";
+  // the helper removes the word, the reload below removes the empty card.) The note carries the
+  // status the server applied rather than the one this file assumed, then `load()` fetches the
+  // real record.
   async function act(key: string, fn: () => Promise<TradingWriteAck>, note: string) {
     setBusy(key); setMsg(null); setError(null);
     try { const ack = await fn(); setMsg(`${note} Backend status: ${ack.status}.`); await load(); }
@@ -64,7 +68,7 @@ export default function TradingKycCasePage() {
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
       <PageHeader
-        title={`KYC — ${rec.display_name}`}
+        title={`KYC — ${subjectLabel(rec)}`}
         subtitle="Trading Access Verification case. Approve/Reject decide access; Bypass is a two-person, time-boxed exception."
         action={<Link href="/admin/trading/kyc" style={{ ...btn(), textDecoration: 'none' }}>← Back to queue</Link>}
       />
@@ -78,9 +82,9 @@ export default function TradingKycCasePage() {
       <Card title="Applicant">
         <Row k="User ID" v={<code>{rec.user_id}</code>} />
         <Row k="Status" v={<><StatusBadge status={rec.status} />{rec.reason_code ? <span style={{ color: '#9ca3af' }}> · {rec.reason_code}</span> : null}</>} />
-        <Row k="Email" v={rec.email_masked} />
-        <Row k="Screening" v={<>{rec.sanctions_hit ? <span style={{ color: '#b91c1c', fontWeight: 600 }}>sanctions hit </span> : null}{rec.pep_hit ? <span style={{ color: '#9a3412', fontWeight: 600 }}>PEP </span> : null}{!rec.sanctions_hit && !rec.pep_hit ? <span style={{ color: '#15803d' }}>clear</span> : null}{rec.risk_flags?.length ? <span style={{ color: '#9ca3af' }}> · {rec.risk_flags.join(', ')}</span> : null}</>} />
-        <Row k="Source of funds" v={rec.source_of_funds ?? '—'} />
+        <Row k="Email" v={rec.email_masked ?? NOT_REPORTED} />
+        <Row k="Screening" v={<ScreeningCell sanctions_hit={rec.sanctions_hit} pep_hit={rec.pep_hit} risk_flags={rec.risk_flags} />} />
+        <Row k="Source of funds" v={rec.source_of_funds ?? NOT_REPORTED} />
         <Row k="Submitted" v={fmtDate(rec.submitted_at)} />
         {rec.status === 'BYPASSED' ? <Row k="Bypass expires" v={<><strong>{fmtDate(rec.bypass_expires_at)}</strong>{rec.exposure_cap_kobo != null ? <span style={{ color: '#9ca3af' }}> · cap {formatKobo(rec.exposure_cap_kobo)}</span> : null}</>} /> : null}
       </Card>

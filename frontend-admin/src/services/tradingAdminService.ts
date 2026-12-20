@@ -67,8 +67,8 @@ const FIXTURE_QUEUE: TradingKycRecord[] = [
 ];
 
 const FIXTURE_BYPASS: TradingBypassEntry[] = [
-  { id: 'byp_1', user_id: 'usr_5566', display_name: 'Ada Nwosu', maker_id: 'adm_maker', checker_id: 'adm_compliance', reason: 'Institutional client — manual docs verified offline', exposure_cap_kobo: 5_000_000_00, granted_at: iso(60 * 24 * 3), expires_at: iso(-60 * 24 * 20), revoked_at: null, active: true },
-  { id: 'byp_2', user_id: 'usr_3344', display_name: 'Ibrahim Sani', maker_id: 'adm_maker2', checker_id: 'adm_compliance', reason: 'Pilot cohort — full KYC in progress', exposure_cap_kobo: 1_000_000_00, granted_at: iso(60 * 24 * 40), expires_at: iso(60 * 24 * 5), revoked_at: iso(60 * 24 * 10), active: false },
+  { id: 'byp_1', user_id: 'usr_5566', display_name: 'Ada Nwosu', maker_id: 'adm_maker', checker_id: 'adm_compliance', reason: 'Institutional client — manual docs verified offline', exposure_cap_kobo: 5_000_000_00, granted_at: iso(60 * 24 * 3), expires_at: iso(-60 * 24 * 20), revoked_at: null },
+  { id: 'byp_2', user_id: 'usr_3344', display_name: 'Ibrahim Sani', maker_id: 'adm_maker2', checker_id: 'adm_compliance', reason: 'Pilot cohort — full KYC in progress', exposure_cap_kobo: 1_000_000_00, granted_at: iso(60 * 24 * 40), expires_at: iso(60 * 24 * 5), revoked_at: iso(60 * 24 * 10) },
 ];
 
 const FIXTURE_EVENTS: Record<string, TradingKycEvent[]> = {
