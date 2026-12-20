@@ -347,6 +347,16 @@ func (s *Service) GetPetLabResultForOrder(ctx context.Context, userID, orderID s
 	return s.repo.GetPetLabResultForOrder(ctx, userID, orderID)
 }
 
+// RecordPetLabResult attaches a reported result to the vet's own pet lab order
+// (the LAB-007 intake rail; Idempotency-Key required — the write posts a row,
+// a status move and a notification, so a lab retry must replay, not duplicate).
+func (s *Service) RecordPetLabResult(ctx context.Context, userID, orderID, idemKey string, req RecordPetLabResultRequest) (*PetLabResult, error) {
+	if idemKey == "" {
+		return nil, ErrIdempotencyRequired
+	}
+	return s.repo.RecordPetLabResult(ctx, userID, orderID, idemKey, req.Values, req.Interpretation)
+}
+
 // ListPetLabCatalogue — no backing table → empty catalogue.
 func (s *Service) ListPetLabCatalogue(ctx context.Context, userID string) ([]json.RawMessage, error) {
 	return []json.RawMessage{}, nil
@@ -580,6 +590,13 @@ type PetLabResult struct {
 	Interpretation *string         `json:"interpretation,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 	UpdatedAt      time.Time       `json:"updatedAt"`
+}
+
+// RecordPetLabResultRequest is the body for POST /vet/lab-orders/:orderId/result
+// (the LAB-007 intake). Values is the analyte array the inbox renders verbatim.
+type RecordPetLabResultRequest struct {
+	Values         json.RawMessage `json:"values"`
+	Interpretation *string         `json:"interpretation,omitempty"`
 }
 
 // PetProduct mirrors public.doctor_pet_products.

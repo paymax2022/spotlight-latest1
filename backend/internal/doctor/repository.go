@@ -30,6 +30,15 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 // ErrNotFound is returned when a scoped row does not exist for the doctor.
 var ErrNotFound = errors.New("doctor: not found")
 
+// LAB-007 result-intake guards. A cancelled order can never receive a result
+// (409: the request is valid but conflicts with the order's state), and the
+// values table CHECKs flag ∈ {normal,low,high}, so the service rejects any
+// other spelling as 400 instead of surfacing a DB error as a 500.
+var (
+	ErrLabOrderCancelled = errors.New("doctor: lab order is cancelled")
+	ErrInvalidLabFlag    = errors.New("doctor: lab value flag must be normal, low or high")
+)
+
 // ErrStatusUnsupported is returned when a decision cannot be recorded on the
 // booking table at all — the caller asked for a state appointments has no
 // column for, not for a row that is missing.
@@ -662,6 +671,108 @@ func (r *Repository) getLabOrderByIdem(ctx context.Context, userID, idemKey stri
 	return r.getLabOrder(ctx, userID, id)
 }
 
+// RecordLabResult is the LAB-007 writer: the doctor console shipped every lab
+// RESULT read rail (result-by-order, inbox, rich, review, share, comparisons)
+// and the mobile app shipped the matching consumers, but no code ever
+// INSERTed into doctor_lab_results, so a result could never arrive and the
+// order's CHECK-allowed 'resulted' status was unreachable. This rail records
+// the lab's report atomically: result row + analyte values, the
+// ordered/collected → resulted transition, and the new_lab_result
+// notification the inbox and the mobile alert already read. Idempotent on
+// (idempotency_key) like every sibling mutation: a lab retry replays the
+// first result instead of duplicating rows or notifications.
+func (r *Repository) RecordLabResult(ctx context.Context, userID, orderID, idemKey string, req RecordLabResultRequest) (*LabResult, error) {
+	id := uuid.New().String()
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the order: unknown and foreign fold to the same ErrNotFound every
+	// scoped read returns, so existence is never confirmed to a stranger.
+	var status string
+	var orderPatient json.RawMessage
+	err = tx.QueryRow(ctx,
+		`SELECT status, patient FROM doctor_lab_orders WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+		orderID, userID).Scan(&status, &orderPatient)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if status == "cancelled" {
+		return nil, ErrLabOrderCancelled
+	}
+	reported := req.ReportedAt
+	if reported == nil {
+		now := time.Now()
+		reported = &now
+	}
+	patient := req.Patient
+	if len(patient) == 0 || bytes.Equal(patient, []byte("null")) {
+		patient = orderPatient
+	}
+
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO doctor_lab_results
+			(id, user_id, order_id, ref, patient, lab_name, reported_at, idempotency_key, updated_at)
+		VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8, now())
+		ON CONFLICT (idempotency_key) DO NOTHING`,
+		id, userID, orderID, req.Ref, jsonx.RawOrEmptyObject(patient), req.LabName, *reported, idemKey)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		_ = tx.Rollback(ctx)
+		return r.getLabResultByIdem(ctx, userID, idemKey)
+	}
+
+	const insValue = `
+		INSERT INTO doctor_lab_result_values (result_id, user_id, test_name, value, unit, ref_range, flag)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`
+	for _, v := range req.Values {
+		if _, err := tx.Exec(ctx, insValue, id, userID, v.TestName, v.Value, v.Unit, v.RefRange, v.Flag); err != nil {
+			return nil, err
+		}
+	}
+	// Only a pending order moves: re-reporting onto an already-reviewed order
+	// must not walk the status backwards.
+	if _, err := tx.Exec(ctx, `
+		UPDATE doctor_lab_orders SET status = 'resulted', updated_at = now()
+		WHERE id = $1 AND user_id = $2 AND status IN ('ordered','collected')`, orderID, userID); err != nil {
+		return nil, err
+	}
+
+	detail, _ := json.Marshal(map[string]any{"orderId": orderID, "resultId": id})
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO doctor_notifications (user_id, notif_type, title, body, group_key, detail)
+		VALUES ($1::uuid, 'new_lab_result', 'New lab result', 'Lab results are ready for review.', 'lab_result', $2::jsonb)`,
+		userID, detail); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return r.GetLabResultRich(ctx, userID, id)
+}
+
+func (r *Repository) getLabResultByIdem(ctx context.Context, userID, idemKey string) (*LabResult, error) {
+	var id string
+	err := r.db.QueryRow(ctx,
+		`SELECT id FROM doctor_lab_results WHERE user_id = $1 AND idempotency_key = $2`,
+		userID, idemKey).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.GetLabResultRich(ctx, userID, id)
+}
+
 // GetLabResultForOrder returns the result (+ values) for a lab order.
 func (r *Repository) GetLabResultForOrder(ctx context.Context, userID, orderID string) (*LabResult, error) {
 	const q = `
@@ -733,6 +844,23 @@ func (r *Repository) ReviewLabResult(ctx context.Context, userID, resultID, idem
 	if _, err := tx.Exec(ctx, insInterp, resultID, userID, req.Interpretation,
 		jsonx.RawOrEmptyObject(req.Detail), idemKey); err != nil {
 		return nil, err
+	}
+
+	// LAB-007: completing the review closes the order on the clinical side —
+	// resulted → reviewed. An unlinked result (order_id NULL) and an order in
+	// any other state are no-ops, so this never walks 'cancelled' backwards.
+	var revOrderID *string
+	if err := tx.QueryRow(ctx,
+		`SELECT order_id FROM doctor_lab_results WHERE id = $1 AND user_id = $2`,
+		resultID, userID).Scan(&revOrderID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if revOrderID != nil && *revOrderID != "" {
+		if _, err := tx.Exec(ctx, `
+			UPDATE doctor_lab_orders SET status = 'reviewed', updated_at = now()
+			WHERE id = $1 AND user_id = $2 AND status = 'resulted'`, *revOrderID, userID); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

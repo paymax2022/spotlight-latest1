@@ -475,6 +475,27 @@ func (h *Handler) CreatePetLabOrder(c *gin.Context) {
 	c.JSON(http.StatusCreated, res)
 }
 
+// RecordPetLabResult — POST /vet/lab-orders/:orderId/result (LAB-007 intake,
+// vet plane). 201 for fresh writes and idempotent replays, matching
+// CreatePetLabOrder.
+func (h *Handler) RecordPetLabResult(c *gin.Context) {
+	uid, ok := h.userID(c)
+	if !ok {
+		return
+	}
+	var req RecordPetLabResultRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": httperr.Msg(c, http.StatusBadRequest, err)})
+		return
+	}
+	res, err := h.svc.RecordPetLabResult(c.Request.Context(), uid, c.Param("orderId"), ginutil.IdempotencyKey(c), req)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, res)
+}
+
 func (h *Handler) GetPetLabResultForOrder(c *gin.Context) {
 	uid, ok := h.userID(c)
 	if !ok {

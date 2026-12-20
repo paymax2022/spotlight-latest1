@@ -204,6 +204,15 @@ func (h *Handler) BookAppointment(c *gin.Context) {
 		case errors.Is(err, ErrQuoteMismatch):
 			c.JSON(http.StatusConflict, gin.H{keyError: httperr.Msg(c, http.StatusConflict, err)})
 			return
+		case errors.Is(err, ErrDoctorNotApproved):
+			// A loud, reasoned refusal: the credential gate is a business state
+			// (409), not an outage — httperr passes 4xx messages through verbatim
+			// so the app can show "this doctor is not MDCN-approved yet".
+			c.JSON(http.StatusConflict, gin.H{keyError: httperr.Msg(c, http.StatusConflict, err)})
+			return
+		case errors.Is(err, ErrConsultationNotBookable):
+			c.JSON(http.StatusUnprocessableEntity, gin.H{keyError: httperr.Msg(c, http.StatusUnprocessableEntity, err)})
+			return
 		case errors.Is(err, ErrDoctorNotFound):
 			// A doctor_id that resolves to nothing is a client error (404), not a
 			// server fault — previously indistinguishable from a real outage.

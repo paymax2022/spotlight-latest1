@@ -262,6 +262,17 @@ type ReviewLabResultRequest struct {
 	Detail         json.RawMessage `json:"detail,omitempty"`
 }
 
+// RecordLabResultRequest is the body for POST /lab-orders/:orderId/result —
+// the intake by which a reported lab result lands on the doctor console.
+// Patient defaults to the order's patient snapshot when omitted.
+type RecordLabResultRequest struct {
+	Ref        *string          `json:"ref,omitempty"`
+	LabName    *string          `json:"labName,omitempty"`
+	ReportedAt *time.Time       `json:"reportedAt,omitempty"`
+	Patient    json.RawMessage  `json:"patient,omitempty"`
+	Values     []LabResultValue `json:"values"`
+}
+
 // Earnings is a projection computed from the ledger — never a stored balance.
 type Earnings struct {
 	AvailableKobo int64  `json:"availableKobo"`

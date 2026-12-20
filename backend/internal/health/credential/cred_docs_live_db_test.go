@@ -64,6 +64,7 @@ func TestLiveDB_VCNSubmit_AttachesEvidenceDocsAndApproves(t *testing.T) {
 		_, _ = pool.Exec(bg, `DELETE FROM health_credential_doc_access_log WHERE doc_id IN (SELECT id FROM health_credential_docs WHERE application_id=$1)`, appID)
 		_, _ = pool.Exec(bg, `DELETE FROM health_provider_applications WHERE id=$1`, appID) // cascades cred docs
 		_, _ = pool.Exec(bg, `DELETE FROM health_providers WHERE owner_user_id=$1`, owner)
+		_, _ = pool.Exec(bg, `DELETE FROM doctor_vet_profiles WHERE user_id=$1`, owner)
 	})
 
 	repo := credential.NewRepository(pool)
@@ -119,6 +120,26 @@ func TestLiveDB_VCNSubmit_AttachesEvidenceDocsAndApproves(t *testing.T) {
 	}
 	if gotExp == nil || !gotExp.Equal(exp) {
 		t.Errorf("ANNUAL_LICENCE expires_at = %v, want %s", gotExp, exp)
+	}
+
+	// VET-BOOKING PROJECTION: the owner's discoverable listing gate
+	// (health/vet/listing.go listingSQL) reads doctor_vet_profiles
+	// .verification='approved' AND .is_published. Nothing else in the backend
+	// ever writes 'approved' to that column, so before this projection an
+	// admin-approved VET could never be listed — GET /vets/:id/availability
+	// 404'd and POST /appointments (the app-shaped adapter) died with
+	// "vet not found", making the whole mobile vet rail dead-on-arrival for
+	// fresh signups. The human-side MDCN approve mirrors the same pair onto
+	// doctor_profiles (repository_mdcn_review.go); this is the vet twin.
+	var vstat string
+	var vpub bool
+	if err := pool.QueryRow(ctx,
+		`SELECT verification, is_published FROM doctor_vet_profiles WHERE user_id=$1`, owner).
+		Scan(&vstat, &vpub); err != nil {
+		t.Fatalf("read vet profile projection: %v", err)
+	}
+	if vstat != "approved" || !vpub {
+		t.Errorf("doctor_vet_profiles = (%s, published=%v), want (approved, published=true) after VCN approve", vstat, vpub)
 	}
 
 	// The widened CHECK must still be meaningful — an unknown doc type is

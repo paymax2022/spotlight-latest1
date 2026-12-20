@@ -154,11 +154,17 @@ func (s *Service) RegisterDoctorV2(ctx context.Context, userID string, req Regis
 	phone := req.Phone
 	d.MDCNNumber = &mdcn
 	d.Phone = &phone
+	// consult_fee_kobo MUST be written: the column is NOT NULL (migration
+	// 20272700000000 added DEFAULT 0, but relying on the default would keep
+	// the "unpriced" intent invisible at the write site). 0 = unbookable
+	// until a fee or a consult package exists — BookAppointment fails closed.
+	d.ConsultFeeKobo = req.ConsultFeeKobo
 	const q = `
 		INSERT INTO doctors
-		    (id, user_id, name, specialty, experience_years, mdcn_number, phone, is_available, education)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,false,'[]'::jsonb)`
-	_, err := s.db.Exec(ctx, q, d.ID, d.UserID, d.Name, string(d.Specialty), d.ExperienceYears, mdcn, phone)
+		    (id, user_id, name, specialty, experience_years, mdcn_number, phone,
+		     is_available, consult_fee_kobo, education)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,false,$8,'[]'::jsonb)`
+	_, err := s.db.Exec(ctx, q, d.ID, d.UserID, d.Name, string(d.Specialty), d.ExperienceYears, mdcn, phone, d.ConsultFeeKobo)
 	return d, err
 }
 
@@ -416,7 +422,10 @@ func (s *Service) assertDoctorApproved(ctx context.Context, doctorUserID string)
 		return errors.New("telemedicine: doctor credential not verified")
 	}
 	if !approved {
-		return errors.New("telemedicine: doctor is not MDCN-approved for consultations")
+		// A business refusal, not a server fault: the doctor exists, the slot is
+		// free, but the credential gate has not been cleared yet. Mapped to 409
+		// (handler) so the client can show WHY instead of a sanitized 500.
+		return ErrDoctorNotApproved
 	}
 	return nil
 }
@@ -497,7 +506,9 @@ func (s *Service) BookAppointment(ctx context.Context, patientID string, req Boo
 	if !quote.Priceable() {
 		// Fail closed. A doctor whose stored fee is non-positive or absurd cannot be
 		// booked — escrowing the zero total would give away a consultation free.
-		return nil, errors.New("telemedicine: doctor's consultation fee is not bookable")
+		// Mapped to 422 (handler): the booking is unprocessable until the doctor
+		// publishes a fee or a consult package; no money moves.
+		return nil, ErrConsultationNotBookable
 	}
 	// Bound the card rail: it charges the client-quoted amount at the PSP before we
 	// escrow, so a stale quote is caught here, before any money moves.
@@ -971,6 +982,21 @@ func coalesceAppts(appts []ScheduledAppt) []ScheduledAppt {
 // app can re-read the doctor's quote instead of retrying a charge that would be
 // wrong by construction.
 var ErrQuoteMismatch = errors.New("telemedicine: booking quote is stale")
+
+// ErrDoctorNotApproved is the credential-gate refusal (ADR-044 rails ride it):
+// the doctor has no approved MDCN verification yet, so booking must fail with a
+// REASON the client can render — previously a plain error flattened into a
+// sanitized 500 ({"error":"internal server error"}), indistinguishable from an
+// outage. Handler maps to 409 Conflict, same class as ErrQuoteMismatch:
+// no money moved, the fix is admin approval, not a retry.
+var ErrDoctorNotApproved = errors.New("telemedicine: doctor is not MDCN-approved for consultations")
+
+// ErrConsultationNotBookable is the pricing-config refusal: the resolved quote
+// (doctor fee, or package price once ADR-044 packages exist) is not a real
+// price, so escrow would give the consultation away. Fail-closed stays; the
+// handler maps it to 422 beside ErrPackageRequired/ErrPackageInvalid — the
+// booking is unprocessable until the doctor sets a fee or publishes a package.
+var ErrConsultationNotBookable = errors.New("telemedicine: doctor's consultation fee is not bookable")
 
 // PlatformFeeBp is the platform booking fee charged on a consultation, in basis
 // points of the doctor's consultation fee (500 = 5%).
