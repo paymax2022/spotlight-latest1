@@ -69,6 +69,22 @@ GitHub records for a reusable-workflow call — to the `@main` section of
 `.github/required-checks.txt`, then running `scripts/ci/apply-branch-protection.sh`,
 which needs a repo-admin token and is an owner action.
 
+## How this lane gets exercised at all
+
+`ci.yml`'s `pull_request` trigger is filtered to `branches: [main]`. A pull request whose **base is an
+integration branch starts zero runs of this workflow**, so a stacked PR carrying a new gate can be
+opened, reviewed, and even approved without that gate ever executing once. Measured on #1298: with the
+base set to `fix/admin-stale-tests` the only checks on the head commit were the `security` and
+`integration-verify` trains; retargeting the base to `main` recorded the issue event
+`base_ref_changed` at 08:27:17Z and still created no `ci.yml` run (that trigger answers the events a
+new push or a fresh PR produces, not a base edit). The first `frontend-admin (vitest) / typecheck`
+report therefore needs a push to a PR based on `main`.
+
+So #1298 targets `main` and carries #1295's commits rather than staying stacked on the branch: the
+run it produces is over the same content the lane will gate after #1295 lands. If #1295 merges as a
+squash first, re-point this branch at `origin/main` (`git rebase --onto origin/main <old-base>`) so
+the diff shrinks back to the two files here.
+
 ## Resolved: `test:regression` now exists
 
 `frontend-web/package.json` defines:
