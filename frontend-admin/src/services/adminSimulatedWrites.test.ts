@@ -2,20 +2,30 @@
 /**
  * Controls with no backend must FAIL, not succeed.
  *
- * Step 2 of docs/audit/ADMIN_SIMULATED_WRITES.md. Each of these three actions had
- * a fixture branch that returned a success value: the operator approved a creator
- * payout, arbitrated an escrow fraud signal, or bypassed a user's KYC — saw it
- * confirmed, and nothing happened anywhere.
+ * Step 2 of docs/audit/ADMIN_SIMULATED_WRITES.md. Each of these actions had a fixture branch that
+ * returned a success value: the operator approved a creator payout or arbitrated an escrow fraud
+ * signal — saw it confirmed, and nothing happened anywhere.
  *
- * None of the three endpoints exists server-side. There is no honest success to
- * return, so they now refuse — and these tests pin that, because "returns
- * success" is a state a future refactor could quietly restore.
+ * For the two below, no endpoint exists server-side. There is no honest success to return, so they
+ * now refuse — and these tests pin that, because "returns success" is a state a future refactor
+ * could quietly restore.
  *
- * The fourth item on that original list, referral payout approval, does NOT
- * belong here: finance/service.go:248 registers POST /finance/payouts/:id/approve
- * under referral.payout.manage, and :249 registers the reject. The client refused
- * an action the backend supports. That correction is pinned in
- * referralEnvelopeUnwrap.test.ts instead.
+ * Two entries from the original list of four do NOT belong here, and both were the same failure: the
+ * audit's backend-existence check was a grep, and a grep that silently matches nothing reads
+ * exactly like a true negative.
+ *
+ *   referral payout approval — finance/service.go:248 registers POST /finance/payouts/:id/approve
+ *   under referral.payout.manage, and :249 registers the reject. Pinned in
+ *   referralEnvelopeUnwrap.test.ts.
+ *   KYC bypass — `trading.Register` has mounted POST /api/v1/admin/trading/kyc/:id/bypass behind perm
+ *   `trading.kyc.bypass.approve` since 3c0b9f3d1 (2026-07-29), *before* the audit was written on
+ *   2026-08-19. The registration then lived in backend/internal/trading/routes.go, which 25d45aed9
+ *   (2026-10-01) deleted in favour of handler.go — so re-checking the audit's own citation today
+ *   answers "no such file" and appears to confirm it. Pinned by tradingAdminRoutesSync.test.ts,
+ *   which parses Register's body instead of grepping for a path.
+ *
+ * In both cases the client refused an action the backend supports: a disabled control plus a
+ * message telling the operator nothing had changed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -40,17 +50,39 @@ describe('backendless admin mutations refuse instead of faking success', () => {
     await expect(mod.decideEscrowFraud('e1', 'block')).rejects.toThrow(/not available|no backend/i);
   });
 
-  it('KYC bypass refuses — and still validates its inputs first', async () => {
+  it('KYC bypass refuses in fixture mode — and still validates its inputs first', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TRADING_ADMIN_USE_MOCK', 'true');
+    const fetchFn = vi.fn();
+    vi.stubGlobal('fetch', fetchFn);
     const mod = await import('@/services/tradingAdminService');
     // The maker-checker validation is client-side and worth keeping: bad input
-    // should fail on its own terms, not on "no backend".
+    // should fail on its own terms, not on the environment.
     await expect(
       mod.bypassKyc('u1', { reason: '', checker_id: 'c', ttl_days: 1 } as never),
     ).rejects.toThrow(/justification/i);
-    // With valid input, it refuses because the endpoint does not exist.
+    // With valid input it refuses because this mode has no backend to refuse *for*: it will not
+    // claim a bypass it did not perform. The route itself exists — see the next case.
     await expect(
       mod.bypassKyc('u1', { reason: 'audited exception', checker_id: 'c2', ttl_days: 7 } as never),
-    ).rejects.toThrow(/not available|no backend/i);
+    ).rejects.toThrow(/fixture mode/i);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('KYC bypass is NOT in the backendless group — it has a real route', async () => {
+    // Guard against restoring the false refusal: trading.Register mounts
+    // POST /api/v1/admin/trading/kyc/:id/bypass (perm trading.kyc.bypass.approve, granted to
+    // trading-compliance by 20261029000200_trading_kyc.sql), so a client-side "no backend" throw
+    // disables a working compliance control and — worse — tells the operator nothing changed when
+    // an expired bypass is still sitting in the register.
+    const fetchFn = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ success: true, status: 'BYPASSED' }) }));
+    vi.stubEnv('NEXT_PUBLIC_TRADING_ADMIN_USE_MOCK', 'false');
+    vi.stubGlobal('fetch', fetchFn);
+    const mod = await import('@/services/tradingAdminService');
+
+    await expect(
+      mod.bypassKyc('usr_9f2a', { reason: 'audited exception', checker_id: 'c2', ttl_days: 7 }),
+    ).resolves.toEqual({ success: true, status: 'BYPASSED' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('referral payout approval is NOT in this group — it has a real route', async () => {

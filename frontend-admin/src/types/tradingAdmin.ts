@@ -39,6 +39,23 @@ export interface TradingKycBypassRequest {
   exposure_cap_kobo?: number | null;
 }
 
+/**
+ * What Go's four KYC write handlers answer — `handler.go`'s `AdminReview`, `AdminApprove`,
+ * `AdminReject` and `AdminBypass` each end in `c.JSON(200, gin.H{keySuccess: true, keyStatus: …})`.
+ * That is an acknowledgement naming the status the server applied, NOT a `TradingKycRecord`.
+ * The distinction is load-bearing for the caller: a page that writes this body into case-record
+ * state renders `KYC — undefined` for the frame before it reloads, because the ack has no
+ * `display_name`, `email_masked` or screening flags.
+ *
+ * The promotion writes already had it right — `promoteStrategy`/`demoteStrategy`/`haltStrategy`
+ * unwrap `d.stage` and `setReadiness` unwraps `d.strategy` — so this is the KYC half catching up,
+ * not a new convention.
+ */
+export interface TradingWriteAck {
+  success: boolean;
+  status: TradingKycStatus;
+}
+
 export interface TradingBypassEntry {
   id: string;
   user_id: string;
