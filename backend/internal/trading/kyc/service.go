@@ -5,6 +5,7 @@ import (
 	"errors"
 	"spotlight/backend/go-common/fsm"
 	"spotlight/backend/go-common/ptr"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,6 +37,31 @@ func (s *Service) HasTradingAccess(ctx context.Context, userID string) (bool, er
 		return false, err
 	}
 	return HasTradingAccess(rec.Status, rec.BypassExpiresAt, s.now()), nil
+}
+
+// ExposureCapKobo is the ceiling on how much of the FUND a bypassed member may hold, and
+// satisfies wallet.ExposureCeiling. AccessGate answers only "may this account trade" — a bool
+// cannot carry a number, which is exactly why the cap the two-person bypass records
+// (migration 20261029000200_trading_kyc.sql:16) was written, listed and never enforced.
+//
+// It answers from the LIVE record, not from trading_kyc_bypass: Repository.Apply writes NULL
+// over exposure_cap_kobo on every non-bypass transition (capExpr is "NULL" unless
+// KeepBypassFields), so approval, rejection and expiry retire the ceiling with the window,
+// while the register keeps its history row forever. A register read here would leave a fully
+// verified member bound by a compliance decision that no longer applies to them.
+//
+// (nil, nil) means unbounded — the DDL's own reading of NULL ("reduced exposure cap while
+// bypassed (NULL = none)"). A zero cap is therefore NOT treated as absent: it is an explicit
+// instruction that this member may hold nothing.
+func (s *Service) ExposureCapKobo(ctx context.Context, userID string) (*int64, error) {
+	rec, _, err := s.repo.Get(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if rec.Status != StatusBypassed || rec.ExposureCapKobo == nil {
+		return nil, nil
+	}
+	return rec.ExposureCapKobo, nil
 }
 
 // transition applies from→to with the FSM guard + optimistic-version guard, and
@@ -99,6 +125,14 @@ func (s *Service) Reject(ctx context.Context, reviewerID, userID, reason string)
 // two distinct admins (maker ≠ checker), a written justification, and a positive,
 // bounded time-box (≤ MaxBypassTTL). Records the compliance-register row. §16B.1.
 func (s *Service) Bypass(ctx context.Context, makerID, checkerID, userID, reason string, ttl time.Duration, exposureCapKobo *int64) error {
+	// Trim before validating: the HTTP handler passes the JSON body verbatim, and a justification of
+	// three spaces satisfied `reason != ""` while leaving the compliance register with a bypass nobody
+	// can explain. AdminReject already trims its reason_code; this rail now matches it. Whitespace
+	// around the two admin ids is the same trick against maker ≠ checker, which the table also CHECKs.
+	// Pinned from the wire by TestLiveDB_TradingHTTP_KycBypassRoute.
+	makerID = strings.TrimSpace(makerID)
+	checkerID = strings.TrimSpace(checkerID)
+	reason = strings.TrimSpace(reason)
 	if err := ValidateBypass(makerID, checkerID, reason, ttl); err != nil {
 		return err
 	}
@@ -118,8 +152,8 @@ func (s *Service) Bypass(ctx context.Context, makerID, checkerID, userID, reason
 	})
 }
 
-// ExpireDue sweeps BYPASSED records past their time-box to EXPIRED (§16B.1). Meant
-// to be run by the trading cron. Returns the count expired.
+// ExpireDue sweeps BYPASSED records past their time-box to EXPIRED (§16B.1). Run periodically by
+// the mount — see StartBypassSweeper, which trading.Register wires. Returns the count expired.
 func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 	ids, err := s.repo.DueBypasses(ctx, s.now(), 500)
 	if err != nil {
@@ -268,6 +302,15 @@ func IsValidStatus(s Status) bool {
 // MaxBypassTTL is the hard ceiling on how long a bypass may grant access before
 // full KYC must be completed (§16B.1 recommends ≤ 30 days).
 const MaxBypassTTL = 30 * 24 * time.Hour
+
+// BypassSweepInterval is how often the mount should run ExpireDue. The box itself is enforced at
+// read time by HasTradingAccess, so this cadence governs only how quickly the RECORD catches up
+// with the rule — how long a closed bypass still reads as BYPASSED to an operator, and how coarse
+// the 'expire' audit timestamp is. Five minutes is well inside any review cycle a compliance
+// officer would notice, and cheap enough (one indexed SELECT on a table bounded by MaxBypassTTL)
+// to run from every API process, the same way restaurant/referral/fractionalre start their own
+// in-process sweeps from the finance mount rather than from a separate deploy target.
+const BypassSweepInterval = 5 * time.Minute
 
 // BypassError enumerates why a bypass request is rejected.
 type BypassError string

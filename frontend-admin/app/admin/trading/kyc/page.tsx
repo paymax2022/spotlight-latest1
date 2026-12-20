@@ -6,11 +6,15 @@ import { listReviewQueue } from '@/services/tradingAdminService';
 import type { TradingKycRecord } from '@/types/tradingAdmin';
 import {
   PageHeader, TradingTabs, Card, StatusBadge, DisclosureNote, StateBlock, PermissionBanner,
+  ScreeningCell, NOT_REPORTED, subjectLabel,
   btn, th, td, timeAgo, TRADING_PERMS, useTradingPermission,
 } from '../_ui';
 
 // Module-KYC review queue (§16B.2). SUBMITTED + UNDER_REVIEW cases, oldest first,
 // with risk flags. Decoupled from the super-app Tier 0-3.
+// Applicant and Risk render through subjectLabel()/ScreeningCell(): the live endpoint serves nine
+// fields and none of them is a name, an address, or a screening verdict, so the cell must show what
+// the server actually answered. See app/admin/trading/_ui.tsx.
 export default function TradingKycQueuePage() {
   const { allowed: canReview } = useTradingPermission(TRADING_PERMS.review, TRADING_PERMS.bypassApprove);
   const [rows, setRows] = useState<TradingKycRecord[]>([]);
@@ -53,16 +57,12 @@ export default function TradingKycQueuePage() {
               {rows.map((r) => (
                 <tr key={r.user_id}>
                   <td style={td()}>
-                    <div style={{ fontWeight: 600 }}>{r.display_name}</div>
-                    <div style={{ fontSize: '0.72rem', color: '#9ca3af' }}>{r.email_masked} · <code>{r.user_id}</code></div>
+                    <div style={{ fontWeight: 600 }}>{subjectLabel(r)}</div>
+                    <div style={{ fontSize: '0.72rem', color: '#9ca3af' }}>{r.email_masked ?? NOT_REPORTED} · <code>{r.user_id}</code></div>
                   </td>
                   <td style={td()}><StatusBadge status={r.status} /></td>
-                  <td style={td()}>
-                    {r.sanctions_hit ? <span style={{ color: '#b91c1c', fontWeight: 600 }}>sanctions </span> : null}
-                    {r.pep_hit ? <span style={{ color: '#9a3412', fontWeight: 600 }}>PEP </span> : null}
-                    {!r.sanctions_hit && !r.pep_hit ? <span style={{ color: '#15803d' }}>clear</span> : null}
-                  </td>
-                  <td style={td()}>{r.source_of_funds ?? '—'}</td>
+                  <td style={td()}><ScreeningCell sanctions_hit={r.sanctions_hit} pep_hit={r.pep_hit} risk_flags={r.risk_flags} /></td>
+                  <td style={td()}>{r.source_of_funds ?? NOT_REPORTED}</td>
                   <td style={td()}>{timeAgo(r.submitted_at)}</td>
                   <td style={td()}><Link href={`/admin/trading/kyc/${r.user_id}`} style={{ ...btn(), textDecoration: 'none' }}>Review</Link></td>
                 </tr>

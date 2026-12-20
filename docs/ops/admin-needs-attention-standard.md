@@ -89,6 +89,8 @@ compliance or a published result is blocked until it is done.
 | `kyc-verify` | Identity verification | Money | Needs a human review | no screen — Verification is fully automated — no admin review surface (ADR-PR808) | critical |
 | `fx-kyc` | FX KYC | Money | Awaiting review | /admin/fx/kyc | critical |
 | `trading-kyc` | Trading KYC | Money | Awaiting review | /admin/trading/kyc | critical |
+| `trading-fund-halt` | Trading fund integrity | Money | Fund closed by the integrity sentinel | /admin/trading/fund | critical |
+| `trading-sentinel` | Fund integrity scan | Money | No sweep in 3 hours | /admin/trading/fund | warn |
 | `adjustments` | Wallet adjustments | Money | Awaiting a second approver | /admin/payments-finance/adjustments | critical |
 | `crowdfunding` | Crowdfunding | Money | Withdrawals pending | /admin/crowdfunding/withdrawals | critical |
 | `cf-review` | Campaign review | Money | Awaiting review | /admin/crowdfunding/review | warn |
@@ -137,3 +139,28 @@ compliance or a published result is blocked until it is done.
 | `academy-applications` | Academy applications | Programs | Awaiting review | /admin/academy/film | warn |
 | `auditions` | Audition registrations | Programs | Registrations awaiting confirmation | no screen — No review screen yet — the console has no page that reads audition_registrations, so these cannot be actioned from the dashboard | warn |
 | `contest-approvals` | Contest decision approvals | Programs | Awaiting a second admin | /admin/voting/approvals | critical |
+
+## Two rows for one table: the fund integrity pair
+
+`trading-fund-halt` and `trading-sentinel` both count the same singleton row,
+`public.trading_fund_health`, and they are deliberately separate tiles because they describe
+different incidents with different fixes:
+
+- **halted** — the hourly sweep ran and the fund's books disagreed with themselves (or the
+  scan could not run). New deposits are refused; redemptions stay open. The fix is to
+  reconcile the money, and the halt releases itself on the next clean pass.
+- **dark** — no sweep has reported in over three hours while the fund holds orders. The
+  verdict on screen may be days old, and an operator reading "clean" would be reading
+  history, not state. The fix is the runner: boot log, `FEATURE_TRADING_ENABLED`, the
+  database the scan reads.
+
+Folding them into one row would let a ticker that stopped forever look like a healthy fund,
+which is the failure mode the whole sentinel exists to catch (a control nobody runs).
+
+**Why the table is seeded, not empty.** The staleness predicate is `swept_at` older than the
+window. On an empty table that answers 0 — an all-clear — on exactly the deployment where the
+sentinel never started. So migration `20272900000000_trading_fund_health.sql` inserts the
+`never_swept` row at epoch, and both the console (`has_verdict: false`) and these tiles count
+"nobody has looked" as a value rather than as the absence of one. `never_swept` is written by
+no Go code path; it is the un-started state, and it is the reason the pair can tell a fresh
+deploy from a dead runner.

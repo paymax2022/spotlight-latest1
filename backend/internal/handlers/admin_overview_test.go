@@ -11,6 +11,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -190,6 +191,15 @@ func TestOverviewSpecs_DecisionQueuesAreRegistered(t *testing.T) {
 			contains: []string{"status='review'"}},
 		{key: "stem-schools", href: "/admin/schools", severity: "warn",
 			contains: []string{"'PENDING'", "'UNDER_REVIEW'"}},
+		// The fund integrity sentinel: a halt is the platform closing its own money path,
+		// and a dark sweep means nobody is watching member cash. Both read the durable
+		// singleton the sentinel writes, not one process's memory.
+		{key: "trading-fund-halt", href: "/admin/trading/fund", severity: "critical",
+			contains: []string{"trading_fund_health", "state='halted'"},
+			absent:   []string{"'never_swept'", "'clean'"}},
+		{key: "trading-sentinel", href: "/admin/trading/fund", severity: "warn",
+			contains: []string{"trading_fund_health", "swept_at", "interval '3 hours'", "public.trading_fund_orders"},
+			absent:   []string{"state='halted'"}},
 	}
 
 	for _, want := range ledger {
@@ -441,4 +451,218 @@ func TestAdminOverview_Handler_ServesTheRegistry(t *testing.T) {
 			t.Errorf("%s: href=%q note=%q does not match the registry", m.Key, m.Attention.Href, m.Attention.Note)
 		}
 	}
+}
+
+// The trading fund's two Money rows, pinned individually because their whole point is that
+// they answer DIFFERENT questions about the same singleton row: "is the fund closed?" and
+// "is anything still watching it?". A deployment where the sentinel never started must light
+// the second one, not the first — and must not look clean.
+func TestOverviewSpecs_FundIntegrityIsRegistered(t *testing.T) {
+	byKey := map[string]moduleSpec{}
+	for _, s := range overviewSpecs {
+		byKey[s.Key] = s
+	}
+	halt, ok := byKey["trading-fund-halt"]
+	if !ok {
+		t.Fatal("trading-fund-halt is missing — a fund closed by the sentinel would not reach Needs attention")
+	}
+	dark, ok := byKey["trading-sentinel"]
+	if !ok {
+		t.Fatal("trading-sentinel is missing — a stopped sentinel would report an all-clear forever")
+	}
+	for _, s := range []moduleSpec{halt, dark} {
+		if s.Group != "Money" {
+			t.Errorf("%s: group %q, want Money — this is member cash", s.Key, s.Group)
+		}
+		for name, q := range map[string]string{"volume": s.VolSQL, "attention": s.AttnSQL} {
+			if !strings.Contains(q, "public.trading_fund_health") {
+				t.Errorf("%s: %s SQL %q does not read the sentinel's durable verdict", s.Key, name, q)
+			}
+		}
+	}
+	// A halt is money-shaped: it is the platform refusing NEW member deposits.
+	if halt.Severity != "critical" {
+		t.Errorf("trading-fund-halt severity %q, want critical", halt.Severity)
+	}
+	// 'never_swept' must never be counted as a halt. Conflating them pages an operator about
+	// corruption on a deployment that has simply not swept yet — and hides the real message,
+	// which is "start the sentinel".
+	if strings.Contains(halt.AttnSQL, "never_swept") {
+		t.Errorf("trading-fund-halt counts an unrun sentinel as a halt:\n  %s", halt.AttnSQL)
+	}
+	// The staleness row must not fire where the module was never used, or every environment
+	// with trading switched off carries a permanent warn tile.
+	if !strings.Contains(dark.AttnSQL, "public.trading_fund_orders") {
+		t.Errorf("trading-sentinel %q counts staleness with no evidence the fund has activity", dark.AttnSQL)
+	}
+	if !strings.Contains(dark.AttnSQL, "swept_at") {
+		t.Errorf("trading-sentinel %q does not bound staleness by the last sweep", dark.AttnSQL)
+	}
+}
+
+// The two fund rows, executed as written against the real migrated schema and the real
+// singleton row. The registry's whole value is that THREE states are distinguishable from a
+// count: clean, halted, and never-swept — and the counts must also notice a sentinel that
+// stopped ticking, which no in-process check can see after the process that knew is gone.
+//
+// LIVE-DB (TEST_DATABASE_URL only). This drives public.trading_fund_health directly and
+// restores the seed row; it does not run a wallet sweep, so it can live here rather than in
+// the wallet suite that owns the shared fund projection.
+func TestLiveDB_OverviewFundHealthPredicates(t *testing.T) {
+	pool := overviewLivePool(t)
+	byKey := map[string]moduleSpec{}
+	for _, s := range overviewSpecs {
+		byKey[s.Key] = s
+	}
+	halt, dark := byKey["trading-fund-halt"], byKey["trading-sentinel"]
+	if halt.Key == "" || dark.Key == "" {
+		t.Skip("reported by TestOverviewSpecs_FundIntegrityIsRegistered")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO public.trading_fund_health (id, state, swept_at, reason)
+		VALUES (true, 'never_swept', '1970-01-01T00:00:00+00', 'the fund sentinel has not swept yet')
+		ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatalf("seed trading_fund_health (is the migration applied?): %v", err)
+	}
+	t.Cleanup(func() {
+		cctx, cc := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cc()
+		_, _ = pool.Exec(cctx, `
+			UPDATE public.trading_fund_health
+			   SET state='never_swept', swept_at='1970-01-01T00:00:00+00', reason='the fund sentinel has not swept yet',
+			       unit_drift=0, aum_drift_kobo=0, mints_unbacked=0, unposted_obligations=0, orphan_legs=0,
+			       orphan_kobo=0, snapshot_error=''
+			 WHERE id=true`)
+		_, _ = pool.Exec(cctx, `DELETE FROM public.trading_fund_orders WHERE idempotency_key = 'overview:ghost'`)
+	})
+
+	count := func(sql string) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, sql).Scan(&n); err != nil {
+			t.Fatalf("registry query %q: %v", sql, err)
+		}
+		return n
+	}
+	// sweptSQL is a full expression, not a duration: the last shape silently turned
+	// setRow("clean", 5) into now()-0 hours, which is how a staleness test can pass while
+	// proving nothing. Call sites read as the instant the row claims.
+	setRow := func(state, sweptSQL string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE public.trading_fund_health
+			SET state=$1, swept_at=`+sweptSQL+`, reason=CASE WHEN $1='clean' THEN '' ELSE 'fund integrity: orphan legs=1' END
+			WHERE id=true`, state); err != nil {
+			t.Fatalf("set row state=%s swept=%s: %v", state, sweptSQL, err)
+		}
+	}
+	const epoch = "'1970-01-01T00:00:00+00'"
+	const fresh = "now()"
+	stale := func(hours int) string { return fmt.Sprintf("now() - interval '%d hours'", hours) }
+	// Each tile also carries a VOLUME query, and the console renders it as the module's status
+	// line. 'never_swept' belongs in NEITHER: an un-started sentinel is not "open to deposits"
+	// (the fund is open because nobody looked), and it is certainly not "the sentinel reported".
+	vols := func(what string, wantHalt, wantSentinel int) {
+		t.Helper()
+		if n := count(halt.VolSQL); n != wantHalt {
+			t.Errorf("%s: volume %q = %d, want %d", what, halt.Volume, n, wantHalt)
+		}
+		if n := count(dark.VolSQL); n != wantSentinel {
+			t.Errorf("%s: volume %q = %d, want %d", what, dark.Volume, n, wantSentinel)
+		}
+	}
+	withOrders := func(yes bool) {
+		t.Helper()
+		if yes {
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO public.trading_fund_orders (user_id, kind, cash_kobo, units_delta, nav_per_unit_kobo, idempotency_key)
+				VALUES (gen_random_uuid(), 'subscribe', 1000, 1000, 1000000, 'overview:ghost')
+				ON CONFLICT (idempotency_key) DO NOTHING`); err != nil {
+				t.Fatalf("seed order anchor: %v", err)
+			}
+			return
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM public.trading_fund_orders WHERE idempotency_key='overview:ghost'`); err != nil {
+			t.Fatalf("clear order anchor: %v", err)
+		}
+	}
+
+	// 1. Trading unused: nothing to halt, nobody to watch. The EXISTS anchor is what keeps a
+	//    disabled module from carrying a permanent warn tile.
+	withOrders(false)
+	setRow("never_swept", epoch)
+	if n := count(halt.AttnSQL); n != 0 {
+		t.Errorf("halt count %d with no sweep at all — 'never looked' is not 'found drift'", n)
+	}
+	if n := count(dark.AttnSQL); n != 0 {
+		t.Errorf("dark count %d on a fund with no orders — the tile would never clear", n)
+	}
+	vols("never swept, no orders", 0, 0)
+
+	// 2. Members have money in the fund and the sentinel has never swept: the dark row fires
+	//    and the halt row does not. This is the case a missing seed row would hide entirely
+	//    (no row => count(*) = 0 => the dashboard reports all clear).
+	withOrders(true)
+	setRow("never_swept", epoch)
+	if n := count(dark.AttnSQL); n != 1 {
+		t.Errorf("dark count %d, want 1 — money is in the fund and nobody has scanned it", n)
+	}
+	if n := count(halt.AttnSQL); n != 0 {
+		t.Errorf("halt count %d on an unrun sentinel, want 0", n)
+	}
+	vols("never swept, money in the fund", 0, 0)
+
+	// 3. A halt: fresh swept_at, so exactly one tile lights. A halted fund is not open to
+	//    deposits, but the sentinel HAS reported — that is what separates it from scenario 2.
+	setRow("halted", fresh)
+	if n, d := count(halt.AttnSQL), count(dark.AttnSQL); n != 1 || d != 0 {
+		t.Errorf("halted fund reported halt=%d dark=%d, want 1/0", n, d)
+	}
+	vols("halted, fresh verdict", 0, 1)
+
+	// 4. A dead ticker whose last word was "clean": the fund looks healthy by the only verdict
+	//    on record, and that is precisely the lie the staleness row exists to catch.
+	setRow("clean", stale(5))
+	if n, d := count(halt.AttnSQL), count(dark.AttnSQL); n != 0 || d != 1 {
+		t.Errorf("a sentinel that stopped 5h ago reported halt=%d dark=%d, want 0/1", n, d)
+	}
+	vols("stale clean verdict", 1, 1)
+
+	// 5. A halt that ALSO went stale lights both tiles. They name different fixes — reconcile
+	//    the money vs. restart the runner — so neither may shadow the other.
+	setRow("halted", stale(5))
+	if n, d := count(halt.AttnSQL), count(dark.AttnSQL); n != 1 || d != 1 {
+		t.Errorf("a stale halt reported halt=%d dark=%d, want 1/1 — one incident must not hide the other", n, d)
+	}
+	vols("stale halt", 0, 1)
+
+	// 6. A fresh clean sweep clears both.
+	setRow("clean", fresh)
+	if n, d := count(halt.AttnSQL), count(dark.AttnSQL); n != 0 || d != 0 {
+		t.Errorf("a current clean verdict reported halt=%d dark=%d, want 0/0", n, d)
+	}
+	vols("clean, fresh verdict", 1, 1)
+
+	// 7. The schema refuses the two ways this table could lie: an untriageable halt (no
+	//    reason) and a state outside the vocabulary the rows count.
+	if _, err := pool.Exec(ctx, `UPDATE public.trading_fund_health SET state='halted', reason='' WHERE id=true`); err == nil {
+		t.Error("a halted row with no reason was accepted — the halt would reach the dashboard with nothing to triage")
+	} else if !strings.Contains(err.Error(), "23514") && !strings.Contains(err.Error(), "violates check constraint") {
+		t.Errorf("expected a CHECK violation, got %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.trading_fund_health SET state='fine' WHERE id=true`); err == nil {
+		t.Error("state='fine' was accepted — the registry counts a fixed vocabulary")
+	}
+	// A rejected write must not half-apply. If the statement left a trace, the CHECK guarded
+	// the row rather than the column, and a real sweep failure could still corrupt the verdict.
+	var after string
+	if err := pool.QueryRow(ctx, `SELECT state FROM public.trading_fund_health WHERE id=true`).Scan(&after); err != nil {
+		t.Fatalf("read back after the rejected writes: %v", err)
+	}
+	if after != "clean" {
+		t.Errorf("row reads %q after two rejected updates, want the scenario-6 verdict clean", after)
+	}
+	setRow("clean", fresh)
 }

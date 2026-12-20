@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	goredis "github.com/redis/go-redis/v9"
 
@@ -45,8 +46,13 @@ func liveFund(t *testing.T, feeBps, hurdleBps int64, allow bool) (*Service, *led
 }
 
 // resetFund empties the fund so NAV starts at par: truncate the projection and
-// drain any residual cash out of the trading clearing standing account.
-func resetFund(t *testing.T, ctx context.Context, pool *pgxpool.Pool, led *ledger.Service) {
+// drain any residual cash out of the trading clearing standing account. It returns the
+// instant the fund was last clean, which is the floor a pairing scan must use: the
+// ledger is immutable and shared, but the journals that explain earlier suites' legs
+// are gone, so an unbounded scan would report another suite's residue as this fund's
+// drift. (Deleting those legs instead would break the balanced pair and a member's
+// wallet balance, so the scan is floored, not the data "cleaned".)
+func resetFund(t *testing.T, ctx context.Context, pool *pgxpool.Pool, led *ledger.Service) time.Time {
 	t.Helper()
 	if _, err := pool.Exec(ctx, `TRUNCATE public.trading_fund_units, public.trading_fund_orders, public.trading_fee_accruals, public.trading_hwm_watermarks, public.trading_nav_snapshots`); err != nil {
 		t.Fatalf("truncate fund: %v", err)
@@ -57,6 +63,7 @@ func resetFund(t *testing.T, ctx context.Context, pool *pgxpool.Pool, led *ledge
 	if bal > 0 {
 		_ = led.PostJournal(ctx, ledger.JournalEntry{Reference: "test:reset", IdempotencyKey: "test:reset:" + uuid.NewString(), AmountKobo: bal, DebitAccountID: clearing.ID, CreditAccountID: sink.ID})
 	}
+	return time.Now()
 }
 
 // seedUser inserts a synthetic auth.users row so the ledger's user_wallet FK
@@ -85,7 +92,7 @@ func TestLiveDB_TradingWallet_MoneyPath(t *testing.T) {
 	svc, led, pool := liveFund(t, 2000, 0, true) // 20% perf fee, no hurdle
 	t.Cleanup(pool.Close)
 	ctx := context.Background()
-	resetFund(t, ctx, pool, led)
+	floor := resetFund(t, ctx, pool, led)
 	run := uuid.NewString() + ":"
 	clearing, _ := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFundClearing)
 	feeAcct, _ := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFeeIncome)
@@ -111,7 +118,7 @@ func TestLiveDB_TradingWallet_MoneyPath(t *testing.T) {
 	if cb, _ := led.GetAccountBalance(ctx, clearing.ID); cb != clearing0+1_000_000 {
 		t.Fatalf("clearing balance = %d, want %d", cb, clearing0+1_000_000)
 	}
-	assertReconciled(t, svc, ctx)
+	assertReconciled(t, svc, ctx, floor)
 
 	walBeforeReplay, _ := led.GetBalance(ctx, userA)
 	if _, err := svc.Subscribe(ctx, userA, run+"sub:A1", 1_000_000); err != nil {
@@ -132,7 +139,7 @@ func TestLiveDB_TradingWallet_MoneyPath(t *testing.T) {
 	if userUnits(t, ctx, pool, userA) != aUnits0 {
 		t.Fatal("A's units changed when B deposited (dilution)")
 	}
-	assertReconciled(t, svc, ctx)
+	assertReconciled(t, svc, ctx, floor)
 
 	src, _ := led.GetOrCreateStandingAccount(ctx, ledger.AccountProviderClearing)
 	if err := led.PostJournal(ctx, ledger.JournalEntry{Reference: "test:pnl", IdempotencyKey: "test:pnl:" + uuid.NewString(), AmountKobo: 400_000, DebitAccountID: src.ID, CreditAccountID: clearing.ID}); err != nil {
@@ -163,7 +170,7 @@ func TestLiveDB_TradingWallet_MoneyPath(t *testing.T) {
 	if fb, _ := led.GetAccountBalance(ctx, feeAcct.ID); fb != feeBalNow {
 		t.Fatalf("fee replay double-charged: %d → %d", feeBalNow, fb)
 	}
-	assertReconciled(t, svc, ctx)
+	assertReconciled(t, svc, ctx, floor)
 
 	aUnitsNow := userUnits(t, ctx, pool, userA)
 	walA1, _ := led.GetBalance(ctx, userA)
@@ -177,7 +184,7 @@ func TestLiveDB_TradingWallet_MoneyPath(t *testing.T) {
 	if walA2, _ := led.GetBalance(ctx, userA); walA2 != walA1+oR.CashKobo {
 		t.Fatalf("redeem cash not credited: %d + %d != %d", walA1, oR.CashKobo, walA2)
 	}
-	assertReconciled(t, svc, ctx)
+	assertReconciled(t, svc, ctx, floor)
 
 	if _, err := svc.Redeem(ctx, userA, run+"red:over", 1_000_000_000_000); !errors.Is(err, ErrInsufficientUnit) {
 		t.Fatalf("over-redeem must be rejected, got %v", err)
@@ -227,7 +234,7 @@ func TestLiveDB_TradingWallet_ReplayPinsUnits(t *testing.T) {
 	svc, led, pool := liveFund(t, 2000, 0, true)
 	t.Cleanup(pool.Close)
 	ctx := context.Background()
-	resetFund(t, ctx, pool, led)
+	floor := resetFund(t, ctx, pool, led)
 	run := uuid.NewString() + ":"
 	clearing, _ := led.GetOrCreateStandingAccount(ctx, ledger.AccountTradingFundClearing)
 	src, _ := led.GetOrCreateStandingAccount(ctx, ledger.AccountProviderClearing)
@@ -255,6 +262,11 @@ func TestLiveDB_TradingWallet_ReplayPinsUnits(t *testing.T) {
 	if walAfter2, _ := led.GetBalance(ctx, a); walAfter2 != walAfter1 {
 		t.Fatalf("replay double-debited the wallet: %d → %d", walAfter1, walAfter2)
 	}
+	// The injected P&L leg is real money on the clearing account with NO fund journal
+	// behind it, so a pairing scan that looked at every clearing leg would report it as an
+	// orphan. Reconciliation must hold through it: the scan is scoped to the fund's own
+	// references, not to "everything on the account".
+	assertReconciled(t, svc, ctx, floor)
 }
 
 // Regression for the re-audit CRITICALs: a reservation whose cash leg never
@@ -266,7 +278,7 @@ func TestLiveDB_TradingWallet_NoPhantomMintOnUnpaidReservation(t *testing.T) {
 	svc, led, pool := liveFund(t, 2000, 0, true)
 	t.Cleanup(pool.Close)
 	ctx := context.Background()
-	resetFund(t, ctx, pool, led)
+	floor := resetFund(t, ctx, pool, led)
 	repo := NewRepository(pool)
 	run := uuid.NewString() + ":"
 	u := seedUser(t, ctx, pool) // wallet intentionally NOT funded
@@ -301,7 +313,7 @@ func TestLiveDB_TradingWallet_NoPhantomMintOnUnpaidReservation(t *testing.T) {
 	if wal, _ := led.GetBalance(ctx, u); wal != 1_000_000 {
 		t.Fatalf("funded retry wallet = %d, want 1_000_000 (2m seeded − 1m deposit)", wal)
 	}
-	assertReconciled(t, svc, ctx)
+	assertReconciled(t, svc, ctx, floor)
 }
 
 func TestLiveDB_TradingWallet_AccessGate(t *testing.T) {
@@ -318,9 +330,11 @@ func TestLiveDB_TradingWallet_AccessGate(t *testing.T) {
 
 // helpers
 
-func assertReconciled(t *testing.T, svc *Service, ctx context.Context) {
+func assertReconciled(t *testing.T, svc *Service, ctx context.Context, floor time.Time) {
 	t.Helper()
-	r, err := svc.Reconcile(ctx, 2)
+	// grace=0: these suites complete each leg inside the call, so nothing here is
+	// legitimately in flight, and the assertion must be able to see a torn pair at once.
+	r, err := svc.Reconcile(ctx, 2, 0, floor)
 	if err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}

@@ -33,6 +33,9 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function TradingTabs({ active }: { active: string }) {
   const tabs = [
+    // First because it is the only tab that answers "is the fund open at all" — the
+    // integrity sentinel's verdict gates every deposit on the other three.
+    { href: '/admin/trading/fund', label: 'Fund Health', key: 'fund' },
     { href: '/admin/trading/kyc', label: 'KYC Review', key: 'kyc' },
     { href: '/admin/trading/bypass', label: 'Bypass Register', key: 'bypass' },
     { href: '/admin/trading/promotions', label: 'Promotion Ladder', key: 'promotions' },
@@ -90,8 +93,61 @@ export function StatusBadge({ status }: { status: TradingKycStatus | string }) {
   return <span style={{ display: 'inline-block', padding: '0.1rem 0.5rem', borderRadius: 9999, fontSize: '0.72rem', fontWeight: 600, color: c.fg, background: c.bg, whiteSpace: 'nowrap' }}>{String(status).replace(/_/g, ' ')}</span>;
 }
 
+/**
+ * Shared honesty primitives for the trading KYC surfaces.
+ *
+ * `backend/internal/trading/kyc/service.go` marshals exactly nine fields on `kyc.Record`
+ * (user_id, status, submitted_at, reviewed_at, reviewer_id, reason_code, bypass_expires_at,
+ * exposure_cap_kobo, version) and `public.trading_kyc` has no screening columns at all — so on the
+ * live plane `display_name`, `email_masked`, `sanctions_hit` and `pep_hit` are undefined, while the
+ * fixtures in `src/services/tradingAdminService.ts` (lines 64–66, 70–71) DO carry them. That split
+ * is what let two untruths survive review: a blank name cell that reads as "no such person", and a
+ * green "clear" assembled from `!undefined && !undefined` — a compliance assurance nobody assessed.
+ * docs/audit/ADMIN_SIMULATED_WRITES.md §3 is about a button that claimed a write it never did; this
+ * is the read-side twin, which is why the wording below reports absence instead of rounding it up.
+ *
+ * Pinned by app/admin/trading/kyc/honestRendering.test.tsx, which drives all four states
+ * (not sent, assessed-clean, assessed-hit, and never the literal string "undefined").
+ */
+
+/** A field Go does not serve renders as a dash: silence, not a claim. Same convention as
+ *  app/admin/referral/_ui.tsx. */
+export const NOT_REPORTED = '—';
+
+/** Who a KYC record or bypass row is about: the served name when there is one, else the id.
+ *  Falling back to the id (rather than blank) keeps the row actionable and can never print
+ *  "undefined", because the value interpolated here is a string on both paths. */
+export function subjectLabel(r: { display_name?: string | null; user_id: string }): string {
+  const name = r.display_name?.trim();
+  return name || r.user_id;
+}
+
+/**
+ * Screening verdict. "clear" asserts that *both* checks ran and came back negative, so it is only
+ * available when both booleans were actually sent; anything weaker answers "not assessed". Note the
+ * asymmetry is deliberate: a single truthy flag still renders its hit, so an absent field can only
+ * ever down-grade a claim, never hide one.
+ */
+export function ScreeningCell({ sanctions_hit, pep_hit, risk_flags }: {
+  sanctions_hit?: boolean;
+  pep_hit?: boolean;
+  risk_flags?: string[];
+}) {
+  const hit = Boolean(sanctions_hit) || Boolean(pep_hit);
+  const assessed = typeof sanctions_hit === 'boolean' && typeof pep_hit === 'boolean';
+  return (
+    <>
+      {sanctions_hit ? <span style={{ color: '#b91c1c', fontWeight: 600 }}>sanctions hit </span> : null}
+      {pep_hit ? <span style={{ color: '#9a3412', fontWeight: 600 }}>PEP </span> : null}
+      {!hit && assessed ? <span style={{ color: '#15803d' }}>clear</span> : null}
+      {!hit && !assessed ? <span style={{ color: '#9ca3af' }}>not assessed</span> : null}
+      {risk_flags?.length ? <span style={{ color: '#9ca3af' }}> · {risk_flags.join(', ')}</span> : null}
+    </>
+  );
+}
+
 export function fmtDate(s: string | null | undefined): string {
-  if (!s) return '—';
+  if (!s) return NOT_REPORTED;
   return new Date(s).toLocaleDateString('en-NG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 export function timeAgo(s?: string | null): string {

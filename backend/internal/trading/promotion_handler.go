@@ -1,18 +1,27 @@
 package trading
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/internal/trading/ladder"
+	"spotlight/backend/internal/trading/marketdata"
 	"spotlight/backend/internal/trading/quant/committee"
 	"spotlight/backend/internal/trading/quant/pipeline"
 	"spotlight/backend/internal/trading/quant/regime"
 	"spotlight/backend/internal/trading/quant/risk"
 )
+
+// tradingWindowNow is the handler's clock, and it is a variable only so the e2e can pin an
+// instant. The window is NEVER taken from the request: a caller that supplies its own
+// timestamp can declare any market open, which is the same reason the risk limits, quorum,
+// and ladder above are server-fixed. Production reads the wall clock in UTC.
+var tradingWindowNow = func() time.Time { return time.Now().UTC() }
 
 // paperEquityKobo is the notional equity a paper evaluation is sized against
 // (₦1,000,000). It is a display/sizing basis only — no real cash is involved.
@@ -30,7 +39,16 @@ func serverPolicy() (risk.Limits, risk.DrawdownLadderConfig, risk.CircuitConfig,
 		MinConfidenceBps: 6000, AllowedAssets: []string{"BTC", "ETH", "EURUSD", "GBPUSD"},
 	}
 	ldr := risk.DrawdownLadderConfig{ReduceAtBps: 500, HedgeAtBps: 1000, FlatAtBps: 1500, HaltAtBps: 2000}
-	circuit := risk.CircuitConfig{MaxConsecutiveLosses: 5, MaxLossRateBps: 6000, MaxSlippageBps: 50, MaxVolSpikeBps: 30_000}
+	// MaxVolSpikeBps is 2.0x, and the number is placed rather than picked. regime.Classify
+	// refuses a Crisis series (>=3.0x) before any candidate is screened, so a breaker at or above
+	// that ratio can never be reached: it shipped at 30_000 — the crisis ratio itself — which
+	// made the axis unreachable no matter who populated it. 2.0x sits strictly inside the band the
+	// classifier leaves tradeable, above the 1.5x high_vol label so it is not a duplicate of it.
+	// Measured on the deployed policy, a 2.18x series was previously labelled trending and
+	// approved at the full 25,000,000-kobo size because the trend label outranks the vol band;
+	// circuit_policy_test.go pins both edges so the threshold cannot drift back into the dead zone
+	// or into the regime's own.
+	circuit := risk.CircuitConfig{MaxConsecutiveLosses: 5, MaxLossRateBps: 6000, MaxSlippageBps: 50, MaxVolSpikeBps: 20_000}
 	comm := committee.Config{QuorumBps: 6000, MinConfidenceBps: 6000, RequireSupervisor: true}
 	return limits, ldr, circuit, comm, 1000 // target vol 10%
 }
@@ -56,6 +74,10 @@ func returnsFrom(prices []float64) []float64 {
 // SERVER-fixed. It never places an order — the response is explicitly labelled
 // executed:false because this build has no venue adapter.
 func (h *Handler) Evaluate(c *gin.Context) {
+	// Cap the body before it is decoded: prices is an unbounded array and every
+	// strategy in the catalog scans it, so without this one authenticated member can
+	// make the server allocate and loop for as long as they like.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, evaluateMaxBodyBytes)
 	var body struct {
 		StrategyID        string    `json:"strategy_id"`
 		Asset             string    `json:"asset"`
@@ -63,11 +85,19 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		LiquidityScoreBps int64     `json:"liquidity_score_bps"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
+				"success": false, "error": fmt.Sprintf("request body exceeds %d bytes", evaluateMaxBodyBytes),
+				"code": "BODY_TOO_LARGE",
+			})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "invalid body"})
 		return
 	}
-	if strings.TrimSpace(body.StrategyID) == "" || strings.TrimSpace(body.Asset) == "" || len(body.Prices) < 30 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "strategy_id, asset, and >=30 prices required"})
+	if code, msg := evaluateGuard(body.StrategyID, body.Asset, body.Prices, body.LiquidityScoreBps); code != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": msg, "code": code})
 		return
 	}
 	ctx := c.Request.Context()
@@ -95,13 +125,60 @@ func (h *Handler) Evaluate(c *gin.Context) {
 
 	limits, ldr, circuit, comm, targetVol := serverPolicy()
 	rets := returnsFrom(body.Prices)
+	// Classify measures the most recent window against the longer history, which is
+	// the only way a volatility spike can read as a spike. See volWindows.
+	recentRets, baselineVol := volWindows(rets)
+
+	// Size and de-risk against the FUND. Every cap below (MaxPositionFracBps,
+	// MaxPositionKobo, the drawdown ladder) is defined against real equity, so the constant
+	// this handler used to pass made them meaningless: a fund holding ₦25,000 was told a
+	// ₦250,000 position was a clean risk approval.
+	fs, err := h.wal.FundRiskState(ctx)
+	if err != nil {
+		// A fund the server cannot read is a DEPENDENCY failure, not bad input — the shared
+		// error mapper's default here is 400, which would blame the caller for the database.
+		// Falling back to the paper constant instead would be a guard that fails open, so the
+		// answer is loud, retryable, and never a decision built on a number we invented.
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"success": false, "error": "fund risk state unavailable",
+			"code": "FUND_STATE_UNAVAILABLE", "retryable": true,
+		})
+		return
+	}
+	// A fund with no capital is the NORMAL state at the PAPER ladder stage (§12): sizing
+	// against zero would floor every order to SIZED_TO_ZERO and no strategy could ever be
+	// evaluated there. The fallback is deliberate, and it is reported to the caller as
+	// equity_basis:"paper" so nobody mistakes it for the fund's own number.
+	state := risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo}
+	basis := "paper"
+	if fs.HasCapital() {
+		state.EquityKobo = fs.EquityKobo
+		state.PeakEquityKobo = fs.PeakEquityKobo
+		basis = "fund"
+	}
+	// The fund's own realized-loss windows, written ONCE for both branches above. Until this line
+	// no production path filled these three fields at all: the handler built the state with two
+	// struct literals, neither of which mentioned them, so MaxDailyLossKobo / MaxWeeklyLossKobo /
+	// MaxMonthlyLossKobo (₦50k, ₦120k, ₦250k in the deployed policy) were compared against a
+	// permanent zero and could never fire. One literal plus one named projection is the structural
+	// half of the fix — there is no second construction site to forget, and the admin health surface
+	// reports through the SAME call, so the console and the gate cannot disagree about the figures.
+	//
+	// They are projected on the paper branch too. The caps are absolute kobo, so they belong to the
+	// fund that exists, not to the equity fiction used to size an order at the PAPER ladder stage:
+	// a fund that has already bled ₦50k must not gain a fresh allowance because it has no capital
+	// to trade with yet.
+	state = state.WithRealizedLosses(fs.Losses.Day.LossKobo, fs.Losses.Week.LossKobo, fs.Losses.Month.LossKobo)
+	// Positions stays empty and OpenPositionCount stays 0 because this build places no
+	// orders — that is the true state, not a stub. The per-position and correlated-position
+	// caps become live with the venue adapter.
 	res := pipeline.Evaluate(pipeline.Inputs{
-		Asset: body.Asset, Prices: body.Prices, Returns: rets,
-		BaselineVolBps: regime.RealizedVolBps(rets), LiquidityScoreBps: regime.Bps(body.LiquidityScoreBps),
+		Asset: body.Asset, Prices: body.Prices, Returns: recentRets,
+		BaselineVolBps: baselineVol, LiquidityScoreBps: regime.Bps(body.LiquidityScoreBps),
 		RegimeConfig: regime.DefaultConfig(),
-		State:        risk.PortfolioState{EquityKobo: paperEquityKobo, PeakEquityKobo: paperEquityKobo},
+		State:        state,
 		Limits:       limits, Ladder: ldr, CircuitConfig: circuit,
-		WithinWindow: true, TargetVolBps: targetVol, Committee: comm,
+		WithinWindow: marketdata.WithinTradingWindow(body.Asset, tradingWindowNow()), TargetVolBps: targetVol, Committee: comm,
 	})
 
 	c.JSON(http.StatusOK, gin.H{
@@ -113,6 +190,29 @@ func (h *Handler) Evaluate(c *gin.Context) {
 		"approved": res.Approved,
 		"reason":   res.Reason,
 		"order":    res.Final,
+		// Which equity the size was derived from. "paper" means the fund holds no capital
+		// yet, which is the normal state at the PAPER ladder stage (§12).
+		"equity_basis": basis,
+		// A refusal has two very different causes a client must not conflate: the signal was
+		// weak, or the market is dangerous. Without this pair, a member sees only
+		// approved:false + a prose reason, and a breaker that protects the fund reads as a
+		// strategy underperforming. circuit carries the machine codes ONLY — risk.Breach.Detail
+		// embeds the server's own thresholds (that is what makes it useful in a log), so
+		// projecting Codes is the sanitization boundary: the answer crosses, the policy
+		// configuration does not. An authenticated member could otherwise bisect the platform's
+		// risk limits through this endpoint.
+		"circuit_tripped": len(res.CircuitTrips) > 0,
+		"circuit":         risk.Codes(res.CircuitTrips),
+		// The same scope-level treatment for the fund's own money: MAX_DAILY_LOSS and its two
+		// siblings were invisible on this wire even after the gate began vetoing, because the only
+		// place they surfaced was inside a per-candidate veto list this endpoint never returns.
+		// Codes only, for the same reason as `circuit` — Detail carries the thresholds.
+		"money_blocked": len(res.Blocked) > 0,
+		"blocked":       risk.Codes(res.Blocked),
+		// The same honesty for the breakers that could not be consulted. Codes only, as above: the
+		// "why" text names internal dependencies and belongs on the admin row. A member reading
+		// circuit:false now also reads which guards were awake to produce that false.
+		"breaker_unmeasured": risk.Codes(res.Unmeasured),
 	})
 }
 

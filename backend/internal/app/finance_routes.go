@@ -97,6 +97,7 @@ import (
 	telemedsupport "spotlight/backend/internal/telemedadmin/support"
 	"spotlight/backend/internal/telemedicine"
 	"spotlight/backend/internal/trading"
+	tradingwallet "spotlight/backend/internal/trading/wallet"
 	"spotlight/backend/internal/transport"
 	transportpaystackcheckout "spotlight/backend/internal/transport/paystackcheckout"
 	"spotlight/backend/internal/votebridge"
@@ -627,8 +628,13 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		tAdmin := r.Group("/api/v1/admin/trading")
 		tAdmin.Use(mapsAuth())
 		tAdmin.Use(requireUserID())
-		trading.Register(tMember, tAdmin, pool, rbac, ledgerSvc,
+		walSvc, _ := trading.Register(ctx, tMember, tAdmin, pool, rbac, ledgerSvc,
 			int64(cfg.TradingFeeBps), int64(cfg.TradingHurdleBps), cfg.FeatureAITradingEnabled)
+		// The fund-integrity scan is worthless without a caller — Reconcile and
+		// SnapshotNAV both existed with none, the same defect class as
+		// risk.Inputs.Circuit. One sweep per hour: snapshot the NAV, cross-check every
+		// journal against its ledger leg, and halt new deposits if they disagree.
+		tradingwallet.StartFundSentinel(ctx, walSvc, tradingwallet.FundSentinelInterval)
 		log.Printf("[trading] mounted /api/v1/trading + /api/v1/admin/trading (fee %dbps, hurdle %dbps, ai=%v)",
 			cfg.TradingFeeBps, cfg.TradingHurdleBps, cfg.FeatureAITradingEnabled)
 	}
