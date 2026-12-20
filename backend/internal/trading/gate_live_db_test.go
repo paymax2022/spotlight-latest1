@@ -39,8 +39,12 @@ func TestLiveDB_KycGatesWallet(t *testing.T) {
 
 	led := ledger.NewService(ledger.NewRepository(pool), (*goredis.Client)(nil))
 	kycSvc := kyc.NewService(pool)
-	// Exactly the Register wiring: kycSvc is the wallet's AccessGate.
-	walSvc := wallet.NewService(pool, led, kycSvc, 2000, 0)
+	// Exactly the Register wiring: kycSvc is the wallet's AccessGate AND its ExposureCeiling.
+	// The duplication is a known risk, and it is the shape the cap died in once already: this
+	// file handed a Service to a hand-built seam, while the number itself rode in two tables
+	// that nothing compared. TestLiveDB_BypassExposureCapGatesSubscribes reaches Subscribe
+	// through the real Register instead, which is where the wiring claim is actually pinned.
+	walSvc := wallet.NewService(pool, led, kycSvc, 2000, 0).WithExposureCeiling(kycSvc)
 
 	// Seed a funded user with NO trading KYC.
 	u := uuid.NewString()

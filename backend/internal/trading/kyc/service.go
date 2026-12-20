@@ -3,9 +3,9 @@ package kyc
 import (
 	"context"
 	"errors"
-	"strings"
 	"spotlight/backend/go-common/fsm"
 	"spotlight/backend/go-common/ptr"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,6 +37,31 @@ func (s *Service) HasTradingAccess(ctx context.Context, userID string) (bool, er
 		return false, err
 	}
 	return HasTradingAccess(rec.Status, rec.BypassExpiresAt, s.now()), nil
+}
+
+// ExposureCapKobo is the ceiling on how much of the FUND a bypassed member may hold, and
+// satisfies wallet.ExposureCeiling. AccessGate answers only "may this account trade" — a bool
+// cannot carry a number, which is exactly why the cap the two-person bypass records
+// (migration 20261029000200_trading_kyc.sql:16) was written, listed and never enforced.
+//
+// It answers from the LIVE record, not from trading_kyc_bypass: Repository.Apply writes NULL
+// over exposure_cap_kobo on every non-bypass transition (capExpr is "NULL" unless
+// KeepBypassFields), so approval, rejection and expiry retire the ceiling with the window,
+// while the register keeps its history row forever. A register read here would leave a fully
+// verified member bound by a compliance decision that no longer applies to them.
+//
+// (nil, nil) means unbounded — the DDL's own reading of NULL ("reduced exposure cap while
+// bypassed (NULL = none)"). A zero cap is therefore NOT treated as absent: it is an explicit
+// instruction that this member may hold nothing.
+func (s *Service) ExposureCapKobo(ctx context.Context, userID string) (*int64, error) {
+	rec, _, err := s.repo.Get(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if rec.Status != StatusBypassed || rec.ExposureCapKobo == nil {
+		return nil, nil
+	}
+	return rec.ExposureCapKobo, nil
 }
 
 // transition applies from→to with the FSM guard + optimistic-version guard, and

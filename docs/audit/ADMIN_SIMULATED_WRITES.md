@@ -189,6 +189,74 @@ over `public.user_profiles`, with the same columns in its search predicate) and
 `stays/admin/users.go:30`, whose `maskEmail` is pinned by `stays/admin/users_test.go:19`. Until then the console
 says "not assessed" and links the id, which is the honest state of the data.
 
+**Step 6 done** (2026-12-20, same branch) — the compliance control this audit has been circling, found on the
+server side: **the bypass register's `exposure_cap_kobo` was recorded, listed, and never enforced.** §3 proved the
+button was wrong in one direction; step 5b proved the badge was wrong in the other; this is the third shape — a
+number a compliance officer types into a modal, written to two tables, rendered in the register column, and
+compared against nothing. Census before the fix: `git grep -c -E 'exposure_cap|ExposureCap'` on the pre-fix tree
+gives **43 matching lines over 12 code files** — 13 in `kyc/repository.go` (INSERT/UPDATE/SELECT), 4 in
+`kyc/service.go` (two wire structs + the Bypass write), 2 in `handler.go` (the admin request bind), 19 across the
+admin console (types, cells, one modal's advice text, two specs), 3 in this branch's wire test, 2 in the DDL — and
+**zero comparisons against an amount.** The seam the money path consults is
+`wallet.AccessGate.HasTradingAccess(ctx, userID) (bool, error)`; a bool cannot carry a number, and the pure rule
+`HasTradingAccess(status, bypassExpiresAt, now)` takes no cap argument either. What *does* fire on a subscribe is a
+different control on a different clock: the platform KYC tier's **daily** wallet-debit cap — and trading Module-KYC
+is decoupled from those tiers by design, so a capped bypass had a hard ceiling in the register and none in the fund.
+
+Red first: `TestLiveDB_BypassExposureCapGatesSubscribes` (`backend/internal/trading/exposure_cap_live_db_test.go`)
+seeded a member at ₦50,000 of cap, deposited ₦40,000, then ₦20,000 more, and the server answered
+`200 {"success":true,"units_minted":2000000}`. Both members are seeded at `KycTierUnlimited` and the fund projection
+is reset, so NAV is exactly par and the *only* thing able to refuse those deposits is the control under test.
+
+GREEN, and the semantics chosen: `kyc.Service.ExposureCapKobo` answers from the **live** `trading_kyc` record (not
+the register's history row — `Repository.Apply` writes NULL over the cap on every non-bypass transition, so approval
+retires the ceiling with the window); `wallet.Service` gains an `ExposureCeiling` seam wired at the one production
+call site (`handler.go`'s `Register`, alongside the `AccessGate` it already injects); the guard runs inside
+`reserveSubscribe` **after** the replay branch and before the order row is written, so a refusal is inert — no
+reserved order, no minted units, no ledger leg. Exposure is the mark-to-market kobo value of held units at the
+current NAV (the same figure `GET /wallet` reports, so the member is refused against a number they can see), the
+comparison is `held + cash > cap` so landing exactly on the ceiling is allowed, `NULL` means unbounded per the DDL
+and `0` therefore means "may hold nothing", a wired seam that cannot answer **refuses** (fail closed, the same
+direction the integrity sentinel sweeps a failed scan), and **redeem stays open** — the fund's standing doctrine is
+that freezing payouts traps a member's money behind the platform's problem, and a cap that liquidated a position
+would be a margin call the migration never asked for. The refusal is its own sentinel
+(`wallet.ErrExposureCapExceeded` → 403 `code: EXPOSURE_CAP_EXCEEDED`, not retryable) rather than a second
+`ErrNoAccess`: an account that IS cleared to trade has simply used the room it was granted, and conflating the two
+tells the member to complete KYC they already did. Status comes from `errMap.Code(err)`, not a duplicated literal.
+
+Mutation census — five mutants, five distinct assertions, every restore `cp`-based and sha256-compared
+(`IDENTICAL`), and the restored tree re-ran green after each:
+
+| mutant | the claim it tests | first line red |
+|---|---|---|
+| `>` → `>=` | the ceiling is a ceiling, not an early refusal | `:169` deposit up to the cap = 403 |
+| drop `.WithExposureCeiling(kycSvc)` from `Register` | the wire, not just the helper, is load-bearing | `:150` deposit past the cap = 200 |
+| guard moved above the replay branch | a replay of accepted money is never re-judged | `:177` replay = 403 |
+| non-bypassed record returns a zero cap | the ceiling belongs to the BYPASSED record | `:231` approved member = 403 |
+| `capKobo == nil` refuses | NULL means no ceiling (DDL: "NULL = none") | `:211` cap-less bypass = 403 |
+
+Two of those cases exist *because* of the mutants. The replay case and the cap-less control were pinned after the
+first green pass: the placement claim and the NULL-means-unbounded claim were prose in a comment with nothing
+behind them, and a test that never goes red for a wrong placement is a comment, not a guard. `gate_live_db_test.go`'s
+"Exactly the Register wiring" comment was a live instance of the same rot — that hand-built `Service` no longer
+matched `Register` once the ceiling was injected, so it now mirrors the real chain and names the router-driven case
+as the pin.
+
+The admin modal's advice line changed from "Prefer a reduced exposure cap while bypassed" to what the field now
+does (a ceiling on the value held, enforced at deposit; blank means no ceiling). `./internal/trading/...` is green:
+17 packages `ok`, 0 failures, against the local stack. Teardown moved to `testsupport.CleanupUsers`, which cut this
+case's leaked seeded users from 4 per run to 2 — the two members hold immutable `ledger_entries`, which the helper
+documents as correct to leave for `scripts/dev/sweep-test-fixtures.sh`.
+
+**Limits, stated rather than assumed.** (1) The ceiling binds at *deposit* time only: a rising NAV can push a
+member's mark-to-market value above a cap they were granted, and nothing re-refuses them afterwards — the control is
+"no new cash past the ceiling", not a liquidation trigger, which is the reading the DDL comment supports. (2) No
+member-facing screen calls `POST /wallet/subscribe` yet (zero hits across `frontend-web`, `mobile-app`,
+`frontend-admin`), so `EXPOSURE_CAP_EXCEEDED` has no client renderer to update — when the rail is built, the code is
+the contract. (3) The cap is per member, not per fund; Σ caps may exceed the fund's own limits, and nothing here
+changes that. (4) The register row still survives the transition that retired the ceiling, by design — that is why
+the enforcement reads the record, and section C of the test is what keeps the two from being swapped later.
+
 ## Recommended sequence
 
 1. **Flip the two that have backends** — `investAdminService.runSettlement`, `cryptoAdminService.adminDecideWithdrawal` — and pin each with a test asserting the default reaches the network, as done in `fcfc72cb`. Small, high value: a crypto withdrawal approval is currently a no-op.

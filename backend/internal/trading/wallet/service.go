@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/tiers"
@@ -21,10 +22,13 @@ import (
 // over-redeem before cash leaves). Replays re-drive to consistency via the
 // idempotency-keyed order/fee journals + the ledger's own idempotency.
 type Service struct {
-	pool      *pgxpool.Pool
-	repo      *Repository
-	led       *ledger.Service
-	gate      AccessGate
+	pool *pgxpool.Pool
+	repo *Repository
+	led  *ledger.Service
+	gate AccessGate
+	// ceiling is the exposure half of the KYC answer (nil = no ceiling modelled). Wired by
+	// Register from the same kyc.Service that satisfies gate.
+	ceiling   ExposureCeiling
 	feeBps    int64
 	hurdleBps int64
 	tiers     walletDebitLimiter
@@ -51,6 +55,21 @@ type timeNow func() time.Time
 // (fail-closed).
 type AccessGate interface {
 	HasTradingAccess(ctx context.Context, userID string) (bool, error)
+}
+
+// ExposureCeiling is the second, narrower question the money path asks the same injected
+// service: not "may this account use the module" (AccessGate) but "how much of the fund may it
+// hold". The bool was the whole problem — the bypass transition records a reduced exposure cap
+// in two tables and the admin console prints it as a control, and no comparison against an
+// amount existed anywhere in the tree (see TestLiveDB_BypassExposureCapGatesSubscribes).
+//
+// Kept as a seam rather than folded into AccessGate so this package still does not import kyc,
+// and so an existing gate fake stays compiling. nil means "no ceiling modelled", which is what
+// every mount did before Register started injecting kyc.Service — WithExposureCeiling is
+// therefore wired at the ONE production call site and pinned there by the live-DB suite, which
+// reaches Subscribe through the router rather than a hand-built Service.
+type ExposureCeiling interface {
+	ExposureCapKobo(ctx context.Context, userID string) (*int64, error)
 }
 
 // walletDebitLimiter is the minimal seam the Subscribe money path depends on
@@ -125,15 +144,77 @@ func (s *Service) enforceDebitLimit(ctx context.Context, userID string, amountKo
 	return s.tiers.EnforceWalletDebitLimit(ctx, userID, amountKobo)
 }
 
+// WithExposureCeiling injects the KYC exposure ceiling (app wiring / tests). A nil argument is
+// ignored, mirroring WithTiers: an unwired injection can never strip a wired control.
+func (s *Service) WithExposureCeiling(c ExposureCeiling) *Service {
+	if c != nil {
+		s.ceiling = c
+	}
+	return s
+}
+
+// enforceExposureCap is the money-IN compliance guard: a member bypassed with a recorded cap may
+// not hold more of the fund than that cap, measured as the mark-to-market value of their units
+// at the current NAV — the same figure GET /wallet reports, so the number the member is refused
+// against is the number they can see.
+//
+// Rules, and why each is what it is:
+//   - nil ceiling seam = no ceiling modelled. Unwired is NOT ErrTierGateUnwired-style fatal,
+//     because that would change the behaviour of every existing mount and fake for a control
+//     that only exists for bypassed members; Register wires it, and the live-DB suite proves the
+//     wire by driving Subscribe through the router.
+//   - a wired seam that cannot answer REFUSES (fail closed). "Could not read the cap" must never
+//     be read as "unlimited" — that is the same direction the sentinel sweeps a failed scan into
+//     a halt.
+//   - the comparison is `held + cash > cap`, so a deposit that lands exactly ON the cap is
+//     accepted. NULL means unbounded (DDL), and a recorded 0 means "may hold nothing", which is
+//     why zero is not special-cased away.
+//   - it binds cash IN only. Redeem stays open: the fund's standing doctrine is that freezing
+//     payouts traps a member's own money, and a cap that liquidated a position would be a margin
+//     call the migration never asked for.
+//
+// It runs inside reserveSubscribe, after the replay check and before the row is written, so a
+// refusal is inert — no reserved order, no minted units, no ledger leg — which the live-DB case
+// asserts by counting trading_fund_orders rows for the refused idempotency key.
+func (s *Service) enforceExposureCap(ctx context.Context, userID string, cashKobo, navKobo int64) error {
+	if s.ceiling == nil {
+		return nil
+	}
+	capKobo, err := s.ceiling.ExposureCapKobo(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("trading: exposure cap unreadable (deposit refused): %w", err)
+	}
+	if capKobo == nil {
+		return nil
+	}
+	held, err := s.repo.UserUnits(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("trading: holding unreadable (deposit refused): %w", err)
+	}
+	exposure := ValueOfUnits(held, navKobo)
+	if exposure+cashKobo > *capKobo {
+		// The kobo detail goes to the log, not to the wire: the member gets a legible sentence
+		// from the sentinel, and whoever triages the complaint reads the run.
+		log.Printf("[trading] exposure cap refused user=%s cap=%dk held=%dk deposit=%dk", userID, *capKobo, exposure, cashKobo)
+		return ErrExposureCapExceeded
+	}
+	return nil
+}
+
 // Sentinel errors (mapped to HTTP by the handler).
 var (
-	ErrNoAccess         = errors.New("trading: module KYC not cleared")
-	ErrIdemRequired     = errors.New("trading: idempotency key required")
-	ErrBadAmount        = errors.New("trading: amount must be positive")
-	ErrInsufficientCash = errors.New("trading: insufficient wallet balance")
-	ErrInsufficientUnit = errors.New("trading: insufficient units to redeem")
-	ErrDust             = errors.New("trading: amount too small to mint a unit at current NAV")
-	ErrIdemConflict     = errors.New("trading: idempotency key already used for a different operation")
+	ErrNoAccess = errors.New("trading: module KYC not cleared")
+	// ErrExposureCapExceeded refuses a deposit that would push a BYPASSED member's fund
+	// holding past the cap recorded with the two-person bypass. Distinct from ErrNoAccess on
+	// purpose: the account IS cleared to trade, it has simply used the room it was granted, and
+	// a client that conflates the two tells the member to go do KYC they already did.
+	ErrExposureCapExceeded = errors.New("trading: this deposit would exceed the exposure limit on your account")
+	ErrIdemRequired        = errors.New("trading: idempotency key required")
+	ErrBadAmount           = errors.New("trading: amount must be positive")
+	ErrInsufficientCash    = errors.New("trading: insufficient wallet balance")
+	ErrInsufficientUnit    = errors.New("trading: insufficient units to redeem")
+	ErrDust                = errors.New("trading: amount too small to mint a unit at current NAV")
+	ErrIdemConflict        = errors.New("trading: idempotency key already used for a different operation")
 	// Retryable: the ledger's Redis idempotency lock returned duplicate but the
 	// durable entry is not (yet) present — the cash leg is unconfirmed. The caller
 	// retries after the lock TTL; state stays consistent (no units minted / burned
@@ -241,6 +322,13 @@ func (s *Service) reserveSubscribe(ctx context.Context, userID, idemKey string, 
 	}
 	nav, _, _, err := s.currentNAV(ctx, clearingAcct)
 	if err != nil {
+		return nil, err
+	}
+	// Exposure ceiling (compliance). Placed AFTER the replay branch on purpose: the cap prices
+	// the money arriving now, it does not re-judge a deposit that was already accepted. Refusing
+	// a replay would turn a client's retry after a dropped response into a 403 for an order the
+	// ledger already paid for, and this suite's own replay case pins that behaviour.
+	if err := s.enforceExposureCap(ctx, userID, cashKobo, nav); err != nil {
 		return nil, err
 	}
 	units := UnitsForCash(cashKobo, nav)

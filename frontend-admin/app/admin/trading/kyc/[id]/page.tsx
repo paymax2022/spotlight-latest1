@@ -115,7 +115,7 @@ export default function TradingKycCasePage() {
 
       {bypassable && (
         <Card title="Bypass (controlled exception)">
-          <BypassWarning>Bypass grants trading access <em>without</em> completing verification. It is restricted to elevated roles, needs a <strong>second, different</strong> approver, a written justification, and an auto-expiry — and is surfaced on the compliance register. Prefer a reduced exposure cap while bypassed.</BypassWarning>
+          <BypassWarning>Bypass grants trading access <em>without</em> completing verification. It is restricted to elevated roles, needs a <strong>second, different</strong> approver, a written justification, and an auto-expiry — and is surfaced on the compliance register. A cap here is a real ceiling: the member may not deposit past it, and the number is the value of the units they hold, not a daily spend limit. Leave it blank for no ceiling.</BypassWarning>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.9rem' }}>
             <div><label style={lbl()}>Second approver (checker) admin id</label><input style={input()} value={bpChecker} onChange={(e) => setBpChecker(e.target.value)} placeholder="different admin id" />{sameAsChecker ? <div style={{ color: '#b91c1c', fontSize: '0.72rem', marginTop: 2 }}>Must differ from you (the maker).</div> : null}</div>
             <div><label style={lbl()}>Window (days, ≤ {MAX_BYPASS_DAYS})</label><input style={input()} type="number" min={1} max={MAX_BYPASS_DAYS} value={bpDays} onChange={(e) => setBpDays(Number(e.target.value))} /></div>
