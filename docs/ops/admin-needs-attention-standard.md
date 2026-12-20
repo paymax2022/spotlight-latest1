@@ -159,7 +159,7 @@ which is the failure mode the whole sentinel exists to catch (a control nobody r
 
 **Why the table is seeded, not empty.** The staleness predicate is `swept_at` older than the
 window. On an empty table that answers 0 — an all-clear — on exactly the deployment where the
-sentinel never started. So migration `20272700000000_trading_fund_health.sql` inserts the
+sentinel never started. So migration `20272900000000_trading_fund_health.sql` inserts the
 `never_swept` row at epoch, and both the console (`has_verdict: false`) and these tiles count
 "nobody has looked" as a value rather than as the absence of one. `never_swept` is written by
 no Go code path; it is the un-started state, and it is the reason the pair can tell a fresh

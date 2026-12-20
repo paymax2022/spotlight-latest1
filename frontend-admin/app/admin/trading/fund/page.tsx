@@ -22,7 +22,7 @@ import {
  *   - "no verdict" is shown as its own state, never as a clean row. An empty answer that
  *     renders as an all-clear is how a fund with no sentinel survives a deploy — the same
  *     reason public.trading_fund_health ships a seeded never_swept row instead of starting
- *     empty (migration 20272700000000_trading_fund_health.sql).
+ *     empty (migration 20272900000000_trading_fund_health.sql).
  *   - every axis is rendered WITH its sign, because "cash is short" and "cash appeared" are
  *     different investigations.
  *   - a NAV snapshot failure is reported but never dressed as a halt: it is bookkeeping, and

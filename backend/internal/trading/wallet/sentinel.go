@@ -70,7 +70,7 @@ const (
 )
 
 // The stored vocabulary of public.trading_fund_health (migration
-// 20272700000000_trading_fund_health.sql). FundStateNeverSwept is written ONLY by that
+// 20272900000000_trading_fund_health.sql). FundStateNeverSwept is written ONLY by that
 // migration's seed row: a sweep that ran has always looked at something, so no Go path
 // produces it. Keeping it here (rather than inline in the SQL) is what lets the operations
 // registry and this module agree on what the three states mean.
