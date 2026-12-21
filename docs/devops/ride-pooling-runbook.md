@@ -133,9 +133,11 @@ would-have-hidden decisions and shows every pool anyway.
    request a join from a second account across both rails (wallet-funded and cash-funded).
 4. Collect the reason histogram from the backend logs and compare it against the **live
    dispatcher's own gate**, which is the comparison target:
-   `driverCanCoverCashFee` (`backend/internal/transport/service.go:1083`, reached from
-   `dispatch.go:70` for the feed and `:152-154` on accept) over an unlocked
-   `s.ledger.GetBalance` (`:1098`).
+   `poolEligibility` (`backend/internal/transport/pool_eligibility.go:151`, reached from
+   `dispatch.go:105-112` for the feed and `:166-176` on accept) over an unlocked
+   `s.ledger.GetBalance` (`pool_eligibility.go:230`). `driverCanCoverCashFee`
+   (`pool_eligibility.go:338-349`) is a bool shim over the same predicate and has no production
+   caller left, so the comparison target is the gate, not the shim.
 
    Record, per reason, how many pools shadow mode would have hidden that the current
    dispatcher already hides, how many it would have hidden that the dispatcher shows, and how
@@ -200,9 +202,11 @@ GROUP  BY a.id, a.type;
 
 The projection formula is copied from `backend/internal/finance/ledger/repository.go:127-131`;
 that is what every balance reader in the system sees, which is the reason the hold is a real
-journal movement and not a subtraction. **The account type string is not settled:** the design
-spells it `commission_hold` in one place (§5.1) and `ride_commission_hold` in its code sketch
-(§5); the type does not exist in the codebase yet (evidence ledger C14). Read it from
+journal movement and not a subtraction. **The account type string is `commission_hold`**, declared as
+`ledger.AccountCommissionHold` (`backend/internal/finance/ledger/service.go:470`) and admitted to the
+`ledger_accounts` CHECK by `supabase/migrations/20273000000002_ledger_commission_hold_type.sql` — the
+design's other spelling (`ride_commission_hold`) is retracted, so a query keyed on anything else reads
+an empty set rather than an error. Confirm the value the running database accepts with
 `SELECT DISTINCT type FROM ledger_accounts WHERE type LIKE '%hold%'` before trusting 4.2.
 
 ```sql
@@ -278,7 +282,7 @@ GROUP  BY a.type ORDER BY a.type;
 If a `pool:` reference does not appear at all, the rail took the `trip:` prefix instead —
 that is the D-13 namespace breach, and it means the existing solo sweep
 (`backend/internal/transport/service.go:509`, `stuckTripSelect` at `:699-708`,
-`mobility_service.go:367,374,457`, `dispatch.go:359-363`) can settle a joiner's escrow with
+`mobility_service.go:367,374,457`, `dispatch.go:377-381`) can settle a joiner's escrow with
 A's driver `Split`. Treat a `trip:`-prefixed participant settlement as a P1, not a data
 cleanup. Action: post the missing leg through the ledger primitives with a fresh idempotency
 key; never re-run `Settle` on the same settlement id hoping it catches up.

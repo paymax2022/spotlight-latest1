@@ -17,8 +17,10 @@ admission cannot share one transaction. It does not restate the design doc — t
 *what* was decided, this says *why it could not have been otherwise*, and the runbook says
 *how to operate it*.
 
-Where a decision depends on code that had not merged when this was written, the section is
-marked **as-designed — reconcile against the merged code**. Nothing here claims a test ran.
+Every section here has been read back against the merged code (`9af64ed9b` and the follow-up grant
+`92ca6535d`); the earlier **as-designed — reconcile against the merged code** marks are retired, and
+where a claim still describes work not done it says so in plain terms. Statements about test runs cite
+the evidence ledger or a CI log rather than asserting a green badge.
 
 ## Context
 
@@ -29,10 +31,10 @@ The live ride path is old, money-bearing and single-passenger by construction:
 | A ride is one row in the **legacy** `trips` table, written by `Service.RequestRide` | `backend/internal/transport/mobility_service.go:213-214` (the INSERT, with its own `refundOnFailure` compensation at `:184-189`); mount at `backend/internal/app/finance_routes.go:2547`, `:2560` inside `if cfg.FeatureTransportEnabled` (`:2400`…`:2877`) |
 | `trips.fare_kobo` is `BIGINT NOT NULL CHECK (fare_kobo >= 150000)` | `supabase/migrations/20260616290000_transport.sql:27` — released, in production |
 | `trips` carries a two-dimensional status: `status` (`:28-29`, same file) and the later `phase` ladder | `supabase/migrations/20260623000000_transport_mobility.sql:28-30` |
-| The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1143-1180` |
+| The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1167-1205` |
 | Existing money sweeps match by reference prefix, not by id | six sites, see §D-13 |
 | Every balance in the ledger is a projection of `ledger_entries`, never a column | `backend/internal/finance/ledger/repository.go:127-131` |
-| Handover-secret tables hold zero client grants, by policy | `docs/adr/ADR-PR858-pin-tables-postgrest-lockdown.md`, enforced by `backend/internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:42` |
+| Handover-secret tables hold zero client grants, by policy | `docs/adr/ADR-PR858-pin-tables-postgrest-lockdown.md`, enforced by `backend/internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:65` |
 
 Pooling has to be added without changing any row in that table for existing rides.
 
@@ -71,17 +73,28 @@ booking is solo by construction, and older clients that ignore the additive
 
 **The cost this avoids.** Widening a released CHECK is a destructive edit under the CI guard,
 and — more to the point — every existing reader would have to learn new branches at once.
-Measured in this worktree: **25** lines switch on `trips.status`/`trips.phase` across 11
-files under `backend/internal/transport/` (18 excluding tests). The design's "~30 readers"
-(design §D-3) overstates the count; the conclusion it supports is unchanged, and the direction
-of the error matters — a separate state column means the true number of affected readers is
+Measured in this worktree: **25** lines branch on `trips.status`/`trips.phase` across the **6** non-test
+files under `backend/internal/transport/` that touch `trips` — `service.go` 7
+(`:342,:382,:394,:473,:475,:703,:947`), `admin.go` 6 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5
+(`:82,:137,:220,:237,:238`), `mobility_service.go` 5 (`:277,:303,:304,:424,:589`),
+`pooling_service.go` 1 (`:1576`), `ratings.go` 1 (`:24`). A site is a SQL predicate against a ladder
+value (guarded conditional UPDATEs included) or a Go `==`/`!=`/`switch`/`canTransition` on one;
+comments, unguarded writes, other tables' status columns (`fare_offers`, `bus_tickets`, `towing_jobs`,
+scheduled bookings) and `_test.go` are excluded, because tests assert the ladders instead of depending
+on them. Design §D-3 carries the same measurement. The conclusion it supports is unchanged, and the
+direction of the error matters — a separate state column means the true number of affected readers is
 irrelevant to correctness.
 
-The two ladders do interact, and the mapping is part of the decision: a pool may open only
-while `phase='driver_assigned'`, `CONFIRMED` precedes `pin_verified`, `IN_TRIP` begins at the
-first verified pickup. **As-designed — reconcile against the merged code**, because no
-`pooling` package exists yet (`backend/internal/transport/pooling/` is absent and no Go file
-mentions `trip_pools`).
+The two ladders do interact, and the mapping is part of the decision, reconciled against the merged
+code: a pool row is created by `PoolConsent` (`pooling_service.go:1565`, INSERT at `:1705`) and the only
+trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1576-1579` answers
+`POOL_STATE_CONFLICT` for `completed`/`cancelled`/`no_show` — so consenting **before** a driver is
+assigned is allowed, not forbidden. `CONFIRMED` is written by the last-seat, owner-close and expiry
+edges (`pooling_service.go:3093`), `CANCELLED` by decline and void (`:3435`, `pool_settlement.go:473`),
+`SETTLED` by `settlePoolMirror` (`pool_settlement.go:403`). `IN_TRIP` has no writer: it exists in the
+CHECK and is read by the settlement guard (`pool_settlement.go:532`), while `VerifyParticipantPin`
+(`pool_driver_service.go:432`) verifies the handover PIN through `checkPin` without touching the pool
+row — the state is declared and reachable only by hand today.
 
 One operational consequence is worth stating here rather than only in the runbook: because
 pool state is independent, **turning pooling off does not cancel anything in flight**. Live
@@ -100,16 +113,19 @@ prefix and settles every hit with a single driver/platform `Split`:
 3. `backend/internal/transport/mobility_service.go:457` — the refund sweep;
 4. `backend/internal/transport/service.go:699-708` — `stuckTripSelect`, which joins
    `settlements s ON s.reference LIKE 'trip:' || t.id || '%'` for the reconciler;
-5. `backend/internal/transport/dispatch.go:359-363` — driver earnings, joining
-   `ON ('trip:'||t.id) = s.reference OR s.reference LIKE ('trip:'||t.id||':%')`;
+5. `backend/internal/transport/dispatch.go:377-381` — driver earnings
+   (`Earnings`, `:366`), joining
+   `ON ('trip:'||t.id) = s.reference OR s.reference LIKE ('trip:'||t.id||':%')`, with the fee then
+   re-derived in float at `:382` (`int64(math.Round(float64(gross) * comm.PlatformPct))`);
 6. and the tip already lives inside the namespace: `ratings.go:70`
    `tipRef := "trip:" + tripID + ":tip"`.
 
-The design calls this "four live sites" (§D-13). **It is six.** The count is recorded here
-because the fix is the same and the risk is larger than the design states: a pooled
-participant row written as `trip:<tripID>:p:<participantID>` would be swept by the *solo*
+Design §D-13 counts these same **six**; its first draft said four and undercounted the blast radius.
+The count is recorded here because the fix is the same and the risk is larger than one sweep implies:
+a pooled participant row written as `trip:<tripID>:p:<participantID>` would be swept by the *solo*
 completion path and settled with A's driver split, charging one driver the platform's cut for
-three commuters.
+three commuters — and the earnings read at `dispatch.go:377-381` would report the pooled commuter's
+fare twice.
 
 Decision therefore:
 
@@ -138,20 +154,25 @@ only the **cash** rail in this codebase.
   rail is a **record** — a per-pool tally for the delta rule and for support
   (`…trip_pooling.sql:63-67`, `CHECK (reserved_kobo >= 0)`) — not a balance and not a ledger
   movement.
-* **Cash pools.** `settleCashTrip` runs **after** completion and deliberately bypasses the
-  gated debit: `backend/internal/transport/service.go:1173-1177`, whose own comment reads
+* **Cash pools.** `settleCashTrip` (`backend/internal/transport/service.go:1167-1205`) runs **after**
+  completion and deliberately bypasses the gated debit: `:1197-1201`, whose own comment reads
   "Deliberately plain Debit (not DebitGated)". Its only pre-check,
-  `driverCanCoverCashFee` (`:1083`), reads `s.ledger.GetBalance` (`:1098`) with no lock. An
+  `driverCanCoverCashFee`, is a shim over the unified gate
+  (`backend/internal/transport/pool_eligibility.go:338-349`), and the gate reads
+  `s.ledger.GetBalance` with no lock (`pool_eligibility.go:230`). An
   insolvent driver therefore creates an **unsecured debt** — the platform's fee becomes a
   receivable nobody promised.
 
-  Pooling on this rail must therefore move
+  Pooling on this rail moves
   `max(0, commission − reserved_kobo)` from the driver wallet into the commission-hold
-  standing account **at approval**, through
-  `Repository.DebitWithBalanceCheck(ctx, walletLockKey, j, amountKobo, guard)`
-  (`backend/internal/finance/ledger/repository.go:240`), which re-reads the balance inside the
-  lock and inside the same transaction. `driverCanCoverCashFee` stays as the cheap feed
-  pre-filter; it is not, and must never become, the acceptance authority.
+  standing account **at approval**, through a guarded posting primitive that re-reads the
+  balance inside the wallet advisory lock and inside the same transaction —
+  `ledger.Service.PostJournalWithGuard` (`backend/internal/finance/ledger/service.go:269`,
+  `Repository.PostJournalWithGuard` `ledger/repository.go:459`), called at
+  `pool_commission_hold.go:151-158`; `Repository.DebitWithBalanceCheck`
+  (`backend/internal/finance/ledger/repository.go:240`) is its single-debit sibling.
+  `driverCanCoverCashFee` is not, and must never become, the acceptance authority — a guard test
+  reddens any production call site it grows back (`pool_eligibility_test.go:324-330`).
 
 **Why a real journal movement rather than a reservation column.** The repo's doctrine is that
 a balance *is* the `ledger_entries` projection
@@ -163,11 +184,14 @@ The in-repo precedent for "money parked, not earned" is
 also shows the mechanism — `GetOrCreateStandingAccount`, no seed row, the account type admitted
 by an earlier CHECK widening.
 
-The new `AccountCommissionHold` **does not exist yet** (no match for `commission_hold` or
-`AccountCommissionHold` anywhere in `backend/`), and the design spells the type two different
-ways (`commission_hold` §5.1 vs `ride_commission_hold` §5 code sketch). **As-designed —
-reconcile against the merged code, and pick one spelling before the account row is created,
-because standing-account types are durable data.**
+The spelling is **`commission_hold`**, declared as `ledger.AccountCommissionHold`
+(`backend/internal/finance/ledger/service.go:470`; its comment at `:459-469` states the same
+parked-not-earned rule as the precedent above and names the migration that admits it), and admitted by
+the CHECK widening in `supabase/migrations/20273000000002_ledger_commission_hold_type.sql`. The account
+itself is never seeded: `GetOrCreateStandingAccount` creates it on first use
+(`pool_commission_hold.go:146`). Standing-account types are durable data, which is exactly why the
+constant and the widening landed in the same PR rather than one after the other; the design's second
+spelling (`ride_commission_hold`, in its §5 code sketch) is retracted there.
 
 Release is its own balanced journal with a fresh unique reference per (pool, operation) — not
 a sign-flipped replay of the original debit: `ledger.PostReversal`
@@ -197,8 +221,9 @@ definition of platform commission in the module — the live `Split`, the ledger
 "earning-row only" recorder wired at `backend/internal/app/finance_routes.go:2482-2489`, and
 `hail.Split`'s hardcoded 70/30 (`backend/internal/transport/hail/surge.go:22-27`) inside the
 package no route mounts — and every divergence between them is a kobo bug that shows up as a
-support ticket. `platformFeeKobo` (`backend/internal/transport/service.go:1069`) stays the only
-rate source.
+support ticket. `platformFeeKobo` (`backend/internal/transport/service.go:1112-1118`) stays the only
+rate source, and the pooled rails call it instead of re-deriving a percentage
+(`pool_eligibility.go:185`).
 
 `settlement.Refund` is explicitly **not** the instrument: it takes no amount
 (`service.go:532 func (s *Service) Refund(ctx context.Context, settlementID, reason string)
@@ -236,13 +261,30 @@ as — `backend/internal/platform/db/db.go:87-90` `SET ROLE service_role`).
 Verified against the live local schema: `client_acl_rows=0`, `col_priv_client=0`,
 `rls … on=true` on all three tables, `service_acl_rows=24` (evidence ledger E12).
 
-**This is not finished work.** The ADR-PR858 lockdown test enumerates its subjects as data —
+**That local check was not sufficient, and CI showed why.** It asserts the *revokes*; it never
+asserted the other half of the ADR-PR858 doctrine, that `service_role` holds the privilege
+explicitly. `20273000000000_transport_trip_pooling.sql:212-214` revoked `PUBLIC, anon,
+authenticated` and never granted anything to `service_role`, and a developer's Supabase hides
+that because its `ALTER DEFAULT PRIVILEGES` covers a table created by `postgres`. The CI live-DB
+lane boots plain `postgis/postgis:17-3.4` (`scripts/ci/start-postgres-service.sh`) with
+`scripts/ci/supabase-compat-prelude.sql`, which grants `service_role` schema USAGE and nothing
+else — so on head `7eee59fef` the required lane failed with `permission denied for table
+trip_pool_participants (SQLSTATE 42501)`, and the same 42501 surfaced as a sanitized 500 in
+`transport: pooling: select trip_pools`. On any database without the ambient default, every
+pooling read is a 500. `20273000000003_transport_pooling_service_role_grants.sql` adds the grant
+(revoke, then explicit `GRANT … TO service_role`, the completion
+`20271073000000_pin_tables_postgrest_lockdown.sql:49-52` already made for its own tables), and is
+proven red→green on CI's own image (ledger E30–E31). A census over all 776 migrations found 37
+table-level client revokes and exactly one — this one — without a same-file grant, and zero uses
+of `ALTER DEFAULT PRIVILEGES` (E33).
+
+**Lockdown watch: closed.** The ADR-PR858 lockdown test enumerates its subjects as data —
 `pinTables` at
-`backend/internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:42` has exactly four
-entries (`parcels:44`, `towing_jobs:59`, `trips:70`, `business_deliveries:83`) and
-**`trip_pool_participants` is not one of them**. A new secret-bearing table that is not in that
-list is a table no test is watching. Adding the row must land in the same PR that applies the
-migration, and it must actually be run — design §8's Grant line is still open.
+`backend/internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:65` now carries six
+entries, and both pooling secret tables are among them: `trip_pool_participants` at `:135`,
+`trip_pool_invites` at `:163`. Each subject is exercised by six subtests
+(`:301-339`), including `<table>/service_role keeps full access` at `:339` — the assertion that
+would have failed here had it been run against CI's image instead of a local Supabase.
 
 The design choice behind the column: one trip-level PIN lets a driver verify one rider and
 claim everyone aboard, so verification is per participant, and throttling reuses
@@ -256,14 +298,16 @@ verbatim, with only `capacity := req.Capacity; if capacity <= 0 { capacity = 4 }
 (`backend/internal/transport/onboarding.go:75-78`) before the INSERT at `:94-98`. The column
 CHECK is `capacity INTEGER NOT NULL DEFAULT 4 CHECK (capacity BETWEEN 1 AND 60)`
 (`20260623000000_transport_mobility.sql:81`) — so a single onboarding form can declare 60
-passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the only transport
-reader is a display projection (`backend/internal/transport/admin.go:196-215`).
+passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the transport readers are
+the admin display projection (`backend/internal/transport/admin.go:196-221`, column at `:198`) and the
+one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1429-1448`,
+`SELECT capacity::int` at `:1435`, called once from `PoolConsent` at `:1628`).
 
 The design cites `admin.go:231` as a second writer ("also writes it from an admin form"). That
-is **wrong**: `SetVehicleStatus` (`admin.go:223-242`) updates status only — its statement at
-`:230-236` never touches `capacity`. The correction strengthens rather than weakens the rule,
-and it is recorded so nobody builds a "re-verify the seat count on admin edit" flow on top of a
-code path that does not exist.
+is **wrong**: `SetVehicleStatus` (`admin.go:223-242`) updates status, inspection status, insurance
+status and `updated_at` at `:231-236` and never touches `capacity`. The correction strengthens
+rather than weakens the rule, and it is recorded so nobody builds a "re-verify the seat count on
+admin edit" flow on top of a code path that does not exist.
 
 Resolved, and deliberately one-directional: `seats_total = min(class_default, capacity_raw)`,
 `capacity_raw` stored verbatim and nullable to mean "no vehicle row"
@@ -382,8 +426,10 @@ instead of one.
 * Money correctness depends on a **string prefix convention**. Nothing in Postgres enforces that
   a pooled settlement starts with `pool:`. It is enforced by review, by the disjointness test,
   and by the six sweep sites being in this file.
-* Cash-rail holds create a standing-account balance the finance team must recognise, and the
-  account type string is durable data that is still undecided (D-16).
+* Cash-rail holds create a standing-account balance the finance team must recognise. The type string
+  is durable data, so it is fixed in code and in the schema at once: `ledger.AccountCommissionHold =
+  "commission_hold"` (`backend/internal/finance/ledger/service.go:470`) admitted by
+  `supabase/migrations/20273000000002_ledger_commission_hold_type.sql` (D-16).
 * Some pool states are only reachable through compensation. A pool can exist with a hold and a
   seat and no capture for one sweep interval; that is by design and needs an operator queue, not
   a stricter transaction.
@@ -412,10 +458,11 @@ instead of one.
 
 ## Records amended
 
-* `docs/adr/ADR-PR858-pin-tables-postgrest-lockdown.md` — its subject list gains
-  `trip_pool_participants`, and the lockdown test's `pinTables` must gain the row **in the same
-  PR** (D-8). Until it does, the ADR's guarantee does not cover the newest PIN column in the
-  repo.
+* `docs/adr/ADR-PR858-pin-tables-postgrest-lockdown.md` — its subject table (`:10-13`) is the one place
+  still to catch up: it lists four tables, and the pooling pair belongs there. The enforcement half is
+  done — the lockdown test's `pinTables` gained `trip_pool_participants` (`…live_db_test.go:135`) and
+  `trip_pool_invites` (`:163`) in the same commit as the migration (D-8) — so the guarantee already
+  covers the newest PIN columns in the repo even though that ADR's own prose does not name them yet.
 * `docs/devops/deployment-matrix.md` — the `backend` service row should record
   `FEATURE_RIDE_POOLING_{ENABLED,SHADOW,DISCOVERY}` when they are first set in a real
   environment, with the measured `/api/v1/public/build` commit rather than a predicted one.
