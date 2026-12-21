@@ -31,7 +31,7 @@
  *    are ordered evictions → contestants → week, and every step is idempotent,
  *    so an interrupted finalize can simply be run again.
  */
-import { createAdminClient } from '@/lib/supabase/server';
+import { createAdminClient, type ServerClientOptions } from '@/lib/supabase/server';
 import { hasUsableSupabaseConfig } from '@/lib/supabase/runtime';
 import type {
   Eviction,
@@ -69,7 +69,7 @@ import {
 } from './store';
 
 const live = () => hasUsableSupabaseConfig();
-const db = () => createAdminClient();
+const db = (options?: ServerClientOptions) => createAdminClient(options);
 const nowIso = () => new Date().toISOString();
 
 // `created_by` is a nullable uuid FK; the TS model uses '' for "nobody".
@@ -168,9 +168,11 @@ function fail(what: string, error: { message: string } | null) {
   if (error) throw new Error(`reality-show: ${what}: ${error.message}`);
 }
 
-export async function listSeasons(): Promise<ShowSeason[]> {
+export async function listSeasons(options?: { deadlineAt?: number }): Promise<ShowSeason[]> {
   if (!live()) return listSeasonsMemory();
-  const { data, error } = await db()
+  // /season-2 is a public page: it renders recap copy with or without a season row,
+  // so it passes a deadline. The admin seasons API does not, and waits as before.
+  const { data, error } = await db(options)
     .from('reality_show_seasons')
     .select('*')
     .order('season_number', { ascending: false });

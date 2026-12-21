@@ -3,6 +3,7 @@ import { CardGrid, CtaBand, PageHero, SectionHeader } from '@/src/components/spo
 import { talentCategories } from '@/src/data/websiteExpansion';
 import ContestsExplorer from '@/src/components/contests/ContestsExplorer';
 import { getPublicContests } from '@/src/server/contests/public-contests';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,10 @@ export const metadata = {
 };
 
 export default async function TalentVaultPage() {
-  const contests = await getPublicContests();
+  // 19.9 s on the dead staging database (measured 2026-12-20). The read already
+  // degrades to an empty grid; the deadline is what makes that happen in time for
+  // the visitor to see it instead of a spinner.
+  const contests = await getPublicContests({ deadlineAt: newSsrReadDeadline() });
 
   return (
     <Layout headerStyle={1} footerStyle={1} onePageNav={false} breadcrumbTitle={null} breadcrumbClassName={undefined} breadcrumbPadding={undefined}>

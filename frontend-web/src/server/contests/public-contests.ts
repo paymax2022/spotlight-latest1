@@ -20,9 +20,10 @@ function toStatus(raw: unknown): ContestFilter | null {
   return null;
 }
 
-export async function getPublicContests(): Promise<PublicContest[]> {
+export async function getPublicContests(options?: { deadlineAt?: number }): Promise<PublicContest[]> {
+  const deadlineAt = options?.deadlineAt;
   try {
-    const { data, error } = await createAdminClient()
+    const { data, error } = await createAdminClient({ deadlineAt })
       .from('connect_contests')
       .select('id, slug, title, description, status, opens_at, closes_at, banner_image_url, logo_url')
       .in('status', ['open', 'closed'])

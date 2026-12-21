@@ -39,6 +39,7 @@ const PAGE_LIMIT = 25;
 export async function readOpenMicApplications(
   userId: string,
   contestSlug: string,
+  options?: { deadlineAt?: number },
 ): Promise<Parameters<typeof resolveHandinInheritance>[0]> {
   if (!userId) return [];
   const slugs = Array.from(new Set(
@@ -48,7 +49,7 @@ export async function readOpenMicApplications(
   if (slugs.length === 0) return [];
 
   try {
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ deadlineAt: options?.deadlineAt });
     const { data, error } = await supabase
       .from('registrations')
       .select(SELECT)
@@ -79,8 +80,9 @@ export async function readOpenMicApplications(
 export async function getHandinInheritance(
   userId: string,
   contestSlug: string,
+  options?: { deadlineAt?: number },
 ): Promise<HandinInheritance> {
-  const applications = await readOpenMicApplications(userId, contestSlug);
+  const applications = await readOpenMicApplications(userId, contestSlug, options);
   return resolveHandinInheritance(applications, contestSlug);
 }
 
@@ -95,10 +97,14 @@ export async function getHandinInheritance(
  */
 export async function readHandinRecord(
   contestSlug: string,
+  options?: { deadlineAt?: number },
 ): Promise<{ inheritance: HandinInheritance; accountEmail: string }> {
   try {
+    // Only the data read is bounded. `requireUser` goes to the Auth tier through
+    // createClient(), and bounding it is the middleware decision recorded in the 2026-12-20 incident
+    // runbook (an aborted getUser() reads as "signed out"), not a change to make quietly here.
     const { user } = await requireUser();
-    const inheritance = await getHandinInheritance(user.id, contestSlug);
+    const inheritance = await getHandinInheritance(user.id, contestSlug, options);
     return { inheritance, accountEmail: String(user.email ?? '').trim() };
   } catch {
     return { inheritance: EMPTY_INHERITANCE, accountEmail: '' };

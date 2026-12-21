@@ -6,14 +6,18 @@ import OpenMicEntryForm from '@/components/openmic/OpenMicEntryForm';
 import OpenMicProgressTracker from '@/components/openmic/OpenMicProgressTracker';
 import OpenMicAuthGate from '@/components/openmic/OpenMicAuthGate';
 import Link from 'next/link';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
 export default async function OpenMicApplyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  let contest = await getContestBySlug(slug);
+  // Anonymous visitors reach the auth redirect before any read (307 in 0.37 s), so this route was
+  // never in the census; a signed-in artist on the dead database paid the full upstream wait.
+  const deadlineAt = newSsrReadDeadline();
+  let contest = await getContestBySlug(slug, { deadlineAt });
   if (!contest) {
-    const fallback = await getActiveOpenMicEdition();
+    const fallback = await getActiveOpenMicEdition({ deadlineAt });
     if (fallback) {
       redirect(`/open-mic/${fallback.slug}/apply`);
     }
@@ -21,7 +25,7 @@ export default async function OpenMicApplyPage({ params }: { params: Promise<{ s
   }
   // What this artist already answered, so the form confirms it instead of asking
   // again. Never required: an empty record leaves every question on screen.
-  const handinRecord = await readHandinRecord(contest.slug);
+  const handinRecord = await readHandinRecord(contest.slug, { deadlineAt });
 
   return (
     <section

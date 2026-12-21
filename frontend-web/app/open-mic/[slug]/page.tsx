@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getContestBySlug, getLeaderboard } from '@/src/server/openmic/persistence';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 import { publicBeatUrl } from '@/src/features/openmic/beat-storage';
 import OpenMicProgressTracker from '@/components/openmic/OpenMicProgressTracker';
 
@@ -8,9 +9,17 @@ export const dynamic = 'force-dynamic';
 
 export default async function OpenMicContestDetailsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const contest = await getContestBySlug(slug);
+  // Measured 20.04 s on the dead staging database (2026-12-20). Both readers re-throw on any
+  // database error, and this page gets the deadline only — no catch. A DB blip must not look
+  // like a contest that does not exist: this link is the one a contestant shares, and
+  // `notFound()` here would tell them their own link is broken. `app/error.tsx` ("Something
+  // went wrong … Try again") is the honest, already-authored degradation for that case; the
+  // deadline only decides that it arrives in 2.5 s instead of 20. One deadline for both reads,
+  // so the page pays the budget once.
+  const deadlineAt = newSsrReadDeadline();
+  const contest = await getContestBySlug(slug, { deadlineAt });
   if (!contest) notFound();
-  const leaderboard = await getLeaderboard(contest.id);
+  const leaderboard = await getLeaderboard(contest.id, { deadlineAt });
 
   const fmt = (iso?: string) =>
     iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : 'TBA';

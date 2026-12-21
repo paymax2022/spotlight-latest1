@@ -1,11 +1,22 @@
 import Link from 'next/link';
 import { listContests, listSubmissions } from '@/src/server/openmic/persistence';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
 export default async function OpenMicWinnersPage() {
-  const contests = await listContests({ includeNonPublic: true });
-  const submissions = await listSubmissions();
+  // Measured 2026-12-20 on the dead staging database: 20.1 s for this page. Both
+  // reads share one deadline, and both are caught, because persistence here
+  // re-throws every database error (`shouldFallback` is false by design) — an
+  // abandoned read must land on the empty list the page already renders for
+  // "no winners yet", not on a 500.
+  const deadlineAt = newSsrReadDeadline();
+  const contests = await listContests({ includeNonPublic: true, deadlineAt }).catch(
+    () => [] as Awaited<ReturnType<typeof listContests>>,
+  );
+  const submissions = await listSubmissions({ deadlineAt }).catch(
+    () => [] as Awaited<ReturnType<typeof listSubmissions>>,
+  );
   const winners = submissions.filter((item) => item.status === 'winner' || item.isWinner);
 
   return (

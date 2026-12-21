@@ -3,6 +3,7 @@ import type { OpenMicContest, OpenMicSubmission } from '@/src/features/openmic/t
 import { slugifyArtist } from '@/src/features/openmic/workflow';
 import { publicBeatUrl } from '@/src/features/openmic/beat-storage';
 import { standingsSwitches } from '@/src/features/openmic/standings-visibility';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 /**
  * An edition is current from the moment it is published until its result is
@@ -40,8 +41,11 @@ export const CURRENT_OPEN_MIC_STATUSES = [
  * here falls back to "the newest row whatever it is", which is how the apply
  * page used to redirect artists into an ended edition.
  */
-export async function getActiveOpenMicEdition(): Promise<OpenMicContest | null> {
-  const contests = await listContests();
+export async function getActiveOpenMicEdition(
+  options?: { deadlineAt?: number },
+): Promise<OpenMicContest | null> {
+  const deadlineAt = options?.deadlineAt;
+  const contests = await listContests({ deadlineAt });
   const live = new Set<string>(CURRENT_OPEN_MIC_STATUSES);
   return contests.find((row) => live.has(row.status)) ?? null;
 }
@@ -190,12 +194,17 @@ export function buildOpenMicEditionStepsData(
  * already returns [] when the DB is unconfigured and for a genuinely empty
  * contest, so only a thrown error reaches `null`.
  */
-export async function loadOpenMicEditionSteps(): Promise<OpenMicEditionStepsData | null> {
-  const contest = await getActiveOpenMicEdition();
+export async function loadOpenMicEditionSteps(
+  options?: { deadlineAt?: number },
+): Promise<OpenMicEditionStepsData | null> {
+  // Two reads, one budget: /service-details/open-mic-competition cost 20.38 s on the dead staging
+  // database, and a fresh deadline per read would make it cost two.
+  const deadlineAt = options?.deadlineAt ?? newSsrReadDeadline();
+  const contest = await getActiveOpenMicEdition({ deadlineAt });
   if (!contest) return null;
   let board: OpenMicSubmission[] | null = [];
   try {
-    board = await getLeaderboard(contest.id);
+    board = await getLeaderboard(contest.id, { deadlineAt });
   } catch {
     // A read that failed is not a contest with no entries: `null` is the only
     // value that stops the page printing "0 entries".

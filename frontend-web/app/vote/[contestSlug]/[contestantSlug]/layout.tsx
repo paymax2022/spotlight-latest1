@@ -13,6 +13,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import SiteChrome from '@/components/layout/SiteChrome';
 import { resolveContestantPhotoUrl } from '@/src/lib/storage/contestant-photo';
 import { SITE_URL } from '@/src/lib/site-url';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_OG_IMAGE = '/assets/img/shape/banner-home.png';
@@ -58,7 +59,12 @@ export async function generateMetadata({
   const pageUrl = `${SITE_URL}/vote/${contestSlug}/${contestantSlug}`;
 
   try {
-    const supabase = createAdminClient();
+    // Three reads plus a photo resolve behind the og: tags. On 2026-12-20 a dead
+    // staging database made this take 20.4 s per vote link — the page body is a
+    // client component, so the metadata was the whole stall. The existing catch
+    // already returns fallbackMetadata, so abandoning the read only makes the
+    // fallback arrive inside the budget instead of after the visitor has left.
+    const supabase = createAdminClient({ deadlineAt: newSsrReadDeadline() });
 
     // Same two-step resolution as /api/vote-page: contest by slug, then
     // contestant by voting_link_slug (or UUID fallback for share links that

@@ -49,9 +49,12 @@ function rowToFormat(row: Record<string, unknown>): AcademyPricingFormat {
  * operator's wording.
  */
 export async function tryGetTrainingFormats(
-  opts: { includeInactive?: boolean } = {},
+  opts: { includeInactive?: boolean; deadlineAt?: number } = {},
 ): Promise<{ formats: AcademyPricingFormat[]; degraded: boolean }> {
-  const supabase = createAdminClient();
+  // `deadlineAt` reaches the marketing surfaces through getAcademyCatalogue, which
+  // owns one budget for six reads. Left unset (the admin screens, the pricing
+  // validation path) this keeps waiting for the database as it always has.
+  const supabase = createAdminClient({ deadlineAt: opts.deadlineAt });
   try {
     const result = await supabase
       .from('academy_pricing_formats')
