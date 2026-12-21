@@ -37,9 +37,13 @@ CREATE TABLE IF NOT EXISTS public.trip_pools (
     -- (brief §87); trips.driver_id remains the single assignment of record.
     driver_id              UUID REFERENCES public.drivers(id),
     -- Pool state is deliberately NOT folded into trips.status / trips.phase: 25
-    -- switch sites read those (measured 2026-12-21: 25 lines across 11 files in
-    -- backend/internal/transport/*.go, 18 excluding _test.go), and widening a CHECK
-    -- is a destructive edit here.
+    -- switch sites read those (measured 2026-12-21: 25 lines across the 6 non-test
+    -- files in backend/internal/transport/ that touch trips — service.go 7,
+    -- admin.go 6, dispatch.go 5, mobility_service.go 5, pooling_service.go 1,
+    -- ratings.go 1; a SQL predicate against a ladder value, guarded conditional
+    -- UPDATEs included, or a Go ==/!=/switch/canTransition on one, excluding
+    -- comments, unguarded writes, other tables' status columns and _test.go),
+    -- and widening a CHECK is a destructive edit here.
     state                  TEXT NOT NULL DEFAULT 'OPEN'
                            CHECK (state IN ('OPEN','CONFIRMED','IN_TRIP','SETTLED','CANCELLED')),
     close_reason           TEXT CHECK (close_reason IS NULL OR close_reason IN

@@ -5,7 +5,9 @@
 -- through the ledger service (see docs/superpowers/specs/
 -- 2026-12-21-ride-sharing-pooling-design.md, D-15). The Go constant is
 -- ledger.AccountCommissionHold ("commission_hold"), declared beside
--- AccountInsurancePremiumHold in backend/internal/modules/ledger/service.go.
+-- AccountInsurancePremiumHold in backend/internal/finance/ledger/service.go
+-- (constant at :470, comment at :459-469 — the same parked-not-earned wording the
+-- insurance_premium_hold arm at :454-458 carries).
 -- That Go constant is a *name*; the database has its own opinion, expressed as a
 -- CHECK constraint on public.ledger_accounts.type. Today that CHECK does NOT
 -- include 'commission_hold', so the first real hold attempt fails with
