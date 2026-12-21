@@ -213,6 +213,14 @@ from `.github/workflows/adr-guard.yml` rather than a paraphrase of it, and kept 
 that still fail. Rows in §4 that cite an earlier timestamp (WP-G's `EXPLAIN`, E22's vitest) were
 re-read from those logs, not re-executed.
 
+E29–E58 were added afterwards by the coordinator, one review round at a time, and each is an
+execution rather than a reading: the mutation proofs (a source value flipped, red reproduced, file
+restored byte-identical, green again), the whole-backend run against CI's own plain-Postgres image, the
+design doc's planned-name probe, the new CI lane's runner log, the citation census over all four
+deliverables, and the step-by-step teardown of that lane's anti-skip canary. `/tmp/ride/` holds the
+per-row logs behind them and is ephemeral, so a number quoted here that fails to reproduce should be
+re-measured rather than trusted.
+
 ## 6. Carried forward — measured here, deliberately not fixed here
 
 Things this branch found and left alone, each for a reason that makes the fix a different change with
