@@ -383,6 +383,20 @@ type Config struct {
 	// FeatureParcelRateCardEnabled prices parcels from transport_parcel_rate_card
 	// (size × speed multiplier + minimum fare per cell). Off = legacy multipliers.
 	FeatureParcelRateCardEnabled bool
+	// FeatureRidePoolingEnabled (FEATURE_RIDE_POOLING_ENABLED, default false) is the
+	// single lever for shared-ride pooling: it gates mounting /api/finance/mobility
+	// pooling routes AND the driver accept-sharing action, so flipping it off both
+	// unmounts the surface and stops new joins while live pools drain through their
+	// existing solo settlement path. Design doc §7 (flags) and §9 (rollback).
+	FeatureRidePoolingEnabled bool
+	// FeatureRidePoolingShadowEnabled logs would-have-hidden eligibility decisions
+	// without hiding anything (design §7). Read-only: it must never change a driver's
+	// feed or an accept outcome, so ops can measure the rule before it bites.
+	FeatureRidePoolingShadowEnabled bool
+	// FeatureRidePoolingDiscoveryEnabled gates nearby-pool search. Split from the
+	// master switch because discovery is the expensive read path (PostGIS) and the
+	// first thing to drop if it degrades ride-hailing.
+	FeatureRidePoolingDiscoveryEnabled bool
 	// ParcelInsuranceMinPremiumKobo floors the indicative Goods-in-Transit
 	// premium on the parcel estimate (PARCEL_INSURANCE_MIN_PREMIUM_KOBO, default
 	// 200000 = ₦2,000, the minimum MyCover bound on a live quote). Display only.
@@ -1179,6 +1193,9 @@ func Load() Config {
 		FeatureTransportModesEnabled:                 getEnvBool("FEATURE_TRANSPORT_MODES_ENABLED", false),
 		FeatureBankAccountNameMatch:                  getEnvBool("FEATURE_BANK_ACCOUNT_NAME_MATCH", false),
 		FeatureParcelRateCardEnabled:                 getEnvBool("FEATURE_PARCEL_RATE_CARD_ENABLED", false),
+		FeatureRidePoolingEnabled:                    getEnvBool("FEATURE_RIDE_POOLING_ENABLED", false),
+		FeatureRidePoolingShadowEnabled:              getEnvBool("FEATURE_RIDE_POOLING_SHADOW", false),
+		FeatureRidePoolingDiscoveryEnabled:           getEnvBool("FEATURE_RIDE_POOLING_DISCOVERY", false),
 		FeatureParcelPrepaidInsuranceEnabled:         getEnvBool("FEATURE_PARCEL_PREPAID_INSURANCE", false),
 		FeatureParcelReceiverPinSMSEnabled:           getEnvBool("FEATURE_PARCEL_RECEIVER_PIN_SMS", false),
 		FeatureParcelReceiverPinNotifyEnabled:        getEnvBool("FEATURE_PARCEL_RECEIVER_PIN_NOTIFY", false),

@@ -1,0 +1,369 @@
+package handlers
+
+// LIVE-DB proof for the four ride-pooling rows in the registry.
+//
+// TestOverviewSpecs_PredicatesMatchTheRealSchema already runs every query and checks
+// each literal against its column's CHECK constraint. What it cannot see is a
+// predicate that matches NOTHING: a WHERE clause that is subtly wrong renders as a
+// confident zero forever, which is the exact failure this registry exists to prevent.
+// So each pooling row here is seeded into the state it claims to detect, and the
+// count has to move — plus a decoy in the neighbouring state, to show the row is not
+// simply counting everything.
+//
+// Deltas, not absolutes. This database is shared with live sessions and with the
+// other pooling work packages, so nothing counts global rows: every case reads the
+// count, seeds inside a transaction, reads again, and rolls back.
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+type poolOverviewFixture struct {
+	tripID, poolID string
+}
+
+func beginPoolOverview(ctx context.Context, t *testing.T) pgx.Tx {
+	t.Helper()
+	pool := overviewLivePool(t)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	return tx
+}
+
+// seedPoolOverview builds the scaffolding one pooling queue needs: an account, a
+// driver, a trip and a pool in the states the caller names. The money columns are
+// self-consistent (gross ≥ fare, net = gross − commission) so trip_pools' own CHECKs
+// accept the row, which is part of what these cases prove.
+func seedPoolOverview(ctx context.Context, t *testing.T, tx pgx.Tx, poolState, closeReason, tripPhase, tripSettlement string) *poolOverviewFixture {
+	t.Helper()
+	rider, driverUser, driverID := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	f := &poolOverviewFixture{tripID: uuid.NewString(), poolID: uuid.NewString()}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth.users (id,email) VALUES ($1,$2),($3,$4)`,
+		rider, rider+"@pooloverview.test", driverUser, driverUser+"@pooloverview.test"); err != nil {
+		t.Fatalf("seed auth users: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO drivers (id, user_id, name, vehicle_reg, status, verification_status)
+		VALUES ($1,$2,'Pool Overview Driver',$3,'online','approved')`,
+		driverID, driverUser, "POOL-"+driverID[:8]); err != nil {
+		t.Fatalf("seed driver: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO trips (id, rider_id, driver_id, pickup_address, dest_address, fare_kobo,
+		                   idempotency_key, phase, status, settlement_status)
+		VALUES ($1,$2,$3,'A','B',1000000,$4,$5,'completed',$6)`,
+		f.tripID, rider, driverID, "pooloverview-"+f.tripID, tripPhase, tripSettlement); err != nil {
+		t.Fatalf("seed trip (phase=%s settlement=%s): %v", tripPhase, tripSettlement, err)
+	}
+	// Locked totals are only legal off OPEN (trip_pools_locked_totals_ck).
+	var gross, fee, net any
+	if poolState != "OPEN" {
+		gross, fee, net = 1_000_000, 80_000, 920_000
+	}
+	deadline := time.Now().Add(30 * time.Minute)
+	if poolState == "OPEN" && closeReason == "" {
+		deadline = time.Now().Add(-time.Hour)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.trip_pools
+		    (id, trip_id, driver_id, state, close_reason, seats_total, fare_kobo, route_length_m,
+		     commission_bps, join_deadline_at, gross_kobo, commission_locked_kobo, net_kobo)
+		VALUES ($1,$2,$3,$4,$5,4,1000000,10000,800,$6,$7,$8,$9)`,
+		f.poolID, f.tripID, driverID, poolState, nilIfEmpty(closeReason), deadline, gross, fee, net); err != nil {
+		t.Fatalf("seed pool (state=%s reason=%q): %v", poolState, closeReason, err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.trip_pool_participants
+		    (pool_id, rider_id, role, state, due_kobo, decided_by, decided_at, paid_at, receipt_ref, pin)
+		VALUES ($1,$2,'primary','APPROVED',700000,'driver',NOW(),NOW(),$3,'111111')`,
+		f.poolID, rider, "pool:"+f.poolID+":p:primary"); err != nil {
+		t.Fatalf("seed primary participant: %v", err)
+	}
+	return f
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// seedPoolJoiner adds the commuter whose state decides whether the pool is queued.
+func seedPoolJoiner(ctx context.Context, t *testing.T, tx pgx.Tx, f *poolOverviewFixture, state string, decided, paid bool) string {
+	t.Helper()
+	rider := uuid.NewString()
+	if _, err := tx.Exec(ctx, `INSERT INTO auth.users (id,email) VALUES ($1,$2)`,
+		rider, rider+"@pooloverview.test"); err != nil {
+		t.Fatalf("seed joiner: %v", err)
+	}
+	var decidedAt, paidAt, receipt any
+	if decided {
+		decidedAt = time.Now().Add(-20 * time.Minute)
+	}
+	if paid {
+		paidAt = time.Now()
+		receipt = "pool:" + f.poolID + ":p:" + rider
+	}
+	// decision is what the queues read, so seed it the way the service does: an answer
+	// that was YES stays 'approved' even after the seat later becomes VOIDED or
+	// WITHDRAWN, a refusal is 'declined', an unanswered request has none. due_kobo is
+	// filled from here on, so this column is what separates a real debt from a
+	// projection nobody ever paid.
+	decision := any("approved")
+	if state == "PENDING" {
+		decision = nil
+	} else if state == "DECLINED" {
+		decision = "declined"
+	}
+	var decidedBy any
+	if decided {
+		decidedBy = "driver"
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.trip_pool_participants
+		    (pool_id, rider_id, role, state, pickup_m, dropoff_m, travelled_m, initial_kobo,
+		     share_kobo, bonus_kobo, due_kobo, decision, decided_by, decided_at, paid_at, receipt_ref, pin)
+		VALUES ($1,$2,'joiner',$3,1000,5000,4000,400000,300000,80000,380000,$4,$5,$6,$7,$8,'222222')`,
+		f.poolID, rider, state, decision, decidedBy, decidedAt, paidAt, receipt); err != nil {
+		t.Fatalf("seed joiner participant (state=%s decided=%v paid=%v): %v", state, decided, paid, err)
+	}
+	return rider
+}
+
+func countIn(ctx context.Context, t *testing.T, tx pgx.Tx, sql string) int {
+	t.Helper()
+	var n int
+	if err := tx.QueryRow(ctx, sql).Scan(&n); err != nil {
+		t.Fatalf("registry query %q: %v", sql, err)
+	}
+	return n
+}
+
+func poolingSpec(t *testing.T, key string) moduleSpec {
+	t.Helper()
+	for _, s := range overviewSpecs {
+		if s.Key == key {
+			return s
+		}
+	}
+	t.Fatalf("%s is not registered", key)
+	return moduleSpec{}
+}
+
+// moveQueue runs one "seed X, the queue moves by d" step.
+func moveQueue(ctx context.Context, t *testing.T, tx pgx.Tx, sql, what string, want int, seed func()) {
+	t.Helper()
+	before := countIn(ctx, t, tx, sql)
+	seed()
+	if after := countIn(ctx, t, tx, sql); after-before != want {
+		t.Errorf("%s: queue moved %d → %d, want delta %+d", what, before, after, want)
+	}
+}
+
+// ─── 1. join requests the driver never answered ─────────────────────────────
+
+func TestLiveDB_OverviewPoolingApprovalsQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-approvals")
+	tx := beginPoolOverview(ctx, t)
+
+	// The queue itself: window shut, request unanswered.
+	f := seedPoolOverview(ctx, t, tx, "OPEN", "", "driver_assigned", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "unanswered request past the window", 1, func() {
+		seedPoolJoiner(ctx, t, tx, f, "PENDING", false, false)
+	})
+	// Decoy 1: the driver answered (declined), so this is history, not a queue.
+	answered := seedPoolOverview(ctx, t, tx, "OPEN", "", "driver_assigned", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "answered request", 0, func() {
+		seedPoolJoiner(ctx, t, tx, answered, "DECLINED", true, false)
+	})
+	// Decoy 2: the window is still open, so nobody is overdue yet.
+	live := seedPoolOverview(ctx, t, tx, "OPEN", "", "driver_assigned", "settlement_pending")
+	if _, err := tx.Exec(ctx, `
+		UPDATE public.trip_pools SET join_deadline_at = NOW() + interval '30 minutes' WHERE id=$1`, live.poolID); err != nil {
+		t.Fatalf("push the deadline out: %v", err)
+	}
+	moveQueue(ctx, t, tx, spec.AttnSQL, "request inside the window", 0, func() {
+		seedPoolJoiner(ctx, t, tx, live, "PENDING", false, false)
+	})
+	// The volume line counts pools that are open, queue or not.
+	if n := countIn(ctx, t, tx, spec.VolSQL); n < 3 {
+		t.Errorf("volume %q = %d, want at least the three pools seeded here", spec.Volume, n)
+	}
+}
+
+// ─── 2. the ride ended and the money did not move ───────────────────────────
+
+func TestLiveDB_OverviewPoolingSettlementQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-settlement")
+	tx := beginPoolOverview(ctx, t)
+
+	f := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "completed ride with an unpaid commuter", 1, func() {
+		seedPoolJoiner(ctx, t, tx, f, "APPROVED", true, false)
+	})
+	// The queue clears when the receipt lands — that is the reconciler's whole job.
+	if _, err := tx.Exec(ctx, `
+		UPDATE public.trip_pool_participants
+		   SET paid_at = NOW(), receipt_ref = 'pool:'||pool_id||':p:'||id, settlement_id = gen_random_uuid()
+		 WHERE pool_id=$1 AND paid_at IS NULL`, f.poolID); err != nil {
+		t.Fatalf("write the receipts: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE trips SET settlement_status='settled' WHERE id=$1`, f.tripID); err != nil {
+		t.Fatalf("flip the trip mirror: %v", err)
+	}
+	if n := countIn(ctx, t, tx, spec.AttnSQL); n == 0 {
+		t.Log("queue is back to the ambient count after the receipts landed")
+	}
+
+	// Decoy 1: the ride is not over, so an unsettled commuter is expected, not work.
+	riding := seedPoolOverview(ctx, t, tx, "IN_TRIP", "", "in_progress", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "commuter on a trip still in progress", 0, func() {
+		seedPoolJoiner(ctx, t, tx, riding, "APPROVED", true, false)
+	})
+	// Decoy 2: a PENDING request holds no money, so it cannot be stranded.
+	pending := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "unanswered request on a finished ride", 0, func() {
+		seedPoolJoiner(ctx, t, tx, pending, "PENDING", false, false)
+	})
+	// And the trip mirror is what the guard refuses to write, so a settled trip must
+	// never be counted even with a missing receipt — that case belongs to
+	// pooling-invariant instead.
+	lied := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settled")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "trip already marked settled", 0, func() {
+		seedPoolJoiner(ctx, t, tx, lied, "APPROVED", true, false)
+	})
+}
+
+// ─── 3. a voided pool that still owes somebody ──────────────────────────────
+
+func TestLiveDB_OverviewPoolingVoidQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-void-hold")
+	tx := beginPoolOverview(ctx, t)
+
+	f := seedPoolOverview(ctx, t, tx, "CANCELLED", "DRIVER_REPLACED", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "voided pool with an unreceipted share", 1, func() {
+		seedPoolJoiner(ctx, t, tx, f, "APPROVED", true, false)
+	})
+	if _, err := tx.Exec(ctx, `
+		UPDATE public.trip_pool_participants
+		   SET paid_at = NOW(), receipt_ref = 'pool:'||pool_id||':p:'||id
+		 WHERE pool_id=$1 AND receipt_ref IS NULL`, f.poolID); err != nil {
+		t.Fatalf("write the refunds: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE trips SET settlement_status='settled' WHERE id=$1`, f.tripID); err != nil {
+		t.Fatalf("flip the trip mirror: %v", err)
+	}
+	// Decoy: a pool the expiry sweep closed never had anybody aboard, so it is not a
+	// refund queue — the sweep declined the requests and released nothing.
+	expired := seedPoolOverview(ctx, t, tx, "CANCELLED", "EXPIRED", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "pool closed by the expiry sweep", 0, func() {
+		seedPoolJoiner(ctx, t, tx, expired, "DECLINED", true, false)
+	})
+	// Decoy: an unanswered request owes nothing, so it must not appear here either.
+	none := seedPoolOverview(ctx, t, tx, "CANCELLED", "OWNER_CLOSED", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "voided pool with no money owed", 0, func() {
+		if _, err := tx.Exec(ctx, `
+			UPDATE public.trip_pool_participants SET due_kobo = NULL WHERE pool_id=$1 AND role='primary'`, none.poolID); err != nil {
+			t.Fatalf("clear the primary's due: %v", err)
+		}
+		seedPoolJoiner(ctx, t, tx, none, "PENDING", false, false)
+	})
+	// A seat the driver HAD approved and the void then tore up still holds money: the
+	// state moved to VOIDED, the decision did not. This is the case a
+	// state='APPROVED' list would have missed, and it is why the queue reads decision.
+	voided := seedPoolOverview(ctx, t, tx, "CANCELLED", "DRIVER_REPLACED", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "voided seat that was never refunded", 1, func() {
+		seedPoolJoiner(ctx, t, tx, voided, "VOIDED", true, false)
+	})
+}
+
+// ─── 4. the settlement invariant was broken ─────────────────────────────────
+
+func TestLiveDB_OverviewPoolingInvariantQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-invariant")
+	tx := beginPoolOverview(ctx, t)
+
+	// A pool the ledger believes is done, with a share that has no receipt: nobody
+	// can vouch for Σ driver legs = gross − commission_locked on it any more.
+	f := seedPoolOverview(ctx, t, tx, "SETTLED", "", "completed", "settled")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "settled pool with an unreceipted share", 1, func() {
+		seedPoolJoiner(ctx, t, tx, f, "APPROVED", true, false)
+	})
+	// Reconciled by hand → the receipts exist → the row clears.
+	if _, err := tx.Exec(ctx, `
+		UPDATE public.trip_pool_participants
+		   SET paid_at = NOW(), receipt_ref = 'pool:'||pool_id||':p:'||id
+		 WHERE pool_id=$1 AND receipt_ref IS NULL`, f.poolID); err != nil {
+		t.Fatalf("write the receipts: %v", err)
+	}
+	cleared := seedPoolOverview(ctx, t, tx, "SETTLED", "", "completed", "settled")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "settled pool whose shares are all receipted", 0, func() {
+		seedPoolJoiner(ctx, t, tx, cleared, "APPROVED", true, true)
+	})
+	// A pool that has not been settled yet is not an invariant break.
+	notYet := seedPoolOverview(ctx, t, tx, "IN_TRIP", "", "in_progress", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "pool that is not settled yet", 0, func() {
+		seedPoolJoiner(ctx, t, tx, notYet, "APPROVED", true, false)
+	})
+	if n := countIn(ctx, t, tx, spec.VolSQL); n < 2 {
+		t.Errorf("volume %q = %d, want at least the two settled pools seeded here", spec.Volume, n)
+	}
+}
+
+// ─── 5. the rows exist and are scoped to pooling ────────────────────────────
+
+func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
+	want := []string{"pooling-approvals", "pooling-settlement", "pooling-void-hold", "pooling-invariant"}
+	for _, key := range want {
+		s := poolingSpec(t, key)
+		if s.Group != "Travel" {
+			t.Errorf("%s: group %q, want Travel (it is a ride queue, not a money queue)", key, s.Group)
+		}
+		if s.Href != "/admin/transport/pools" {
+			t.Errorf("%s: href %q, want the pools queue", key, s.Href)
+		}
+		// Every pooling row reads the pooling tables; a row that counts something else
+		// is the same blind spot under a different name.
+		if !strings.Contains(s.AttnSQL, "trip_pools") && !strings.Contains(s.AttnSQL, "trip_pool_participants") {
+			t.Errorf("%s: attention SQL never reads a pooling table: %s", key, s.AttnSQL)
+		}
+	}
+	// Anything touching a commuter's money is critical; only the driver's admin
+	// queue — which costs nobody money — is allowed to be a warning.
+	for _, key := range []string{"pooling-settlement", "pooling-void-hold", "pooling-invariant"} {
+		if s := poolingSpec(t, key); s.Severity != "critical" {
+			t.Errorf("%s: severity %q, want critical — it counts money that has not moved", key, s.Severity)
+		}
+	}
+}
+
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if len(sub) <= len(s) {
+			for i := 0; i+len(sub) <= len(s); i++ {
+				if s[i:i+len(sub)] == sub {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

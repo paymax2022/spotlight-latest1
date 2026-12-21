@@ -456,6 +456,18 @@ const (
 	// or is refunded (→ the payer's wallet). Never part of a courier settlement.
 	// Admitted by 20271068000000. Auto-created on first GetOrCreateStandingAccount.
 	AccountInsurancePremiumHold AccountType = "insurance_premium_hold"
+	// AccountCommissionHold holds the platform's commission on a CASH ride from the
+	// moment a driver commits to it (solo pool acceptance, pooled join approval)
+	// until the ride completes (→ paymax_revenue, the capture) or the commitment is
+	// undone (→ the driver's wallet, via PostReversal, on withdrawal / decline /
+	// expiry / void / driver replacement). It is money PARKED, not earned: it is
+	// never a settlement leg, never a payout source, and no cash-out path may draw
+	// it — the platform has not yet performed the ride it is holding the fee for.
+	// Declared by design D-16 / §5.1; admitted by the ledger_accounts CHECK widened
+	// in migration 20273000000002 (the same OR-append idiom as
+	// 20271068000000 used for insurance_premium_hold, so the hybrid CHECK keeps both
+	// arms). Auto-created on first GetOrCreateStandingAccount.
+	AccountCommissionHold AccountType = "commission_hold"
 )
 
 // Account is a logical wallet / standing account in the ledger.

@@ -98,8 +98,17 @@ func (s *Service) OpenRequests(ctx context.Context, driverUserID string) ([]map[
 			return nil, err
 		}
 		if isCashPayment(payment) {
-			ok, err := s.driverCanCoverCashFee(ctx, driverUserID, fare)
-			if err != nil || !ok {
+			// Channel 1 of the unified gate (poolEligibility): the feed HIDES a
+			// request the driver cannot fund, with no message to explain it. The
+			// accept route below answers the same question with a refusal — same
+			// arithmetic, deliberately different user-facing behaviour.
+			el, err := s.poolEligibility(ctx, EligibilityQuery{
+				DriverUserID: driverUserID,
+				GrossKobo:    fare,
+				CashFunded:   true, // guarded by isCashPayment above
+				Channel:      ChannelFeed,
+			})
+			if err != nil || !el.Proceeds() {
 				continue // fails closed: an error or an unaffordable fee hides the request
 			}
 		}
@@ -150,11 +159,20 @@ func (s *Service) DriverAccept(ctx context.Context, tripID, driverUserID string)
 	// but re-check here too — the driver's balance may have changed since they
 	// loaded the feed, or they may have hit this endpoint directly.
 	if isCashPayment(t.PaymentMethod) {
-		ok, err := s.driverCanCoverCashFee(ctx, driverUserID, accepted)
+		// Channel 2 of the unified gate: the SAME poolEligibility the feed calls,
+		// answered with a refusal instead of silence. The pooled rails
+		// (reserveCommission) call it too, so accept-sharing can never be wider
+		// than accepting solo.
+		el, err := s.poolEligibility(ctx, EligibilityQuery{
+			DriverUserID: driverUserID,
+			GrossKobo:    accepted,
+			CashFunded:   true, // guarded by isCashPayment above
+			Channel:      ChannelAccept,
+		})
 		if err != nil {
 			return nil, codedErr(http.StatusForbidden, CodeInsufficientDriverBalance, "could not verify wallet balance")
 		}
-		if !ok {
+		if !el.Eligible {
 			return nil, codedErr(http.StatusForbidden, CodeInsufficientDriverBalance,
 				"your wallet balance is below the platform fee for this cash ride — top up to accept")
 		}

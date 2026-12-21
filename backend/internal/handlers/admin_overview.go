@@ -261,6 +261,72 @@ var overviewSpecs = []moduleSpec{
 		Volume: "Verified", VolSQL: `SELECT count(*) FROM public.bus_providers WHERE verification_status='verified'`,
 		Attn: "Operators pending", AttnSQL: `SELECT count(*) FROM public.bus_providers WHERE verification_status='pending'`,
 		AttnHref: "/admin/mobility/bus", Severity: "warn"},
+	// --------------------------- Ride pooling (WP-D) --------------------------
+	//
+	// A pool is a money state machine with THREE places a commuter can be left
+	// holding nothing while the platform believes they are done, so it gets three
+	// rows rather than one "pooling problems" row: the counts are answered by
+	// different screens and the remediation is different each time. Every predicate
+	// here is checked against the live CHECK constraints by
+	// TestOverviewSpecs_PredicatesMatchTheRealSchema and executed for real by
+	// TestLiveDB_OverviewPoolingPredicates (pool_overview_live_db_test.go).
+	//
+	// Note what the participant side of these EXISTS clauses does NOT say. The
+	// registry allows exactly one `SELECT count(*) FROM public.<table>` per row and
+	// validates every `col = 'literal'` against THAT table, so a subquery on
+	// trip_pool_participants.state inside a trip_pools row would be judged against
+	// trip_pools' state enum and read as a contradiction. "Owed money" is therefore
+	// stated the way the ledger states it: due_kobo was set, and no receipt exists.
+	{Key: "pooling-approvals", Label: "Ride pool join requests", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Pools open for joins", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='OPEN'`,
+		// The driver never answered and the window has shut, so the commuter is
+		// charged nothing and told nothing. The expiry sweep only closes pools with no
+		// APPROVED joiner, which means a pool that DOES have one sits here until a
+		// human voids it — that is the queue.
+		Attn:     "Window shut, requests unanswered",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='OPEN' AND join_deadline_at IS NOT NULL AND join_deadline_at < NOW() AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decided_at IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "warn"},
+	{Key: "pooling-settlement", Label: "Pool settlement release", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Trips with a pool", VolSQL: `SELECT count(*) FROM public.trips WHERE EXISTS (SELECT 1 FROM public.trip_pools q WHERE q.trip_id = trips.id)`,
+		// The ride ended and at least one commuter still has no money record. This is
+		// the stranded-escrow state D-15 names: the reconciler re-drives it, and when
+		// it cannot (no escrow row, driver swap, cash rail) the pool stays visible here
+		// instead of being marked settled.
+		Attn:     "Ride finished, participants unsettled",
+		AttnSQL:  `SELECT count(*) FROM public.trips WHERE settlement_status IN ('settlement_pending','settlement_failed') AND phase='completed' AND EXISTS (SELECT 1 FROM public.trip_pools q JOIN public.trip_pool_participants m ON m.pool_id = q.id WHERE q.trip_id = trips.id AND m.state='APPROVED' AND m.paid_at IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
+	{Key: "pooling-void-hold", Label: "Voided pool refunds", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Pools closed", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='CANCELLED'`,
+		// A pool taken down after commuters were aboard — driver replaced, A cancelled,
+		// A closed it late — has holds or escrow that must go back. The void path is a
+		// human action with a dialog, not a sweeper, so an unrefunded commuter lives
+		// only here.
+		//
+		// The seat filter is decision='approved', not state IN ('APPROVED','VOIDED'):
+		// a request stores the projection it was shown (pooling_service.go:2419 prices
+		// the candidate AS IF approved), so due_kobo is non-NULL on rows that never
+		// held money — an unanswered or refused request would flood this queue. And
+		// 'approved' survives the state churn: a WITHDRAWN or VOIDED commuter's money
+		// was taken too, so it belongs here; a state list is what would miss them.
+		// (Writing it as a state list is also unverifiable here — this row's outer table
+		// is trip_pools, so the registry guard reads any state literal against
+		// trip_pools.state; see the group comment above.)
+		Attn:     "Voided pool still owes a commuter",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='CANCELLED' AND close_reason IN ('CANCELLED','DRIVER_REPLACED','OWNER_CLOSED') AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.decision = 'approved' AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
+	{Key: "pooling-invariant", Label: "Pool money integrity", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Pools settled", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='SETTLED'`,
+		// The trip mirror says done, so a non-zero count here means the guard was
+		// bypassed or a receipt write was lost between two statements: the settlement
+		// identity (Σ driver legs = gross − commission_locked) cannot be vouched for
+		// on this pool any more. Same seat filter as the row above — only a seat that
+		// was actually approved can falsify the identity, and a participant-state
+		// literal cannot be written in a trip_pools-main query without the guard
+		// reading it as trip_pools.state. Nothing automated clears it; it is
+		// reconcile-by-hand work, which is why it is critical.
+		Attn:     "Settled pool with an unreceipted share",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='SETTLED' AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.decision = 'approved' AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
 
 	// ------------------------------- Health -------------------------------
 	// Applications are decided over POST /providers/applications/:id/decision, but
