@@ -512,7 +512,10 @@ pool ticker is nil without it (`service.go:834-843`).
    in `mobile-app/reactnative/src/features/mobility/hooks/useTripRealtime.ts` and `useTripTracking.ts`.
    Everything else in the pooling surface does have an executing gate now: the nine mobile pooling
    suites got a CI lane in this PR (`mobile (mobility pooling tests)`, `COMPLETED/SUCCESS` on
-   GitHub's runner at head `5d19e538b`), and the Go suites run in `verify` / `live-DB suites`. What
+   GitHub's runner at head `5d19e538b`), and the Go suites run inside `backend (go build + vet) /
+   verify`'s `go test ./... -p 1 -count=1` — not inside the lane's "anti-skip canary" step, which
+   greps only `./tests/fx`, `./tests/marketplace` and `./internal/savings` and therefore prints the
+   same count on `main` as here (E58). What
    the three gaps mean operationally is that §4.2's "hold without capture" and §4.5's
    "seats_taken mismatch" are the only defences those paths have, which is another reason §11's
    sign-offs gate the first enablement.
