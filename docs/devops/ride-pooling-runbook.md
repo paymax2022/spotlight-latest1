@@ -501,3 +501,18 @@ pool ticker is nil without it (`service.go:834-843`).
    `vehicles.capacity` (`backend/internal/transport/onboarding.go:75-78`); it is not a
    vehicle-registry check, and ops has not signed the per-class default table (design §11
    item 2). Nothing should be enabled until that sign-off exists.
+7. **Three behaviours named in the design are not tested anywhere.** After the design's §8 table was
+   reconciled to merged identifiers (design 8.1), three rows had no counterpart to map to:
+   **G-1** consent-gated re-confirm after a post-confirmation withdrawal (D-7 says the rider must
+   consent to a revised fare before re-confirming; `driver_consented_at` is written at
+   `backend/internal/transport/pool_driver_service.go:195-200`, and no test refuses a re-confirm
+   without it); **G-2** two simultaneous acceptances against one wallet (the merged hold rail tests
+   replay idempotence — `TestLiveDB_PoolCommissionHoldRail` subtest "cash rail holds, replays,
+   releases and captures" — not a race); **G-3** the mobile WS reconnect dedupe, which lives untested
+   in `mobile-app/reactnative/src/features/mobility/hooks/useTripRealtime.ts` and `useTripTracking.ts`.
+   Everything else in the pooling surface does have an executing gate now: the nine mobile pooling
+   suites got a CI lane in this PR (`mobile (mobility pooling tests)`, `COMPLETED/SUCCESS` on
+   GitHub's runner at head `5d19e538b`), and the Go suites run in `verify` / `live-DB suites`. What
+   the three gaps mean operationally is that §4.2's "hold without capture" and §4.5's
+   "seats_taken mismatch" are the only defences those paths have, which is another reason §11's
+   sign-offs gate the first enablement.
