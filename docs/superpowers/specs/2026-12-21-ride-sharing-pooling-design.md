@@ -722,7 +722,7 @@ read as if pooling were covered by it (ledger E58). Step 10, "Prove the live-DB 
 runs `go test ./tests/fx/... ./tests/marketplace/... ./internal/savings/... -v -run 'TestLiveDB_'`,
 so it certifies three packages and prints `live-DB canaries executed: 58 passed` — the same 58 that
 `main` prints, on a commit that touches none of them. What actually carries the pooling live-DB claim
-is the combination of: step 6 applying `20273000000001/2/3`, step 9's non-verbose
+is the combination of: step 6 applying all four of `20273000000000`–`20273000000003`, step 9's non-verbose
 `go test ./... -p 1 -count=1` going green with `TEST_DATABASE_URL` set in that job, the fact that the
 13 pooling test files contain only five `t.Skip` sites and exactly one of them is the empty-env check,
 and a local run against the same image that yields 1,219 PASS / 0 SKIP with the env set and 48 SKIP
