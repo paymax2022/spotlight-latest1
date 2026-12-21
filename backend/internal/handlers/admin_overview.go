@@ -583,7 +583,9 @@ type HealthHandler struct {
 	// cached between probes — otherwise every LB/uptime/k8s probe issues its
 	// own pool.Ping, which under a saturated pool queues, times out, and flaps
 	// the pod exactly when load is highest. The same window covers the Redis
-	// ping — one probe per component, never more.
+	// ping — one probe per component, never more — but the two probes do NOT
+	// share a deadline: a stalled component must not truncate its sibling's
+	// verdict (see Ready).
 	mu          sync.Mutex
 	lastReady   bool
 	lastReason  string
@@ -593,6 +595,12 @@ type HealthHandler struct {
 }
 
 const readyProbeInterval = 2 * time.Second
+
+// readyProbeTimeout is each component's OWN budget for one probe. It is not
+// shared between the two pings: with one deadline, whichever component stalls
+// first decides the other's verdict, and a database outage gets misreported as
+// a Redis one. See the note in Ready for the live instance.
+const readyProbeTimeout = 2 * time.Second
 
 // Readiness component verdicts, emitted under "components" in the payload.
 const (
@@ -646,8 +654,9 @@ func (h *HealthHandler) PublicHealth(c *gin.Context) {
 //
 // The DB+Redis ping pair is rate-limited (see the struct comment): concurrent
 // probes within readyProbeInterval share the previous verdict rather than each
-// acquiring a pool connection. The mutex is held across the ping so at most
-// one probe is ever in flight.
+// acquiring a pool connection. The mutex is held across the pair, so at most one
+// pair is ever in flight — and the two probes inside it run concurrently, each
+// on its own readyProbeTimeout, so neither can spend the other's deadline.
 func (h *HealthHandler) Ready(c *gin.Context) {
 	if h.pool == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -663,10 +672,35 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 		h.writeReady(c, h.lastReady, h.lastReason, h.lastDB, h.lastRedis)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-	dbErr := h.probeDB(ctx)
-	redisStatus := h.probeRedis(ctx)
-	cancel()
+	// Each component gets its OWN child context, and the two run concurrently.
+	// Sharing one deadline serializes the truth: a Postgres dial that stalls to
+	// the budget leaves nothing for the Redis ping, which then returns
+	// context deadline exceeded and is reported as `redis: degraded` — a verdict
+	// about the database, dressed as one about Redis, and an operator acts on it.
+	// Live instance (2026-12-20/21 Supabase outage): staging alternated
+	// degraded/up with nothing but the DB dial's duration (2.40–2.50 s reads said
+	// degraded, 0.65–2.22 s said up) while Redis answered every PING. Running the
+	// pair concurrently keeps the worst case at one budget instead of two, which
+	// matters because the platform load balancer polls this path.
+	dbCtx, cancelDB := context.WithTimeout(c.Request.Context(), readyProbeTimeout)
+	redisCtx, cancelRedis := context.WithTimeout(c.Request.Context(), readyProbeTimeout)
+	var (
+		wg          sync.WaitGroup
+		dbErr       error
+		redisStatus string
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		defer cancelDB()
+		dbErr = h.probeDB(dbCtx)
+	}()
+	go func() {
+		defer wg.Done()
+		defer cancelRedis()
+		redisStatus = h.probeRedis(redisCtx)
+	}()
+	wg.Wait()
 	h.lastProbeAt = time.Now()
 
 	reason := ""

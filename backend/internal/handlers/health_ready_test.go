@@ -197,3 +197,97 @@ func TestReadyRedisProbeSharesCache(t *testing.T) {
 		t.Errorf("redis ping ran %d times inside the cache window, want 0", calls)
 	}
 }
+
+// ── Per-component probe budgets ─────────────────────────────────────────────
+// A readiness payload is a set of independent claims. If one component's
+// failure consumes the other's deadline, the second claim stops describing its
+// own subsystem and starts describing the first — which is worse than saying
+// nothing, because an operator acts on it.
+//
+// Observed in production on 2026-12-20/21: a Supabase project that stopped
+// answering made staging's /readyz read `db:down redis:degraded`, and the
+// "degraded" appeared and disappeared with the *database* dial duration
+// (2.40–2.50 s reads said degraded, 0.65–1.22 s said up) while Redis kept
+// serving. The Redis verdict was measuring Postgres.
+//
+// These stubs model a client that honours its own deadline the way go-redis and
+// pgxpool do: they return ctx.Err() rather than pretending, so a truncated
+// context shows up as the failure it is.
+
+func TestReadyStalledDBDoesNotOverwriteRedisVerdict(t *testing.T) {
+	// The exact live shape: the DB dial stalls to its deadline, Redis is healthy.
+	h := NewHealthHandler().WithPool(closedPool(t)).WithRedis(deadRedis(), false)
+	h.pingDB = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	h.pingRedis = func(ctx context.Context) error { return ctx.Err() }
+
+	comp := readyComponents(t, readyResponse(t, h))
+	if comp["db"] != componentDown {
+		t.Fatalf("components.db = %q, want %q — the stall must still be reported", comp["db"], componentDown)
+	}
+	// Before this fix: "degraded", because probeRedis received the context the DB
+	// had already expired. A healthy component must not inherit another's outage.
+	if comp["redis"] != componentUp {
+		t.Errorf("components.redis = %q, want %q: a reachable Redis reported through an expired context is a false alarm", comp["redis"], componentUp)
+	}
+}
+
+func TestReadyEachComponentGetsItsFullBudget(t *testing.T) {
+	// A budget is only "own" if the second probe can actually use the whole of it.
+	// DB burns 1.5 s of the 2 s window before failing; Redis needs 0.8 s to
+	// answer. Serialized on one context, Redis gets 0.5 s and is cut off; on its
+	// own budget it answers.
+	h := NewHealthHandler().WithPool(closedPool(t)).WithRedis(deadRedis(), false)
+	h.pingDB = func(ctx context.Context) error {
+		select {
+		case <-time.After(1500 * time.Millisecond):
+			return errPingStub
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	var sawDeadline bool
+	h.pingRedis = func(ctx context.Context) error {
+		select {
+		case <-time.After(800 * time.Millisecond):
+			return nil
+		case <-ctx.Done():
+			sawDeadline = true
+			return ctx.Err()
+		}
+	}
+
+	comp := readyComponents(t, readyResponse(t, h))
+	if sawDeadline {
+		t.Errorf("redis ping was truncated by the database probe (ctx fired at %v) — the two probes share a budget", comp)
+	}
+	if comp["redis"] != componentUp {
+		t.Errorf("components.redis = %q, want %q", comp["redis"], componentUp)
+	}
+	if comp["db"] != componentDown {
+		t.Errorf("components.db = %q, want %q", comp["db"], componentDown)
+	}
+}
+
+func TestReadyProbesTogetherStayWithinOneProbeWindow(t *testing.T) {
+	// The other half of the contract: independence must not double the worst
+	// case. /readyz is polled by the platform LB; serializing two full timeouts
+	// would make a stalled fleet answer in ~4 s instead of ~2 s.
+	h := NewHealthHandler().WithPool(closedPool(t)).WithRedis(deadRedis(), false)
+	h.pingDB = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	h.pingRedis = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+
+	start := time.Now()
+	comp := readyComponents(t, readyResponse(t, h))
+	elapsed := time.Since(start)
+
+	if comp["db"] != componentDown {
+		t.Errorf("components.db = %q, want %q", comp["db"], componentDown)
+	}
+	if comp["redis"] != componentDegraded {
+		t.Errorf("components.redis = %q, want %q — a Redis that cannot answer is still degraded", comp["redis"], componentDegraded)
+	}
+	// 2 s window + scheduling slack; strictly below the 4 s a serialized pair costs.
+	if elapsed >= 3*time.Second {
+		t.Errorf("both probes stalled: /readyz took %v, want under 3s (two components must not queue behind each other)", elapsed)
+	}
+}
