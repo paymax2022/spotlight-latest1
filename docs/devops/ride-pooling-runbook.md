@@ -1,9 +1,9 @@
 # Ride pooling & commission hold — operations runbook
 
 **Status:** UNREHEARSED — written 2026-12-21 against the design, the contract and the
-migrations. **No part of this has been executed against staging or production.** The
-implementation (WP-B/C/D) had not merged when this was written, so the procedures describe
-the surface as designed and cite the live code the surface hangs off. Sections that need a
+migrations, then read back against the merged implementation (`9af64ed9b`, plus the
+`service_role` grant fix `92ca6535d`). **No part of this has been executed against staging or
+production.** Sections that need a
 real environment say **unverified — needs a staging run first**. ·
 **Owner:** Backend/Mobility + DevOps ·
 **Scope:** `FEATURE_RIDE_POOLING_*` flags, `trip_pools` / `trip_pool_participants` /
@@ -152,10 +152,14 @@ The eligibility payload's `mode` field is what you read on the client side:
 ## 4. Exception catalogue
 
 Six states mean "a pool is wrong". The admin list carries an `exceptionOnly=true` filter
-(`contracts/transport.openapi.yaml:3215`, described as "Holds that do not reconcile against
-`ledger_entries` — the Needs-attention rows"), and `GET /api/finance/admin/transport/pools/:id`
-returns `{pool, quote, participants, journalEntries, exceptions}` (`:3225`). **Neither endpoint
-is implemented yet** (WP-D), so run the SQL until they exist.
+(`contracts/transport.openapi.yaml:3336`, described as "Holds that do not reconcile against
+`ledger_entries` — the Needs-attention rows"), and `GET /api/finance/admin/transport/pools/{id}`
+returns `PoolAdminDetail`: `{pool, quote, participants, invites, settlementSummary, journalEntries,
+exceptions, exceptionCount}` (`:3361`, typed at `:3367-3374`; the Go view is
+`backend/internal/transport/admin_pooling.go:101-110`). Both endpoints are live code — mounted at
+`backend/internal/app/ride_pooling_routes.go:106-108` behind the `mobility.pooling.view` /
+`.manage` slugs — but they unmount with the flag, so the SQL below is still what an operator runs
+mid-incident on a pooled-down backend. They read the same rows these queries read.
 
 Connection: the same direct-DSN discipline as `docs/devops/backup-restore-runbook.md` — an
 operator with the `spotlight-prod` database password, and nothing else. Every query here is
@@ -379,7 +383,7 @@ them are `backend/internal/middleware/admin_auth.go` behaviour that is live toda
 | 503 `admin API is not configured` | `ADMIN_API_KEY` is unset on the backend service and `APP_ENV` is not `development` — the gate **fails closed** rather than allowing the request (`admin_auth.go:36-49`) | Fix the service variable; do not retry with a different key |
 | 401 `unauthorized` | the header value does not match, constant-time (`admin_auth.go:51-53`) | Wrong key, wrong service, or the key was rotated without restarting |
 | 403 `Missing mobility.pooling.view` / `mobility.pooling.manage` | session is fine, RBAC is not (`contracts/transport.openapi.yaml:3218,3250`; seeds `20273000000001_transport_pooling_rbac.sql:30-31`) | Run §1's `probe-rbac-grants.sh`; a booked migration with no grants is the known failure mode |
-| 404 | route not mounted → `FEATURE_RIDE_POOLING_ENABLED` is off for this deployment, **or** the whole transport block is off (`finance_routes.go:2400` opens it, `:2877` closes it, and the admin transport group at `:2640` lives inside it) | Check the flag on **`backend`**, then whether a restart happened after it was set (§2) |
+| 404 | route not mounted → `FEATURE_RIDE_POOLING_ENABLED` is off for this deployment (`ride_pooling_routes.go:57-59` returns before any mount; the wiring itself is called at `finance_routes.go:2672`), **or** the whole transport block is off (`finance_routes.go:2400` opens it, `:2882` closes it, and the admin transport group at `:2640` lives inside it) | Check the flag on **`backend`**, then whether a restart happened after it was set (§2) |
 | 409 `Pool already SETTLED` | a settled commission is not voidable — it is refunded through the existing refund rail (`:3251`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
 | 409 `POOL_STALE_VERSION` (body carries `currentVersion`) | someone else mutated the pool | Re-read the pool, then decide again; do not force the version |
 
@@ -399,13 +403,18 @@ outstanding holds** — that is the honest state, and §4.2 is how you find them
    The mobile apps stop offering pooling on their own poll because the BFF never gated it — Go
    does.
 3. **Live pools drain; they are not cancelled.** Pools in `OPEN`/`CONFIRMED`/`IN_TRIP` keep
-   their existing state machine and must reach `SETTLED` or `CANCELLED`. `trips.state` and
-   `trip_pools.state` are deliberately independent columns, so an existing trip completes
+   their existing state machine and must reach `SETTLED` or `CANCELLED`. `trips.status`/`trips.phase`
+   and `trip_pools.state` are deliberately independent columns, so an existing trip completes
    normally (ADR §D-3). Expect the drain to take at most the longest remaining trip.
-4. Reconcile outstanding holds: the job is as-designed (one sweep per existing transport tick,
-   `backend/internal/transport/service.go:769-805`, which already runs
-   `ReconcileParcelInsurance` in the same closure at `:795`). Until it ships, run §4.2
-   periodically during the drain and void anything that ends terminal with `reserved_kobo > 0`.
+4. Reconcile outstanding holds: the job exists and shares the existing transport reconciler
+   goroutine (`backend/internal/transport/service.go:786-829`) — `runPools` at `:816-829` runs
+   `ExpireStalePools` then `ReconcileStrandedPoolSettlements` on its own ticker, next to
+   `ReconcileParcelInsurance` at `:806`. The pooling tick only exists once wiring opts in:
+   `SetPoolSweepCadence` (`backend/internal/transport/pool_settlement.go:730`) is called from
+   `backend/internal/app/ride_pooling_routes.go:64-67`, which returns before it when
+   `FEATURE_RIDE_POOLING_ENABLED` is off (`:57-59`). So on a rollback the pool channel is nil
+   (`service.go:834-843`) and nothing sweeps a stranded hold: run §4.2 periodically during the
+   drain and void anything that ends terminal with `reserved_kobo > 0`.
 5. **The migration is never dropped.** It is additive and forward-only; the CI guard rejects
    `DROP TABLE|COLUMN|TYPE|SCHEMA|DATABASE`, `ALTER … DROP`, and `RENAME COLUMN|TO`
    (`.github/workflows/_reusable-migration-guard.yml:125`). Rolling forward is the only
@@ -441,12 +450,15 @@ Gauges you must read from the database, because nothing publishes them yet:
 5. the four design-§9 enablement measures: approval time, hidden offers by reason, hold
    failures, settlement discrepancies.
 
-Cadence context for the reconciler you are watching: 5 minutes, grace 10 minutes, both
-overridable via `TRANSPORT_RECONCILE_INTERVAL_MINUTES` / `TRANSPORT_SETTLE_GRACE_MINUTES`
-(`backend/internal/app/finance_routes.go:2872-2876`), clamped to ≥5m/≥10m in code
-(`backend/internal/transport/service.go:769-805`). The pooling tunables proposed for WP-D are
-`POOL_EXPIRY_SWEEP_INTERVAL_SECONDS` (default 60) and `POOL_SETTLE_GRACE_MINUTES` (default
-10) — **these do not exist in the repo yet**; do not set them expecting an effect.
+Cadence context for the reconciler you are watching: the ride tick is 5 minutes with a 10-minute
+grace, overridable via `TRANSPORT_RECONCILE_INTERVAL_MINUTES` / `TRANSPORT_SETTLE_GRACE_MINUTES`
+(`backend/internal/app/finance_routes.go:2879-2880`), and a non-positive value falls back to 5m/10m in
+code (`backend/internal/transport/service.go:790-795`). The pooling tick has its own two dials, read
+once at wiring with those same defaults: `POOL_EXPIRY_SWEEP_INTERVAL_SECONDS` (default 60) and
+`POOL_SETTLE_GRACE_MINUTES` (default 10), at
+`backend/internal/app/ride_pooling_routes.go:64-67`. They only take effect when
+`FEATURE_RIDE_POOLING_ENABLED` is on — the same guard returns before the call at `:57-59`, and the
+pool ticker is nil without it (`service.go:834-843`).
 
 ## 8. What this runbook does **not** cover
 

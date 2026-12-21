@@ -446,9 +446,10 @@ instead of one.
   routes write. `backend/internal/transport/hail` is imported only by
   `backend/tests/transport_test.go` and `backend/tests/checkout_allowance_boundary_test.go`, and
   nothing under `backend/internal/app` or `backend/cmd` imports it — so no route reaches it.
-  (Design §1 line 30 and the migration header at
-  `20273000000000_transport_trip_pooling.sql:10-11` both say one test file; there are two. The
-  conclusion — unmounted — is correct.)
+  Design §1 line 30 now agrees (`imported by **two** test files`); the migration header at
+  `20273000000000_transport_trip_pooling.sql:10-11` has said two since the migration was written
+  in `654da6d45`, so the earlier "both say one" note here was itself the error, corrected 2026-12-21
+  per WP-G D17. The conclusion — unmounted — is unchanged.)
 * External-rail trips: a Paystack-funded checkout cannot be re-based (frozen intent quote,
   `adjustEscrow` → 409), so pooling refuses it with `POOL_PAYMENT_METHOD_UNSUPPORTED` rather
   than discovering the refusal at confirmation (design D-14, §11 item 6 — product sign-off
