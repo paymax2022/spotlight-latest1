@@ -1,0 +1,77 @@
+name: Release lag watch
+
+# Does every Railway plane still serve what main says it should?
+#
+# This exists because on 2026-12-20 nothing did. The train for `e85b3b258` (run
+# 50666034675) went red in `migrate staging database` at 19:33Z, and because
+# release.yml chains migrate-staging -> deploy-staging -> smoke-staging ->
+# migrate-production -> deploy-production -> smoke-production, that one non-prod
+# database outage cancelled production's own deploy. Development shipped the tip;
+# staging and production stayed on `4a2194af6` of 2026-12-18 — two merged PRs behind,
+# for five hours, unpaged. The full account is
+# docs/runbook/incidents/2026-12-20-staging-supabase-522.md, whose prevention checklist
+# ends with the item this workflow is: "Alerting: nothing paged for this."
+#
+# Train colour cannot answer the question, in either direction. Measured on the same
+# evening: 50666034675 was RED while development had shipped, and the previous train
+# 50664672241 was GREEN while deploying nothing — a superseded train skips every leg and
+# a run whose jobs all skipped reports SUCCESS. Census of the last 30 release.yml runs
+# shows the two shapes cleanly: 22 rows with three successful deploy-Development legs,
+# or 10 rows with them skipped.
+#
+# WHAT THIS DOES
+# Every 30 minutes, scripts/ci/release-lag-collect.sh reads main's release target and
+# two GETs per plane (backend /api/v1/public/build for the commit it was built from,
+# /readyz for .components.db), and pipes newline records into
+# scripts/ci/release-lag-watch.sh — a pure witness with no network in it, whose every
+# branch is pinned by scripts/ci/test-release-lag-watch.sh (19 checks) and whose
+# load-bearing predicates are mutation-proved. A stale plane or a production database
+# that is not answering makes THIS job red, which is the page.
+#
+# DORMANT until enabled. To turn on:
+#   gh variable set RELEASE_LAG_WATCH_ENABLED --body true --repo <this repo>
+# The workflow needs no secret: `gh run list` and the plane probes are read-only and the
+# job's token is scoped to `contents: read`.
+#
+# Cadence: */30 keeps the detection inside one grace window (45 min) of a train closing,
+# and a 30-minute poll of nine public endpoints is not load. `workflow_dispatch` takes an
+# optional grace override for anyone re-checking a suspect fleet by hand.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      grace_minutes:
+        description: 'Minutes a plane may stay behind after its train closed (default 45)'
+        required: false
+        type: string
+        default: '45'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-lag-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: ask each plane what it serves
+    if: ${{ vars.RELEASE_LAG_WATCH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GRACE_MINUTES: ${{ inputs.grace_minutes || '45' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The witness is pure, so its fixtures are cheap enough to run on every watch:
+      # a watchdog that has silently rotted is the failure mode this whole file is about.
+      - name: Prove the witness still answers its fixtures
+        run: bash scripts/ci/test-release-lag-watch.sh
+
+      - name: Read the fleet and decide
+        run: bash scripts/ci/release-lag-collect.sh
