@@ -193,3 +193,18 @@ Supabase Postgres on port 54322. The ADR-rename row (E25) executed the guard scr
 from `.github/workflows/adr-guard.yml` rather than a paraphrase of it, and kept the two controls
 that still fail. Rows in §4 that cite an earlier timestamp (WP-G's `EXPLAIN`, E22's vitest) were
 re-read from those logs, not re-executed.
+
+## 6. Carried forward — measured here, deliberately not fixed here
+
+Four things this branch found and left alone, each because fixing it is a different
+change with a different reviewer. Recorded so the next reader re-measures instead of
+rediscovering.
+
+| Item | Where | What was measured | Why it is not in this PR |
+|---|---|---|---|
+| A literal `ADR-PR<pr-number>` placeholder in shipped config | `backend/internal/config/config.go:48`, on `FeatureStepUpEnforced` | `git log -1 -S'ADR-PR<pr-number>' -- backend/internal/config/config.go` → `a5501238f` (2026-10-25). This branch also edits that file, but for the pooling flags only | It is another feature's ADR reference; inventing a number here would make the comment a lie in a different direction |
+| No CI lane executes any `frontend-admin` spec | E24 | `find frontend-admin \(-name '*.test.ts' -o -name '*.test.tsx' \)` excluding `node_modules` → **115** spec files. `.github/module-filters.json` carries **41** `frontend-admin/**` path entries, but the rollup on this head offers only `frontend-admin (type-check) / typecheck` — no test step | The fix is a new required leg, which changes the enforced context set for every branch — an owner decision, not a PR-scoped one |
+| `AcceptTrip` is dead code with a live-looking name | `backend/internal/transport/handler.go:172`, `service.go:337` (`// … (legacy)`) | grep over non-test Go: the only reference to `Service.AcceptTrip` outside its own definition is `handler.go:174`; nothing under `backend/internal/app` registers the handler | Deleting a money-adjacent transport method needs its own audit of callers; pooling avoids it by routing acceptance through `RespondPool` + `JoinPool` instead |
+| The `security` lane's four reds | PR body; E29 | `gh api --paginate /commits/<sha>/check-runs` over the three most recent main heads — `0492c6352`, `c21444432`, `e85b3b258` — returns the same four `completed failure` rows on each: `govulncheck (Go) (mobile-app/reactnative/backend)`, `trivy (filesystem — deps + IaC misconfig)`, `npm audit (frontend-web)`, `npm audit (mobile-app/reactnative)` (runs `50814928814`, `50794296095`, `50703928511`, `50666034673`). `npm audit (frontend-admin)` is green on all of them; a fifth job, `govulncheck (Go) (backend)`, reads `cancelled` on main **and** on this head, so it is not a green to count | Pre-existing and repo-wide; bumping those dependencies is the Dependabot arc's job, not this feature branch's |
+
+One correction the audit forced the other way: drift item D6 ("no 402 anywhere in the pooling block") is wrong at **three** operations, not one. `grep -n "'402':" contracts/transport.openapi.yaml` gives nine hits repo-wide, of which three sit inside pooling paths — `/mobility/pools/{id}/join` at `:3059`, `/mobility/pools/{id}/requests/{participantId}/decide` at `:3172`, and `/driver/trips/{id}/accept-sharing` at `:3284`. The mobile layer renders driver copy for the last one promising that nothing was reserved (`poolingWire.ts:120-121`), and the contract is backed rather than asserted: the in-transaction re-check returns `commissionUnfunded` at `pool_commission_hold.go:163`, with the comment at `:161-162` reading "refuse, and do not write the seat", while `isTierGateRefusal`'s doc comment at `:351-355` records why a tier or cap refusal is a 403 `DRIVER_NOT_APPROVED` instead — the money exists but may not be committed, so it is not a top-up problem.
