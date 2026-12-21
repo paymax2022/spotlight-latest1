@@ -1,7 +1,9 @@
 # Post-Incident Report — DB-002 (proposed): non-prod Supabase unreachable, staging reads stall to ~99 s
 
 **Date:** 2026-12-20
-**Duration:** open at the time of writing — ≥ 126 min after the first CI red (still `db: down` at 21:38:13Z)
+**Duration:** still open at 2026-12-21T00:33Z — **7 h 01 min** after the first CI red (≈19:32Z on
+**2026-12-20**). One project is affected: `spotlight-staging` `wnicsubiznmishkmunsv`, which local
+development shares, so the staging *and* development planes read `db: down` together.
 **Severity:** P2 (non-production only; production healthy throughout)
 **Author:** Qoder — frontend-web session
 
@@ -43,6 +45,10 @@ too late for anyone to see it.
 | 21:2x | Round 5–6 code and guards written red-first (1 of 35 → 7 of 67 → 1 of 68 predicted failures, then green). Mutation battery re-run: 38/38 then 1/1, **0 restore mismatches**, 20 files `cmp`-identical to their pre-battery backups. `tsc --noEmit` rc=0; whole `tests/unit` 3245/3245 — that total is the pre-carrier tree, `main` collects 3762 (§"Proof" below). |
 | 21:38:13 | Fourth `/readyz` re-probe: staging **503** `db: down` 0.91 s · development **503** `db: down` + `redis: degraded` 1.73 s · production **200** `db: up` 1.80 s. Fault still open; nothing has changed since 20:19 beyond the elapsed time. |
 | 21:41:31 | Frontend layer at the same state: staging `/` **98.17 s**, `/open-mic` 20.69 s, `/season-2` 20.01 s, `/talent-vault` 19.88 s, `/open-mic/open-mic-dev` 20.05 s — all HTTP 200, first byte 0.39–0.75 s. Identical to 21:07, as expected: the fail-fast work is local only. |
+| 2026-12-21 00:03 | PR **#1300** opened from the carrier worktree (`fix/ssr-read-deadline` @ `9a2b83d65`, base `e85b3b258`, 29 files, +1193/−74). Not merged. |
+| 2026-12-21 00:08→00:37 | One required lane reddened on #1300 and was **attributed, not assumed**: `frontend-web (regression + money + contract + tsc + lint) / verify` step 8 `npx vitest run tests/unit/contests tests/unit/voting` timed out at the default 5000 ms on the *first* test of `tests/unit/contests/preview-overlays.spec.ts:226` (a sharp-rasterising file). Locally the same step is 89 files / 904 tests green, and an instrumented copy of the resolver showed **246 calls, 0 root fallbacks, 0 misses** for that directory — the module graph my `vitest.config.ts` change produces is byte-for-byte the same set of answers there, so the config is not the mechanism. `gh run rerun 50698586695 --job 156441996367` → attempt 2 **success** in 171 s; required contexts **14/14** green. An earlier single-file A/B that suggested my config cost +1.9 s was **cold-cache noise**: alternating warm runs gave 1.96/1.67 s (plugin) vs 1.70/2.07 s (aliases). |
+| 2026-12-21 00:27 | `/readyz`: prod **200** `db: up` 0.47 s · staging **503** `db: down` 0.80 s · development **503** `db: down` + `redis: degraded` 1.10 s. Still open, ~7 h after the CI red. |
+| 2026-12-21 00:33 | Supabase-layer probes (see Root Cause): CLI session exists, `projects list` = 2 projects both `ACTIVE_HEALTHY`, `branches list` = `null`, `migration list --linked` = **HTTP 544 login-role connection timeout**, staging pooler tenant = TCP-open-but-silent vs prod pooler tenant = instant `FATAL`. Direct hosts for **both** projects are AAAA-only. |
 
 ## Route census — staging, no cookies, 2026-12-20T20:24Z
 
@@ -154,21 +160,42 @@ standing advisory gates (`npm audit (frontend-web)` is the unowned
 
 ## Root Cause
 
-**Upstream (the actual outage).** The non-prod Supabase projects' Postgres tier is not completing
-requests. Two independent views of one fault:
+**Upstream (the actual outage).** The **`spotlight-staging` project `wnicsubiznmishkmunsv`** — one
+project, which local development shares (`docs/devops/staging-environment-setup.md` §Decided topology:
+the free plan holds 2 projects, so there is no separate dev database) — stopped completing anything that
+has to reach Postgres. Four independent views of the same fault:
 
-- Backend plane: `GET /readyz` on staging and development reports `db: down` while Redis is up.
+- Backend plane: `GET /readyz` on staging **and** development reports `db: down` while Redis is up —
+  two planes, one database behind them.
 - Web plane: the staging app's own logs contain Cloudflare **522** bodies for
   `wnicsubiznmishkmunsv.supabase.co` — 522 means Cloudflare connected to the origin and got no
   response, which is why the app's failure time equals Cloudflare's ~100 s origin wait rather than
   any number the app chose.
 - The pooler (Supavisor) answers `FATAL: (ECIRCUITBREAKER) failed to retrieve database credentials
   after multiple attempts` — it cannot reach the project's Postgres.
+- **Supabase's own control plane cannot reach it either.** Re-measured 2026-12-21T00:33:10Z with the
+  authenticated CLI (2.98.1): `supabase migration list --linked` →
+  `unexpected login role status 544: {"message":"Failed to create login role: Connection terminated
+  due to connection timeout"}`. That request is `api.supabase.com` provisioning a temporary role inside
+  the project's database, so the timeout is upstream of anything we control. The same listing still
+  prints `"status": "ACTIVE_HEALTHY"` for the project, and `status.supabase.com` stayed green
+  throughout — both are control-plane labels, not a liveness probe, and neither contradicts the 544.
+  `supabase branches list --project-ref wnicsubiznmishkmunsv` → `null`, so no preview branch is involved.
 
-**Why there is no CI-side workaround.** `db.<ref>.supabase.co` resolves AAAA-only (no A record)
-while `aws-1-eu-west-1.pooler.supabase.com` has A records, so an IPv4-only GitHub runner can reach
-that Postgres *only* through the pooler that is failing. (Measured by the parallel session; recorded
-in its incident card.)
+A credential-free differential that separates "the pooler process is down" from "this tenant's
+database is unreachable" (raw startup packet to the pooler, no password sent, 2026-12-21T00:33Z): TCP
+connects to `aws-1-eu-west-1.pooler.supabase.com:5432` and `:6543`, but the **staging** tenant
+`postgres.wnicsubiznmishkmunsv` never sends a single Postgres protocol message in 12 s — the pooler is
+hanging while it tries the upstream. A **prod** tenant on its regional pooler answers immediately with
+`FATAL (ENOTFOUND) tenant/user … not found`, i.e. that pooler is alive and replying. So the process is
+up; the database behind this one tenant is not.
+
+**Why there is no CI-side workaround.** `db.<ref>.supabase.co` resolves **AAAA-only, no A record**
+(re-checked 2026-12-21 with `dig A`/`dig AAAA` against 1.1.1.1 for *both* projects — production's direct
+host is IPv6-only too) while `aws-1-eu-west-1.pooler.supabase.com` returns three A records, so an
+IPv4-only GitHub runner can reach that Postgres *only* through the pooler that is failing. The runner
+has no second route, and neither does the schema: `supabase db push` from any IPv4-only client needs the
+same pooler, and the CLI's own login-role path (above) is the other door and it is closed too.
 
 **Contributing cause in this repo (the part we own).** No Supabase read in the server render had a
 deadline. `createAdminClient()` took no timeout option, so a dead origin cost a page however long
@@ -284,17 +311,46 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
 
 ## Prevention
 
-- [ ] **Owner, now:** restart or unblock the non-prod Supabase projects in the dashboard. There is
-      no local `SUPABASE_ACCESS_TOKEN`, and dashboard login is the owner's alone, so this cannot be
-      done from here. Check **both** dev and staging refs (`wnicsubiznmishkmunsv` plus whichever of
-      `ptczqwfokydsdafpscex` / `wqawduvaaclevmuhgzhy` is development) — one restart may not cover both.
-      Narrowed at 21:05: the Supabase **HTTP edge is alive** (401 pre-auth in 0.5 s on every plane) and
-      the backend's own Redis is `up` on staging, so the fault is the Postgres/compute tier or its
-      allowlist — not a deleted or un-deployed project, and not the Railway side.
+- [ ] **Owner, now:** restart or unblock **one** project — `spotlight-staging`
+      (`wnicsubiznmishkmunsv`, eu-west-1). Corrected 2026-12-21: an earlier draft of this line told the
+      reader to check a second development ref. There is none. `supabase projects list` returns exactly
+      two projects on org `wqawduvaaclevmuhgzhy` (`spotlight-staging`, `spotlight-prod`), so
+      `ptczqwfokydsdafpscex` is the retired project documented in `docs/supabase-go-live.md` and
+      `wqawduvaaclevmuhgzhy` is the **organization** slug, not a database. Development shares the staging
+      project by design, which is why both `/readyz` readings went down together and why one repair
+      covers both planes.
+      Path: <https://supabase.com/dashboard/project/wnicsubiznmishkmunsv/settings/general> →
+      **Project availability**. If it offers **Restart project**, use it. A `supabase` CLI login session
+      does exist on this machine (that is how the probes above were run), but it cannot restart: no
+      `SUPABASE_ACCESS_TOKEN` is set in the environment, and CLI 2.98.1's `projects` surface is only
+      `api-keys | create | delete | list` — no restart, no per-project health read. What the Supabase
+      docs do expose for the Management API, checked 00:40Z: `POST /v1/projects/{ref}/pause` (and the
+      dashboard's **Resume project**), plus PITR backup restore endpoints — the latter are data-loss
+      operations and are **not** this fix. A restart is a real platform action (the platform emits a
+      `v1.project.restarted` webhook) but the docs fetched here show no restart endpoint, and I did not
+      confirm the button's presence on a free-plan project. So: look for it under **Project availability**,
+      and if it is not there, file the ticket below.
+      Also worth reading in the same visit, because both are free-plan failure modes this dashboard
+      surfaces and the CLI cannot: the live project **status** (is it `ACTIVE_UNHEALTHY` or `PAUSED`
+      rather than the `ACTIVE_HEALTHY` the list API still prints?) and the **disk size** against the
+      free plan's 1 GB limit — staging carried 420 applied migrations when the topology was last
+      recorded, see `docs/devops/staging-environment-setup.md`.
+- [ ] **Owner, if the restart is absent or does not recover it:** open a Supabase support ticket. Three
+      facts make it actionable in one message, all measured above: ref `wnicsubiznmishkmunsv`;
+      `POST api.supabase.com/v1/projects/wnicsubiznmishkmunsv/database/roles` → **HTTP 544
+      "Failed to create login role: Connection terminated due to connection timeout"** at
+      2026-12-21T00:33Z; and the session pooler `aws-1-eu-west-1.pooler.supabase.com:5432` accepts TCP
+      but sends no Postgres reply for user `postgres.wnicsubiznmishkmunsv`, while a prod tenant on its
+      own pooler answers instantly. Say the project's control-plane status reads `ACTIVE_HEALTHY` while
+      its own login-role provisioning times out.
 - [ ] **Owner, after `/readyz` reads `db: up`:** `gh run rerun 50666034675 --failed`. Hold further
       merges to `main` until it lands: `ci.yml` is cancel-in-progress on main, and an older
       `supabase/migrations` tree makes `db push` abort with remote-versions-not-found.
-- [ ] **Land the deadline change** as its own PR once the owner authorises commit/push.
+- [ ] **Land the deadline change** as its own PR once the owner authorises commit/push. Opened as
+      **#1300** at 2026-12-21T00:03Z (`fix/ssr-read-deadline` @ `9a2b83d65`, base `e85b3b258`,
+      29 files, +1193/−74) — **not merged**, both because the merge was not authorised and because
+      merging now buys nothing: `deploy staging` sits behind `migrate staging database`, so the
+      fail-fast code cannot reach the staging container while the database is unreachable.
 - [ ] **Decide the middleware exposure** (`src/middleware.ts:140`). The same `global.fetch` trick
       bounds `auth.getUser()`, but an aborted `getUser()` returns `user: null`, which makes
       `isProtected(pathname)` redirect a signed-in user to `/login` during a database blip. That is
