@@ -12,7 +12,7 @@ output. §2 lists design claims WP-G checked by **reading code only** — those 
 citations, not executed proofs. §3 lists what nobody has run. §4 is the table the
 implementing packages fill in with their own output; it is deliberately empty.
 
-Reading rule: a claim in `docs/adr/ADR-PRnnnn-ride-pooling-commission-hold.md` or
+Reading rule: a claim in `docs/adr/ADR-PR1303-ride-pooling-commission-hold.md` or
 `docs/devops/ride-pooling-runbook.md` is backed by this file, or it is labelled
 unverified there. Nothing in this feature is described as tested unless it appears in §1.
 
@@ -68,7 +68,7 @@ reasoning. None of them is a test.
 | C14 | §5.1: there is an in-repo precedent for "money parked, not earned" | `backend/internal/finance/ledger/service.go:454-458 AccountInsurancePremiumHold AccountType = "insurance_premium_hold"` with its doc comment; the enum ends at `:459`. `AccountCommissionHold` **does not exist anywhere in `backend/`** (Grep for `commission_hold|AccountCommissionHold` → no matches) | **precedent confirmed; the new account is still unimplemented** |
 | C15 | §7: flag-reading discipline differs per plane | `backend/internal/config/config.go:375` `FeatureTransportEnabled bool` fed by `:1177 getEnvBool("FEATURE_TRANSPORT_ENABLED", false)`, while the ops kill switch is a raw comparison — `.github/workflows/prod-module-flags.yml:15-20` states that `"1"`/`"yes"`/`"True"` leave a module **disabled**; only `"true"` enables | **confirmed** |
 | C16 | §7: "per-service contract guard from PR #1274" | no such guard exists in this repo. The two real gates are `scripts/ci/check-prod-flag-parity.sh` (targets `frontend-web/config/production-module-flags.env` + `frontend-web/src/lib/feature-flags.ts`, lines `:19-20`) and `backend/internal/modules/envflag_contract_test.go:1-11` (AUD-OPS-001: every `platform_modules.env_flag` must name a flag the backend actually reads; six rows already drift) | **citation unsupported** → drift item D8 |
-| C17 | ADR naming is machine-enforced | `.github/workflows/adr-guard.yml:91` requires `^ADR-PR[0-9]+-`, `:111` rejects a placeholder/number mismatch, `:119-127` allows a concrete number, `:130` errors `Unrecognised ADR filename`. `.github/workflows/adr-assign.yml:1-35` assigns the number at merge | **confirmed — `ADR-PRnnnn-…` cannot be merged as-is** → drift item D12 |
+| C17 | ADR naming is machine-enforced | `.github/workflows/adr-guard.yml:91` requires `^ADR-PR[0-9]+-`, `:111` rejects a placeholder/number mismatch, `:119-127` allows a concrete number, `:130` errors `Unrecognised ADR filename`. `.github/workflows/adr-assign.yml:1-35` assigns the number at merge | **confirmed, and closed on 2026-12-21: renamed to `ADR-PR1303-…` with all four references** → drift item D12 |
 | C18 | The fragment's error vocabulary is the API's error vocabulary | `contracts/transport.openapi.yaml:343-364 PoolErrorCode` = POOL_NOT_FOUND, POOL_NOT_AUTHORIZED, POOL_FULL, POOL_STALE_VERSION, POOL_STATE_CONFLICT, POOL_EXPIRED, POOL_ROUTE_INFEASIBLE, POOL_PAYMENT_METHOD_UNSUPPORTED, POOL_CONSENT_REQUIRED, POOL_ELIGIBILITY_UNKNOWN, POOL_INVITE_INVALID; PIN refusals reuse the live `PIN_MISMATCH`/`PIN_LOCKED` (`:361-362`) | **confirmed** — and `422 ROUTE_MISMATCH` / `402 INSUFFICIENT_FUNDS` from design §4 appear in **neither** file → drift item D6 |
 
 ## 3. Not verified — nobody ran this

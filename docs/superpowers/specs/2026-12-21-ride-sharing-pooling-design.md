@@ -543,7 +543,7 @@ So the rule is: **one transaction for seat admission; compensation plus the exce
 money boundary.** Reserve first, admit the seat in its own tx, and on admission failure release the
 hold through the same `PostReversal` key path the runbook uses; on release failure the pool goes to
 the operator queue rather than being reconciled by a route (see §4 — deliberately no
-`POST /admin/transport/pools/{id}/reconcile`). This is what ADR-PRnnnn records and what the contract's
+`POST /admin/transport/pools/{id}/reconcile`). This is what ADR-PR1303 records and what the contract's
 402 responses describe (a refusal voids the participant row and returns the seat). Wallet-change
 invalidation bumps `state_version`
 through the existing React Query refetch pattern (never `setQueryData` on money).

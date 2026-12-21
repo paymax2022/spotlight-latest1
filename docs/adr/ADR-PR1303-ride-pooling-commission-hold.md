@@ -1,10 +1,9 @@
-# ADR-PRnnnn: One trip, many passengers — pooling rows beside the live fare, with a rail-scoped commission hold
+# ADR-PR1303: One trip, many passengers — pooling rows beside the live fare, with a rail-scoped commission hold
 
-> **Resolve `nnnn` to the real PR number at open time.** `ADR-PRnnnn-…` is a placeholder:
-> `.github/workflows/adr-guard.yml:91` only accepts `^ADR-PR[0-9]+-`, `:111` rejects a
-> placeholder that does not match a numbering file, and `:130` fails the run with
-> `Unrecognised ADR filename`. `adr-assign.yml:1-35` numbers it at merge. Rename this file
-> before the branch is opened.
+> **Numbered after the PR that carries it, per `docs/adr/ADR-000-template.md` and**
+> `.github/workflows/adr-guard.yml:91`, which accepts only `^ADR-PR[0-9]+-` and `:111` rejects a
+> file whose number is not the open PR's. `adr-assign.yml:1-35` may rewrite `ADR-PR1303` to a
+> sequential `ADR-0NN` on merge; the token is unique precisely so that rewrite stays mechanical.
 
 **Status:** Proposed (accepted in design; implementation landing) · **Date:** 2026-12-21 ·
 **Area:** transport / finance ·

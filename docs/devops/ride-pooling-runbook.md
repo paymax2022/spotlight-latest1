@@ -13,7 +13,7 @@ the Railway service `backend` (`backend-production-1b33d.up.railway.app`,
 
 > ⚠️ Read this before touching money: the pooling feature's whole safety argument is that
 > **one settlement reference namespace can silently claim another pool's money**
-> (`docs/adr/ADR-PRnnnn-ride-pooling-commission-hold.md` §D-13). Six live queries sweep
+> (`docs/adr/ADR-PR1303-ride-pooling-commission-hold.md` §D-13). Six live queries sweep
 > `settlements.reference LIKE 'trip:'||<id>||'%'`. Any manual repair you run must never
 > insert a pooled row under a `trip:` prefix, and must never `UPDATE settlements SET
 > status='settled'` by hand — that is the exact shape of the bug the ADR records
