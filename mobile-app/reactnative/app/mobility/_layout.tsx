@@ -24,6 +24,11 @@ export default function MobilityLayout() {
       <Stack.Screen name="trip/[id]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="trip/[id]/pin" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
       <Stack.Screen name="trip/[id]/rate" options={{ gestureEnabled: false }} />
+      {/* Shared rides (pooling) — every route here renders nothing while
+          EXPO_PUBLIC_POOLING_ENABLED is off, so an early screen is inert, not wrong. */}
+      <Stack.Screen name="trip/[id]/share" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="ride-share/index" />
+      <Stack.Screen name="ride-share/[offerId]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="history" />
 
       {/* Safety */}
@@ -34,6 +39,7 @@ export default function MobilityLayout() {
       <Stack.Screen name="driver/onboarding" />
       <Stack.Screen name="driver/requests" />
       <Stack.Screen name="driver/trip/[id]" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="driver/pool/[id]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="driver/earnings" />
 
       {/* Parcel delivery */}

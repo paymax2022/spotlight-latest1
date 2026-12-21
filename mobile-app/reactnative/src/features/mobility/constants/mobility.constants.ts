@@ -2,6 +2,7 @@
 // values below are display labels and feature flags only — every fare bound and
 // commission split is read from backend config at runtime.
 
+import { mockAllowed } from '@/config/mockPolicy';
 import type { ServiceType, CommissionTier, DocType } from '../types/mobility.types';
 
 export const RIDE_NEGOTIATION_ENABLED =
@@ -10,8 +11,33 @@ export const RIDE_NEGOTIATION_ENABLED =
 export const DRIVER_MODE_ENABLED =
   (process.env.EXPO_PUBLIC_MOBILITY_DRIVER ?? 'true').toLowerCase() !== 'false';
 
+// ─── Shared rides (pooling) ───────────────────────────────────────────────────
+// Design §7: the backend mounts pooling behind FEATURE_RIDE_POOLING_ENABLED,
+// which is OFF until the feature ships. The client mirror therefore FAILS
+// CLOSED — an unset flag means no pooling UI anywhere, so a build cut before
+// the backend ships cannot show a share card that 404s. Flip
+// EXPO_PUBLIC_POOLING_ENABLED=true per plane, never in code.
+export const POOLING_ENABLED =
+  (process.env.EXPO_PUBLIC_POOLING_ENABLED ?? 'false').toLowerCase() === 'true';
+
+// Gated by mockPolicy like every other mobility module: in staging/production a
+// deployed build cannot use mock pool data whatever this says (04-mobile §4.1).
+// `EXPO_PUBLIC_POOLING_USE_MOCK` must be explicitly `false` in .env.production
+// or `npm run check:env-mocks` fails — the flag is derived from this line.
+export const POOLING_USE_MOCK = mockAllowed(
+  process.env.EXPO_PUBLIC_POOLING_USE_MOCK,
+  // Locally, follow the mobility default rather than inventing data on a
+  // plane where the live routes exist.
+  mockAllowed(process.env.EXPO_PUBLIC_MOBILITY_USE_MOCK, true),
+);
+
+// D-18: phase 1 pool updates ride the existing REST poll — there is NO new
+// websocket message type. 5 s matches useDriverRequests' offer poll.
+export const POOLING_POLL_MS = 5_000;
+
 // React Query namespace
 export const MOBILITY_KEY = 'mobility';
+export const POOLING_KEY = 'pooling';
 
 export interface ServiceTypeMeta {
   value: ServiceType;

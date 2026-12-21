@@ -1,0 +1,211 @@
+// Behaviour: the mutation flows the screens drive, replayed against the local mock,
+// which is the only place the pooling contract can be exercised offline.
+// Run with npm run test:mobility
+//
+// What is being pinned is the CONTRACT SHAPE, not the numbers: a stale
+// `expected_version` must be refused and must not write, the last seat must come
+// back as POOL_FULL, a decline must remove the request from the queue, and a
+// wrong PIN must be distinguishable from a locked one. `pooling.api.ts` sends the
+// same bodies to the live backend.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  MOCK_POOLING_POOL_ID,
+  MOCK_POOLING_TRIP_ID,
+  mockAcceptSharing,
+  mockClose,
+  mockConsent,
+  mockCreateInvite,
+  mockDecide,
+  mockDriverPool,
+  mockJoin,
+  mockNearby,
+  mockPreview,
+  mockRequests,
+  mockRevokeInvite,
+  mockVerifyParticipantPin,
+  mockWithdraw,
+  resetPoolingMock,
+} from '../../mocks/pooling.mock.ts';
+import { isPoolFullError, isPoolRefetchError, isPoolStaleError, poolErrorMessage, toPoolError } from '../poolingWire.ts';
+
+const here = fileURLToPath(import.meta.url).slice(0, fileURLToPath(import.meta.url).lastIndexOf('/'));
+const appRoot = join(here, '..', '..', '..', '..', '..');
+
+test.beforeEach(() => resetPoolingMock());
+
+const version = () => mockDriverPool(MOCK_POOLING_POOL_ID).pool.stateVersion;
+
+test('consent to sharing needs the quote checksum the rider was shown', () => {
+  const r = mockConsent(MOCK_POOLING_TRIP_ID, { consented: true, expected_version: version() });
+  assert.ok(r.pool.consentedAt, 'the pool records consent');
+  assert.equal(r.pool.stateVersion, version(), 'the version we now hold is the one we got back');
+  assert.throws(() => mockConsent(MOCK_POOLING_TRIP_ID, { consented: false, expected_version: version() }));
+});
+
+test('a mutation carrying a stale expected_version is refused and writes nothing', () => {
+  const stale = version() - 1;
+  const before = JSON.stringify(mockDriverPool(MOCK_POOLING_POOL_ID));
+  let caught: unknown;
+  try {
+    mockAcceptSharing(MOCK_POOLING_TRIP_ID, { expected_version: stale });
+  } catch (e) {
+    caught = e;
+  }
+  assert.ok(caught, 'a stale write must throw, not be ignored');
+  assert.equal(isPoolStaleError(caught), true);
+  assert.equal(JSON.stringify(mockDriverPool(MOCK_POOLING_POOL_ID)), before, 'the row is unchanged');
+  assert.ok(
+    /loaded|refreshed/i.test(poolErrorMessage(caught)),
+    'the copy says the fresh state is already in hand: ' + poolErrorMessage(caught),
+  );
+});
+
+test('the same wrong version never succeeds twice — the caller must re-read first', () => {
+  const stale = version() - 5;
+  assert.throws(() => mockClose(MOCK_POOLING_POOL_ID, { expected_version: stale }));
+  assert.throws(() => mockClose(MOCK_POOLING_POOL_ID, { expected_version: stale }), 'a replay is still stale');
+  // After re-reading, the same call works: recovery is a refresh, not a retry.
+  assert.doesNotThrow(() => mockClose(MOCK_POOLING_POOL_ID, { expected_version: version() }));
+});
+
+test('the PENDING queue is what the driver screen polls, and a decision empties it', () => {
+  mockJoin(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  const pending = mockRequests(MOCK_POOLING_POOL_ID).requests;
+  assert.equal(pending.length, 1, 'one request is waiting');
+  assert.equal(pending[0].state, 'PENDING');
+  const decided = mockDecide(MOCK_POOLING_POOL_ID, pending[0].id, {
+    decision: 'approved',
+    expected_version: version(),
+  });
+  assert.equal(decided.participant.state, 'APPROVED');
+  assert.equal(mockRequests(MOCK_POOLING_POOL_ID).requests.length, 0, 'a decided request leaves the queue');
+});
+
+test('declining a request does not approve anyone or change a share silently', () => {
+  mockJoin(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  const req = mockRequests(MOCK_POOLING_POOL_ID).requests[0];
+  const primaryBefore = mockDriverPool(MOCK_POOLING_POOL_ID).quote.primaryDueKobo;
+  const decided = mockDecide(MOCK_POOLING_POOL_ID, req.id, { decision: 'declined', expected_version: version() });
+  assert.equal(decided.participant.state, 'DECLINED');
+  assert.equal(decided.participant.decision, 'declined');
+  assert.equal(
+    mockDriverPool(MOCK_POOLING_POOL_ID).quote.primaryDueKobo,
+    primaryBefore,
+    'a declined request contributed nothing to the split',
+  );
+});
+
+test('the last seat answers POOL_FULL, and the feed row is not client-hidden', () => {
+  const p = mockDriverPool(MOCK_POOLING_POOL_ID).pool;
+  const seats = p.seatsTotal - p.seatsTaken;
+  let last: unknown;
+  for (let i = 0; i <= seats; i += 1) {
+    try {
+      mockJoin(MOCK_POOLING_POOL_ID, { expected_version: version() });
+    } catch (e) {
+      last = e;
+    }
+  }
+  assert.ok(isPoolFullError(last), 'the seat beyond capacity is refused: ' + String(last));
+  assert.ok(isPoolRefetchError(last), 'and the commuter is sent back to the feed');
+  assert.ok(mockNearby().pools.length >= 1, 'the feed still lists pools rather than hiding them');
+});
+
+test('a confirmed pool refuses new joins with a state conflict, not a hang', () => {
+  mockAcceptSharing(MOCK_POOLING_TRIP_ID, { expected_version: version() });
+  mockClose(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  let caught: unknown;
+  try {
+    mockJoin(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  } catch (e) {
+    caught = e;
+  }
+  assert.equal(toPoolError(caught).code, 'POOL_STATE_CONFLICT');
+  assert.equal(poolErrorMessage(caught).includes('moved on'), true);
+});
+
+test('withdrawal hands back the server’s released figure and frees the seat', () => {
+  const joined = mockJoin(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  const w = mockWithdraw(MOCK_POOLING_POOL_ID, { expected_version: joined.pool.stateVersion });
+  assert.equal(w.releasedKobo, 3_000, 'golden `withdrawal`: 58000 → 55000');
+  assert.equal(w.pool.quote.reservedKobo, 55_000, 'the held figure is the server’s new number');
+  assert.equal(w.participant?.state ?? 'WITHDRAWN', 'WITHDRAWN');
+  assert.ok(mockNearby().pools.some((x) => x.id === MOCK_POOLING_POOL_ID), 'the pool is discoverable again');
+});
+
+test('withdrawing twice is refused instead of double-releasing', () => {
+  const joined = mockJoin(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  mockWithdraw(MOCK_POOLING_POOL_ID, { expected_version: joined.pool.stateVersion });
+  let caught: unknown;
+  try {
+    mockWithdraw(MOCK_POOLING_POOL_ID, { expected_version: version() });
+  } catch (e) {
+    caught = e;
+  }
+  assert.equal(toPoolError(caught).code, 'POOL_NOT_AUTHORIZED', 'you are simply not on the pool any more');
+});
+
+test('the handover PIN answers mismatch, cooldown and lock as three different states', () => {
+  const row = mockDriverPool(MOCK_POOLING_POOL_ID).participants.find((x) => x.role === 'primary')!;
+  assert.equal(toPoolError(caught(() => mockVerifyParticipantPin(row.id, '12'))).code, 'PIN_MISMATCH');
+  assert.equal(toPoolError(caught(() => mockVerifyParticipantPin(row.id, '12345'))).code, 'PIN_MISMATCH');
+  const cooldown = caught(() => mockVerifyParticipantPin(row.id, '0000'));
+  const locked = caught(() => mockVerifyParticipantPin(row.id, '1111'));
+  assert.equal(toPoolError(cooldown).status, 429);
+  assert.equal(toPoolError(locked).status, 423);
+  assert.notEqual(poolErrorMessage(cooldown), poolErrorMessage(locked));
+  assert.ok(mockVerifyParticipantPin(row.id, '4321').verified, 'a well-formed PIN verifies');
+});
+
+test('nothing a mutation returns may carry a PIN back to the caller', () => {
+  const row = mockDriverPool(MOCK_POOLING_POOL_ID).participants[0];
+  const res = mockVerifyParticipantPin(row.id, '4321');
+  assert.ok(!JSON.stringify(res).includes('4321'));
+  assert.ok(!('pin' in res), 'the response shape has no PIN field at all');
+});
+
+test('an invite is created against an OPEN pool and can be revoked before use', () => {
+  const inv = mockCreateInvite(MOCK_POOLING_POOL_ID, { ttl_seconds: 900 });
+  assert.ok(inv.id && inv.url, 'the share link is the server’s, not assembled locally');
+  assert.equal(inv.status, 'PENDING');
+  const revoked = mockRevokeInvite(MOCK_POOLING_POOL_ID, inv.id);
+  assert.equal(revoked.invite.status, 'REVOKED');
+});
+
+test('previewing a pool the caller cannot join still prices them', () => {
+  const q = mockPreview(MOCK_POOLING_POOL_ID);
+  assert.ok(typeof q.soloReferenceKobo === 'number', '§11 item 3 disclosure is available pre-join');
+  assert.ok(q.participants.length >= 1);
+  assert.ok(!JSON.stringify(q).includes('pin'), 'a preview response carries no PIN');
+});
+
+test('a PIN is typed, sent and forgotten — never rendered, logged or stored', () => {
+  const src = readFileSync(join(appRoot, 'app', 'mobility', 'driver', 'pool', '[id].tsx'), 'utf8');
+  assert.ok(!/<Text[^>]*>\{pin\}/.test(src), 'no Text renders the typed PIN');
+  // The digits may only travel to the shared input, which masks by default
+  // (`revealed` starts false) — the same component the solo handover already uses.
+  const pinUses = src.match(/\{pin\}/g) ?? [];
+  assert.equal(pinUses.length, 1, `the PIN state is read in ${pinUses.length} places`);
+  assert.match(src, /<TripPinInput value=\{pin\} onChange=\{setPin\}/);
+  const input = readFileSync(join(appRoot, 'src', 'features', 'mobility', 'components', 'TripPinInput.tsx'), 'utf8');
+  assert.match(input, /const \[revealed, setRevealed\] = useState\(false\)/, 'masked by default');
+  assert.ok(!/console\.[a-z]+\([^)]*\bpin\b/.test(src), 'the PIN is never logged');
+  assert.ok(!/(AsyncStorage|SecureStore|setItem)\([^)]*\bpin\b/i.test(src), 'the PIN is never persisted');
+  // It is cleared on submit and when the panel closes, so it cannot outlive the handover.
+  assert.match(src, /setPin\(''\)/);
+  // The error the driver sees comes from the code-mapped copy, not from the server body.
+  assert.match(src, /setPinError\(poolErrorMessage\(e\)\)/);
+});
+
+function caught(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (e) {
+    return e;
+  }
+  return new Error('expected a refusal, got a success');
+}
