@@ -20071,3 +20071,432 @@ paths:
         '403': { description: The application or upload belongs to another user }
         '404': { description: Application or uploaded photo not found }
         '409': { description: 'Application is not in an approved, binding status' }
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Shared rides (pooling) + driver-commission hold.
+  # Authoritative detail lives in contracts/transport.openapi.yaml (which Redocly
+  # ignores — see redocly.yaml); this section exists so the umbrella contract stays
+  # complete, per CLAUDE.md "API changes start in contracts/openapi.yaml".
+  # SCOPE OF THE MIRROR (measured 2026-12-21): this file mirrors paths, verbs, status
+  # codes and prose ONLY. It declares none of the fragment's `Pool*` component schemas —
+  # enumerate them in contracts/transport.openapi.yaml rather than trusting a count here,
+  # because that set grows as the console's gaps close (it was 10 when this note was first
+  # written; +PoolAdminDetail/PoolSettlementSummary/PoolException/PoolJournalEntry the same
+  # day). That is deliberate, not an
+  # oversight: mirroring them by hand is how the two files drifted on routes in the first
+  # place. **contracts/transport.openapi.yaml is the payload/schema authority for
+  # pooling** — generate typed clients from it. A client generated from this umbrella
+  # gets the pooling routes with untyped bodies.
+  # Naming caution: `pool` is not a free word here — /api/finance/social/pools/{id}/balance
+  # (socialPoolBalance) and /api/social/admin/pools/{id} (socialAdminGetPool) are pre-existing
+  # SOCIAL GROUP-POOL paths and `no-identical-paths` has already bitten once during authoring.
+  # Money mutations (consent, join, decide, withdraw, close, accept-sharing, invites)
+  # require Idempotency-Key; every pool-row mutation also carries `expected_version`.
+  # ═══════════════════════════════════════════════════════════════════════════
+  /mobility/rides/{id}/pooling:
+    get:
+      operationId: getRidePooling
+      summary: Pool for a trip, or null when the ride is solo
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'pooling: pool object or null — additive field, solo rides are unchanged' }
+        '401': { description: Authentication required }
+        '404': { description: Trip not found }
+
+  /mobility/rides/{id}/pooling/consent:
+    post:
+      operationId: ridePoolingConsent
+      summary: A opts an existing solo ride into sharing (opens the pool, snapshots F/D/commission)
+      description: >
+        Money mutation. Consent is refused with POOL_PAYMENT_METHOD_UNSUPPORTED when the trip's rail
+        cannot be re-based (external checkout, phase 1). `consent: false` is a valid, recorded answer
+        that leaves the ride solo.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consented]
+              properties:
+                consented: { type: boolean }
+                quote_checksum: { type: string }
+                expected_version: { type: integer, format: int64 }
+      responses:
+        '200': { description: 'Pool opened, with its quote' }
+        '403': { description: Caller is not the trip owner }
+        '409': { description: 'Pool already exists / trip phase moved' }
+        '422': { description: 'Rail cannot be re-based / share below the fare floor' }
+
+  /mobility/rides/{id}/pooling/share:
+    post:
+      operationId: ridePoolingShareText
+      summary: Privacy-safe pool summary for a consented share link
+      description: Approximate areas, headcount and ETA delta only. Exact addresses, contact details, other riders' identities and PINs are never included.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: 'Share projection' }
+        '403': { description: 'POOL_CONSENT_REQUIRED — A has not consented to sharing' }
+
+  /mobility/pools/nearby:
+    get:
+      operationId: listNearbyPools
+      summary: Nearby OPEN pools for discovery (approximate area only)
+      description: >
+        PostGIS radius + KNN over the partial GiST index; the `state='OPEN'` predicate is part of the
+        query text, without it the plan seq-scans and closed pools leak into the feed.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, format: double } }
+        - { name: lng, in: query, required: true, schema: { type: number, format: double } }
+        - { name: radiusM, in: query, schema: { type: integer, default: 5000 } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        '200': { description: 'Nearby OPEN pools, each with its own quote for the caller' }
+        '401': { description: Authentication required }
+        '403': { description: Feature disabled }
+
+  /mobility/pools/{id}/preview:
+    get:
+      operationId: previewPoolJoin
+      summary: What joining would cost the caller, before any commitment
+      description: Server-side projection of the caller's stops onto the directed route. Writes no row, moves no money.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: pickupLat, in: query, required: true, schema: { type: number, format: double } }
+        - { name: pickupLng, in: query, required: true, schema: { type: number, format: double } }
+        - { name: dropoffLat, in: query, required: true, schema: { type: number, format: double } }
+        - { name: dropoffLng, in: query, required: true, schema: { type: number, format: double } }
+      responses:
+        '200': { description: 'initialKobo, bonusKobo, dueKobo, soloReferenceKobo, checksum' }
+        '404': { description: Pool not found or no longer OPEN }
+        '422': { description: 'Route infeasible / detour limit breached' }
+
+  /mobility/pools/{id}/join:
+    post:
+      operationId: joinPool
+      summary: Request a seat (atomic conditional UPDATE, then the commission reservation)
+      description: >
+        Seat and money are separate transactions on purpose: the settlement engine opens its own tx
+        on its own pool, so a failed reservation compensates (VOIDED participant row, seat returned)
+        instead of pretending to roll back across engines.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pickup, dest, expected_version]
+              properties:
+                pickup:
+                  type: object
+                  required: [lat, lng]
+                  properties: { lat: { type: number, format: double }, lng: { type: number, format: double }, address: { type: string } }
+                dest:
+                  type: object
+                  required: [lat, lng]
+                  properties: { lat: { type: number, format: double }, lng: { type: number, format: double }, address: { type: string } }
+                expected_version: { type: integer, format: int64 }
+                invite_token: { type: string }
+      responses:
+        '200': { description: 'Seat held; participant, pool and quote returned' }
+        '402': { description: 'POOL_COMMISSION_UNFUNDED — cash-pool hold unfundable on the settlement tx; compensation voids the participant row and returns the seat' }
+        '409': { description: 'POOL_FULL (retryable) / POOL_STALE_VERSION / POOL_EXPIRED' }
+        '410': { description: Invite valid but pool closed }
+        '422': { description: 'Route infeasible / eligibility unknown / rail unsupported' }
+
+  /mobility/pools/{id}/invites:
+    post:
+      operationId: createPoolInvite
+      summary: A invites one commuter (opaque, expiring, bound to this pool)
+      description: Only the SHA-256 of the token is stored; the cleartext URL is returned once.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 140 }
+                ttl_seconds: { type: integer, minimum: 60, maximum: 3600 }
+      responses:
+        '200': { description: 'Invite with its one-time URL' }
+        '403': { description: Caller is not A }
+        '409': { description: Pool not OPEN }
+
+  /mobility/pool-invites/{token}:
+    get:
+      operationId: resolvePoolInvite
+      summary: Resolve an invite token to the pool preview
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Pool projection + invite state' }
+        '401': { description: Authentication required }
+        '410': { description: 'Expired, revoked, or already accepted by another account' }
+
+  /mobility/pools/{id}/invites/{inviteId}:
+    delete:
+      operationId: revokePoolInvite
+      summary: Revoke an outstanding invite (row kept, token stops working)
+      description: >
+        Nested under the pool on purpose: `/mobility/pool-invites/{token}` (resolve) and a sibling keyed
+        by invite id would be the same path template with different parameter names, which
+        `no-identical-paths` rejects — and a revocation is a pool-scoped act by A anyway.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Invite status REVOKED' }
+        '403': { description: Caller is not A }
+        '409': { description: Invite already ACCEPTED or REVOKED }
+
+  /mobility/pools/{id}/requests:
+    get:
+      operationId: listPoolRequests
+      summary: Join requests awaiting a decision (driver and A)
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'PENDING participants, oldest first' }
+        '403': { description: Caller is neither the assigned driver nor A }
+
+  /mobility/pools/{id}/requests/{participantId}/decide:
+    post:
+      operationId: decidePoolRequest
+      summary: Approve or decline one join request (the only path that changes a hold)
+      description: >
+        Rail-dependent by design: a wallet/escrow pool withholds the commission from the escrowed
+        gross at settlement and demands no driver balance, while a cash pool moves
+        max(0, commission − reserved_kobo) from the driver's wallet into the commission hold now, so
+        the debt is funded before the ride rather than discovered after it.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: participantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, expected_version]
+              properties:
+                decision: { type: string, enum: [approved, declined] }
+                expected_version: { type: integer, format: int64 }
+                reason: { type: string }
+      responses:
+        '200': { description: 'Decision recorded; manifest, quote and eligibility returned' }
+        '403': { description: Caller may not decide for this pool }
+        '402': { description: 'POOL_COMMISSION_UNFUNDED — cash rail only, approval cannot move the hold delta; nothing written, retryable after a top-up (wallet/escrow pools never answer 402 here)' }
+        '409': { description: 'POOL_STALE_VERSION / POOL_FULL / POOL_STATE_CONFLICT' }
+        '422': { description: 'POOL_CONSENT_REQUIRED — recomputed due exceeds the rider''s authorised maximum' }
+
+  /mobility/pools/{id}/withdraw:
+    post:
+      operationId: withdrawFromPool
+      summary: A commuter leaves the pool and excess commission is released
+      description: >
+        Allowed while OPEN and while CONFIRMED before the trip starts. The release is its own balanced
+        journal movement with a unique reference per (pool, operation) — never a reversed sign on the
+        original debit.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer, format: int64 }
+                reason: { type: string }
+      responses:
+        '200': { description: 'Pool, revised quote and releasedKobo' }
+        '403': { description: Caller is not a member }
+        '409': { description: Trip already started }
+
+  /mobility/pools/{id}/close:
+    post:
+      operationId: closePool
+      summary: A stops new joins early (existing seats and holds are honoured)
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer, format: int64 }
+                close_reason: { type: string, enum: [OWNER_CLOSED, LAST_SEAT] }
+      responses:
+        '200': { description: 'Pool CONFIRMED with locked totals' }
+        '403': { description: Caller is not A }
+        '409': { description: 'POOL_STALE_VERSION / already CONFIRMED or later' }
+
+  /driver/trips/{id}/accept-sharing:
+    post:
+      operationId: driverAcceptSharing
+      summary: Driver accepts sharing and reserves the commission in one operation
+      tags: [Mobility Driver]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer, format: int64 }
+                seats_offered: { type: integer, minimum: 1, maximum: 60 }
+                max_detour_m: { type: integer, minimum: 0, maximum: 20000 }
+                max_detour_s: { type: integer, minimum: 0, maximum: 3600 }
+      responses:
+        '200': { description: 'Pool consented and reservation recorded' }
+        '403': { description: Caller is not the assigned driver }
+        '402': { description: 'POOL_COMMISSION_UNFUNDED — reservation at acceptance unfundable from the driver wallet (cash rail); solo trip intact, nothing reserved' }
+        '409': { description: 'Trip phase moved' }
+        '422': { description: 'POOL_ELIGIBILITY_UNKNOWN — wallet unreadable, nothing reserved' }
+
+  /driver/trips/{id}/decline-sharing:
+    post:
+      operationId: driverDeclineSharing
+      summary: Driver declines sharing (solo trip and assignment stay intact)
+      tags: [Mobility Driver]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { reason: { type: string } }
+      responses:
+        '200': { description: 'Pool CANCELLED with close_reason ALL_DECLINED' }
+        '403': { description: Caller is not the assigned driver }
+
+  /driver/trips/{id}/pooling/participants/{participantId}/verify-pin:
+    post:
+      operationId: driverVerifyParticipantPin
+      summary: Driver verifies one commuter's handover PIN
+      description: >
+        Same status shape as the solo /driver/trips/{id}/verify-pin: 422 PIN_MISMATCH, 429 after 5
+        wrong PINs (15-minute cooldown), 423 after 15 (locked until support clears). The PIN is never
+        serialised by any read endpoint.
+      tags: [Mobility Driver]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: participantId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Verified' }
+        '403': { description: Caller is not the assigned driver }
+        '404': { description: Participant is not in this trip's pool }
+        '422': { description: 'PIN_MISMATCH' }
+        '429': { description: 'PIN_LOCKED — cooldown' }
+        '423': { description: 'PIN_LOCKED — until support clears' }
+
+  /driver/pools/{id}:
+    get:
+      operationId: getDriverPool
+      summary: Full manifest for the assigned driver (every stop, share and hold)
+      tags: [Mobility Driver]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Pool, quote, participants, eligibility' }
+        '403': { description: Caller is not the assigned driver }
+
+  /admin/transport/pools:
+    get:
+      operationId: adminListPools
+      summary: List pools with settlement state (admin)
+      tags: [Mobility Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [OPEN, CONFIRMED, IN_TRIP, SETTLED, CANCELLED] } }
+        - { name: tripId, in: query, schema: { type: string, format: uuid } }
+        - { name: exceptionOnly, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string, nullable: true } }
+      responses:
+        '200': { description: 'Pools with settlement summaries; paging is cursor-based, nextCursor null ends the page. Param casing is camelCase to match contracts/transport.openapi.yaml — an earlier mirror here said trip_id/exception_only, which a client would send and Go would ignore.' }
+        '403': { description: 'Missing mobility.pooling.view' }
+
+  /admin/transport/pools/{id}:
+    get:
+      operationId: adminGetPool
+      summary: One pool, its manifest and its ledger trail (admin)
+      tags: [Mobility Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Pool, quote, participants, journal entries, exceptions' }
+        '403': { description: 'Missing mobility.pooling.view' }
+        '404': { description: Pool not found }
+
+  /admin/transport/pools/{id}/void:
+    post:
+      operationId: adminVoidPool
+      summary: Void a pool and release its reservations (never deletes money history)
+      tags: [Mobility Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties: { reason: { type: string, minLength: 3, maxLength: 500 } }
+      responses:
+        '200': { description: 'Pool voided, holds released' }
+        '403': { description: 'Missing mobility.pooling.manage' }
+        '409': { description: 'Pool already SETTLED — use the refund rail' }

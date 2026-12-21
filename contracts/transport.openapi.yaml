@@ -56,6 +56,12 @@ tags:
     description: Event transport mode (FeatureTransportModesEnabled)
   - name: business-logistics
     description: Business logistics mode (FeatureTransportModesEnabled)
+  - name: mobility-pooling
+    description: >
+      Shared rides (pooling) on an existing trip — FEATURE_RIDE_POOLING_ENABLED.
+      Additive: every solo response keeps its shape and gains `pooling: null`.
+      Shares, bonuses and commission are computed server-side only
+      (backend/internal/transport/pooling); clients render, never calculate.
 
 components:
   securitySchemes:
@@ -308,6 +314,246 @@ components:
         earnedKobo: { allOf: [{ $ref: '#/components/schemas/Money' }], description: 'What the courier was actually paid (the settled provider leg); 0 until delivered' }
         createdAt: { type: string, format: date-time }
         deliveredAt: { type: string, format: date-time, nullable: true }
+
+    # ─── Shared rides (pooling) ────────────────────────────────────────────────
+    PoolPlace:
+      type: object
+      description: >
+        Mirrors backend/internal/transport/model.go:289 `Place` exactly (the live ride request body
+        shape) rather than inventing a pooling-only coordinate type: `lat`/`lng` required, `address`
+        free text and never echoed back in a pool payload (brief §79).
+      required: [lat, lng]
+      properties:
+        lat: { type: number, format: double }
+        lng: { type: number, format: double }
+        address: { type: string, description: 'Optional label; the server projects coordinates, it does not trust this string' }
+    PoolState:
+      type: string
+      enum: [OPEN, CONFIRMED, IN_TRIP, SETTLED, CANCELLED]
+      description: Pool ladder, deliberately separate from `trips.status` / `trips.phase`.
+    PoolCloseReason:
+      type: string
+      enum: [LAST_SEAT, OWNER_CLOSED, ALL_DECLINED, EXPIRED, CANCELLED, DRIVER_REPLACED]
+    ParticipantState:
+      type: string
+      enum: [PENDING, APPROVED, DECLINED, WITHDRAWN, VOIDED]
+      description: >
+        Only APPROVED rows contribute to the split S. PENDING and DECLINED contribute
+        zero to shares and to the commission reservation (brief §40-§42).
+    PoolErrorCode:
+      type: string
+      enum:
+        - POOL_NOT_FOUND
+        - POOL_NOT_AUTHORIZED
+        - POOL_FULL
+        - POOL_STALE_VERSION
+        - POOL_STATE_CONFLICT
+        - POOL_EXPIRED
+        - POOL_ROUTE_INFEASIBLE
+        - POOL_PAYMENT_METHOD_UNSUPPORTED
+        - POOL_CONSENT_REQUIRED
+        - POOL_COMMISSION_UNFUNDED
+        - POOL_ELIGIBILITY_UNKNOWN
+        - POOL_INVITE_INVALID
+      description: >
+        `POOL_FULL` is the rider-facing "the last seat went to someone else" answer and is
+        retryable; it is produced by a conditional UPDATE on the locked pool row, never by a
+        count-then-insert read (the reference model makes this case unreachable).
+        `POOL_ELIGIBILITY_UNKNOWN` means the driver's balance could not be READ — it never means
+        "too small". A known shortfall is `POOL_COMMISSION_UNFUNDED` (402), which is the wire name
+        for the reference model's `INSUFFICIENT_COMMISSION` rule; it is driver-side and retryable
+        after a top-up, and both refusals happen before anything moves, so neither can leave a hold,
+        a seat or a participant row behind.
+        Handover PIN refusals deliberately do NOT get a pool code: they reuse the live
+        `PIN_MISMATCH` / `PIN_LOCKED` shape already spoken by `/driver/trips/{id}/verify-pin`.
+        `POOL_STALE_VERSION` means the caller's `expectedVersion` lost a race — refetch and
+        re-decide, do not retry the same body.
+    PoolingError:
+      type: object
+      description: Every non-2xx pooling response.
+      required: [error, code]
+      properties:
+        error: { type: string, description: 'Human-readable reason, safe to show' }
+        code: { $ref: '#/components/schemas/PoolErrorCode' }
+        currentVersion: { type: integer, format: int64, description: Present on POOL_STALE_VERSION / POOL_FULL so the client can refetch }
+    PoolParticipant:
+      type: object
+      description: >
+        One commuter's row. `pin` is never serialised — a participant proves handover by
+        supplying it, and the server compares it (throttled through
+        `transport_pin_attempts`, entity_type `trip_participant`).
+      properties:
+        id: { type: string, format: uuid }
+        riderId: { type: string, format: uuid, description: Omitted from other members' views }
+        displayName: { type: string, description: First name or handle only; never contact details (brief §79) }
+        initials: { type: string }
+        role: { type: string, enum: [primary, joiner] }
+        state: { $ref: '#/components/schemas/ParticipantState' }
+        decision: { type: string, nullable: true, enum: [approved, declined, null] }
+        decidedBy: { type: string, nullable: true, enum: [driver, system, rider, null] }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        pickupM: { type: integer, description: Metres along the directed route }
+        dropoffM: { type: integer }
+        travelledM: { type: integer, description: 'dropoffM - pickupM, frozen at approval' }
+        pickupArea: { type: string, description: 'Approximate area name, never an exact address' }
+        dropoffArea: { type: string }
+        initialKobo: { $ref: '#/components/schemas/Money', description: 'F*d/D, half-up — the reference for the bonus, never collected alone' }
+        shareKobo: { $ref: '#/components/schemas/Money', description: 'A-fare share (proportional to distance, largest remainder)' }
+        bonusKobo: { $ref: '#/components/schemas/Money', description: 'Fixed 20% of initialKobo; always 0 for role=primary' }
+        dueKobo: { $ref: '#/components/schemas/Money', description: 'What this commuter is charged. Always > 0 (brief §42).' }
+        authorisedMaxKobo: { $ref: '#/components/schemas/Money', description: 'Consent ceiling; a recalculation above it needs fresh consent (brief §85)' }
+        paymentMethod: { type: string, enum: [wallet, cash, external], description: 'Preserved from the join request; decides the hold rail (D-4)' }
+        settledAt: { type: string, format: date-time, nullable: true }
+        receiptRef: { type: string, nullable: true, description: 'settlements reference pool:<poolId>:p:<participantId> (D-13)' }
+        joinedAt: { type: string, format: date-time }
+        leftAt: { type: string, format: date-time, nullable: true }
+    PoolQuote:
+      type: object
+      description: >
+        Deterministic projection of the manifest. Same inputs ⇒ same integers: identical to
+        `contracts/fixtures/ride-pooling-golden.json` in Go, Vitest and the mobile Node runner.
+      properties:
+        baseFareKobo: { $ref: '#/components/schemas/Money', description: 'F — the quoted trip fare, frozen at pool creation' }
+        routeLengthM: { type: integer, description: 'D — metres, frozen' }
+        grossKobo: { $ref: '#/components/schemas/Money', description: 'F + Σ bonuses' }
+        commissionBps: { type: integer, description: 'Applied ONCE to grossKobo, never per share' }
+        commissionTier: { type: string }
+        commissionKobo: { $ref: '#/components/schemas/Money', description: 'Reserved for cash-funded participants, captured at completion' }
+        reservedKobo: { $ref: '#/components/schemas/Money', description: 'Currently held on the driver wallet' }
+        netKobo: { $ref: '#/components/schemas/Money', description: 'grossKobo - commissionKobo' }
+        primaryDueKobo: { $ref: '#/components/schemas/Money', description: 'A never pays a bonus (brief §52-54)' }
+        joinerDueKobo: { type: array, items: { $ref: '#/components/schemas/Money' }, description: 'In approval order' }
+        soloReferenceKobo: { $ref: '#/components/schemas/Money', description: 'Same-route solo price, rendered next to dueKobo on the join screen (§11 item 3)' }
+        checksum: { type: string, description: 'Hash of the allocation table, so a client can prove it rendered the server manifest it was given' }
+        participants: { type: array, items: { $ref: '#/components/schemas/PoolParticipant' } }
+    PoolSettlementSummary:
+      type: object
+      description: >
+        DERIVED, never stored — the admin list's settlement column. Every field is nullable and
+        null renders as "—" in the console: **UNKNOWN is not zero**, which is why no field here
+        carries a default. Reconciles `trip_pools.commission_locked_kobo` (migration
+        `20273000000000_transport_trip_pooling.sql:74`, whose table CHECK at `:93-97` ties
+        `net_kobo = gross_kobo - commission_locked_kobo`) against the pool's `ledger_entries`.
+        Added 2026-12-21 to close WP-F's "settlementSummary undefined" gap: the prose promised it,
+        the schema did not declare it, so a generated client had nothing to bind.
+      properties:
+        settlementState:
+          type: string
+          nullable: true
+          enum: [NONE, PARTIAL, SETTLED, DISPUTED, UNKNOWN]
+          description: '`NONE` = nothing settled; `UNKNOWN`/null = the read failed. Never conflate them.'
+        participantCount: { type: integer, nullable: true, description: 'trip_pool_participants rows in any state' }
+        settledCount: { type: integer, nullable: true, description: 'Participants with a settlement row' }
+        settledKobo: { $ref: '#/components/schemas/Money', nullable: true }
+        outstandingKobo: { $ref: '#/components/schemas/Money', nullable: true, description: 'Locked minus captured. Never inferred from a failed journal read — that is `UNKNOWN` above.' }
+        lastSettledAt: { type: string, format: date-time, nullable: true }
+    PoolException:
+      type: object
+      description: >
+        One Needs-attention row for a pool. The console RENDERS these and never counts them, and
+        each kind must also be registered in `overviewSpecs` (`GET /admin/overview`, group
+        "Travel") so the pool appears on Operations — a screen nobody can see is not a guard.
+        The enum documents the four kinds; it is NOT a closed set on the wire, and the console
+        deliberately accepts an unrecognised `kind` so a backend addition cannot white-screen it.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [STRANDED_ESCROW, HOLD_WITHOUT_CAPTURE, POOL_OPEN_PAST_JOIN_DEADLINE, POOL_ARITHMETIC_MISMATCH]
+          description: >
+            STRANDED_ESCROW: settlement flipped settled while a participant's money was never
+            posted (D-15). HOLD_WITHOUT_CAPTURE: a hold journal or `reserved_kobo` with no capture
+            at completion (D-16). POOL_OPEN_PAST_JOIN_DEADLINE: `state=OPEN` beyond
+            `join_deadline_at`, i.e. the expiry worker did not run. POOL_ARITHMETIC_MISMATCH:
+            locked totals disagree with `gross = F + Σ bonuses` / `net = gross − commission`.
+        severity: { type: string, enum: [critical, warn], nullable: true }
+        detail: { type: string, nullable: true, description: 'Human-readable. NEVER a PIN, an invite token/cleartext URL, or an exact address.' }
+        amountKobo: { $ref: '#/components/schemas/Money', nullable: true }
+        participantId: { type: string, format: uuid, nullable: true }
+        detectedAt: { type: string, format: date-time, nullable: true }
+    PoolJournalEntry:
+      type: object
+      description: >
+        Read-only projection of the pool's ledger trail. A void releases holds via `PostReversal`
+        and NEVER deletes history, so a voided pool still shows the original lines plus their
+        reversals. `balanced` is the server's own verdict; the console does not recompute it.
+      properties:
+        reference: { type: string, description: 'D-13 namespace, e.g. `trip:<tripId>:pool:<poolId>:hold`. A `pool:` row must never match a `trip:<id>%` sweep.' }
+        operation: { type: string, description: 'The ledger operation label (DEBIT/CREDIT/REVERSAL_* as posted)' }
+        amountKobo: { $ref: '#/components/schemas/Money', nullable: true }
+        participantId: { type: string, format: uuid, nullable: true, description: 'Whose approval/drop caused the line, when knowable' }
+        debitAccount: { type: string, nullable: true, description: 'Driver wallet for a reservation' }
+        creditAccount: { type: string, nullable: true, description: 'The `commission_hold` standing account (D-15, single spelling; admitted by a widening migration)' }
+        idempotencyKey: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time, nullable: true }
+        balanced: { type: boolean, nullable: true }
+    PoolAdminDetail:
+      type: object
+      description: >
+        What `GET /admin/transport/pools/{id}` returns. Declared 2026-12-21 because the response was
+        previously a prose string ('{ pool, quote, participants, journalEntries, exceptions }') with
+        no schema, and it omitted `invites` entirely. Wire casing is **camelCase**; DB columns are
+        snake_case, so `commissionLockedKobo` here is `trip_pools.commission_locked_kobo` — they are
+        two layers, not two names for one number.
+      required: [pool]
+      properties:
+        pool: { $ref: '#/components/schemas/Pool' }
+        quote: { $ref: '#/components/schemas/PoolQuote' }
+        participants: { type: array, items: { $ref: '#/components/schemas/PoolParticipant' } }
+        invites:
+          type: array
+          items: { $ref: '#/components/schemas/PoolInvite' }
+          description: 'Present on the admin read so an operator can see outstanding invites. `url` (cleartext token) is populated ONLY at creation, never here.'
+        settlementSummary: { $ref: '#/components/schemas/PoolSettlementSummary' }
+        journalEntries: { type: array, items: { $ref: '#/components/schemas/PoolJournalEntry' } }
+        exceptions: { type: array, items: { $ref: '#/components/schemas/PoolException' } }
+        exceptionCount: { type: integer, nullable: true, description: 'Server-computed. null ≠ 0.' }
+    Pool:
+      type: object
+      description: A pool hangs off one trip; one trip has at most one pool.
+      properties:
+        id: { type: string, format: uuid }
+        tripId: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/PoolState' }
+        closeReason: { $ref: '#/components/schemas/PoolCloseReason', nullable: true }
+        seatsTotal: { type: integer, description: 'Passenger seats including A: capacity - (capacityIncludesDriver ? 1 : 0)' }
+        seatsTaken: { type: integer, description: 'APPROVED members only' }
+        capacityRaw: { type: integer, description: 'vehicles.capacity as stored, kept because its meaning is unsigned-off (D-9)' }
+        capacityIncludesDriver: { type: boolean }
+        maxSeatsOffered: { type: integer, description: 'seatsTotal - seatsTaken' }
+        bonusBps: { type: integer, description: 'Always 2000; a change is a migration (CHECK trip_pools_bonus_bps_check)' }
+        joinDeadlineAt: { type: string, format: date-time, nullable: true }
+        maxDetourM: { type: integer }
+        maxDetourS: { type: integer }
+        consentedAt: { type: string, format: date-time, nullable: true, description: 'A consented to sharing an existing solo trip (§64)' }
+        driverConsentedAt: { type: string, format: date-time, nullable: true, description: 'Driver accepted sharing AND the commission was reserved (§65)' }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+        stateVersion: { type: integer, format: int64, description: 'Optimistic concurrency; send back as expectedVersion' }
+        quote: { $ref: '#/components/schemas/PoolQuote' }
+    PoolEligibility:
+      type: object
+      description: >
+        One server-side answer reused by every channel (feed, home, offers, WS, direct accept).
+        Fails closed: an unknown wallet balance is `eligible: false`, never a zero that happens
+        to satisfy `0 >= 0`.
+      properties:
+        eligible: { type: boolean }
+        reason: { type: string, nullable: true, enum: [sufficient, insufficient_balance, unknown_balance, tier_gate, feature_off, null] }
+        requiredKobo: { $ref: '#/components/schemas/Money', description: 'max(0, commission - reservedKobo) for cash-funded participants; 0 for escrow-funded (D-4)' }
+        availableKobo: { $ref: '#/components/schemas/Money', description: 'Reported only when known; NEVER the value a debit is gated on' }
+        commissionKobo: { $ref: '#/components/schemas/Money' }
+        reservedKobo: { $ref: '#/components/schemas/Money' }
+        mode: { type: string, enum: [enforce, shadow], description: 'shadow = computed and logged, nothing refused (FEATURE_RIDE_POOLING_SHADOW)' }
+    PoolInvite:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        poolId: { type: string, format: uuid }
+        createdBy: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, ACCEPTED, REVOKED, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+        acceptedAt: { type: string, format: date-time, nullable: true }
+        url: { type: string, description: 'Returned ONCE at creation, containing the cleartext token; only its SHA-256 is stored' }
 
 paths:
   # ═══════════════════════════════════════════════════════════════════════════
@@ -2662,3 +2908,493 @@ paths:
       responses: { '200': { description: OK }, '403': { description: Missing mobility.event.manage } }
   /admin/transport/events/bookings:
     get: { tags: [mobility-admin], summary: List event-transport bookings (admin), responses: { '200': { description: OK }, '403': { description: Missing mobility.view } } }
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SHARED RIDES (pooling)   [FEATURE_RIDE_POOLING_ENABLED]
+  # Money mutations: consent, accept-sharing, join, decide, withdraw, close.
+  # Every one of them reserves or releases commission, so all require an
+  # Idempotency-Key; every pool-row mutation also requires `expectedVersion`.
+  # ═══════════════════════════════════════════════════════════════════════════
+  /mobility/rides/{id}/pooling:
+    get:
+      tags: [mobility-pooling]
+      summary: Pool for a trip, or null when the ride is solo
+      description: Additive read. Older clients ignore `pooling`. Members from another account see the manifest, never `riderId` or a PIN.
+      parameters: [{ $ref: '#/components/parameters/IdParam' }]
+      responses:
+        '200': { description: '{ pooling: Pool | null }', content: { application/json: { schema: { type: object, properties: { pooling: { $ref: '#/components/schemas/Pool' } } } } } }
+        '401': { description: Not authenticated }
+        '404': { description: Trip not found }
+  /mobility/rides/{id}/pooling/consent:
+    post:
+      tags: [mobility-pooling]
+      summary: A opts an existing solo trip into sharing — money mutation (opens the pool)
+      description: >
+        Creates the `trip_pools` row with F, D and the commission rule snapshotted, registers A as
+        `role=primary`, and sets `join_deadline_at`. Consent must be fresh if a driver was assigned
+        after the quote (brief §64). Refusing to consent leaves the solo trip untouched.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consented]
+              properties:
+                consented: { type: boolean, description: 'false is a legitimate answer and must be recorded: it leaves the trip solo and is never retried by the client' }
+                quote_checksum: { type: string, description: 'The `checksum` from the quote A was shown. If the server''s recomputed manifest no longer matches, consent is refused with POOL_STALE_VERSION rather than charging a different number (brief §58).' }
+                expected_version: { type: integer, format: int64 }
+      responses:
+        '200': { description: '{ pool: Pool, quote: PoolQuote }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: 'Caller is not A (POOL_NOT_AUTHORIZED)' }
+        '409': { description: 'Pool already exists / trip moved (POOL_STATE_CONFLICT)' }
+        '422': { description: 'Payment rail cannot be re-based (POOL_PAYMENT_METHOD_UNSUPPORTED, D-14) or below the fare floor' }
+  /mobility/pools/nearby:
+    get:
+      tags: [mobility-pooling]
+      summary: Nearby OPEN pools for the discovery feed (approximate area only)
+      description: >
+        PostGIS `ST_DWithin` + `ORDER BY geog <-> …` over the partial GiST index
+        `trip_pools_open_geog_ix`, the same primitive as `dispatch.go:39-46`. The `state='OPEN'`
+        predicate is load-bearing: without it the planner seq-scans (§3.1). Payload never contains
+        exact addresses, contact details, or another rider's identity (brief §79).
+        Requires FEATURE_RIDE_POOLING_DISCOVERY.
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, format: double } }
+        - { name: lng, in: query, required: true, schema: { type: number, format: double } }
+        - { name: radiusM, in: query, schema: { type: integer, default: 5000 } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        '200':
+          description: '{ pools: [ … ] } — each entry wraps the Pool projection with its own distance, approximate area, seat count and `me`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pools:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        pool: { $ref: '#/components/schemas/Pool' }
+                        distanceM: { type: integer, description: 'Metres from the caller' }
+                        approxArea: { type: string, description: 'Approximate area only — never an exact address (brief §79)' }
+                        seatsLeft: { type: integer, description: 'seatsTotal minus seatsTaken, precomputed so the feed does not derive availability' }
+                        me:
+                          type: object
+                          description: 'Caller-scoped projection; the server computes it, no client may derive eligibility'
+                          properties:
+                            joined: { type: boolean }
+                            eligible: { type: boolean, description: 'seatsTaken below seatsTotal at read time' }
+        '401': { description: Not authenticated }
+        '403': { description: Feature disabled }
+  /mobility/pools/{id}/preview:
+    get:
+      tags: [mobility-pooling]
+      summary: What joining would cost *you*, before any commitment
+      description: >
+        Server-side only: projects the caller's stops onto the directed route, checks the detour
+        limits, and returns your `initialKobo` (F*d/D half-up), `bonusKobo` (20% of initial),
+        `dueKobo` and `soloReferenceKobo`. No row is written and no hold is taken.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { name: pickupLat, in: query, required: true, schema: { type: number, format: double } }
+        - { name: pickupLng, in: query, required: true, schema: { type: number, format: double } }
+        - { name: dropoffLat, in: query, required: true, schema: { type: number, format: double } }
+        - { name: dropoffLng, in: query, required: true, schema: { type: number, format: double } }
+      responses:
+        '200': { description: PoolQuote projected for the caller, content: { application/json: { schema: { $ref: '#/components/schemas/PoolQuote' } } } }
+        '401': { description: Not authenticated }
+        '404': { description: Pool not found or no longer OPEN }
+        '422': { description: 'Reversed / zero-length / outside-route / detour breach (POOL_ROUTE_INFEASIBLE)' }
+  /mobility/pools/{id}/join:
+    post:
+      tags: [mobility-pooling]
+      summary: Request a seat — atomic admission, then the commission reservation
+      description: >
+        Two boundaries, deliberately, because the settlement engine opens its own transaction on its
+        own pool (`internal/finance/settlement/service.go`, and the live booking escrows at
+        `mobility_service.go:166` BEFORE the trip INSERT tx at `:197`):
+
+        1. **Seat** — one tx: `pg_advisory_xact_lock(hashtext(poolId))` → conditional
+        `UPDATE trip_pools SET seats_taken = seats_taken + 1, state = CASE WHEN … END,
+        state_version = state_version + 1 WHERE id=$1 AND state='OPEN' AND seats_taken < seats_total
+        AND state_version=$2`; 0 rows ⇒ POOL_FULL / POOL_STALE_VERSION with no money moved. This is
+        the `event_transport.go:212-231` pattern (`SELECT … FOR UPDATE` then `booked+seats > capacity`
+        ⇒ CAPACITY_EXCEEDED), which is the repo's only enforceable seat precedent (§3 of the
+        booking-lifecycle survey). A participant row is inserted in the same tx, keyed by
+        `trip_pool_participants_req_idem_ux`.
+        2. **Money** — after that commit, the escrow/hold runs on the settlement tx. A failure here
+        **compensates**: the participant row is VOIDED and the seat returned, mirroring
+        `refundOnFailure` (`mobility_service.go:184-189`); a compensation that itself fails writes a
+        `markSettlementPending`-style marker so the pool surfaces in admin Needs attention rather than
+        stranding a seat (the live path's gap at §6.2 item 4).
+
+        A replayed `Idempotency-Key` returns the original result — it must NOT reuse the ride-request
+        replay path, which today refunds a committed trip's escrow and 500s (`mobility_service.go:214`).
+        Joins are closed once state leaves OPEN.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pickup, dest, expected_version]
+              properties:
+                pickup: { $ref: '#/components/schemas/PoolPlace' }
+                dest: { $ref: '#/components/schemas/PoolPlace' }
+                expected_version: { type: integer, format: int64, description: 'Caller''s observed `pool.stateVersion`; mismatch ⇒ 409 POOL_STALE_VERSION' }
+                invite_token: { type: string, description: 'Optional: accept an invite instead of a discovery join' }
+      responses:
+        '200': { description: '{ participant, pool, quote }', content: { application/json: { schema: { type: object, properties: { participant: { $ref: '#/components/schemas/PoolParticipant' }, pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' } } } } } }
+        '401': { description: Not authenticated }
+        '402': { description: 'POOL_COMMISSION_UNFUNDED — a cash-pool hold could not be funded on the settlement tx; the compensation in step 2 voids the participant row and returns the seat, so the rider is charged nothing' }
+        '409': { description: 'POOL_FULL (retryable, someone else took the last seat) / POOL_STALE_VERSION / POOL_EXPIRED' }
+        '410': { description: 'Invite token valid but pool closed' }
+        '422': { description: 'POOL_ROUTE_INFEASIBLE / POOL_ELIGIBILITY_UNKNOWN / POOL_PAYMENT_METHOD_UNSUPPORTED' }
+        '429': { description: Rate limited }
+  /mobility/pools/{id}/invites:
+    post:
+      tags: [mobility-pooling]
+      summary: A invites one named commuter — revocable, expiring, bound to this pool
+      description: >
+        Opaque URL-safe token, returned once in `url`; only its SHA-256 is stored
+        (`trip_pool_invites.token_hash`, unique). Mirrors `stays_staff_invite`
+        (`20270171000000:21-36`). Revocation flips `status` to REVOKED; the row is kept.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 140, description: 'Shown to the invitee on the accept screen only' }
+                ttl_seconds: { type: integer, minimum: 60, maximum: 3600, description: 'Defaults to the pool''s remaining join window' }
+      responses:
+        '200': { description: PoolInvite (with the one-time `url`), content: { application/json: { schema: { $ref: '#/components/schemas/PoolInvite' } } } }
+        '401': { description: Not authenticated }
+        '403': { description: 'Caller is not A (POOL_NOT_AUTHORIZED)' }
+        '409': { description: 'Pool not OPEN (POOL_STATE_CONFLICT)' }
+  /mobility/pools/{id}/invites/{inviteId}:
+    delete:
+      tags: [mobility-pooling]
+      summary: Revoke an outstanding invite (row is kept, token stops working)
+      description: >
+        Flips `trip_pool_invites.status` PENDING → REVOKED. The cleartext token was never stored, so
+        revocation is authoritative at next resolve: `/mobility/pool-invites/{token}` answers
+        POOL_INVITE_INVALID. Already-accepted invites cannot be revoked here (the participant row is
+        withdrawn through `/mobility/pools/{id}/withdraw`, which moves money).
+        Nested under the pool in both contracts: a sibling `/mobility/pool-invites/{inviteId}` would be
+        the *same path template* as the resolve route with a different parameter name, which the
+        umbrella's Redocly gate rejects (`no-identical-paths`, measured 2026-12-21).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: Pool id }
+        - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: '{ invite: PoolInvite }', content: { application/json: { schema: { type: object, properties: { invite: { $ref: '#/components/schemas/PoolInvite' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: 'Caller is not A (POOL_NOT_AUTHORIZED)' }
+        '404': { description: 'POOL_NOT_FOUND' }
+        '409': { description: 'Invite already ACCEPTED / REVOKED (POOL_STATE_CONFLICT)' }
+  /mobility/pool-invites/{token}:
+    get:
+      tags: [mobility-pooling]
+      summary: Resolve an invite token to the pool preview (no identity disclosure)
+      description: >
+        Bearer required, but the token is the authorization: a signed-in account that is not the
+        invitee still only sees the preview. SHA-256 of the cleartext token is looked up; expired or
+        revoked tokens answer POOL_INVITE_INVALID rather than 404 so the screen can explain itself.
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: '{ pool: Pool(projection), invite: PoolInvite }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, invite: { $ref: '#/components/schemas/PoolInvite' } } } } } }
+        '401': { description: Not authenticated }
+        '410': { description: 'POOL_INVITE_INVALID (expired, revoked, or already accepted by another account)' }
+  /mobility/pools/{id}/requests:
+    get:
+      tags: [mobility-pooling]
+      summary: A commuter's join requests awaiting a decision (driver and A read this)
+      parameters: [{ $ref: '#/components/parameters/IdParam' }]
+      responses:
+        '200': { description: '{ requests: [PoolParticipant] } — PENDING rows, oldest first (`trip_pool_participants_pending_ix`)', content: { application/json: { schema: { type: object, properties: { requests: { type: array, items: { $ref: '#/components/schemas/PoolParticipant' } } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is neither the assigned driver nor A }
+  /mobility/pools/{id}/requests/{participantId}/decide:
+    post:
+      tags: [mobility-pooling]
+      summary: Driver (or A, where delegated) approves or declines one request — money mutation
+      description: >
+        Body: `{ "decision": "approved" | "declined", "expected_version": N, "reason": "…" }`.
+        Approval is the ONLY path that changes a hold, and what it changes depends on the payment
+        rail (D-16), because the commission has two different sources of truth:
+
+        - **wallet / escrow pool** — the commission is withheld from the escrowed gross at settlement,
+          so approval moves NO driver money. It recomputes the manifest and records the pledge in
+          `trip_pools.reserved_kobo`; `eligibility.holdRequired` is false and no balance is demanded
+          of the driver.
+        - **cash pool** — the driver physically collects the fares, so approval moves the delta
+          `max(0, commission − reserved_kobo)` from the driver's wallet into the commission hold
+          account (the `settleCashTrip` debit at `service.go:1143-1180` draws the hold down at
+          completion instead of creating an unsecured debt). Insufficient balance is refused HERE,
+          not discovered after the ride.
+
+        Decline contributes zero to S and moves no money in either rail (oracle-measured: hold stays
+        50000 across pending and decline). Approving the last seat transitions the pool to CONFIRMED
+        and writes the locked totals — exactly one transition wins (brief §123).
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { name: participantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, expected_version]
+              properties:
+                decision: { type: string, enum: [approved, declined], description: 'Written to `trip_pool_participants.decision`, `decided_by` is taken from the caller (driver|system)' }
+                expected_version: { type: integer, format: int64 }
+                reason: { type: string, description: 'Optional, driver-visible; never shown to the declined rider verbatim' }
+      responses:
+        '200': { description: '{ participant, pool, quote, eligibility }', content: { application/json: { schema: { type: object, properties: { participant: { $ref: '#/components/schemas/PoolParticipant' }, pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' }, eligibility: { $ref: '#/components/schemas/PoolEligibility' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller may not decide for this pool }
+        '402': { description: 'POOL_COMMISSION_UNFUNDED — cash rail only, where approval must move `max(0, commission − reserved_kobo)` into the hold and the driver''s wallet cannot cover it. Refused before the seat or the decision is written; wallet/escrow pools never answer 402 here because `eligibility.holdRequired` is false (D-16)' }
+        '409': { description: 'POOL_STALE_VERSION / POOL_FULL / POOL_STATE_CONFLICT' }
+        '422': { description: 'POOL_CONSENT_REQUIRED — the recomputed due exceeds `authorisedMaxKobo`, so the higher charge needs fresh rider consent (brief §85)' }
+  /mobility/pools/{id}/withdraw:
+    post:
+      tags: [mobility-pooling]
+      summary: A commuter leaves the pool — releases excess commission
+      description: >
+        Allowed while OPEN **and** while CONFIRMED before the trip starts (D-7, a deliberate
+        divergence from the reference model, which refuses with INVALID_STATE). The releasing journal
+        entry is its own balanced movement with a unique reference per (pool, operation) — never a
+        reversed sign on the original debit (oracle-measured: hold 58000 → 55000 on withdrawal).
+        Revised fares for the remaining riders above their `authorisedMaxKobo` require fresh consent
+        before the higher charge is committed.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer, format: int64 }
+                reason: { type: string, description: 'Rider-visible choice recorded on the participant row (`left_at` + state WITHDRAWN)' }
+      responses:
+        '200': { description: '{ pool, quote, releasedKobo }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' }, releasedKobo: { $ref: '#/components/schemas/Money' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is not a member of this pool }
+        '409': { description: 'Trip already started / member not withdrawable (POOL_STATE_CONFLICT)' }
+  /mobility/pools/{id}/close:
+    post:
+      tags: [mobility-pooling]
+      summary: A stops new joins early — existing seats and holds are honoured
+      description: >
+        Flips OPEN → CONFIRMED with `close_reason='OWNER_CLOSED'` when seats remain, releasing the
+        unused reservation. Races the last-seat approval on the same advisory lock, so exactly one
+        of the two confirms (brief §117, §123).
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer, format: int64 }
+                close_reason: { type: string, enum: [OWNER_CLOSED, LAST_SEAT], description: 'Defaults to OWNER_CLOSED. `EXPIRED` and `ALL_DECLINED` are written by the expiry worker and the decline path, never by a caller.' }
+      responses:
+        '200': { description: '{ pool, quote }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is not A }
+        '409': { description: 'POOL_STALE_VERSION / pool already CONFIRMED or later' }
+  /driver/trips/{id}/pooling/participants/{participantId}/verify-pin:
+    post:
+      tags: [mobility-driver]
+      summary: Driver verifies one commuter's handover PIN
+      description: >
+        Per-participant PIN (D-8). Same response contract as the solo
+        `/driver/trips/{id}/verify-pin`, which is what an existing driver screen already speaks:
+        422 PIN_MISMATCH with `attempts_before_cooldown`, 429 after 5 wrong PINs (15-minute
+        cooldown, even the right PIN is refused), 423 after 15 (locked until support clears).
+        Attempts are recorded in `transport_pin_attempts` with `entity_type='trip_participant'`.
+        The PIN is never returned by any read endpoint, and the column holds no client grant
+        (ADR-PR858 lockdown, `trip_pool_participants`).
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { name: participantId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: { type: string, description: 'Same field the solo verify-pin binds (`VerifyPinRequest.Pin`, `handler.go:322-327`); never returned by any read endpoint' }
+      responses:
+        '200': { description: '{ verified: true, participant }', content: { application/json: { schema: { type: object, properties: { verified: { type: boolean }, participant: { $ref: '#/components/schemas/PoolParticipant' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is not the assigned driver }
+        '404': { description: 'Participant is not a member of this trip''s pool' }
+        '422': { description: 'PIN_MISMATCH — wrong PIN; body attempts_before_cooldown' }
+        '429': { description: 'PIN_LOCKED — 5 wrong PINs: cooldown (15 min), even the right PIN is refused; body retry_after_s' }
+        '423': { description: 'PIN_LOCKED — 15 wrong PINs: locked until support clears it' }
+  /driver/trips/{id}/accept-sharing:
+    post:
+      tags: [mobility-driver]
+      summary: Driver accepts sharing AND reserves the commission, in one operation
+      description: >
+        Money mutation by design: accepting without reserving is what the brief forbids (§65).
+        Re-checks eligibility defense-in-depth the way `DriverAccept` already re-checks the cash fee
+        (`dispatch.go:152-154`), then performs the conditional UPDATE + ledger hold in one tx.
+        Refusal leaves the solo trip intact (see decline-sharing).
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer, format: int64 }
+                seats_offered: { type: integer, minimum: 1, maximum: 60, description: 'Driver may accept sharing with fewer passenger seats than the vehicle could hold; this is the value frozen into `trip_pools.seats_total` (D-17), never `vehicles.capacity` read live.' }
+                max_detour_m: { type: integer, minimum: 0, maximum: 20000 }
+                max_detour_s: { type: integer, minimum: 0, maximum: 3600 }
+      responses:
+        '200': { description: '{ pool, eligibility, driverVisible: true }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, eligibility: { $ref: '#/components/schemas/PoolEligibility' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is not the assigned / offering driver }
+        '402': { description: 'POOL_COMMISSION_UNFUNDED — the atomic reservation at acceptance could not be funded from the driver''s wallet (cash rail). Solo trip stays intact, nothing reserved; retryable after a top-up' }
+        '409': { description: 'POOL_STATE_CONFLICT — trip moved on' }
+        '422': { description: 'POOL_ELIGIBILITY_UNKNOWN — wallet could not be read, so nothing was reserved (fails closed)' }
+  /driver/trips/{id}/decline-sharing:
+    post:
+      tags: [mobility-driver]
+      summary: Driver declines sharing — the solo trip and its original assignment stay intact
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, description: 'Recorded on the pool (`close_reason=ALL_DECLINED`) and surfaced as an admin Needs-attention row, not shown to riders verbatim' }
+      responses:
+        '200': { description: '{ pool: { state: CANCELLED, closeReason: ALL_DECLINED } }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is not the assigned driver }
+  /driver/pools/{id}:
+    get:
+      tags: [mobility-driver]
+      summary: Full manifest for the driver (every stop, share and hold)
+      parameters: [{ $ref: '#/components/parameters/IdParam' }]
+      responses:
+        '200': { description: '{ pool, quote, participants, eligibility }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' }, participants: { type: array, items: { $ref: '#/components/schemas/PoolParticipant' }, description: 'Every stop on the manifest, in pickup order' }, eligibility: { $ref: '#/components/schemas/PoolEligibility' } } } } } }
+        '401': { description: Not authenticated }
+        '403': { description: Caller is not the assigned driver }
+  /mobility/rides/{id}/pooling/share:
+    post:
+      tags: [mobility-pooling]
+      summary: Build a privacy-safe pool summary for a consented share link
+      description: >
+        Server owns the projection (brief §79): approximate areas, headcount, ETA delta and the
+        caller's own due — never exact addresses, contact details, another rider's identity, or a
+        PIN. Requires A's consent for the trip to be shareable at all.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: '{ text, areas, headcount, etaDeltaS }' }
+        '401': { description: Not authenticated }
+        '403': { description: 'POOL_CONSENT_REQUIRED — A has not consented to sharing this trip' }
+  /admin/transport/pools:
+    get:
+      tags: [mobility-admin]
+      summary: List pools with settlement state (admin)
+      parameters:
+        - { name: state, in: query, schema: { $ref: '#/components/schemas/PoolState' } }
+        - { name: tripId, in: query, schema: { type: string, format: uuid } }
+        - { name: exceptionOnly, in: query, schema: { type: boolean, description: 'Holds that do not reconcile against ledger_entries — the Needs-attention rows' } }
+        # Paging added 2026-12-21 (WP-F gap: the fragment declared none). Casing follows this
+        # block's own convention (camelCase query params), not the older snake_case params
+        # elsewhere in the file.
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, description: 'Opaque continuation token; echo back unchanged.', schema: { type: string, nullable: true } }
+      responses:
+        '200':
+          description: 'Pools with derived settlement state. An empty page is a valid answer, not an error.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pools:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/Pool' }
+                        - type: object
+                          properties:
+                            settlementSummary: { $ref: '#/components/schemas/PoolSettlementSummary' }
+                            exceptionCount: { type: integer, nullable: true, description: 'null ≠ 0' }
+                  nextCursor: { type: string, nullable: true, description: 'null when the last page has been returned' }
+        '403': { description: Missing mobility.pooling.view }
+  /admin/transport/pools/{id}:
+    get:
+      tags: [mobility-admin]
+      summary: One pool, its manifest and its ledger trail (admin)
+      parameters: [{ $ref: '#/components/parameters/IdParam' }]
+      responses:
+        '200':
+          description: >
+            PoolAdminDetail: { pool, quote, participants, invites, settlementSummary,
+            journalEntries, exceptions, exceptionCount }. Was a prose-only promise; now typed, and
+            `invites` is part of the answer (WP-F gap).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PoolAdminDetail' }
+        '403': { description: Missing mobility.pooling.view }
+        '404': { description: Pool not found }
+  /admin/transport/pools/{id}/void:
+    post:
+      tags: [mobility-admin]
+      summary: Void a pool and release its reservations — never deletes money history
+      description: >
+        Sets members to VOIDED, releases every outstanding hold with balanced reversal entries, and
+        records the actor + reason as an audit event. The `*_service` policies mean Postgres cannot
+        do this anonymously; the admin plane is the only writer.
+      parameters:
+        - { $ref: '#/components/parameters/IdParam' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500, description: 'Written verbatim into the audit event; a void with no reason is refused rather than defaulted' }
+      responses:
+        '200': { description: '{ pool, releasedKobo }' }
+        '403': { description: Missing mobility.pooling.manage }
+        '409': { description: 'Pool already SETTLED — a settled commission is refunded through the existing refund rail, not void' }
