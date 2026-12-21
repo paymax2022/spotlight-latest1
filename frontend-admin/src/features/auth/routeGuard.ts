@@ -193,6 +193,14 @@ const routePermissions: Array<{ prefix: string; permissions: string[] }> = [
   // permissions (see _ui MOBILITY_PERMS).
   { prefix: '/admin/mobility', permissions: ['mobility.view'] },
 
+  // Shared-rides pooling console (WP-F). Its own slug, seeded by
+  // 20273000000001_transport_pooling_rbac.sql: a mobility operator is NOT assumed to be
+  // allowed to read who shares a car with whom, so this prefix must not fall through to
+  // `/admin/mobility`'s entry (it is a different URL root) nor to the baseline.
+  // The void button needs mobility.pooling.manage — checked in the page and, decisively,
+  // by RequirePermission in Go.
+  { prefix: '/admin/transport', permissions: ['mobility.pooling.view'] },
+
   { prefix: '/admin/platform', permissions: ['platform.admin.manage'] },
 ];
 
