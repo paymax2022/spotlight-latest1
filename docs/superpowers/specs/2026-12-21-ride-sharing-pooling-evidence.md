@@ -121,7 +121,7 @@ verified" row is as misleading as a false green one.
    ever been made against a deployed pooling handler, so 403/409 semantics are proven by Go
    tests and the contract, not by a live call.
 5. **A staging or production apply of `202730*`.** STILL OPEN, and E16 shows even the local
-   booking is missing (13 of 775 migrations are unbooked locally, so that drift is repo-wide,
+   booking is missing (14 of 776 migrations are unbooked locally — re-measured 14:5xZ: `762` rows in `supabase_migrations.schema_migrations` against `776` files, and `version like '202730%'` still returns `none`, so the gap is repo-wide,
    not pooling-specific — recorded rather than "fixed", since repairing it writes to a shared
    dev database that peers' branches also read).
 6. ~~**Client-side behaviour.**~~ **PARTIALLY CLOSED** — `node_modules` is symlinked and
