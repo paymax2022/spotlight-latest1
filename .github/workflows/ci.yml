@@ -539,6 +539,29 @@ jobs:
       # checks and never updated.
       - name: Test the F2 token probe
         run: bash scripts/ci/test-f2-token-probe.sh
+      # THE HALF-RELEASE, TWICE OVER. Train 50666034675 (2026-12-20) lost staging AND production
+      # to one TCP timeout inside `migrate staging database`, and lost `smoke Development` to a
+      # 30 s probe of a page that answers 200 at ~99 s — whose report read `answered 200000`,
+      # because `curl -w '%{http_code}' … || echo 000` CONCATENATES when the body stalls after the
+      # status is printed. These two tests pin both fixes by executing them: the smoke probe
+      # against fixtures (a stalled 200 can never compare equal to 200; the frontend now polls
+      # like the backend; slow-but-live warns instead of halting; and a mutant re-introducing the
+      # old form still fabricates 200000, so the test can see its own bug), and the db-apply
+      # pre-flight EXTRACTED FROM _reusable-db-apply.yml and run against a stubbed `supabase` —
+      # not copied, so editing that run: block changes what this executes. No network.
+      - name: Test the post-deploy smoke probe
+        run: bash scripts/ci/test-railway-smoke.sh
+      - name: Test the db-apply connectivity pre-flight
+        run: bash scripts/ci/test-db-apply-preflight.sh
+      # The standing "build before you push" gate. It lives in .githooks/pre-push, which is
+      # OPT-IN per clone (`bash scripts/install-git-hooks.sh`), so a hook alone is an instruction
+      # only the machines that installed it obey. This step is what makes it repo policy: a push
+      # gate that silently stops scoping is worse than no gate — it prints a green table while
+      # building nothing — and two shapes did exactly that while the gate was written (a
+      # space-joined scope list, and a trailing `[ … ] && echo` that became the exit status).
+      # Stub-driven toolchain, so it costs seconds and needs no dependency graph.
+      - name: Test the push pre-flight gate
+        run: bash scripts/ci/test-push-preflight.sh
       # RN-PLANE-001: a store build bakes mobile-app/reactnative/.env.production,
       # which is gitignored and which eas.json cannot correct — the build scripts run
       # local Gradle, so the profile's env never applies. Found with that file naming

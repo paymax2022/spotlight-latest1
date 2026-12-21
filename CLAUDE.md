@@ -68,6 +68,36 @@ API source of truth: `contracts/openapi.yaml`.
 - Feature-flag every new module. No flag, no merge.
 - Conventional Commits. PRs < 400 lines where possible.
 
+### Before you push — the tree must build, locally, first
+- **Never push a commit you have not built.** `.githooks/pre-push` runs
+  `scripts/ci/push-preflight.sh`, which exports the pushed SHA into a throwaway worktree and
+  runs the same commands the CI lanes run, scoped to what the push touches: `go build ./...` +
+  `go vet ./...` for `backend/`, `npx tsc --noEmit` + `npm run build` for `frontend-web/`,
+  `npm run type-check && NODE_ENV=production npm run check:mock-flags` for `frontend-admin/`,
+  `npx tsc --noEmit -p tsconfig.json` for `mobile-app/`, plus the migration-version and
+  workflow-schema guards, and the `scripts/ci/test-<name>.sh` behaviour test belonging to any
+  changed script.
+- It builds the **commit**, not your working tree — `git push` uploads commits, so an
+  uncommitted local fix proves nothing about what GitHub checks. To iterate against the tree,
+  `PUSH_PREFLIGHT_LOCAL=1 bash scripts/ci/push-preflight.sh`; to skip only `next build`,
+  `PUSH_PREFLIGHT_QUICK=1`. Deliberate bypass: `SKIP_BUILD_GUARD=1 git push`.
+- Where a target cannot run, the gate says so instead of guessing: `next build` is a **named
+  skip** when `frontend-web/node_modules` is a symlink pointing out of the build tree (Turbopack
+  refuses to compile outside its filesystem root, so it fails identically for every commit —
+  common in `.worktrees/*` and in the gate's own clean export), and a missing tool or dependency
+  graph is a `SKIP` row with the command that installs it. Run `npm run build` in a checkout with
+  a real graph before pushing frontend work.
+- Its behaviour test is `scripts/ci/test-push-preflight.sh` (stubbed toolchain, seconds, no
+  graph needed), and the gate refuses to fan out behaviour tests at recursion depth > 0 so a
+  `scripts/ci/` push cannot make `test-push-preflight.sh` invoke itself through the hook.
+- Why local and not just CI: the release train is the only compile gate, and `migrate <env>`
+  sits at the head of it, so a red lane there can ship one environment and leave the next two
+  undeployed — which is exactly how train `50666034675` (2026-12-20) ended. The Go pair costs
+  ~45 s warm on a laptop (measured at `e85b3b258`, 2026-12-21) and cannot produce that state.
+- Hooks are opt-in per clone. Enable them once with `bash scripts/install-git-hooks.sh`
+  (sets `core.hooksPath=.githooks`); a repo without them installed has no build gate at all
+  until CI runs it.
+
 ## Stack & layout
 - **Frontend web:** `frontend-web/` — Next.js 14.2, TypeScript, Tailwind CSS, Supabase SSR;
   deploy targets are fragmented across cPanel Passenger (Node 20 + `frontend-web/server.js`),

@@ -159,11 +159,40 @@ jobs:
         if: steps.gate.outputs.apply == 'true'
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
 
-      # Informational, and `|| true` on purpose: a fresh project with no applied
-      # migrations makes this exit non-zero, and that is not a reason to stop.
-      - name: Show pending migrations (informational)
+      # Informational BEFORE: a fresh project with no applied migrations makes this exit
+      # non-zero, and that is not a reason to stop. It is now also the connectivity
+      # pre-flight, because it opens the same Postgres connection `db push` will use while
+      # writing nothing — so it is the safe thing to retry.
+      #
+      # Why: on 2026-12-20 train 50666034675 the only Postgres connect in the job was the
+      # write itself, and one TCP timeout halted the entire chain:
+      #   failed to connect to postgres: host=aws-1-eu-west-1.pooler.supabase.com
+      #   user=postgres.*** database=postgres: Connection timed out
+      # No SQL ran (the next step's own name is "Nothing applied"), yet the effect on main
+      # was indistinguishable from a rejected migration — staging and production both stayed
+      # undeployed while development shipped. A transient pooler blip should ride out; a
+      # permanent one should say "cannot reach the database" instead of reading like a defect.
+      - name: Show pending migrations (also the read-only connectivity pre-flight)
         if: steps.gate.outputs.apply == 'true'
-        run: supabase migration list --linked || true
+        env:
+          RETRY_ATTEMPTS: "6"
+          RETRY_BASE_DELAY_S: "5"
+          RETRY_NON_RETRYABLE: 'authentication failed|invalid API key|no such project|permission denied'
+        run: |
+          mask() { sed -E 's#(postgres(ql)?://)[^/@ ]*:[^/@ ]*@#\1[REDACTED]@#g'; }
+          out="$(mktemp)"
+          if scripts/ci/with-retry.sh supabase migration list --linked >"$out" 2>&1; then
+            mask <"$out"
+            echo "Database answered; safe to apply."
+            rm -f "$out"; exit 0
+          fi
+          mask <"$out"
+          if grep -qiE 'connection timed out|could not connect|connection refused|no route to host|timed out|EOF|i/o timeout' "$out"; then
+            echo "::error::$TARGET database is UNREACHABLE at the pooler — this is connectivity, not a rejected migration, and NO migration has been applied. Restore the database (or wait out the blip) and re-run this leg."
+            rm -f "$out"; exit 1
+          fi
+          echo "::warning::migration list failed for a non-connectivity reason (a project with no applied migrations yet does this). Proceeding to db push."
+          rm -f "$out"
 
       - name: Apply migrations (db push)
         if: steps.gate.outputs.apply == 'true' && inputs.dry_run == false
