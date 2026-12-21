@@ -109,6 +109,20 @@ current production commit in `expected_build_commit` (the job refuses to proceed
 edit the flag in the Railway dashboard: the workflow is the audited path and it never prints
 flag values other than the one you typed (`:37-41`).
 
+**No plane has `FEATURE_RIDE_POOLING_ENABLED` yet, and that is not a blocker — enabling is a
+create, not a flip.** The name is deliberately absent from `backend/.env.example` (measured
+2026-12-21: `grep -c FEATURE_RIDE_POOLING backend/.env.example` → `0`) and the Go default is false
+at `backend/internal/config/config.go:1196-1198`. The workflow's validator accepts any name
+matching `^FEATURE_[A-Z0-9_]+$` whose value is the literal `true` or `false`
+(`prod-module-flags.yml:117-122`); it does not cross-check `.env.example` or the module registry,
+and `railway variable set` upserts (`:152-162`). Two consequences to expect in the log: every write
+carries `--skip-deploys`, so the value reaches a process only at the restart the `redeploy` input
+performs (the file states the same rule at `:32`), and the readback step (`:171-174`) is the proof
+the variable was created rather than assumed. Adding it cannot turn the `prod-flag-parity` lane red:
+that guard compares only `frontend-web`'s `envFlag()` reads against
+`frontend-web/config/production-module-flags.env` (`scripts/ci/check-prod-flag-parity.sh:19-20`),
+and neither file mentions a pooling flag (`grep -n RIDE_POOLING` → no match in either).
+
 Adding a flag to `platform_modules.env_flag` requires the backend to read it **in the same
 PR**, or `backend/internal/modules/envflag_contract_test.go:1-11` fails (AUD-OPS-001).
 Pooling rides the existing `transport` registry row
