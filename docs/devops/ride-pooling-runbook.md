@@ -110,9 +110,12 @@ edit the flag in the Railway dashboard: the workflow is the audited path and it 
 flag values other than the one you typed (`:37-41`).
 
 **No plane has `FEATURE_RIDE_POOLING_ENABLED` yet, and that is not a blocker — enabling is a
-create, not a flip.** The name is deliberately absent from `backend/.env.example` (measured
-2026-12-21: `grep -c FEATURE_RIDE_POOLING backend/.env.example` → `0`) and the Go default is false
-at `backend/internal/config/config.go:1196-1198`. The workflow's validator accepts any name
+create, not a flip.** The name is absent from `backend/.env.example` (measured 2026-12-21:
+`grep -c FEATURE_RIDE_POOLING backend/.env.example` → `0`), which is this repo's norm rather than a
+pooling quirk: `backend/internal` reads **142** `FEATURE_*` names through `getEnvBool` and the
+template declares **62**, so **81** readable flags are undeclared — the three pooling names among
+them. Nothing enforces the template, so absence is safe only because the Go default is false at
+`backend/internal/config/config.go:1196-1198`. The workflow's validator accepts any name
 matching `^FEATURE_[A-Z0-9_]+$` whose value is the literal `true` or `false`
 (`prod-module-flags.yml:117-122`); it does not cross-check `.env.example` or the module registry,
 and `railway variable set` upserts (`:152-162`). Two consequences to expect in the log: every write
