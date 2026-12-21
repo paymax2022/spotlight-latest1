@@ -717,6 +717,19 @@ went `COMPLETED/SUCCESS` on head `5d19e538b`. So steps 1–3 of the gate are enf
 worktree simply because `.env.production` is git-ignored. The Playwright mobility spec likewise runs
 only where someone invokes it.
 
+The backend lane's own anti-skip guard is narrower than its name suggests, and this PR must not be
+read as if pooling were covered by it (ledger E58). Step 10, "Prove the live-DB suites actually ran",
+runs `go test ./tests/fx/... ./tests/marketplace/... ./internal/savings/... -v -run 'TestLiveDB_'`,
+so it certifies three packages and prints `live-DB canaries executed: 58 passed` — the same 58 that
+`main` prints, on a commit that touches none of them. What actually carries the pooling live-DB claim
+is the combination of: step 6 applying `20273000000001/2/3`, step 9's non-verbose
+`go test ./... -p 1 -count=1` going green with `TEST_DATABASE_URL` set in that job, the fact that the
+13 pooling test files contain only five `t.Skip` sites and exactly one of them is the empty-env check,
+and a local run against the same image that yields 1,219 PASS / 0 SKIP with the env set and 48 SKIP
+lines across 12 tests without it. Widening step 10 to `./internal/transport/... ./internal/handlers/...`
+would make the guard say what it claims — deliberately left out of this PR, since changing a shared
+gate belongs in the hygiene lane that owns it.
+
 ## 9. Rollout and rollback
 
 Backfill: none needed — absence of a `trip_pools` row *is* "solo", so every existing ride is solo by
