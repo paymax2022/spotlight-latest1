@@ -86,8 +86,13 @@ row, so a losing racer gets retryable `POOL_FULL` (409), distinct from `INVALID_
 **D-7 — Post-confirmation withdrawal is allowed (brief §86 over reference `INVALID_STATE`).**
 Measured: `leave_after_confirm → INVALID_STATE`. The prose is the product requirement; the .mjs is
 a sketch. Withdrawal while `CONFIRMED` and not yet `IN_TRIP`: removes the fare, releases excess
-commission, requires consent for revised fares before re-confirming. Dedicated test `T07w` pins the
-divergence so it is deliberate.
+commission, requires consent for revised fares before re-confirming. The withdrawal ladder is pinned
+by `TestGoldenWithdrawal` (`internal/transport/pooling/rejections_test.go`) against the fixture's
+`withdrawal` block (`after_accept 50000, after_B 55000, after_C 58000, after_C_leaves 55000,
+available 45000`), so the hold arithmetic is deliberate and tested. The consent half is NOT: no test
+refuses a re-confirm without consent. `driver_consented_at` is written by the single seat-freeze
+statement at `pool_driver_service.go:195-200`, and `pool_handler_test.go:189/211` only mount and call
+the consent route. Recorded as residual gap G-1 below rather than claimed as pinned.
 
 **D-8 — Per-participant PIN, under the ADR-PR858 lockdown.**
 Brief §69 requires pickup/drop-off verification *per passenger*; one trip-level PIN lets a driver
@@ -651,6 +656,11 @@ with their inputs and expected `primary` / per-joiner `base,bonus,due` / `shareS
 recorded in `ride-pooling-golden.json:sweep.checksum`. WP-A replays the rows (per-case equality, not an
 aggregate alone, because two wrong tie-breaks can cancel in a sum) and recomputes the aggregate.
 
+The "Concrete test" column was written before the implementation existed, so several identifiers in it
+are planning names. Every merged name below was taken from `grep -h '^func Test' <file>` and
+`grep -oE 't.Run\("[^"]+"' <file>` on this branch; the mapping from planning name to merged reality
+follows the table, and the three cases with no merged counterpart are named instead of approximated.
+
 | Brief ID | Concrete test | Where |
 |---|---|---|
 | — | `TestQuote_GoldenFixture` replays every `quotes[]`/`matrix[]` case incl. `primary+Σbase === solo`, `gross === primary+Σdue`, `net === gross-fee`, A bonus 0 | `internal/transport/pooling/quote_test.go` (pure, offline) |
@@ -670,11 +680,42 @@ aggregate alone, because two wrong tie-breaks can cancel in a sum) and recompute
 | Mobile | `poolingShare.test.ts` asserts shares equal server values and forbids client arithmetic; a guard test greps `app/mobility/**` for `/`, `*`, `reduce` over `*Kobo` outside `*.mock.ts` | `npm run test:mobility` |
 | Admin | Vitest over the same fixture for the pool review screen | `frontend-admin` |
 | Grant | `pinTables` (`internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:65`) watches both pooling tables — `trip_pool_participants` at `:135`, `trip_pool_invites` at `:163`, added with the feature commit `9af64ed9b` | live |
+### 8.1 Planned name -> merged reality (measured on this branch)
+
+| Planned in the table above | Merged identifier and file | Status |
+|---|---|---|
+| `TestQuote_RoundingChecksum` | `TestSweep_RoundingChecksum` and `TestChecksumRound_MatchesTheRecordedFold`, `internal/transport/pooling/sweep_test.go` — the constant `1488749885` occurs there | renamed, exists |
+| T01 `TestLiveDB_SoloLifecycleUnchanged` | no test of that name; the invariant rides on `TestPoolRoutesRefuseWhilePoolingIsOff` and `TestRidePoolingViewStaysMountedWhenOff` (`pool_handler_test.go:180`), `TestRidePoolingDiscoveryFlagIsIndependent` (`app/ride_pooling_routes_test.go`), `TestEligibilityMode_ShadowNeverRelaxesASoloChannel` (`pool_eligibility_test.go`), and the pre-existing transport suites untouched (whole-backend rc 0, ledger E48) | covered by other means |
+| T02 `TestLiveDB_EligibilityBoundary_*` (one kobo short / exact / top-up / unknown) | `TestCommissionRequirement_DeltaRule`, `TestDecideCommission_BalanceEqualityIsEnough` (the exact case), `TestDecideCommission_NegativeWalletFailsClosed`, `TestDecideCommission_FailsClosedOnUnknownBalance`, `TestDecideCommission_ReservedCoversTheCommission`, `TestPoolEligibility_FailClosedWithoutLedger`, all in `pool_eligibility_test.go` | renamed, exists |
+| T03 `TestLiveDB_ConcurrentAcceptances_SingleHoldWins` (two txs, one wallet) | no two-transaction race test. Nearest: `TestLiveDB_PoolCommissionHoldRail` subtests `cash rail holds, replays, releases and captures` (replay idempotence, not concurrency) and the one-statement seat freeze at `pool_driver_service.go:195-200` | **G-2 gap** |
+| T04 `TestPoolRejections` | `internal/transport/pooling/rejections_test.go`: `TestRejections_GoldenMapping`, `TestRejections_HarnessRefusals` with subtests `accept_by_wrong_actor`, `join_before_driver_agrees`, `self_join_and_duplicate`, `fifth_passenger_seats4`, `insufficient_commission_on_accept`, `depart_while_open_and_close_by_driver`, `leave_after_confirm`, `cancel_twice_is_idempotent` | renamed, exists |
+| T05 in `pooling_route_test.go` | `internal/transport/pooling/route_test.go`: `TestRoute_Geometry`, `TestRoute_GeometryRefusesTheQuoteToo`, `TestRoute_OffsetBoundary`, `TestRoute_CumulativeDetourBreach`, `TestRoute_StopOrder`, `TestRoute_AssessRouteRefusesBadManifest`, `TestRoute_JoinWindow` | file renamed, exists |
+| T06 `TestLiveDB_LastSeatVsEarlyClose` | split: pure `checkLastSeat` (`pooling/rejections_test.go:221-234`, `INVALID_STATE` note at `:595`) and live `TestPoolExpirySweep_LiveDB` / `TestPoolReceiptWrittenOnce_LiveDB` (`pool_sweep_live_db_test.go`) | renamed, exists |
+| T07 `TestGoldenPoolTrace` | `TestGoldenPoolTrace` in `internal/transport/pooling/rejections_test.go` | exists |
+| T07w `TestWithdrawAfterConfirmReleasesExcessAndRequiresConsent` | withdrawal half exists as `TestGoldenWithdrawal`; the consent-before-re-confirm requirement has no test (see D-7 / G-1) | **partly missing** |
+| T08 `TestLiveDB_FailedReservationLeavesStateConsistent` | `TestStrandedEscrowGuard_LiveDB`, `TestStrandedSweepKeepsGoingAndScopesByAge`, `TestPoolSettlementRefusesWithoutEscrow` (`pool_sweep_live_db_test.go`) | renamed, exists |
+| T09 `TestLiveDB_CashAndDigitalSettlement_OneCommissionDebitEach` | `TestLiveDB_PoolCommissionHoldRail` subtests `escrow rail moves nothing` and `capture books the hold to revenue once`; `TestPoolingLegsAreExactlyTheFixedLegs` (`internal/finance/settlement/pooling_split_test.go`) | renamed, exists |
+| T09b `TestLiveDB_SettlementNamespacesDisjoint`, incl. "the dispatch earnings query reports the pooled fare zero times" | `TestPoolLegReferencesStayOutOfTheTripNamespace` and `TestPoolLegsIdentity_OverReferenceSweep` (`pool_settlement_test.go`), `TestPoolLegs_NeverEnterTheSettlementsTable` (`pool_eligibility_test.go`). The SQL-level earnings-read assertion the row demanded was NOT written; the merged guard reads source instead — `pool_eligibility_test.go:317-340` fails if `dispatch.go` loses an eligibility tag or its `s.poolEligibility(` count moves off 2 | mechanism differs, recorded |
+| T10 `TestFlagOffMidFlight` + WS reconnect dedupe | flag-off: `TestPoolRoutesRefuseWhilePoolingIsOff`, `TestPoolEligibility_PoolChannelRefusesWhileFeatureOff`, `TestAdminUserModulesRoute_AbsentWhenPoolNil`. **No reconnect-dedupe test exists** — the logic lives untested in `useTripRealtime.ts` / `useTripTracking.ts` | **G-3 gap** |
+| Mobile `poolingShare.test.ts` | `poolingShares.test.ts` (plural) plus `poolingNoClientMath.test.ts` as the client-arithmetic guard | typo corrected |
+| Admin "Vitest over the same fixture for the pool review screen" | five specs exist and their local state is now measured per file: `poolMath.golden.test.ts` + `poolingAdminService.test.ts` + `poolingAdmin.drift.test.ts` = 24 tests green, `app/api/admin-proxy/poolingFlag.test.ts` = 5 tests green (`/tmp/ride/admin-5files.log`, 12 passed across the two files that could start), and `app/admin/transport/pools/VoidPoolDialog.test.tsx` **cannot run on this machine at all** — vitest reports `Failed to start forks worker`, the jsdom 31 -> undici 8.12.3 floor that needs Node >= 22.19 against this box's v22.14.0. And **no CI lane executes any of the five** until open PR #1298 (ledger E50) | exists, unenforced, one spec unverifiable here |
+| Grant `pinTables` | `pinTables` at `internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:65`, watching `trip_pool_participants` at `:135` and `trip_pool_invites` at `:163` | exists |
+
+Three gaps therefore survive on this branch and are stated rather than smoothed: **G-1** consent-gated
+re-confirm is untested, **G-2** there is no two-transaction concurrent-acceptance test, **G-3** the
+mobile WS reconnect dedupe is untested. None of them is user-visible while `FEATURE_RIDE_POOLING_ENABLED`
+is off, and all three belong to whoever turns it on.
+
 
 Minimum honest mobile gate: `typecheck` + `test:mobility` + `test:modules` + `check:env-mocks`, then
 `CI=1 npx playwright test tests/e2e/modules/mobility.spec.ts` (the `CI=1` prevents attaching to a
-sibling worktree's Metro — 04-mobile §8.4). Note steps 2–4 are not in CI, so a green badge proves
-nothing about them.
+sibling worktree's Metro — 04-mobile §8.4). What CI actually runs today, from
+`grep -n typecheck-command .github/workflows/ci.yml`: `npx tsc --noEmit -p tsconfig.json` at `:127`,
+`npm run test:modules` at `:144`, and — added in this PR — `npm run test:mobility` at `:216`, which
+went `COMPLETED/SUCCESS` on head `5d19e538b`. So steps 1–3 of the gate are enforced. Step 4 is not:
+`grep -rn "check:env-mocks" .github/workflows/` finds nothing, and locally that script exits 1 in a
+worktree simply because `.env.production` is git-ignored. The Playwright mobility spec likewise runs
+only where someone invokes it.
 
 ## 9. Rollout and rollback
 
