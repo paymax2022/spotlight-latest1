@@ -59,7 +59,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.target }}
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      # Not SUPABASE_ACCESS_TOKEN any more on purpose: staging moved to its own
+      # Supabase account on 2026-12-21, and one account's token answers 403 for
+      # the other's projects. The resolve step below picks per target and exports
+      # the value under the name the CLI reads. Unset staging secret => identical
+      # behaviour to before, so this lands safely.
+      SB_TOKEN_SHARED: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SB_TOKEN_STAGING: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
       SUPABASE_PROJECT_ID: ${{ inputs.target == 'production' && secrets.SUPABASE_PROJECT_ID || secrets.SUPABASE_STAGING_PROJECT_ID }}
       SUPABASE_DB_PASSWORD: ${{ inputs.target == 'production' && secrets.SUPABASE_DB_PASSWORD || secrets.SUPABASE_STAGING_DB_PASSWORD }}
       TARGET: ${{ inputs.target }}
@@ -77,6 +83,23 @@ jobs:
             staging|production) echo "target: $TARGET" ;;
             *) echo "::error::target must be staging or production, got '$TARGET'"; exit 1 ;;
           esac
+
+      # Which Supabase account is allowed to `supabase link` this project.
+      # Production always uses the shared token. Staging prefers its own and
+      # falls back to the shared one, so this is inert until
+      # SUPABASE_STAGING_ACCESS_TOKEN is created.
+      - name: Resolve the Management API token for this target
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = staging ] && [ -n "${SB_TOKEN_STAGING:-}" ]; then
+            access="$SB_TOKEN_STAGING"; src="SUPABASE_STAGING_ACCESS_TOKEN"
+          else
+            access="${SB_TOKEN_SHARED:-}"; src="SUPABASE_ACCESS_TOKEN"
+          fi
+          [ -n "$access" ] || { echo "::error::$src resolved empty for target=$TARGET - no token to link with"; exit 1; }
+          printf 'SUPABASE_ACCESS_TOKEN=%s\n' "$access" >> "$GITHUB_ENV"
+          unset access
+          echo "  token source for $TARGET: $src (len check only, value never printed)"
 
       # DECIDES, rather than gating the job on `if:`. A SKIPPED `needs:`
       # dependency makes GitHub skip every job downstream of it, so an

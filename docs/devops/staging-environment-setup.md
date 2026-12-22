@@ -1,5 +1,204 @@
 # Staging environment — setup runbook
 
+## 2026-12-21 — staging was cut over to a brand-new Supabase project
+
+The project this page used to call staging (`wnicsubiznmishkmunsv`, `spotlight-staging`) is
+**dead**: its database stopped answering, so the staging backend reported
+`{"db":"down"}` at `/readyz` and every money-path gate that pings the DB held. It
+was replaced rather than repaired. Staging now lives in a project under a
+**separate Supabase account**, and that account's Management API token cannot see
+the retired project — the two are unrelated tenants, which is why CI now selects
+its token per target (below) instead of relying on one shared account token.
+
+| | staging now | retired |
+|---|---|---|
+| ref | `whstexijbuwqzweumvix` | `wnicsubiznmishkmunsv` |
+| project name | `spotlight` | `spotlight-staging` |
+| account / org | new account, org `ksbjqfxnovukyvbnaajy` | `spotlight`, org `wqawduvaaclevmuhgzhy` |
+| region | eu-west-1 (Ireland) | eu-west-1 (Ireland) |
+| session pooler | `aws-0-eu-west-1.pooler.supabase.com:5432` | `aws-1-eu-west-1.pooler.supabase.com:5432` |
+| database | empty, then the full local chain applied | unreachable |
+| state | `ACTIVE_HEALTHY`, created 2026-12-21 | left in place, **not deleted** |
+
+Two platform properties cost hours here and are worth writing down once.
+
+**A pooler hostname is per-project data, not a constant.** The `aws-<n>-<region>`
+prefix names a *cluster*, so production's `aws-0-eu-north-1…`, the retired
+project's `aws-1-eu-west-1…` and the new `aws-0-eu-west-1…` are three different
+hosts. A lane that hardcodes one silently points at another tenant:
+`ops-db-url-repair.yml` carried the **production** cluster for *both*
+environments, so its staging pooler probe could only ever fail and fall through to
+the unpooled direct host. Staging's host now comes from
+`vars.SUPABASE_STAGING_POOLER_HOST` and a missing or non-`*.pooler.supabase.com`
+value fails closed; production's is still the inline `aws-0-eu-north-1…` literal,
+so the two environments are deliberately asymmetric until a third project needs
+the same treatment. DDL also needs **session** mode
+on :5432 — the transaction pooler on :6543 rejects the `CREATE TYPE`-style
+statements the chain contains.
+
+**The 401s were not the credential.** A fresh project issues both the legacy
+`eyJ…` anon/service keys and the newer `sb_publishable_…` / `sb_secret_…` pair.
+`GET /rest/v1/` (the PostgREST OpenAPI root) answers **401 to an anon key by
+design**; the same key on a table route answers 200 or a Postgres error code.
+Only `42501` means “authenticated, not granted”, and that is a GRANT problem in
+the migration chain, not a key problem.
+
+And a `42501` is not automatically a *fault*. This chain ships deliberate
+PostgREST lockdowns — `20260703225152_rls_backend_only_lockdown.sql` plus waves
+2-4 — which `REVOKE ALL … FROM anon` on member-data tables because only the Go
+backend (owner `postgres`, RLS-bypassing) and the Next.js service-role client read
+them. Measured on the new database with the anon key: `profiles` → **401 / 42501
+with the hint `GRANT SELECT ON public.profiles TO anon;`**, while `service_role` on
+the same table → **200**. That is the hardening succeeding, and it was already true
+of production. So the repoint preflight probes **two** tables and reads them
+oppositely: the biller catalogue must be anon-readable (wave 4 leaves it open on
+purpose, "mobile still reads it directly with the anon key"), and a member-data
+table must *not* be. A single 401 answer proves nothing either way.
+
+### What changed in the repo for the cutover
+
+`.github/workflows/ops-staging-supabase-repoint.yml` is the new lane. It writes the
+staging values into the three Railway staging services **from repository secrets
+only**, because GitHub discloses `workflow_dispatch` inputs to anyone who can read
+the run — fine for a feature flag, unacceptable for a service-role key. No
+credential on this list is ever accepted as an input, every written value is
+`::add-mask::`ed, and the result is verified by digest through
+`railway variable list --json` (never `--kv`, which printed `ADMIN_API_KEY` in the
+clear on run 32545670584).
+
+- secrets, repository level: `SUPABASE_STAGING_PROJECT_ID`,
+  `SUPABASE_STAGING_DB_PASSWORD`, `SUPABASE_STAGING_ANON_KEY`,
+  `SUPABASE_STAGING_SERVICE_ROLE_KEY`, `SUPABASE_STAGING_ACCESS_TOKEN`
+- variables: `SUPABASE_STAGING_URL`, `SUPABASE_STAGING_POOLER_HOST`
+- `_reusable-db-apply.yml` and `ops-db-rotate.yml` prefer the staging token when
+  `target=staging` and fall back to `SUPABASE_ACCESS_TOKEN`, so the existing lanes
+  keep working untouched.
+- `ops-db-push-scoped.yml` refused a run when the ref equalled the old staging
+  literal; after the rename that comparison was dead code, so it now compares
+  against `secrets.SUPABASE_STAGING_PROJECT_ID` and fails closed when unset.
+- mobile: the `eas.json` staging profile (URL + publishable key), the
+  `serverProfileApply` unit assertion, `scripts/ci/check-rn-env-plane.mjs`, and the
+  e2e seed storage key in `tests/e2e/helpers/auth.ts`.
+- `.gitleaks.toml` and `trivy-secret.yaml` keep the retired key’s exemptions: the
+  security lane runs `gitleaks detect --source . --log-opts="HEAD"`, which walks
+  the whole ancestry, so deleting them would red the lane on history rather than
+  on HEAD.
+
+### How the repoint was actually run, and why not through the lane
+
+A workflow file that exists only on a non-default branch **cannot be dispatched**.
+`gh workflow run ops-staging-supabase-repoint.yml --ref feat/staging-supabase-cutover`
+returns `HTTP 404: workflow not found on the default branch`, and the file has no
+entry in `/actions/workflows` at all until it lands on `main` — so there is not even
+a numeric workflow id to dispatch by. The lane is therefore written for the *next*
+cutover; this one was executed by the operator against the same three services with
+the local Railway CLI, from values read out of `~/.config/spotlight` (0600), with
+each key passed on stdin rather than in argv, and the same digest read-back. Every
+value below is a sha256 prefix, never a credential:
+
+| key | before (all three services) | after |
+|---|---|---|
+| project host | `wnicsubiznmishkmunsv.supabase.co` | `whstexijbuwqzweumvix.supabase.co` |
+| publishable key | `sha=bfd12ce653eb` | `sha=43d20cc87020` |
+| secret key | `sha=bf05303792c8` | `sha=98ef22c08d78` |
+| `DATABASE_URL` host | `aws-1-eu-west-1.pooler.supabase.com:5432/postgres` (no `sslmode`) | `aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require` |
+
+Twelve variables, `--skip-deploys` on every write, then one `railway redeploy` on
+`backend` (deployment `2026-12-22T00:23:17Z`). `/readyz` on
+`backend-staging-new.up.railway.app` went from `503 {"db":"down","redis":"up"}` to
+`200 {"db":"up","redis":"up"}` — measured 00:26:03Z. The two frontends cannot be
+fixed by a redeploy, because `NEXT_PUBLIC_*` is compiled in, so both were rebuilt
+from `main`'s tip `0492c6352` through `ops-railway-upload.yml` (runs
+`50934863157`, `50934869318`; deployments `00:26:11Z` / `00:26:14Z`, both SUCCESS).
+
+The same run also proved this PR's token selection is load-bearing rather than
+cosmetic. A `db-migrate.yml` dry-run dispatched from the in-flight ride branch
+(run `50934939438`) reached `Link project` and died with **“Your account does not
+have the necessary privileges to access this endpoint”** — that branch still carries
+`main`’s behaviour of linking staging with the production account’s
+`SUPABASE_ACCESS_TOKEN`, which cannot see a project in another account. The
+identical check run locally with `SUPABASE_STAGING_ACCESS_TOKEN` finished the link
+and listed **778** migration rows with **0 pending in either direction**, the four
+`20273000000000…03` ride-pooling versions included. Until this PR lands, every
+staging migration leg dispatched from a branch is expected to red at that step, and
+the answer has to come from `migration list --linked` on a machine that holds the
+staging token.
+
+### What “staging is healthy” was measured against
+
+`/readyz` returning `db: up` only proves the pool opened a connection. Four checks
+carried it to the plane that actually serves users, all run against
+`backend-staging-new.up.railway.app` at 00:45–00:47Z on 2026-12-22:
+
+| check | result | what it proves |
+|---|---|---|
+| `GET /api/arena/competitions` (no auth) | `200 {"competitions":[]}` | a real `pgxpool` SELECT ran on the new database |
+| `GET /api/finance/placement/landing` (no auth) | `200`, 651 bytes of campaign rows | the migration **seeds** landed, not just the tables |
+| create a user with the secret key (`email_confirm: true`), sign in with a password | `200`, JWT `iss=https://whstexijbuwqzweumvix.supabase.co/auth/v1`, `aud=authenticated` | GoTrue on the new project is the issuer the backend must trust |
+| `GET /api/finance/modules/access` and `/api/finance/kyc/me` with that JWT | both `200` (`kyc_tier: 0`, a `user_id`) | the backend fetched JWKS from the new host and accepted its signature; `kyc/me` reading a row also means the profile trigger from the migrations fired |
+| same routes with no `Authorization` header, and with a forged token | both `401`, never `500` | the auth middleware still fails closed after the host change |
+
+The throwaway account (`qa-cutover-…@spotlight.test`) was deleted in the same script
+and read back as `404`, so the verification leaves no residue. What these checks do
+**not** cover: a browser-driven sign-in on `frontend-web`/`frontend-admin`. Those
+screens compile `NEXT_PUBLIC_*` into the bundle and then call exactly the API plane
+proven above; the deployed bundles were rebuilt from `0492c6352` (runs `50934863157`,
+`50934869318`), and neither served HTML nor its app chunks contain the retired host.
+
+### Two leftovers this cutover found and deliberately did not touch
+
+**Production carries three retired-staging aliases, and they are inert.** Reading
+`railway variable list --json` for `production/backend` shows `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` on the production ref, but
+`SUPABASE_JWKS_URL`, `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` still name
+`wnicsubiznmishkmunsv`. No deployed code reads those three: `config.go:1000` binds
+only `SUPABASE_SERVICE_ROLE_KEY`, and the JWT path derives the key set from
+`SUPABASE_URL` — `router.go:749` (“`SUPABASE_URL` (for JWKS)”) and
+`jwt_local.go:49` (“It derives the JWKS…”, path built at `:31`). The only
+`SUPABASE_JWKS_URL` readers in the tree live under
+`mobile-app/reactnative/backend/`, which is a vendored copy of an older Go service,
+not the thing Railway builds. So they are confusing, not dangerous — clean them when
+production env vars are next touched, and do not “fix” them by pointing production at
+a staging key set.
+
+**The `development` environment still aims at the dead project.**
+`development/backend` holds `SUPABASE_URL=https://wnicsubiznmishkmunsv.supabase.co`
+and a `postgresql://…@aws-1-eu-west-1…` DSN, i.e. the retired project and its
+pooler cluster. That was already broken by the outage rather than by this cutover, and
+re-pointing `development` is outside the scope of the staging order, so it is recorded
+here instead of changed. Three variables and one redeploy fixes it, with the same
+digest check.
+
+### What the local machine actually points at
+
+Checked rather than assumed, because the obvious guess was wrong. `backend/.env`,
+`frontend-web/.env.local` and `frontend-admin/.env.local` all target the **local**
+`supabase start` stack (`127.0.0.1:54321`, direct Postgres on `:54322`) — there was
+nothing to re-point there, and the root `.env` this page used to describe no longer
+exists on disk. The only local file that named the retired project was
+`mobile-app/reactnative/.env`, whose eight Supabase lines (URL, JWKS URL,
+`DATABASE_URL`, anon/publishable, service-role/secret) were replaced 2026-12-21, with
+the previous file kept as `.env.bak-20261221` at 0600. The new `DATABASE_URL` was
+proved by connecting with it (`current_user = postgres`), not by reading it back, and
+`supabase link --project-ref whstexijbuwqzweumvix` refreshed the CLI's
+`supabase/.temp` link state so `migration list --linked` answers.
+
+Two habits this exposed. That `.env` held a plaintext staging database password, and
+a value copied into a shell transcript cannot be un-shown: replace it and change
+anything that reused it. And `NEXT_PUBLIC_*` is compiled into the client bundle, so a
+frontend re-point reaches the browser only through a rebuild
+(`ops-railway-upload.yml`) — `railway redeploy` reuses the artefact and looks
+successful while serving the old host.
+
+Everything below this section is kept as written: it records what was true in
+August and November and how each claim was measured. Dated evidence records
+elsewhere — `docs/e2e/results/*`, `docs/audit/*`, `docs/superpowers/plans/*`,
+[`production-migration-ledger.md`](production-migration-ledger.md),
+`REGISTRATION_SYSTEM_TEST_RESULTS.md` — are deliberately **not** rewritten, so the
+retired ref still appears in them and that is correct.
+
+---
+
 ## Decided topology
 
 The Supabase org `spotlight` (`wqawduvaaclevmuhgzhy`) is on the **free** plan,
@@ -9,7 +208,8 @@ two slots now map cleanly onto the two environments:
 
 | Role | Project | Ref | Region | Migrations applied |
 |---|---|---|---|---|
-| **Staging** | `spotlight-staging` | `wnicsubiznmishkmunsv` | eu-west-1 (Ireland) | 420 |
+| **Staging** | `spotlight` *(new account)* | `whstexijbuwqzweumvix` | eu-west-1 (Ireland) | 776 *(772 on `main` + 4 in-flight ride-pooling)* |
+| Staging *retired 2026-12-21* | `spotlight-staging` | `wnicsubiznmishkmunsv` | eu-west-1 (Ireland) | dead |
 | **Production** | `spotlight-prod` | `nmseefdlliejmdbxytej` | eu-north-1 (Stockholm) | 418 |
 
 Local `supabase/migrations/` holds **429** files, so staging is 9 behind and
@@ -33,7 +233,8 @@ doing this again.
 
 ### Consequence to be aware of
 
-The root `.env` points at `wnicsubiznmishkmunsv`, which is now **staging**. That
+The root `.env` pointed at `wnicsubiznmishkmunsv`, which was **staging** until the
+2026-12-21 cutover above. That
 is the intended outcome of this choice — local development and staging share one
 database. There is no longer a separate dev database; treat staging data as
 shared and disposable. (That `.env` also still carries a reference to the retired
@@ -173,7 +374,8 @@ verified** — only their existence.
 
 Settings → Environments → New environment → `staging`, then add:
 
-- `SUPABASE_STAGING_PROJECT_ID` = `wnicsubiznmishkmunsv`
+- `SUPABASE_STAGING_PROJECT_ID` = `whstexijbuwqzweumvix` (re-pointed 2026-12-21; this
+  bullet named the retired `wnicsubiznmishkmunsv` before the cutover)
 - `SUPABASE_STAGING_DB_PASSWORD` = the `spotlight-staging` database password
 - `SUPABASE_ACCESS_TOKEN` = the account token (same value as production; it is
   an account token, not per-project)

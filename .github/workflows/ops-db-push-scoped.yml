@@ -60,6 +60,8 @@ jobs:
       ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
       DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # Read only to be able to prove this lane is not pointed at staging.
+      STAGING_PROJECT_ID: ${{ secrets.SUPABASE_STAGING_PROJECT_ID }}
       VERSIONS: ${{ inputs.versions }}
       CONFIRM: ${{ inputs.confirm }}
       INPUT_MODE: ${{ inputs.mode }}
@@ -104,7 +106,14 @@ jobs:
           : "${DB_PASSWORD:?missing repo secret SUPABASE_DB_PASSWORD}"
           # A no-review lane must not be pointable at the wrong project by a
           # copy-pasted secret — that is how "staging" ends up meaning production.
-          if [ "$PROJECT_ID" = "wnicsubiznmishkmunsv" ]; then
+          # Compared against the staging secret, not a remembered literal: the
+          # staging ref changed on 2026-12-21, and a hardcoded old ref turns this
+          # guard into dead code that passes for ANY wrong project.
+          if [ -z "${STAGING_PROJECT_ID:-}" ]; then
+            echo "::error::SUPABASE_STAGING_PROJECT_ID is unset - cannot prove this lane is production-only"
+            exit 1
+          fi
+          if [ "$PROJECT_ID" = "$STAGING_PROJECT_ID" ]; then
             echo "::error::SUPABASE_PROJECT_ID is the staging project ref; this lane is production-only."
             exit 1
           fi

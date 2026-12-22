@@ -1,0 +1,369 @@
+name: Ops - repoint staging at its Supabase project
+
+# One-purpose lane: move the three staging services (backend, frontend-web,
+# frontend-admin) onto a different Supabase project, atomically per service,
+# using ONLY repo secrets and repo variables as the source of truth.
+#
+# WHY THIS EXISTS (2026-12-21): the staging project wnic... stopped serving its
+# database, and the replacement project is a different ref with a new pooler
+# host, new API keys and a new DB password. Every existing lane that writes
+# Railway variables (ops-railway-vars.yml) takes its values from a
+# workflow_dispatch input, and GitHub DISCLOSES dispatch inputs to anyone who
+# can read the run. That is fine for a feature flag and unacceptable for a
+# service-role key, so this lane reads from secrets instead and never accepts a
+# value as an input.
+#
+# SECRET DISCIPLINE (same doctrine as ops-railway-vars.yml / sync-env-secrets.yml):
+# - Values move from the runner environment into `railway variable set --stdin`.
+#   They never appear in argv, in `set -x`, or in a step input.
+# - Every value is ::add-mask::ed before use so an echoed CLI error cannot print it.
+# - Verification prints presence, LENGTH and a sha256 prefix only. `railway
+#   variable list --json` only -- never `--kv`, which prints raw values.
+# - The lane refuses outright if any value it is about to write mentions the
+#   production project ref, and if the staging ref equals the production ref.
+#
+# WHAT IT DOES NOT DO: it does not rebuild the frontends. NEXT_PUBLIC_* are
+# compiled into the client bundle, so `railway redeploy` alone cannot refresh
+# them -- dispatch ops-railway-upload.yml for frontend-web and frontend-admin
+# after this lane is green (that lane owns the upload + build guards).
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type REPOINT to confirm (writes 3 services, then redeploys)'
+        required: true
+        type: string
+      restart:
+        description: 'Redeploy each service after writing its variables'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-staging-supabase-repoint
+  cancel-in-progress: false
+
+jobs:
+  repoint:
+    name: repoint the three staging services
+    if: ${{ inputs.confirm == 'REPOINT' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      PROJECT: e7dca861-3667-4d9a-8090-6d2f4d179ec2
+      ENVIRONMENT: staging
+      SERVICE: ''
+    steps:
+      - uses: actions/checkout@v4
+
+      # ------------------------------------------------------------------
+      # 1. Resolve + cross-check. Everything downstream reads these outputs.
+      #    This step is the only place a secret is touched, and it prints
+      #    lengths and digests, never content.
+      # ------------------------------------------------------------------
+      - name: Preflight - resolve secrets, prove they describe ONE project
+        env:
+          TOK_STAGING: ${{ secrets.RAILWAY_TOKEN_STAGING }}
+          STG_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_ID }}
+          PROD_REF: ${{ secrets.SUPABASE_PROJECT_ID }}
+          STG_PW: ${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}
+          STG_ANON: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          STG_SECRET: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+          STG_URL: ${{ vars.SUPABASE_STAGING_URL }}
+          STG_POOLER: ${{ vars.SUPABASE_STAGING_POOLER_HOST }}
+          # Informational only: does the token the migration lanes use (which is
+          # the PRODUCTION account's token) even have visibility of the staging
+          # project? A 403 here does not fail this lane -- it tells us whether
+          # db-migrate / ops-db-rotate need SUPABASE_STAGING_ACCESS_TOKEN.
+          SB_ACCESS: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          shape() { # name value -> "name len=N sha=XXXXXXXX"
+            printf '  %-34s len=%-4s sha=%s\n' "$1" "${#2}" "$(printf '%s' "$2" | sha256sum | cut -c1-8)"
+          }
+          fail() { echo "::error::$1"; exit 1; }
+
+          for pair in "RAILWAY_TOKEN_STAGING:$TOK_STAGING" \
+                      "SUPABASE_STAGING_PROJECT_ID:$STG_REF" \
+                      "SUPABASE_PROJECT_ID:$PROD_REF" \
+                      "SUPABASE_STAGING_DB_PASSWORD:$STG_PW" \
+                      "SUPABASE_STAGING_ANON_KEY:$STG_ANON" \
+                      "SUPABASE_STAGING_SERVICE_ROLE_KEY:$STG_SECRET"; do
+            n="${pair%%:*}"; v="${pair#*:}"
+            [ -n "$v" ] || fail "missing repo secret $n - refusing to write a blank over a working value"
+          done
+          for pair in "SUPABASE_STAGING_URL:$STG_URL" "SUPABASE_STAGING_POOLER_HOST:$STG_POOLER"; do
+            n="${pair%%:*}"; v="${pair#*:}"
+            [ -n "$v" ] || fail "missing repo variable $n - refusing to compose a DSN without it"
+          done
+
+          echo "=== resolved (lengths + digests, never content) ==="
+          shape SUPABASE_STAGING_PROJECT_ID "$STG_REF"
+          shape SUPABASE_PROJECT_ID "$PROD_REF"
+          shape SUPABASE_STAGING_DB_PASSWORD "$STG_PW"
+          shape SUPABASE_STAGING_ANON_KEY "$STG_ANON"
+          shape SUPABASE_STAGING_SERVICE_ROLE_KEY "$STG_SECRET"
+          echo "  SUPABASE_STAGING_URL               $STG_URL"
+          echo "  SUPABASE_STAGING_POOLER_HOST       $STG_POOLER"
+
+          # --- the guard that matters: this lane must never touch production ---
+          [ "$STG_REF" != "$PROD_REF" ] || fail "staging ref equals production ref"
+          case "$STG_REF$STG_URL$STG_ANON$STG_SECRET$STG_POOLER" in
+            *"$PROD_REF"*) fail "a staging value embeds the production project ref - wrong secret?" ;;
+          esac
+          printf '%s' "$STG_PW" | grep -qE '^[A-Za-z0-9]{32,128}$' \
+            || fail "SUPABASE_STAGING_DB_PASSWORD is not 32-128 letters+digits (ops-db-rotate's own rule)"
+          case "$STG_URL" in
+            "https://$STG_REF.supabase.co") ;;
+            *) fail "SUPABASE_STAGING_URL host does not match SUPABASE_STAGING_PROJECT_ID" ;;
+          esac
+          case "$STG_POOLER" in
+            *".pooler.supabase.com") ;;
+            *) fail "SUPABASE_STAGING_POOLER_HOST is not a pooler hostname" ;;
+          esac
+          # A transaction pooler (:6543 semantics) hands DDL different backends
+          # between statements; the DSN below is :5432 session mode, which is
+          # what the backend and every migrate lane require.
+          printf 'DATABASE_URL=postgres://postgres.%s:%s@%s:5432/postgres?sslmode=require\n' \
+            "$STG_REF" "$(RAW_PW="$STG_PW" python3 -c 'import urllib.parse,os;print(urllib.parse.quote(os.environ["RAW_PW"],safe=""))')" "$STG_POOLER" \
+            >> "$GITHUB_ENV"
+          printf 'SUPABASE_URL=%s\n' "$STG_URL" >> "$GITHUB_ENV"
+          printf 'JWKS_URL=%s/auth/v1/.well-known/jwks.json\n' "$STG_URL" >> "$GITHUB_ENV"
+          printf 'RAILWAY_TOKEN=%s\n' "$TOK_STAGING" >> "$GITHUB_ENV"
+          printf 'STG_REF=%s\n' "$STG_REF" >> "$GITHUB_ENV"
+
+      # ------------------------------------------------------------------
+      # 2. Prove each candidate endpoint answers, and that the schema really
+      #    is on this database. Nothing is written until all four pass.
+      # ------------------------------------------------------------------
+      - name: Preflight - dial the database, the API host and the keys
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          STG_ANON: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          STG_SECRET: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+          SB_ACCESS: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$DATABASE_URL"
+          echo "=== 1. session pooler authenticates (DDL-capable) ==="
+          psql "$DATABASE_URL" -w -tAc "select 'ok ' || current_version()" 2>&1 \
+            | sed -E 's#postgres[^ ]*#<dsn-redacted>#g' | head -2
+          echo "=== 2. the migration chain is fully applied here ==="
+          local_count="$(ls supabase/migrations/*.sql 2>/dev/null | wc -l | tr -d ' ')"
+          remote_count="$(psql "$DATABASE_URL" -w -tAc 'select count(*) from supabase_migrations.schema_migrations' 2>/dev/null | tr -d ' ')"
+          tables="$(psql "$DATABASE_URL" -w -tAc "select count(*) from information_schema.tables where table_schema='public'" 2>/dev/null | tr -d ' ')"
+          echo "  migrations on this branch: $local_count | recorded in the DB: $remote_count | public tables: $tables"
+          [ "${remote_count:-0}" -ge 1 ] || { echo "::error::no migration history in the target database - the schema was never pushed"; exit 1; }
+          [ "${tables:-0}" -ge 20 ] || { echo "::error::target database has almost no tables ($tables) - refusing to point staging at it"; exit 1; }
+          if [ "$local_count" != "$remote_count" ]; then
+            echo "::warning::local ($local_count) and remote ($remote_count) migration counts differ - staging will run a partial schema"
+          fi
+          echo "=== 3. the API host answers, and the role grants are where the schema says they belong ==="
+          # /auth/v1/health needs no key and proves the hostname resolves to a live
+          # GoTrue for THIS project. /rest/v1/{table} is the only honest key probe:
+          # /rest/v1 (the OpenAPI root) answers 401 for anon keys by design, and a
+          # 42501 from a real table means the key authenticated but the anon role
+          # has no GRANT - a schema gap, not a credential gap.
+          #
+          # Two tables are probed because one answer is not a signal. The chain ships
+          # deliberate PostgREST lockdowns (20260703225152 plus waves 2-4) that REVOKE
+          # anon from member-data tables the Go backend and the service-role client own,
+          # and `profiles` is on that list. So anon being denied on `profiles` is the
+          # hardening WORKING, while a 200 there means the revokes never applied. The
+          # biller catalogue is the documented exception - wave 4 leaves it anon-readable
+          # because "mobile still reads it directly with the anon key" - so
+          # `utility_billers` is the table where anon MUST answer 200.
+          printf '%s' "$STG_ANON" > anon.h && chmod 600 anon.h
+          printf '%s' "$STG_SECRET" > secret.h && chmod 600 secret.h
+          printf '%s' "$STG_REF" > ref.h && chmod 600 ref.h
+          rest=$(curl -sS -m 25 -o /dev/null -w '%{http_code}' "$SUPABASE_URL/auth/v1/health" || echo 000)
+          echo "  auth/v1/health                     HTTP $rest"
+          [ "$rest" = "200" ] || { echo "::error::the staging Supabase URL is not serving auth - refusing to repoint"; exit 1; }
+          probe_key() { # table keyfile expectation
+            local table="$1" hf="$2" want="$3" cfg code http body
+            body="${RUNNER_TEMP:-/tmp}/probe-body.json"
+            cfg=$(mktemp); chmod 600 "$cfg"
+            {
+              echo 'silent'; echo 'max-time = 25'
+              printf 'url = "%s/rest/v1/%s?limit=1"\n' "$SUPABASE_URL" "$table"
+              printf 'header = "apikey: %s"\n' "$(cat "$hf")"
+              printf 'header = "Authorization: Bearer %s"\n' "$(cat "$hf")"
+            } > "$cfg"
+            # one request per probe: the code from -w, the JSON body to a file. The key
+            # travels only through the 0600 config, never through argv.
+            http=$(curl -K "$cfg" -o "$body" -w '%{http_code}' 2>/dev/null || echo 000)
+            rm -f "$cfg"
+            grep -qE '"(Invalid API key|Secret API key required|JWSError|JWT expired)' "$body" 2>/dev/null \
+              && { echo "::error::$hf was rejected as a key on $table - wrong project or retired key"; exit 1; }
+            code=$(node -e 'try{const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(d.code||""))}catch{process.stdout.write("")}' "$body")
+            printf '  rest/v1/%-16s via %-9s HTTP %s%s\n' "$table" "$hf" "$http" "${code:+ (postgres $code)}"
+            if [ "$hf" = "anon.h" ] && [ "$want" = "open" ] && [ "$code" = "42501" ]; then
+              echo "::error::$table denies anon - the anon grants are missing and the catalogue reads will fail"
+              exit 1
+            fi
+            if [ "$hf" = "anon.h" ] && [ "$want" = "locked" ] && [ "$http" = "200" ]; then
+              echo "::warning::$table is anon-readable - the PostgREST lockdown waves did not apply here"
+            fi
+            return 0
+          }
+          probe_key utility_billers anon.h open
+          probe_key utility_billers secret.h any
+          probe_key profiles anon.h locked
+          probe_key profiles secret.h any
+          echo "  grants recorded in the database:"
+          echo "    anon-role table grants:      $(psql "$DATABASE_URL" -w -tAc "select count(*) from information_schema.role_table_grants where grantee='anon'" 2>/dev/null | tr -d ' ')"
+          echo "    authenticated table grants:  $(psql "$DATABASE_URL" -w -tAc "select count(*) from information_schema.role_table_grants where grantee='authenticated'" 2>/dev/null | tr -d ' ')"
+          echo "  (a near-zero count means the chain's grants never applied. A large number of"
+          echo "   tables WITHOUT anon grants is correct: the lockdown waves revoke member-data"
+          echo "   tables on purpose because only the Go backend and the service-role client read them.)"
+          rm -f anon.h secret.h ref.h
+          echo "=== 4. is the staging project visible to the migration lane's token? ==="
+          # Non-fatal either way. 200 => the shared SUPABASE_ACCESS_TOKEN can link
+          # this ref, so db-migrate/ops-db-rotate work unchanged. 403 => it belongs
+          # to a different account and needs SUPABASE_STAGING_ACCESS_TOKEN.
+          if [ -n "$SB_ACCESS" ]; then
+            cfg="$(mktemp)"; chmod 600 "$cfg"
+            {
+              printf 'silent\nmax-time = 20\noutput = "/dev/null"\n'
+              printf 'url = "https://api.supabase.com/v1/projects/%s"\n' "$STG_REF"
+              printf 'header = "Authorization: Bearer %s"\n' "$SB_ACCESS"
+              printf 'write-out = "  GET /v1/projects/{staging} -> HTTP %%{http_code}\\n"\n'
+            } > "$cfg"
+            curl -K "$cfg" 2>&1 || echo "  management API probe failed (network?)"
+            rm -f "$cfg"
+            echo "  (200 = shared token is enough; 403 = add SUPABASE_STAGING_ACCESS_TOKEN)"
+          else
+            echo "  SUPABASE_ACCESS_TOKEN unset - migration lanes cannot reach any project"
+          fi
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli@5.40.1
+
+      # ------------------------------------------------------------------
+      # Per service: write (stdin) -> read back (--json, hash only) -> redeploy.
+      # ------------------------------------------------------------------
+      - name: Write backend variables
+        env:
+          SERVICE: backend
+          STG_ANON: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          STG_SECRET: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+          EXPECT_FILE: expect-backend.json
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$STG_ANON"; echo "::add-mask::$STG_SECRET"
+          write() { echo "::add-mask::$2"; printf '%s' "$2" | railway variable set "$1" --stdin \
+                      --service "$SERVICE" --environment "$ENVIRONMENT" --project "$PROJECT" --skip-deploys; echo "  wrote $1"; }
+          write DATABASE_URL              "$DATABASE_URL"
+          write SUPABASE_URL              "$SUPABASE_URL"
+          write SUPABASE_JWKS_URL         "$JWKS_URL"
+          write SUPABASE_SERVICE_ROLE_KEY "$STG_SECRET"
+          write SUPABASE_SECRET_KEY       "$STG_SECRET"
+          write SUPABASE_PUBLISHABLE_KEY  "$STG_ANON"
+          node -e '
+            const want = { DATABASE_URL: process.env.DATABASE_URL, SUPABASE_URL: process.env.SUPABASE_URL,
+              SUPABASE_JWKS_URL: process.env.JWKS_URL, SUPABASE_SERVICE_ROLE_KEY: process.env.STG_SECRET,
+              SUPABASE_SECRET_KEY: process.env.STG_SECRET, SUPABASE_PUBLISHABLE_KEY: process.env.STG_ANON };
+            const crypto = require("crypto");
+            const h = (s) => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 12);
+            require("fs").writeFileSync(process.env.EXPECT_FILE, JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, h(v)])), null, 1));
+          '
+          echo "  intended digests recorded"
+
+      - name: Write frontend-web variables
+        env:
+          SERVICE: frontend-web
+          STG_ANON: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          STG_SECRET: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+          EXPECT_FILE: expect-frontend-web.json
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$STG_ANON"; echo "::add-mask::$STG_SECRET"
+          write() { echo "::add-mask::$2"; printf '%s' "$2" | railway variable set "$1" --stdin \
+                      --service "$SERVICE" --environment "$ENVIRONMENT" --project "$PROJECT" --skip-deploys; echo "  wrote $1"; }
+          write NEXT_PUBLIC_SUPABASE_URL  "$SUPABASE_URL"
+          write NEXT_PUBLIC_SUPABASE_ANON_KEY "$STG_ANON"
+          write SUPABASE_SERVICE_ROLE_KEY "$STG_SECRET"
+          node -e '
+            const want = { NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL,
+              NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.STG_ANON, SUPABASE_SERVICE_ROLE_KEY: process.env.STG_SECRET };
+            const crypto = require("crypto");
+            const h = (s) => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 12);
+            require("fs").writeFileSync(process.env.EXPECT_FILE, JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, h(v)])), null, 1));
+          '
+          echo "  intended digests recorded"
+
+      - name: Write frontend-admin variables
+        env:
+          SERVICE: frontend-admin
+          STG_ANON: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          STG_SECRET: ${{ secrets.SUPABASE_STAGING_SERVICE_ROLE_KEY }}
+          EXPECT_FILE: expect-frontend-admin.json
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$STG_ANON"; echo "::add-mask::$STG_SECRET"
+          write() { echo "::add-mask::$2"; printf '%s' "$2" | railway variable set "$1" --stdin \
+                      --service "$SERVICE" --environment "$ENVIRONMENT" --project "$PROJECT" --skip-deploys; echo "  wrote $1"; }
+          write NEXT_PUBLIC_SUPABASE_URL  "$SUPABASE_URL"
+          write NEXT_PUBLIC_SUPABASE_ANON_KEY "$STG_ANON"
+          write SUPABASE_SERVICE_ROLE_KEY "$STG_SECRET"
+          node -e '
+            const want = { NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL,
+              NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.STG_ANON, SUPABASE_SERVICE_ROLE_KEY: process.env.STG_SECRET };
+            const crypto = require("crypto");
+            const h = (s) => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 12);
+            require("fs").writeFileSync(process.env.EXPECT_FILE, JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, h(v)])), null, 1));
+          '
+          echo "  intended digests recorded"
+
+      - name: Verify every key landed (names + digests only)
+        run: |
+          set -euo pipefail
+          rc=0
+          for svc in backend frontend-web frontend-admin; do
+            echo "--- $svc ---"
+            railway variable list --service "$svc" --environment "$ENVIRONMENT" \
+              --project "$PROJECT" --json > "got-$svc.json" 2>/dev/null || { echo "  ::error::could not read variables"; rc=1; continue; }
+            EXPECT="expect-$svc.json" GOT="got-$svc.json" node -e '
+              const fs = require("fs"), crypto = require("crypto");
+              let vars, want;
+              try { vars = JSON.parse(fs.readFileSync(process.env.GOT, "utf8")); }
+              catch { console.error("  unparseable variable list - refusing to print it (it holds every variable in the clear)"); process.exit(1); }
+              want = JSON.parse(fs.readFileSync(process.env.EXPECT, "utf8"));
+              const h = (s) => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 12);
+              let bad = 0;
+              for (const [k, digest] of Object.entries(want)) {
+                const v = vars[k];
+                if (v === undefined) { console.log("  MISSING " + k); bad++; continue; }
+                const got = h(v);
+                console.log("  " + (got === digest ? "OK   " : "DIFF ") + k + " len=" + String(v).length + " sha=" + got);
+                if (got !== digest) bad++;
+              }
+              process.exit(bad ? 1 : 0);
+            ' || rc=1
+          done
+          [ "$rc" = 0 ] || { echo "::error::at least one variable did not land with the intended digest"; exit 1; }
+          echo "  all three services hold the intended values"
+
+      - name: Redeploy backend (runtime variables)
+        if: ${{ inputs.restart }}
+        run: |
+          set -euo pipefail
+          railway redeploy --service backend --environment "$ENVIRONMENT" --project "$PROJECT" --yes
+          echo "  backend redeploy triggered"
+
+      - name: Redeploy frontends (NEXT_PUBLIC_* need ops-railway-upload.yml to rebuild)
+        if: ${{ inputs.restart }}
+        run: |
+          set -euo pipefail
+          for svc in frontend-web frontend-admin; do
+            railway redeploy --service "$svc" --environment "$ENVIRONMENT" --project "$PROJECT" --yes && echo "  $svc redeploy triggered"
+          done
+          echo
+          echo "::warning::NEXT_PUBLIC_SUPABASE_URL / _ANON_KEY are compiled into the client bundle."
+          echo "  If a frontend still talks to the old host after this redeploy, dispatch"
+          echo "  ops-railway-upload.yml for that service (it owns railway up + build guards)."

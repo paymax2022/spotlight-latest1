@@ -103,6 +103,10 @@ regexes = [
     '''^sb_secret_[A-Za-z0-9_-]+$''',     # local-dev Supabase service key (URL 127.0.0.1:54321 only; useless off-machine)
     '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduaWNzdWJpem5taXNoa211bnN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5OTc1OTYsImV4cCI6MjA5MDU3MzU5Nn0\.Mjyylv7IA_8PQ2gLo-hmxRNl2Csbm5wOmo5lStf1g5g$''',
     # spotlight-staging (wnicsubiznmishkmunsv) Supabase anon key — legacy JWT-format
+    # RETIRED 2026-12-21: that project is gone, and eas.json now carries the newer
+    # sb_publishable_ key for the replacement, which needs no exemption. The entry
+    # stays because `gitleaks detect --source . --log-opts="HEAD"` walks the whole
+    # ancestry, so deleting it would red the lane on the historical copy.
     # publishable key, role:anon, public by design (mobile-app/reactnative/eas.json
     # staging build profile). Gitleaks' generic "jwt" rule doesn't know about
     # Supabase's anon-key exemption the way it knows the newer sb_publishable_
