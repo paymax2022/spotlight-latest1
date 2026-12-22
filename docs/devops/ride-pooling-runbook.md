@@ -479,11 +479,17 @@ pool ticker is nil without it (`service.go:834-843`).
 
 ## 8. What this runbook does **not** cover
 
-1. **No restore, and no rehearsed recovery.** Staging Supabase
-   (`wnicsubiznmishkmunsv`) is down with an open incident, and migrations `202727/28/29` are
-   applied to no remote database (coordinator note §7); `202730*` is applied to no remote
-   either, and on the local dev database its objects exist **without a booked version** (§1).
-   Any pooling recovery procedure beyond "flag off, drain, reconcile" would be invented here.
+1. **No restore, and no rehearsed recovery.** The *object* state stopped being the gap on
+   2026-12-22: `202727/28/29` and all four `202730*` are booked on the new staging project
+   `whstexijbuwqzweumvix` — `supabase migration list --linked` reports **776** rows in the Remote
+   column, highest version `20273000000003`, and **0** local-only rows, so there is no unapplied
+   migration. The old project `wnicsubiznmishkmunsv` is retired (incident closed by replacement,
+   `docs/runbook/incidents/2026-12-20-staging-supabase-522.md`), which is why coordinator note §7's
+   "applied to no remote" no longer holds. What is still genuinely missing is a rehearsed *restore*:
+   `docs/devops/backup-restore-runbook.md` opens "**Status:** UNREHEARSED — no restore test evidence
+   yet", and the objects on the local dev database were last measured (spec E15/E16) to exist
+   **without a booked version** (§1), not re-measured here. Any pooling recovery procedure beyond
+   "flag off, drain, reconcile" would be invented here.
 2. **No manual money repair.** This file deliberately contains no `UPDATE ledger_entries`,
    no `UPDATE settlements`, and no `DELETE`. The ledger is append-only and balances are a
    projection (`ledger/repository.go:127-131`); a correction is a new balanced journal, which

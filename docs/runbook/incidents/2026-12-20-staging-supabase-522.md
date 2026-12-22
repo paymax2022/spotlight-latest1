@@ -1,9 +1,14 @@
 # Post-Incident Report — DB-002 (proposed): non-prod Supabase unreachable, staging reads stall to ~99 s
 
 **Date:** 2026-12-20
-**Duration:** still open at 2026-12-21T00:33Z — **7 h 01 min** after the first CI red (≈19:32Z on
-**2026-12-20**). One project is affected: `spotlight-staging` `wnicsubiznmishkmunsv`, which local
-development shares, so the staging *and* development planes read `db: down` together.
+**Duration:** **28 h 54 min**, closed by replacement — first CI red ≈19:32Z on **2026-12-20**
+(train `50666034675`, run `18:54:28Z` → `19:38:03Z`), resolved **2026-12-22T00:26:03Z** when the
+staging backend's `/readyz` first read `db: up` on the new project. See *Resolution (2026-12-22)*.
+One project was affected: `spotlight-staging` `wnicsubiznmishkmunsv`, which local development
+shares, so the staging *and* development planes read `db: down` together.
+*(Two figures in this report's first revision were arithmetically wrong against its own start
+stamp and are corrected here: the in-flight measurement at 2026-12-21T00:33Z is 5 h 01 min from
+19:32Z, not 7 h 01 min, and the closure is 28 h 54 min, not the 4 h 54 min that dropped a day.)*
 **Severity:** P2 (non-production only; production healthy throughout)
 **Author:** Qoder — frontend-web session
 
@@ -343,14 +348,20 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
       but sends no Postgres reply for user `postgres.wnicsubiznmishkmunsv`, while a prod tenant on its
       own pooler answers instantly. Say the project's control-plane status reads `ACTIVE_HEALTHY` while
       its own login-role provisioning times out.
-- [ ] **Owner, after `/readyz` reads `db: up`:** `gh run rerun 50666034675 --failed`. Hold further
-      merges to `main` until it lands: `ci.yml` is cancel-in-progress on main, and an older
-      `supabase/migrations` tree makes `db push` abort with remote-versions-not-found.
-- [ ] **Land the deadline change** as its own PR once the owner authorises commit/push. Opened as
+- [x] **Owner, after `/readyz` reads `db: up`:** `gh run rerun 50666034675 --failed`. Never
+      needed, and never done: the plane was replaced before that run was worth reviving, and its
+      own head was superseded several times over. The equivalent proof arrived on train
+      `51043022143`, whose `migrate staging database / supabase db push (staging)` leg completed
+      green against the replacement project. `ci.yml` remains `cancel-in-progress` on `main`, and
+      the remote-versions-not-found failure mode this bullet warned about is now guarded by
+      `ops-db-push-scoped.yml` comparing against `secrets.SUPABASE_STAGING_PROJECT_ID`.
+- [x] **Land the deadline change** as its own PR once the owner authorises commit/push. Opened as
       **#1300** at 2026-12-21T00:03Z (`fix/ssr-read-deadline` @ `9a2b83d65`, base `e85b3b258`,
-      29 files, +1193/−74) — **not merged**, both because the merge was not authorised and because
-      merging now buys nothing: `deploy staging` sits behind `migrate staging database`, so the
-      fail-fast code cannot reach the staging container while the database is unreachable.
+      29 files, +1193/−74) — **merged 2026-12-22 as `ad1740b95`**, which is `main`'s tip and the
+      head of the still-parked train `51052422499`. The two reasons this bullet gave for not
+      merging are both gone: the merge was authorised, and `migrate staging` no longer gates a
+      deploy on an unreachable database because staging now has one that answers. Development is
+      the plane still waiting on this code, because its database is still the retired project.
 - [ ] **Decide the middleware exposure** (`src/middleware.ts:140`). The same `global.fetch` trick
       bounds `auth.getUser()`, but an aborted `getUser()` returns `user: null`, which makes
       `isProtected(pathname)` redirect a signed-in user to `/login` during a database blip. That is
@@ -376,3 +387,61 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
       `db: down` at the backend tier, pooler ECIRCUITBREAKER") to `docs/runbook/incident-response.md`
       §3, with the three probes above as the identification steps and the note that the direct
       `db.*` host is IPv6-only, so a pooler fault has no IPv4 fallback.
+
+## Resolution (2026-12-22) — closed by replacement, not repair
+
+This incident did not end with the unhealthy project becoming healthy. It ended with
+staging moving off it. `spotlight-staging` `wnicsubiznmishkmunsv` is retired; staging is
+now `spotlight` `whstexijbuwqzweumvix`, cut over by PR **#1304** (squash `2266f4ef0`,
+merged 2026-12-22T11:12:06Z) and documented in
+`docs/devops/staging-environment-setup.md`, which is the authoritative ref map.
+
+What closed it, in order, each at its own layer:
+
+1. **Backend plane**, `00:26:03Z` 2026-12-22 — `backend-staging-new.up.railway.app/readyz`
+   went `503 {"db":"down","redis":"up"}` → `200 {"db":"up","redis":"up"}` after the
+   variable repoint and one redeploy. This is the outage's true end: **28 h 54 min** from the
+   first CI red (`19:32Z 2026-12-20` → `00:26:03Z 2026-12-22`).
+2. **Frontend plane**, same night — both Next.js services were *rebuilt*, not redeployed,
+   because `NEXT_PUBLIC_*` is compiled into the bundle. A redeploy of a frontend built
+   against the dead host cannot fix it; this is the same class of fault as
+   `prove-the-deploy-at-the-right-layer`.
+3. **CI**, ≈`11:22Z` 2026-12-22 — on train `51043022143` (head `2d6acffb1`),
+   `migrate staging database / supabase db push (staging)` → completed/**success**
+   (job `157618779779`). That is the first proof that the migrations on `main` apply to
+   the database the staging plane actually reads, which is what the `db push` legs exist
+   to guarantee.
+4. **Mobile**, 2026-12-22 — the tracked `eas.json` staging profile moved with #1304, and
+   the untracked `mobile-app/reactnative/.env.staging` — the file that Gradle actually
+   bakes — was repointed the same day. `npm run check:env-plane:staging` is what forces
+   the two to agree; it failed the build until they did.
+
+Three findings worth carrying, because each one corrected something this report had
+asserted or assumed:
+
+- **Abandoned is not deleted.** `wnicsubiznmishkmunsv.supabase.co/rest/v1/` answers
+  `401` on the pre-auth key check, where a random 20-character ref fails at DNS (`000`).
+  The project still exists, still serves its own API keys, and still holds the data
+  staging used to hold. "The record is gone" was never measured correctly: any probe
+  aimed at a 22-character name can only report *absent*, because a Supabase ref is
+  exactly 20 characters. Owner action still owed: delete or disable that project and
+  rotate its keys and database password, or treat it as a live store with live
+  credentials in the next secret audit.
+- **A credential is proved by a differential, not by presence.** After the repoint, the
+  new key returns `200` with a real row from `contests` on the new host and the retired
+  key returns `401 {"message":"Invalid API key"}` on the same request. Without the
+  refused half, a `200` only proves the endpoint is open. `profiles` reads `401` with
+  `42501 Grant the required privileges` for the *valid* key — an RLS answer, not a key
+  answer, and the distinction is the whole diagnosis.
+- **The development plane is still on the dead project, deliberately.** #1304 scoped
+  staging only. That is why `smoke Development (frontend-web)` stays red for a reason
+  unrelated to this incident's fix: `/` on the development frontend streams for 60-70 s
+  and never finishes (curl `rc=28` after headers, ~20 KB received) — the unbounded-read
+  fingerprint this report describes — while staging `/` answers in 1.3-1.5 s. #1300
+  (`ad1740b95`) bounds those reads, so the dev leg should clear when that build reaches
+  the dev plane without dev's database being repointed. If it does not, the deadline does
+  not cover that path, and that is the thing to chase next.
+
+Still open after the close: the alerting item above (nothing paged for a 5-hour outage;
+the only signal was a red CI leg ~40 min in), the DB-002 playbook entry, the remaining
+unbounded surfaces, the middleware exposure decision, and the log-hygiene item.

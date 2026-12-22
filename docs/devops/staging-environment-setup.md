@@ -79,6 +79,23 @@ clear on run 32545670584).
 - mobile: the `eas.json` staging profile (URL + publishable key), the
   `serverProfileApply` unit assertion, `scripts/ci/check-rn-env-plane.mjs`, and the
   e2e seed storage key in `tests/e2e/helpers/auth.ts`.
+- mobile, the **untracked** plane files, which no tracked change can reach. On
+  2026-12-22 `mobile-app/reactnative/.env.staging` still named the retired project and
+  was repointed to `whstexijbuwqzweumvix`, its anon key replaced from
+  `supabase projects api-keys`. That pairing was proved functionally, not by reading
+  the file back: the new key answers `200` with a real `contests` row on the new host
+  while the retired key is refused `401 {"message":"Invalid API key"}` on the *same*
+  request. A host string cannot distinguish a repointed file from a repointed file with
+  the wrong credential; that differential can. This matters because `.env.staging` is
+  what `build-apk.sh` and `build-aab.sh` actually bake — Expo selects `.env.<NODE_ENV>`
+  and those scripts run local Gradle, so `eas build`'s profile env never applies to a
+  store artifact.
+- the guard earned its keep on that edit: `npm run check:env-plane:staging` refused the
+  build (`rc=1`, "targets a different plane than eas.json's `staging` profile") until
+  the two files agreed on all three markers. It compares hosts and `EXPO_PUBLIC_APP_ENV`
+  only and deliberately never reads a key, so a mismatched credential is *not* what it
+  catches — it catches a build that would stamp `app-release-staging.*` while pointing
+  at another plane.
 - `.gitleaks.toml` and `trivy-secret.yaml` keep the retired key’s exemptions: the
   security lane runs `gitleaks detect --source . --log-opts="HEAD"`, which walks
   the whole ancestry, so deleting them would red the lane on history rather than
@@ -110,6 +127,43 @@ Twelve variables, `--skip-deploys` on every write, then one `railway redeploy` o
 fixed by a redeploy, because `NEXT_PUBLIC_*` is compiled in, so both were rebuilt
 from `main`'s tip `0492c6352` through `ops-railway-upload.yml` (runs
 `50934863157`, `50934869318`; deployments `00:26:11Z` / `00:26:14Z`, both SUCCESS).
+
+### The cutover closed in CI, not just on the plane
+
+The plane reads above were taken by an operator. The change that makes the cutover
+*durable* is the first main train whose staging migrate leg is green against the new
+project, because until then nothing proved that `supabase/migrations` on `main` apply
+to the database staging actually reads:
+
+- train `51043022143` (head `2d6acffb1`, the merge of #1304 and #1303):
+  `migrate staging database / supabase db push (staging)` → **completed/success**
+  (job `157618779779`, read from `/actions/runs/51043022143/jobs`).
+- the standing plane watch recorded `staging=200/up dev=503/down` at `11:22:08Z`, so the
+  backend and the migrate leg agree about which database is live.
+- the per-job log archive is **not readable while the run is open** — both
+  `/actions/runs/<id>/jobs/<job>/logs` and `/actions/runs/<id>/logs` answer
+  `404 Not Found` for a run sitting `waiting` on the production environment approval.
+  So this page does not quote `Applying migration …` lines; the job's own conclusion is
+  the evidence available from a read-only session, and the applied-migration text
+  becomes fetchable when the train completes.
+- the ledger is now readable directly, which is the stronger instrument and retires that
+  inference: `supabase migration list --linked` against `whstexijbuwqzweumvix`, taken
+  2026-12-22, reports **776** applied versions with the highest `20273000000003` and **0**
+  local-only rows — every migration on `main` is booked on the database staging reads. That
+  is the proof `docs/devops/ride-pooling-runbook.md` §8 now cites in place of the old
+  "applied to no remote" claim.
+- **the retired project still exists.** `wnicsubiznmishkmunsv.supabase.co/rest/v1/`
+  answers `401` on the pre-auth key check, while a random 20-character ref fails at DNS
+  (`000`). Abandoned is not deleted: nothing in the old project was proven wiped, so a
+  future audit must treat it as a live data store with live credentials until its owner
+  deletes it. Note the ref width while probing: a Supabase project ref is exactly 20
+  characters, so any existence test aimed at a mistyped 22-character name measures
+  nothing about the real project — it can only ever report "absent".
+
+What this did **not** change, and is still open: the `development` Railway environment
+still aims at the retired project (next section), the three inert retired-staging
+aliases are still on `production`, and `SUPABASE_PROJECT_ID` remains unverified from a
+read-only session.
 
 The same run also proved this PR's token selection is load-bearing rather than
 cosmetic. A `db-migrate.yml` dry-run dispatched from the in-flight ride branch

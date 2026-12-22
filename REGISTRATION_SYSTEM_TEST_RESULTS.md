@@ -138,8 +138,11 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=[valid JWT token]
 
 > Historical record: that run used `ptczqwfokydsdafpscex`, since retired. Current
 > refs (see `docs/devops/staging-environment-setup.md`, which is authoritative):
-> production `nmseefdlliejmdbxytej`, staging `wnicsubiznmishkmunsv`. Do not
-> configure from the URL above.
+> production `nmseefdlliejmdbxytej`, staging `whstexijbuwqzweumvix` since the
+> 2026-12-21 cutover. **Do not configure from any other ref:** both
+> `ptczqwfokydsdafpscex` and `wnicsubiznmishkmunsv` are retired, the latter replaced by
+> the new project during the incident recorded in
+> `docs/runbook/incidents/2026-12-20-staging-supabase-522.md`.
 
 ## Architecture After Setup
 
