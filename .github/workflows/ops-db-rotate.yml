@@ -56,18 +56,28 @@ jobs:
           TOK_STAGING: ${{ secrets.RAILWAY_TOKEN_STAGING }}
           PROD_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
           STG_PROJECT_ID: ${{ secrets.SUPABASE_STAGING_PROJECT_ID }}
-          SB_ACCESS: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SB_ACCESS_SHARED: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SB_ACCESS_STAGING: ${{ secrets.SUPABASE_STAGING_ACCESS_TOKEN }}
+          STAGING_POOLER: ${{ vars.SUPABASE_STAGING_POOLER_HOST }}
           NEW_PW: ${{ inputs.new_password }}
         run: |
           set -euo pipefail
           case "$ENVIRONMENT" in
-            production)  tok="$TOK_PRODUCTION";  ref="$PROD_PROJECT_ID"; pooler="aws-0-eu-north-1.pooler.supabase.com" ;;
-            staging)     tok="$TOK_STAGING";     ref="$STG_PROJECT_ID"; pooler="aws-1-eu-west-1.pooler.supabase.com" ;;
+            production)  tok="$TOK_PRODUCTION";  ref="$PROD_PROJECT_ID"; pooler="aws-0-eu-north-1.pooler.supabase.com"; access="$SB_ACCESS_SHARED" ;;
+            staging)     tok="$TOK_STAGING";     ref="$STG_PROJECT_ID"; pooler="$STAGING_POOLER"
+                         access="${SB_ACCESS_STAGING:-$SB_ACCESS_SHARED}" ;;
             *) echo "::error::unknown environment $ENVIRONMENT"; exit 1 ;;
           esac
           [ -n "$tok" ] || { echo "::error::missing RAILWAY_TOKEN for $ENVIRONMENT"; exit 1; }
           [ -n "$ref" ] || { echo "::error::missing SUPABASE project ref for $ENVIRONMENT"; exit 1; }
-          [ -n "$SB_ACCESS" ] || { echo "::error::missing SUPABASE_ACCESS_TOKEN"; exit 1; }
+          [ -n "$access" ] || { echo "::error::no SUPABASE access token resolves for $ENVIRONMENT"; exit 1; }
+          # A pooler hostname carries the region AND the cluster index, so it is
+          # per-project data, not a constant. The staging literal that lived here
+          # (aws-1-eu-west-1) described the retired project; the 2026-12-21
+          # replacement is on aws-0-eu-west-1, so staging reads the repo variable
+          # and it is validated before anything is rotated.
+          [ -n "$pooler" ] || { echo "::error::no pooler host resolves for $ENVIRONMENT"; exit 1; }
+          case "$pooler" in *.pooler.supabase.com) ;; *) echo "::error::pooler host for $ENVIRONMENT is not a pooler hostname"; exit 1 ;; esac
           if [ "$ENVIRONMENT" = staging ] && [ "$ref" = "$PROD_PROJECT_ID" ]; then
             echo "::error::staging ref equals production ref — refusing"
             exit 1
@@ -78,11 +88,11 @@ jobs:
           fi
           printf 'RAILWAY_TOKEN=%s\n' "$tok" >> "$GITHUB_ENV"
           printf 'PROJECT_REF=%s\n' "$ref" >> "$GITHUB_ENV"
-          printf 'SB_ACCESS=%s\n' "$SB_ACCESS" >> "$GITHUB_ENV"
+          printf 'SB_ACCESS=%s\n' "$access" >> "$GITHUB_ENV"
           printf 'POOLER_HOST=%s\n' "$pooler" >> "$GITHUB_ENV"
           echo "::add-mask::$NEW_PW"
           printf 'NEW_PW=%s\n' "$NEW_PW" >> "$GITHUB_ENV"
-          unset tok ref
+          unset tok ref access pooler
           echo "  resolved for $ENVIRONMENT (values never printed)"
 
       - name: Rotate the database password (Management API)

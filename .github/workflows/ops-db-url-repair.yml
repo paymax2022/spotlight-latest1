@@ -49,6 +49,7 @@ jobs:
           PROD_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           STG_PROJECT_ID: ${{ secrets.SUPABASE_STAGING_PROJECT_ID }}
           STG_DB_PASSWORD: ${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}
+          STAGING_POOLER: ${{ vars.SUPABASE_STAGING_POOLER_HOST }}
         run: |
           set -euo pipefail
           case "$ENVIRONMENT" in
@@ -72,7 +73,18 @@ jobs:
           fi
           # Compose both candidate DSNs: session-mode pooler (what the backend
           # logs show it using) and the direct db host (what supabase CLI uses).
-          url="postgres://postgres.${ref}:${enc_pw}@aws-0-eu-north-1.pooler.supabase.com:5432/postgres?sslmode=require"
+          # This literal named the PRODUCTION cluster for both environments, so a
+          # staging repair always failed the pooler probe and fell through to the
+          # unpooled direct host below. Each environment now names its own cluster;
+          # staging reads the repo variable because a pooler hostname carries the
+          # region and the cluster index, which are per-project.
+          pooler="aws-0-eu-north-1.pooler.supabase.com"
+          if [ "$ENVIRONMENT" = staging ]; then
+            pooler="${STAGING_POOLER:-}"
+            [ -n "$pooler" ] || { echo "::error::missing repo variable SUPABASE_STAGING_POOLER_HOST"; exit 1; }
+            case "$pooler" in *.pooler.supabase.com) ;; *) echo "::error::SUPABASE_STAGING_POOLER_HOST is not a pooler hostname"; exit 1 ;; esac
+          fi
+          url="postgres://postgres.${ref}:${enc_pw}@${pooler}:5432/postgres?sslmode=require"
           direct="postgres://postgres:${enc_pw}@db.${ref}.supabase.co:5432/postgres?sslmode=require"
           echo "::add-mask::$url"
           echo "::add-mask::$direct"
