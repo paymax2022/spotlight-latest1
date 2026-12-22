@@ -124,6 +124,27 @@ staging migration leg dispatched from a branch is expected to red at that step, 
 the answer has to come from `migration list --linked` on a machine that holds the
 staging token.
 
+### What “staging is healthy” was measured against
+
+`/readyz` returning `db: up` only proves the pool opened a connection. Four checks
+carried it to the plane that actually serves users, all run against
+`backend-staging-new.up.railway.app` at 00:45–00:47Z on 2026-12-22:
+
+| check | result | what it proves |
+|---|---|---|
+| `GET /api/arena/competitions` (no auth) | `200 {"competitions":[]}` | a real `pgxpool` SELECT ran on the new database |
+| `GET /api/finance/placement/landing` (no auth) | `200`, 651 bytes of campaign rows | the migration **seeds** landed, not just the tables |
+| create a user with the secret key (`email_confirm: true`), sign in with a password | `200`, JWT `iss=https://whstexijbuwqzweumvix.supabase.co/auth/v1`, `aud=authenticated` | GoTrue on the new project is the issuer the backend must trust |
+| `GET /api/finance/modules/access` and `/api/finance/kyc/me` with that JWT | both `200` (`kyc_tier: 0`, a `user_id`) | the backend fetched JWKS from the new host and accepted its signature; `kyc/me` reading a row also means the profile trigger from the migrations fired |
+| same routes with no `Authorization` header, and with a forged token | both `401`, never `500` | the auth middleware still fails closed after the host change |
+
+The throwaway account (`qa-cutover-…@spotlight.test`) was deleted in the same script
+and read back as `404`, so the verification leaves no residue. What these checks do
+**not** cover: a browser-driven sign-in on `frontend-web`/`frontend-admin`. Those
+screens compile `NEXT_PUBLIC_*` into the bundle and then call exactly the API plane
+proven above; the deployed bundles were rebuilt from `0492c6352` (runs `50934863157`,
+`50934869318`), and neither served HTML nor its app chunks contain the retired host.
+
 ### Two leftovers this cutover found and deliberately did not touch
 
 **Production carries three retired-staging aliases, and they are inert.** Reading
