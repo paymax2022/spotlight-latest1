@@ -146,6 +146,12 @@ to the database staging actually reads:
   So this page does not quote `Applying migration …` lines; the job's own conclusion is
   the evidence available from a read-only session, and the applied-migration text
   becomes fetchable when the train completes.
+- the ledger is now readable directly, which is the stronger instrument and retires that
+  inference: `supabase migration list --linked` against `whstexijbuwqzweumvix`, taken
+  2026-12-22, reports **776** applied versions with the highest `20273000000003` and **0**
+  local-only rows — every migration on `main` is booked on the database staging reads. That
+  is the proof `docs/devops/ride-pooling-runbook.md` §8 now cites in place of the old
+  "applied to no remote" claim.
 - **the retired project still exists.** `wnicsubiznmishkmunsv.supabase.co/rest/v1/`
   answers `401` on the pre-auth key check, while a random 20-character ref fails at DNS
   (`000`). Abandoned is not deleted: nothing in the old project was proven wiped, so a
