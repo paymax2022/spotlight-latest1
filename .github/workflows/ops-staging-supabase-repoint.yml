@@ -163,39 +163,64 @@ jobs:
           if [ "$local_count" != "$remote_count" ]; then
             echo "::warning::local ($local_count) and remote ($remote_count) migration counts differ - staging will run a partial schema"
           fi
-          echo "=== 3. the API host answers, and the role grants are in place ==="
+          echo "=== 3. the API host answers, and the role grants are where the schema says they belong ==="
           # /auth/v1/health needs no key and proves the hostname resolves to a live
           # GoTrue for THIS project. /rest/v1/{table} is the only honest key probe:
           # /rest/v1 (the OpenAPI root) answers 401 for anon keys by design, and a
           # 42501 from a real table means the key authenticated but the anon role
           # has no GRANT - a schema gap, not a credential gap.
+          #
+          # Two tables are probed because one answer is not a signal. The chain ships
+          # deliberate PostgREST lockdowns (20260703225152 plus waves 2-4) that REVOKE
+          # anon from member-data tables the Go backend and the service-role client own,
+          # and `profiles` is on that list. So anon being denied on `profiles` is the
+          # hardening WORKING, while a 200 there means the revokes never applied. The
+          # biller catalogue is the documented exception - wave 4 leaves it anon-readable
+          # because "mobile still reads it directly with the anon key" - so
+          # `utility_billers` is the table where anon MUST answer 200.
           printf '%s' "$STG_ANON" > anon.h && chmod 600 anon.h
           printf '%s' "$STG_SECRET" > secret.h && chmod 600 secret.h
           printf '%s' "$STG_REF" > ref.h && chmod 600 ref.h
           rest=$(curl -sS -m 25 -o /dev/null -w '%{http_code}' "$SUPABASE_URL/auth/v1/health" || echo 000)
           echo "  auth/v1/health                     HTTP $rest"
           [ "$rest" = "200" ] || { echo "::error::the staging Supabase URL is not serving auth - refusing to repoint"; exit 1; }
-          for hf in anon.h secret.h; do
+          probe_key() { # table keyfile expectation
+            local table="$1" hf="$2" want="$3" cfg code http body
+            body="${RUNNER_TEMP:-/tmp}/probe-body.json"
             cfg=$(mktemp); chmod 600 "$cfg"
             {
               echo 'silent'; echo 'max-time = 25'
-              printf 'url = "%s/rest/v1/profiles?select=id&limit=1"\n' "$SUPABASE_URL"
+              printf 'url = "%s/rest/v1/%s?limit=1"\n' "$SUPABASE_URL" "$table"
               printf 'header = "apikey: %s"\n' "$(cat "$hf")"
               printf 'header = "Authorization: Bearer %s"\n' "$(cat "$hf")"
-              printf 'output = "/tmp/probe-body.json"\n'
-              printf 'write-out = "  rest/v1/profiles via %-8s HTTP %%{http_code}\n"' "$hf"
             } > "$cfg"
-            curl -K "$cfg" 2>&1 || true
+            # one request per probe: the code from -w, the JSON body to a file. The key
+            # travels only through the 0600 config, never through argv.
+            http=$(curl -K "$cfg" -o "$body" -w '%{http_code}' 2>/dev/null || echo 000)
             rm -f "$cfg"
-            grep -qE '"(Invalid API key|Secret API key required|JWSError|JWT expired)' /tmp/probe-body.json 2>/dev/null \
-              && { echo "::error::$hf was rejected as a key - wrong project or retired key"; exit 1; }
-            code=$(node -e 'try{const d=JSON.parse(require("fs").readFileSync("/tmp/probe-body.json","utf8"));process.stdout.write(String(d.code||""))}catch{process.stdout.write("")}')
-            [ -n "$code" ] && echo "    postgres error code from that key: $code"
-          done
+            grep -qE '"(Invalid API key|Secret API key required|JWSError|JWT expired)' "$body" 2>/dev/null \
+              && { echo "::error::$hf was rejected as a key on $table - wrong project or retired key"; exit 1; }
+            code=$(node -e 'try{const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(d.code||""))}catch{process.stdout.write("")}' "$body")
+            printf '  rest/v1/%-16s via %-9s HTTP %s%s\n' "$table" "$hf" "$http" "${code:+ (postgres $code)}"
+            if [ "$hf" = "anon.h" ] && [ "$want" = "open" ] && [ "$code" = "42501" ]; then
+              echo "::error::$table denies anon - the anon grants are missing and the catalogue reads will fail"
+              exit 1
+            fi
+            if [ "$hf" = "anon.h" ] && [ "$want" = "locked" ] && [ "$http" = "200" ]; then
+              echo "::warning::$table is anon-readable - the PostgREST lockdown waves did not apply here"
+            fi
+            return 0
+          }
+          probe_key utility_billers anon.h open
+          probe_key utility_billers secret.h any
+          probe_key profiles anon.h locked
+          probe_key profiles secret.h any
           echo "  grants recorded in the database:"
           echo "    anon-role table grants:      $(psql "$DATABASE_URL" -w -tAc "select count(*) from information_schema.role_table_grants where grantee='anon'" 2>/dev/null | tr -d ' ')"
           echo "    authenticated table grants:  $(psql "$DATABASE_URL" -w -tAc "select count(*) from information_schema.role_table_grants where grantee='authenticated'" 2>/dev/null | tr -d ' ')"
-          echo "  (a zero here means the frontends will get 42501 on every PostgREST read)"
+          echo "  (a near-zero count means the chain's grants never applied. A large number of"
+          echo "   tables WITHOUT anon grants is correct: the lockdown waves revoke member-data"
+          echo "   tables on purpose because only the Go backend and the service-role client read them.)"
           rm -f anon.h secret.h ref.h
           echo "=== 4. is the staging project visible to the migration lane's token? ==="
           # Non-fatal either way. 200 => the shared SUPABASE_ACCESS_TOKEN can link

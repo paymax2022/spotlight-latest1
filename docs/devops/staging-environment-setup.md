@@ -41,8 +41,19 @@ statements the chain contains.
 `GET /rest/v1/` (the PostgREST OpenAPI root) answers **401 to an anon key by
 design**; the same key on a table route answers 200 or a Postgres error code.
 Only `42501` means “authenticated, not granted”, and that is a GRANT problem in
-the migration chain, not a key problem. The repoint preflight separates the two so
-a future operator does not rotate working keys while chasing a 401.
+the migration chain, not a key problem.
+
+And a `42501` is not automatically a *fault*. This chain ships deliberate
+PostgREST lockdowns — `20260703225152_rls_backend_only_lockdown.sql` plus waves
+2-4 — which `REVOKE ALL … FROM anon` on member-data tables because only the Go
+backend (owner `postgres`, RLS-bypassing) and the Next.js service-role client read
+them. Measured on the new database with the anon key: `profiles` → **401 / 42501
+with the hint `GRANT SELECT ON public.profiles TO anon;`**, while `service_role` on
+the same table → **200**. That is the hardening succeeding, and it was already true
+of production. So the repoint preflight probes **two** tables and reads them
+oppositely: the biller catalogue must be anon-readable (wave 4 leaves it open on
+purpose, "mobile still reads it directly with the anon key"), and a member-data
+table must *not* be. A single 401 answer proves nothing either way.
 
 ### What changed in the repo for the cutover
 
