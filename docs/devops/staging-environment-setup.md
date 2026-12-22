@@ -1,5 +1,91 @@
 # Staging environment — setup runbook
 
+## 2026-12-21 — staging was cut over to a brand-new Supabase project
+
+The project this page used to call staging (`wnicsubiznmishkmunsv`, `spotlight-staging`) is
+**dead**: its database stopped answering, so the staging backend reported
+`{"db":"down"}` at `/readyz` and every money-path gate that pings the DB held. It
+was replaced rather than repaired. Staging now lives in a project under a
+**separate Supabase account**, and that account's Management API token cannot see
+the retired project — the two are unrelated tenants, which is why CI now selects
+its token per target (below) instead of relying on one shared account token.
+
+| | staging now | retired |
+|---|---|---|
+| ref | `whstexijbuwqzweumvix` | `wnicsubiznmishkmunsv` |
+| project name | `spotlight` | `spotlight-staging` |
+| account / org | new account, org `ksbjqfxnovukyvbnaajy` | `spotlight`, org `wqawduvaaclevmuhgzhy` |
+| region | eu-west-1 (Ireland) | eu-west-1 (Ireland) |
+| session pooler | `aws-0-eu-west-1.pooler.supabase.com:5432` | `aws-1-eu-west-1.pooler.supabase.com:5432` |
+| database | empty, then the full local chain applied | unreachable |
+| state | `ACTIVE_HEALTHY`, created 2026-12-21 | left in place, **not deleted** |
+
+Two platform properties cost hours here and are worth writing down once.
+
+**A pooler hostname is per-project data, not a constant.** The `aws-<n>-<region>`
+prefix names a *cluster*, so production's `aws-0-eu-north-1…`, the retired
+project's `aws-1-eu-west-1…` and the new `aws-0-eu-west-1…` are three different
+hosts. A lane that hardcodes one silently points at another tenant:
+`ops-db-url-repair.yml` carried the **production** cluster for *both*
+environments, so its staging pooler probe could only ever fail and fall through to
+the unpooled direct host. Staging's host now comes from
+`vars.SUPABASE_STAGING_POOLER_HOST` and a missing or non-`*.pooler.supabase.com`
+value fails closed; production's is still the inline `aws-0-eu-north-1…` literal,
+so the two environments are deliberately asymmetric until a third project needs
+the same treatment. DDL also needs **session** mode
+on :5432 — the transaction pooler on :6543 rejects the `CREATE TYPE`-style
+statements the chain contains.
+
+**The 401s were not the credential.** A fresh project issues both the legacy
+`eyJ…` anon/service keys and the newer `sb_publishable_…` / `sb_secret_…` pair.
+`GET /rest/v1/` (the PostgREST OpenAPI root) answers **401 to an anon key by
+design**; the same key on a table route answers 200 or a Postgres error code.
+Only `42501` means “authenticated, not granted”, and that is a GRANT problem in
+the migration chain, not a key problem. The repoint preflight separates the two so
+a future operator does not rotate working keys while chasing a 401.
+
+### What changed in the repo for the cutover
+
+`.github/workflows/ops-staging-supabase-repoint.yml` is the new lane. It writes the
+staging values into the three Railway staging services **from repository secrets
+only**, because GitHub discloses `workflow_dispatch` inputs to anyone who can read
+the run — fine for a feature flag, unacceptable for a service-role key. No
+credential on this list is ever accepted as an input, every written value is
+`::add-mask::`ed, and the result is verified by digest through
+`railway variable list --json` (never `--kv`, which printed `ADMIN_API_KEY` in the
+clear on run 32545670584).
+
+- secrets, repository level: `SUPABASE_STAGING_PROJECT_ID`,
+  `SUPABASE_STAGING_DB_PASSWORD`, `SUPABASE_STAGING_ANON_KEY`,
+  `SUPABASE_STAGING_SERVICE_ROLE_KEY`, `SUPABASE_STAGING_ACCESS_TOKEN`
+- variables: `SUPABASE_STAGING_URL`, `SUPABASE_STAGING_POOLER_HOST`
+- `_reusable-db-apply.yml` and `ops-db-rotate.yml` prefer the staging token when
+  `target=staging` and fall back to `SUPABASE_ACCESS_TOKEN`, so the existing lanes
+  keep working untouched.
+- `ops-db-push-scoped.yml` refused a run when the ref equalled the old staging
+  literal; after the rename that comparison was dead code, so it now compares
+  against `secrets.SUPABASE_STAGING_PROJECT_ID` and fails closed when unset.
+- mobile: the `eas.json` staging profile (URL + publishable key), the
+  `serverProfileApply` unit assertion, `scripts/ci/check-rn-env-plane.mjs`, and the
+  e2e seed storage key in `tests/e2e/helpers/auth.ts`.
+- `.gitleaks.toml` and `trivy-secret.yaml` keep the retired key’s exemptions: the
+  security lane runs `gitleaks detect --source . --log-opts="HEAD"`, which walks
+  the whole ancestry, so deleting them would red the lane on history rather than
+  on HEAD.
+
+Local `backend/.env` and the root `.env` are re-pointed by hand, and `NEXT_PUBLIC_*`
+changes reach the frontends only through a rebuild (`ops-railway-upload.yml`) — a
+`railway redeploy` reuses the compiled bundle.
+
+Everything below this section is kept as written: it records what was true in
+August and November and how each claim was measured. Dated evidence records
+elsewhere — `docs/e2e/results/*`, `docs/audit/*`, `docs/superpowers/plans/*`,
+[`production-migration-ledger.md`](production-migration-ledger.md),
+`REGISTRATION_SYSTEM_TEST_RESULTS.md` — are deliberately **not** rewritten, so the
+retired ref still appears in them and that is correct.
+
+---
+
 ## Decided topology
 
 The Supabase org `spotlight` (`wqawduvaaclevmuhgzhy`) is on the **free** plan,
@@ -9,7 +95,8 @@ two slots now map cleanly onto the two environments:
 
 | Role | Project | Ref | Region | Migrations applied |
 |---|---|---|---|---|
-| **Staging** | `spotlight-staging` | `wnicsubiznmishkmunsv` | eu-west-1 (Ireland) | 420 |
+| **Staging** | `spotlight` *(new account)* | `whstexijbuwqzweumvix` | eu-west-1 (Ireland) | 776 *(772 on `main` + 4 in-flight ride-pooling)* |
+| Staging *retired 2026-12-21* | `spotlight-staging` | `wnicsubiznmishkmunsv` | eu-west-1 (Ireland) | dead |
 | **Production** | `spotlight-prod` | `nmseefdlliejmdbxytej` | eu-north-1 (Stockholm) | 418 |
 
 Local `supabase/migrations/` holds **429** files, so staging is 9 behind and
@@ -33,7 +120,8 @@ doing this again.
 
 ### Consequence to be aware of
 
-The root `.env` points at `wnicsubiznmishkmunsv`, which is now **staging**. That
+The root `.env` pointed at `wnicsubiznmishkmunsv`, which was **staging** until the
+2026-12-21 cutover above. That
 is the intended outcome of this choice — local development and staging share one
 database. There is no longer a separate dev database; treat staging data as
 shared and disposable. (That `.env` also still carries a reference to the retired
@@ -173,7 +261,8 @@ verified** — only their existence.
 
 Settings → Environments → New environment → `staging`, then add:
 
-- `SUPABASE_STAGING_PROJECT_ID` = `wnicsubiznmishkmunsv`
+- `SUPABASE_STAGING_PROJECT_ID` = `whstexijbuwqzweumvix` (re-pointed 2026-12-21; this
+  bullet named the retired `wnicsubiznmishkmunsv` before the cutover)
 - `SUPABASE_STAGING_DB_PASSWORD` = the `spotlight-staging` database password
 - `SUPABASE_ACCESS_TOKEN` = the account token (same value as production; it is
   an account token, not per-project)

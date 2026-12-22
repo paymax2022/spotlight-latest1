@@ -79,7 +79,7 @@ Notes on the inventories:
   and fulfills fabricated Supabase responses. No real GoTrue needed.
 - `seedSession(page)` — `addInitScript` writes a fabricated session into
   `localStorage` under `paymax_secure_sb-127-auth-token` and
-  `paymax_secure_sb-wnicsubiznmishkmunsv-auth-token` (the app's
+  `paymax_secure_sb-whstexijbuwqzweumvix-auth-token` (the app's
   secure-storage key prefix + Supabase host keys).
 - `mockPinStatus(page, hasPin)` — stubs `GET /api/v1/transfers/pin/status`
   AND seeds `localStorage.paymax_mock_txn_pin` (the app gates all money

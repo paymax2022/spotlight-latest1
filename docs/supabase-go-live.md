@@ -6,7 +6,8 @@ Project URL: **`https://nmseefdlliejmdbxytej.supabase.co`**
 > The environment-to-ref map lives in
 > [`docs/devops/staging-environment-setup.md`](devops/staging-environment-setup.md)
 > and is authoritative: production `nmseefdlliejmdbxytej`, staging
-> `wnicsubiznmishkmunsv`. Earlier revisions of this runbook named
+> `whstexijbuwqzweumvix` since the 2026-12-21 cutover. Earlier revisions of this runbook named
+> `wnicsubiznmishkmunsv` — that project is now retired — and before it
 > `ptczqwfokydsdafpscex`, a project since retired; do not configure from those.
 
 > This migrates the 272 local migrations (incl. the referral/stays work) to the
