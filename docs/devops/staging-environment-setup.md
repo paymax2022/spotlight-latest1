@@ -124,6 +124,30 @@ staging migration leg dispatched from a branch is expected to red at that step, 
 the answer has to come from `migration list --linked` on a machine that holds the
 staging token.
 
+### Two leftovers this cutover found and deliberately did not touch
+
+**Production carries three retired-staging aliases, and they are inert.** Reading
+`railway variable list --json` for `production/backend` shows `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` on the production ref, but
+`SUPABASE_JWKS_URL`, `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` still name
+`wnicsubiznmishkmunsv`. No deployed code reads those three: `config.go:1000` binds
+only `SUPABASE_SERVICE_ROLE_KEY`, and the JWT path derives the key set from
+`SUPABASE_URL` — `router.go:749` (“`SUPABASE_URL` (for JWKS)”) and
+`jwt_local.go:49` (“It derives the JWKS…”, path built at `:31`). The only
+`SUPABASE_JWKS_URL` readers in the tree live under
+`mobile-app/reactnative/backend/`, which is a vendored copy of an older Go service,
+not the thing Railway builds. So they are confusing, not dangerous — clean them when
+production env vars are next touched, and do not “fix” them by pointing production at
+a staging key set.
+
+**The `development` environment still aims at the dead project.**
+`development/backend` holds `SUPABASE_URL=https://wnicsubiznmishkmunsv.supabase.co`
+and a `postgresql://…@aws-1-eu-west-1…` DSN, i.e. the retired project and its
+pooler cluster. That was already broken by the outage rather than by this cutover, and
+re-pointing `development` is outside the scope of the staging order, so it is recorded
+here instead of changed. Three variables and one redeploy fixes it, with the same
+digest check.
+
 ### What the local machine actually points at
 
 Checked rather than assumed, because the obvious guess was wrong. `backend/.env`,
