@@ -771,7 +771,18 @@ func formatInterval(d time.Duration) string {
 // restaurant.StartStuckSettlementReconciler. interval is the tick cadence; grace
 // is how long a completed trip may hold escrow before it is swept (kept longer
 // than a live settleTrip takes so the sweep never races an in-flight completion).
-// Wired from RegisterFinance under the transport feature flag.
+//
+// The pooling sweeps ride THIS goroutine rather than getting a third one of their
+// own (precedent: ReconcileParcelInsurance shares the tick below). They need a
+// faster tick than the ride reconciler — a seat held past its join window is
+// user-visible — so they run on a second ticker inside the same select, at the
+// cadence SetPoolSweepCadence published. Both are idempotent + multi-instance safe
+// the same way the neighbours are: a guarded UPDATE is the arbiter (expireStalePools
+// re-checks state='OPEN' AND the deadline; the receipt write re-checks
+// paid_at IS NULL; settlePoolMirror re-checks state <> 'SETTLED'), Settle holds
+// FOR UPDATE on its settlement row with ON CONFLICT ledger legs, and a loser
+// simply writes 0 rows. Wired from RegisterFinance under the transport flag;
+// pooling itself only ticks once SetPoolSweepCadence opts in.
 func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval, grace time.Duration) {
 	if svc == nil || svc.db == nil {
 		return
@@ -798,16 +809,48 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 			log.Printf("[transport] parcel-insurance sweep: resolved=%d", m)
 		}
 	}
+	// runPools is the pooling half of the tick: close the pools nobody answered,
+	// then re-drive the money of the pools whose ride is over. The pool grace is
+	// its own tunable — a settlement that is 30 s late is normal, a seat that is
+	// 30 s past its window is already a rider standing in the road.
+	runPools := func(poolGrace time.Duration) {
+		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		if n, err := svc.ExpireStalePools(cctx, poolGrace); err != nil {
+			log.Printf("[transport] pool-expiry sweep error: %v", err)
+		} else if n > 0 {
+			log.Printf("[transport] pool-expiry sweep: expired=%d", n)
+		}
+		if n, err := svc.ReconcileStrandedPoolSettlements(cctx, poolGrace); err != nil {
+			log.Printf("[transport] pool-settlement sweep error: %v", err)
+		} else if n > 0 {
+			log.Printf("[transport] pool-settlement sweep: settled=%d", n)
+		}
+	}
 	go func() {
 		run()
 		t := time.NewTicker(interval)
 		defer t.Stop()
+		// A nil channel in a select simply never fires, which is how a deployment
+		// without pooling keeps the ride ticks and drops the pool ticks. Wiring must
+		// therefore call SetPoolSweepCadence BEFORE starting this reconciler.
+		var pc <-chan time.Time
+		if poolInterval, poolGrace, ok := poolSweepEnabled(); ok {
+			pt := time.NewTicker(poolInterval)
+			defer pt.Stop()
+			pc = pt.C
+			runPools(poolGrace)
+		}
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
 				run()
+			case <-pc:
+				if _, poolGrace, ok := poolSweepEnabled(); ok {
+					runPools(poolGrace)
+				}
 			}
 		}
 	}()
@@ -1074,33 +1117,14 @@ func (s *Service) platformFeeKobo(ctx context.Context, driverTier string, fareKo
 	return int64(math.Round(float64(fareKobo) * comm.PlatformPct)), nil
 }
 
-// driverCanCoverCashFee reports whether driverUserID's own wallet balance
-// covers the platform fee a cash trip at fareKobo would owe at THEIR
-// commission tier. Fails closed: any lookup error is treated as "cannot
-// afford" so a driver is never let onto (or kept on) a cash ride they can't
-// pay the platform's cut for. This is the gate applied to the open-requests
-// feed (OpenRequests) and re-checked at accept time (DriverAccept).
-func (s *Service) driverCanCoverCashFee(ctx context.Context, driverUserID string, fareKobo int64) (bool, error) {
-	if s.ledger == nil {
-		return false, errors.New("transport: ledger not wired")
-	}
-	var tier string
-	if err := s.db.QueryRow(ctx, `SELECT commission_tier FROM drivers WHERE user_id=$1`, driverUserID).Scan(&tier); err != nil {
-		return false, fmt.Errorf("transport: resolve driver tier: %w", err)
-	}
-	fee, err := s.platformFeeKobo(ctx, tier, fareKobo)
-	if err != nil {
-		return false, err
-	}
-	if fee <= 0 {
-		return true, nil
-	}
-	balance, err := s.ledger.GetBalance(ctx, driverUserID)
-	if err != nil {
-		return false, fmt.Errorf("transport: driver balance: %w", err)
-	}
-	return balance >= fee, nil
-}
+// The cash-commission gate that used to live here — driverCanCoverCashFee, the
+// hand-rolled bool predicate called twice from dispatch.go — moved to
+// pool_eligibility.go, where Service.poolEligibility is now the single source of
+// the requirement (max(0, commission − reserved) on the cash rail, nothing on the
+// escrow rail) and driverCanCoverCashFee is a thin delegation to it. The feed,
+// the solo accept route and the pooled rails all read that one implementation, so
+// a pooled accept cannot pass a gate the solo path closed (design D-4 / D-16).
+// platformFeeKobo above stays the only commission calculator.
 
 // CompletionSummary returns what a driver's app needs to show after
 // CompleteTrip: the fare, payment method, and — for cash trips only — the

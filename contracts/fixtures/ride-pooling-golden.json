@@ -1,0 +1,976 @@
+{
+  "meta": {
+    "generatedFrom": "RideSharing.mjs (reference implementation; its own 23/23 tests pass)",
+    "units": {
+      "money": "kobo integers",
+      "distance": "metres",
+      "rate": "basis points",
+      "bonus": "fixed 2000 bps = 20% of the joiner's own initial charge"
+    },
+    "rounding": "initial/bonus via half-up prorate; shares via floor + largest-remainder, ties by primary then approval order",
+    "invariants": [
+      "primary + sum(fares[].base) === solo",
+      "gross === solo + sum(fares[].bonus) === primary + sum(fares[].due)",
+      "net === gross - fee",
+      "A's bonus is always 0",
+      "pending/declined riders contribute zero to the split denominator",
+      "bonus is fixed per journey and does not change as the pool grows"
+    ]
+  },
+  "sweep": {
+    "iterations": 1000,
+    "counted": 1000,
+    "shareInvariantViolations": 0,
+    "grossInvariantViolations": 0,
+    "maxNetDelta": 0,
+    "checksum": 1488749885
+  },
+  "quotes": [
+    {
+      "name": "solo_no_joiners",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": []
+      },
+      "output": {
+        "primary": 1000000,
+        "fares": [],
+        "gross": 1000000,
+        "fee": 50000,
+        "net": 950000
+      }
+    },
+    {
+      "name": "plus_B_half_route",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 5000
+          }
+        ]
+      },
+      "output": {
+        "primary": 666667,
+        "fares": [
+          {
+            "initial": 500000,
+            "base": 333333,
+            "bonus": 100000,
+            "due": 433333
+          }
+        ],
+        "gross": 1100000,
+        "fee": 55000,
+        "net": 1045000
+      }
+    },
+    {
+      "name": "plus_B_C",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 5000
+          },
+          {
+            "start": 0,
+            "end": 3000
+          }
+        ]
+      },
+      "output": {
+        "primary": 555555,
+        "fares": [
+          {
+            "initial": 500000,
+            "base": 277778,
+            "bonus": 100000,
+            "due": 377778
+          },
+          {
+            "initial": 300000,
+            "base": 166667,
+            "bonus": 60000,
+            "due": 226667
+          }
+        ],
+        "gross": 1160000,
+        "fee": 58000,
+        "net": 1102000
+      }
+    },
+    {
+      "name": "full_pool_A_B_C_D",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 5000
+          },
+          {
+            "start": 0,
+            "end": 3000
+          },
+          {
+            "start": 0,
+            "end": 2000
+          }
+        ]
+      },
+      "output": {
+        "primary": 500000,
+        "fares": [
+          {
+            "initial": 500000,
+            "base": 250000,
+            "bonus": 100000,
+            "due": 350000
+          },
+          {
+            "initial": 300000,
+            "base": 150000,
+            "bonus": 60000,
+            "due": 210000
+          },
+          {
+            "initial": 200000,
+            "base": 100000,
+            "bonus": 40000,
+            "due": 140000
+          }
+        ],
+        "gross": 1200000,
+        "fee": 60000,
+        "net": 1140000
+      }
+    },
+    {
+      "name": "late_board_early_alight",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 3000,
+            "end": 8000
+          }
+        ]
+      },
+      "output": {
+        "primary": 666667,
+        "fares": [
+          {
+            "initial": 500000,
+            "base": 333333,
+            "bonus": 100000,
+            "due": 433333
+          }
+        ],
+        "gross": 1100000,
+        "fee": 55000,
+        "net": 1045000
+      }
+    },
+    {
+      "name": "all_equal_full_route",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 10000
+          },
+          {
+            "start": 0,
+            "end": 10000
+          },
+          {
+            "start": 0,
+            "end": 10000
+          }
+        ]
+      },
+      "output": {
+        "primary": 250000,
+        "fares": [
+          {
+            "initial": 1000000,
+            "base": 250000,
+            "bonus": 200000,
+            "due": 450000
+          },
+          {
+            "initial": 1000000,
+            "base": 250000,
+            "bonus": 200000,
+            "due": 450000
+          },
+          {
+            "initial": 1000000,
+            "base": 250000,
+            "bonus": 200000,
+            "due": 450000
+          }
+        ],
+        "gross": 1600000,
+        "fee": 80000,
+        "net": 1520000
+      }
+    },
+    {
+      "name": "tiny_leg_rounding_stress",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 1000
+          },
+          {
+            "start": 1000,
+            "end": 2000
+          }
+        ]
+      },
+      "output": {
+        "primary": 833334,
+        "fares": [
+          {
+            "initial": 100000,
+            "base": 83333,
+            "bonus": 20000,
+            "due": 103333
+          },
+          {
+            "initial": 100000,
+            "base": 83333,
+            "bonus": 20000,
+            "due": 103333
+          }
+        ],
+        "gross": 1040000,
+        "fee": 52000,
+        "net": 988000
+      }
+    },
+    {
+      "name": "co_prime_distances",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 7000
+          },
+          {
+            "start": 2000,
+            "end": 9000
+          }
+        ]
+      },
+      "output": {
+        "primary": 416667,
+        "fares": [
+          {
+            "initial": 700000,
+            "base": 291667,
+            "bonus": 140000,
+            "due": 431667
+          },
+          {
+            "initial": 700000,
+            "base": 291666,
+            "bonus": 140000,
+            "due": 431666
+          }
+        ],
+        "gross": 1280000,
+        "fee": 64000,
+        "net": 1216000
+      }
+    },
+    {
+      "name": "uneven_three",
+      "input": {
+        "solo": 1000000,
+        "length": 10000,
+        "commissionBps": 500,
+        "riders": [
+          {
+            "start": 0,
+            "end": 9000
+          },
+          {
+            "start": 5000,
+            "end": 6000
+          }
+        ]
+      },
+      "output": {
+        "primary": 500000,
+        "fares": [
+          {
+            "initial": 900000,
+            "base": 450000,
+            "bonus": 180000,
+            "due": 630000
+          },
+          {
+            "initial": 100000,
+            "base": 50000,
+            "bonus": 20000,
+            "due": 70000
+          }
+        ],
+        "gross": 1200000,
+        "fee": 60000,
+        "net": 1140000
+      }
+    }
+  ],
+  "matrix": [
+    {
+      "input": {
+        "solo": 199999,
+        "length": 9876,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 4938
+          }
+        ]
+      },
+      "output": {
+        "primary": 133333,
+        "fares": [
+          {
+            "initial": 100000,
+            "base": 66666,
+            "bonus": 20000,
+            "due": 86666
+          }
+        ],
+        "gross": 219999,
+        "fee": 7326,
+        "net": 212673
+      }
+    },
+    {
+      "input": {
+        "solo": 199999,
+        "length": 9876,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 4938
+          },
+          {
+            "start": 0,
+            "end": 2469
+          }
+        ]
+      },
+      "output": {
+        "primary": 114285,
+        "fares": [
+          {
+            "initial": 100000,
+            "base": 57143,
+            "bonus": 20000,
+            "due": 77143
+          },
+          {
+            "initial": 50000,
+            "base": 28571,
+            "bonus": 10000,
+            "due": 38571
+          }
+        ],
+        "gross": 229999,
+        "fee": 7659,
+        "net": 222340
+      }
+    },
+    {
+      "input": {
+        "solo": 199999,
+        "length": 9876,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 1975,
+            "end": 9876
+          },
+          {
+            "start": 0,
+            "end": 5925
+          }
+        ]
+      },
+      "output": {
+        "primary": 83334,
+        "fares": [
+          {
+            "initial": 160003,
+            "base": 66669,
+            "bonus": 32001,
+            "due": 98670
+          },
+          {
+            "initial": 119987,
+            "base": 49996,
+            "bonus": 23997,
+            "due": 73993
+          }
+        ],
+        "gross": 255997,
+        "fee": 8525,
+        "net": 247472
+      }
+    },
+    {
+      "input": {
+        "solo": 1000003,
+        "length": 12345,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 6172
+          }
+        ]
+      },
+      "output": {
+        "primary": 666687,
+        "fares": [
+          {
+            "initial": 499961,
+            "base": 333316,
+            "bonus": 99992,
+            "due": 433308
+          }
+        ],
+        "gross": 1099995,
+        "fee": 36630,
+        "net": 1063365
+      }
+    },
+    {
+      "input": {
+        "solo": 1000003,
+        "length": 12345,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 6172
+          },
+          {
+            "start": 0,
+            "end": 3086
+          }
+        ]
+      },
+      "output": {
+        "primary": 571450,
+        "fares": [
+          {
+            "initial": 499961,
+            "base": 285702,
+            "bonus": 99992,
+            "due": 385694
+          },
+          {
+            "initial": 249980,
+            "base": 142851,
+            "bonus": 49996,
+            "due": 192847
+          }
+        ],
+        "gross": 1149991,
+        "fee": 38295,
+        "net": 1111696
+      }
+    },
+    {
+      "input": {
+        "solo": 1000003,
+        "length": 12345,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 2469,
+            "end": 12345
+          },
+          {
+            "start": 0,
+            "end": 7407
+          }
+        ]
+      },
+      "output": {
+        "primary": 416668,
+        "fares": [
+          {
+            "initial": 800002,
+            "base": 333334,
+            "bonus": 160000,
+            "due": 493334
+          },
+          {
+            "initial": 600002,
+            "base": 250001,
+            "bonus": 120000,
+            "due": 370001
+          }
+        ],
+        "gross": 1280003,
+        "fee": 42624,
+        "net": 1237379
+      }
+    },
+    {
+      "input": {
+        "solo": 250,
+        "length": 7,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 3
+          }
+        ]
+      },
+      "output": {
+        "primary": 175,
+        "fares": [
+          {
+            "initial": 107,
+            "base": 75,
+            "bonus": 21,
+            "due": 96
+          }
+        ],
+        "gross": 271,
+        "fee": 9,
+        "net": 262
+      }
+    },
+    {
+      "input": {
+        "solo": 250,
+        "length": 7,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 3
+          },
+          {
+            "start": 0,
+            "end": 1
+          }
+        ]
+      },
+      "output": {
+        "primary": 159,
+        "fares": [
+          {
+            "initial": 107,
+            "base": 68,
+            "bonus": 21,
+            "due": 89
+          },
+          {
+            "initial": 36,
+            "base": 23,
+            "bonus": 7,
+            "due": 30
+          }
+        ],
+        "gross": 278,
+        "fee": 9,
+        "net": 269
+      }
+    },
+    {
+      "input": {
+        "solo": 250,
+        "length": 7,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 1,
+            "end": 7
+          },
+          {
+            "start": 0,
+            "end": 4
+          }
+        ]
+      },
+      "output": {
+        "primary": 103,
+        "fares": [
+          {
+            "initial": 214,
+            "base": 88,
+            "bonus": 43,
+            "due": 131
+          },
+          {
+            "initial": 143,
+            "base": 59,
+            "bonus": 29,
+            "due": 88
+          }
+        ],
+        "gross": 322,
+        "fee": 11,
+        "net": 311
+      }
+    },
+    {
+      "input": {
+        "solo": 7,
+        "length": 3,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 1
+          }
+        ]
+      },
+      "output": {
+        "primary": 5,
+        "fares": [
+          {
+            "initial": 2,
+            "base": 2,
+            "bonus": 0,
+            "due": 2
+          }
+        ],
+        "gross": 7,
+        "fee": 0,
+        "net": 7
+      }
+    },
+    {
+      "input": {
+        "solo": 7,
+        "length": 3,
+        "commissionBps": 333,
+        "riders": [
+          {
+            "start": 0,
+            "end": 3
+          },
+          {
+            "start": 0,
+            "end": 1
+          }
+        ]
+      },
+      "output": {
+        "primary": 3,
+        "fares": [
+          {
+            "initial": 7,
+            "base": 3,
+            "bonus": 1,
+            "due": 4
+          },
+          {
+            "initial": 2,
+            "base": 1,
+            "bonus": 0,
+            "due": 1
+          }
+        ],
+        "gross": 8,
+        "fee": 0,
+        "net": 8
+      }
+    }
+  ],
+  "poolTrace": [
+    {
+      "step": "created",
+      "state": "REQUESTED",
+      "bill": {
+        "primary": 1000000,
+        "fares": [],
+        "gross": 1000000,
+        "fee": 50000,
+        "net": 950000
+      },
+      "held": 0,
+      "offerVisible": true
+    },
+    {
+      "step": "acceptSharing",
+      "state": "OPEN",
+      "bill": {
+        "primary": 1000000,
+        "fares": [],
+        "gross": 1000000,
+        "fee": 50000,
+        "net": 950000
+      },
+      "held": 50000
+    },
+    {
+      "step": "request:B",
+      "preview": {
+        "id": "B",
+        "initial": 500000,
+        "base": 333333,
+        "bonus": 100000,
+        "due": 433333
+      },
+      "joinVisible": true,
+      "state": "OPEN",
+      "held": 50000
+    },
+    {
+      "step": "decide:B",
+      "state": "OPEN",
+      "bill": {
+        "primary": 666667,
+        "fares": [
+          {
+            "id": "B",
+            "initial": 500000,
+            "base": 333333,
+            "bonus": 100000,
+            "due": 433333
+          }
+        ],
+        "gross": 1100000,
+        "fee": 55000,
+        "net": 1045000
+      },
+      "held": 55000
+    },
+    {
+      "step": "request:C",
+      "preview": {
+        "id": "C",
+        "initial": 300000,
+        "base": 166667,
+        "bonus": 60000,
+        "due": 226667
+      },
+      "joinVisible": true,
+      "state": "OPEN",
+      "held": 55000
+    },
+    {
+      "step": "decide:C",
+      "state": "OPEN",
+      "bill": {
+        "primary": 555555,
+        "fares": [
+          {
+            "id": "B",
+            "initial": 500000,
+            "base": 277778,
+            "bonus": 100000,
+            "due": 377778
+          },
+          {
+            "id": "C",
+            "initial": 300000,
+            "base": 166667,
+            "bonus": 60000,
+            "due": 226667
+          }
+        ],
+        "gross": 1160000,
+        "fee": 58000,
+        "net": 1102000
+      },
+      "held": 58000
+    },
+    {
+      "step": "request:D",
+      "preview": {
+        "id": "D",
+        "initial": 200000,
+        "base": 100000,
+        "bonus": 40000,
+        "due": 140000
+      },
+      "joinVisible": true,
+      "state": "OPEN",
+      "held": 58000
+    },
+    {
+      "step": "decide:D",
+      "state": "CONFIRMED",
+      "bill": {
+        "primary": 500000,
+        "fares": [
+          {
+            "id": "B",
+            "initial": 500000,
+            "base": 250000,
+            "bonus": 100000,
+            "due": 350000
+          },
+          {
+            "id": "C",
+            "initial": 300000,
+            "base": 150000,
+            "bonus": 60000,
+            "due": 210000
+          },
+          {
+            "id": "D",
+            "initial": 200000,
+            "base": 100000,
+            "bonus": 40000,
+            "due": 140000
+          }
+        ],
+        "gross": 1200000,
+        "fee": 60000,
+        "net": 1140000
+      },
+      "held": 60000
+    },
+    {
+      "step": "start_by_rider_forbidden",
+      "result": "FORBIDDEN"
+    },
+    {
+      "step": "start",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "step": "finish",
+      "state": "IN_PROGRESS",
+      "receipts": [
+        {
+          "from": "A",
+          "to": "driver",
+          "amount": 500000
+        },
+        {
+          "from": "B",
+          "to": "driver",
+          "amount": 350000
+        },
+        {
+          "from": "C",
+          "to": "driver",
+          "amount": 210000
+        },
+        {
+          "from": "D",
+          "to": "driver",
+          "amount": 140000
+        }
+      ]
+    }
+  ],
+  "rejections": {
+    "accept_by_wrong_actor": "FORBIDDEN",
+    "join_before_driver_agrees": "INVALID_STATE",
+    "self_join_as_owner": "DUPLICATE_OR_SELF",
+    "duplicate_join": "DUPLICATE_OR_SELF",
+    "reversed_leg_at_request": "ROUTE_MISMATCH",
+    "out_of_route_at_request": "ROUTE_MISMATCH",
+    "zero_length_at_request": "ROUTE_MISMATCH",
+    "fifth_passenger_seats4": "INVALID_STATE",
+    "capacity_three_overflow": null,
+    "insufficient_commission_on_accept": "INSUFFICIENT_COMMISSION",
+    "depart_while_open": "INVALID_STATE",
+    "close_by_driver": "FORBIDDEN",
+    "leave_after_confirm": "INVALID_STATE",
+    "decline_pending": null,
+    "cancel_twice": null,
+    "invalid_bonus_rate": "INVALID_BONUS",
+    "commission_over_10000bps": "INVALID_COMMISSION",
+    "zero_fare_share": "ZERO_FARE"
+  },
+  "declineObservation": {
+    "held_after_accept": 50000,
+    "held_after_pending_request": 50000,
+    "held_after_decline": 50000,
+    "bill_fee_after_decline": 50000,
+    "pending_cleared": true
+  },
+  "withdrawal": {
+    "after_accept": 50000,
+    "after_B": 55000,
+    "after_C": 58000,
+    "after_C_leaves": 55000,
+    "available": 45000
+  },
+  "eligibility": [
+    {
+      "available": 10000,
+      "required": 10000,
+      "visible": true
+    },
+    {
+      "available": 9999,
+      "required": 10000,
+      "visible": false
+    },
+    {
+      "available": 10001,
+      "required": 10000,
+      "visible": true
+    },
+    {
+      "available": 0,
+      "required": 0,
+      "visible": true
+    },
+    {
+      "available": null,
+      "required": 10000,
+      "visible": false
+    },
+    {
+      "available": 1.5,
+      "required": 1,
+      "visible": false
+    },
+    {
+      "available": 9007199254740991,
+      "required": 1,
+      "visible": true
+    },
+    {
+      "available": -1,
+      "required": 0,
+      "visible": false
+    }
+  ]
+}

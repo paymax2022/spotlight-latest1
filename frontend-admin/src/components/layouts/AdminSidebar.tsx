@@ -7,6 +7,7 @@ import type { AdminMenuCounts } from '@/types/admin';
 import { getAdminMenuCounts } from '@/services/adminApiClient';
 import { canManageStem, canReadStem, useStemRoles } from '@/config/stemAccess';
 import { hasAnyPermission, type AuthUser } from '@/features/auth/rbac';
+import { featureFlags } from '@/config/feature-flags';
 import { clearAdminSession } from '@/features/auth/adminAuth';
 import { colors, tint } from '@/components/ui/vuexy';
 
@@ -17,6 +18,13 @@ type NavItem = {
   countKey?: keyof AdminMenuCounts;
   stemAccess?: 'read' | 'manage';
   permissions?: string[];
+  /**
+   * Feature-flag gate, in addition to `permissions`. A screen that does not exist in
+   * this deployment must not be listed at all — an operator who clicks through to a
+   * refusal learns nothing, and a flag-off link in the menu implies the feature is live.
+   * Keep it a function so the value is read where process.env is actually populated.
+   */
+  feature?: () => boolean;
 };
 
 const navItemsBase: NavItem[] = [
@@ -372,6 +380,10 @@ const navItemsBase: NavItem[] = [
   { label: 'Business Logistics', href: '/admin/mobility/business', section: 'Mobility', permissions: ['mobility.view'] },
   { label: 'Event Transport', href: '/admin/mobility/events', section: 'Mobility', permissions: ['mobility.view'] },
   { label: 'Scheduled', href: '/admin/mobility/scheduled', section: 'Mobility', permissions: ['transport.admin.scheduled.read'] },
+  // Shared-rides pooling (WP-F). Double-gated: the flag decides whether the console
+  // exists in this deployment at all, the slug decides whether THIS OPERATOR may read
+  // it. Both are also enforced server-side (proxy path refusal + Go RBAC).
+  { label: 'Shared Rides (Pools)', href: '/admin/transport/pools', section: 'Mobility', permissions: ['mobility.pooling.view'], feature: () => featureFlags.pooling() },
   { label: 'Order Monitoring', href: '/admin/restaurant', section: 'Restaurant', permissions: ['restaurant.manage'] },
   { label: 'Delivery Fee', href: '/admin/restaurant/delivery-fee', section: 'Restaurant', permissions: ['restaurant.admin.pricing'] },
   { label: 'Rider Dispatch', href: '/admin/restaurant/dispatch', section: 'Restaurant', permissions: ['restaurant.manage', 'restaurant.admin.dispatch'] },
@@ -658,7 +670,7 @@ const NAV_DOMAINS: NavDomain[] = [
     modules: [
       { label: 'Bus & Transit', prefixes: ['/admin/mobility/bus'] },
       { label: 'Logistics & Rentals', prefixes: ['/admin/mobility/parcels', '/admin/mobility/movers', '/admin/mobility/towing', '/admin/mobility/car-hire'] },
-      { label: 'Ride & Fleet', prefixes: ['/admin/mobility'] },
+      { label: 'Ride & Fleet', prefixes: ['/admin/mobility', '/admin/transport'] },
       { label: 'Restaurant & Delivery', prefixes: ['/admin/restaurant'] },
     ],
   },
@@ -845,6 +857,7 @@ export function AdminSidebar() {
               if (item.stemAccess === 'read' && !allowRead) return false;
               if (item.stemAccess === 'manage' && !allowManage) return false;
               if (item.permissions?.length && !hasAnyPermission(authUser, item.permissions)) return false;
+              if (item.feature && !item.feature()) return false;
               if (needle && !SEARCH_KEYS.get(item.href)!.includes(needle)) return false;
               return true;
             }),

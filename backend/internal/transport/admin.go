@@ -301,19 +301,63 @@ func (a *AdminService) DispatchLive(ctx context.Context) (map[string]any, error)
 }
 
 // ManualAssign assigns a driver to a trip (audited).
+//
+// It is the third writer of trips.driver_id, and until now the only unguarded one:
+// the accept route and the feed both ask poolEligibility before money can move, while
+// this path checked only drivers.verification_status. An admin could therefore bind a
+// driver who cannot cover the cash commission to a cash trip — the exact
+// unreachable-collection state the unified gate exists to prevent, and it was reachable
+// before pooling shipped. It now asks the SAME predicate on the SAME fare base
+// settleCashTrip will later charge, so an assignment that passes here is an assignment
+// that can actually be collected.
+//
+// There is deliberately no admin override. A weaker door in the console is a weaker door
+// on the money; an admin who must move this rider tops up the driver's wallet or picks
+// another driver. If an override is ever justified it needs its own permission, its own
+// reason code and its own audit row — not a flag on this call site.
 func (a *AdminService) ManualAssign(ctx context.Context, adminID, tripID, driverID, reason string) error {
 	db := a.svc.db
 	var oldDriver *string
 	var phase string
-	if err := db.QueryRow(ctx, `SELECT driver_id, phase FROM trips WHERE id=$1`, tripID).Scan(&oldDriver, &phase); err != nil {
+	var paymentMethod string
+	var finalFare, fareEstimate *int64
+	if err := db.QueryRow(ctx, `SELECT driver_id, phase, payment_method, final_fare_kobo, fare_estimate_kobo
+		FROM trips WHERE id=$1`, tripID).Scan(&oldDriver, &phase, &paymentMethod, &finalFare, &fareEstimate); err != nil {
 		return codedErr(http.StatusNotFound, CodeNotFound, "trip not found")
 	}
 	var vstatus string
-	if err := db.QueryRow(ctx, `SELECT verification_status FROM drivers WHERE id=$1`, driverID).Scan(&vstatus); err != nil {
+	var driverUserID string
+	if err := db.QueryRow(ctx, `SELECT verification_status, user_id FROM drivers WHERE id=$1`, driverID).
+		Scan(&vstatus, &driverUserID); err != nil {
 		return codedErr(http.StatusNotFound, CodeNotFound, "driver not found")
 	}
 	if vstatus != "approved" {
 		return codedErr(http.StatusUnprocessableEntity, CodeNotApproved, "driver not approved")
+	}
+	// Channel 3 of the unified gate. Only the cash rail is gated: on the escrow rail
+	// commissionRequirement returns 0/false, so a card-funded trip must never be
+	// refused for a wallet balance it does not need (asserted, not assumed, in
+	// admin_manual_assign_live_db_test.go).
+	if isCashPayment(paymentMethod) {
+		gross := int64(0)
+		if finalFare != nil {
+			gross = *finalFare
+		} else if fareEstimate != nil {
+			gross = *fareEstimate
+		}
+		el, err := a.svc.poolEligibility(ctx, EligibilityQuery{
+			DriverUserID: driverUserID,
+			GrossKobo:    gross,
+			CashFunded:   true, // guarded by isCashPayment above
+			Channel:      ChannelAccept,
+		})
+		if err != nil {
+			return codedErr(http.StatusForbidden, CodeInsufficientDriverBalance, "could not verify driver wallet balance")
+		}
+		if !el.Eligible {
+			return codedErr(http.StatusForbidden, CodeInsufficientDriverBalance,
+				"driver wallet is below the platform fee for this cash ride — top up the driver or assign another")
+		}
 	}
 	if _, err := db.Exec(ctx, `UPDATE trips SET driver_id=$1, phase='driver_assigned', status='accepted', updated_at=NOW() WHERE id=$2`, driverID, tripID); err != nil {
 		return err

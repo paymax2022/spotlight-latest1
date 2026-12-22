@@ -2666,6 +2666,11 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		adminTr.GET("/reports/summary", middleware.RequirePermission(rbac, mobilityViewPerm), transportAdmin.ReportsSummary)
 		adminTr.GET("/audit", middleware.RequirePermission(rbac, mobilityViewPerm), transportAdmin.AuditFeed)
 
+		// Shared rides (pooling): the rider/driver/admin routes the transport contract
+		// declares, plus the flag publication and the sweep opt-in the eligibility gate and
+		// the reconcile tick read. Own file, own flag — see ride_pooling_routes.go.
+		wireRidePooling(cfg, rbac, mob, drv, adminTr, transportHandler, transportAdmin)
+
 		// A scheduling layer over the existing transport modes: the member books a
 		// future ride/parcel/airport/bus; the transport-scheduler worker
 		// materializes the real booking + escrows at a lead time before pickup.

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { extractSessionToken, isSessionValid, resolveEnforce } from '../../../../middleware';
+import { featureFlags } from '../../../../src/config/feature-flags';
 
 /**
  * Server-side admin proxy: /api/admin-proxy/<...> -> <ADMIN_API_BASE_URL>/<...>,
@@ -30,6 +31,26 @@ import { extractSessionToken, isSessionValid, resolveEnforce } from '../../../..
  */
 export const dynamic = 'force-dynamic';
 
+/**
+ * The pooling console's server-side flag gate.
+ *
+ * A flag that only hides a nav item and a page is a UI preference, not a gate: anyone who
+ * knows the URL (or the endpoint, which is this proxy's whole path space) still gets the
+ * data of who is sharing a car with whom. So the same flag that hides the screens also
+ * refuses their data path, HERE, on the server. The Go backend gates the same way on
+ * FEATURE_RIDE_POOLING_ENABLED and RBAC on top; this is the console's own copy of that
+ * refusal, so a flag-off deployment stays flag-off even with a stale client bundle.
+ *
+ * On the server `featureFlags.pooling()` is a runtime read of the env var rather than an
+ * inlined constant, so a runtime flag flip takes effect on the next request. If server and
+ * bundle disagree, the failure direction is a refusal, never a leak.
+ */
+const POOLING_PATH = /^api\/finance\/admin\/transport\/pools(\/|$)/;
+
+function poolingDisabledForPath(path: string[]): boolean {
+  return POOLING_PATH.test(path.join('/')) && !featureFlags.pooling();
+}
+
 // The backend ROOT — no /api/v1 suffix. Callers spell out the full backend path
 // (/api/finance/..., /api/crowdfunding/..., /api/v1/admin/...), because the backend
 // mounts modules at several roots and no single prefix covers them all. A base that
@@ -48,6 +69,19 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
   }
 
   const { path } = await ctx.params;
+
+  // Refused before the session check and before any key is attached: a disabled feature
+  // is not a permission problem, and the answer must not depend on who is asking.
+  if (poolingDisabledForPath(path)) {
+    return NextResponse.json(
+      {
+        success: false,
+        code: 'FEATURE_DISABLED',
+        error: 'Ride pooling is not enabled in this deployment (FEATURE_RIDE_POOLING_ENABLED).',
+      },
+      { status: 503 },
+    );
+  }
 
   // The HttpOnly session cookie holds the Supabase access token itself.
   // Browser code no longer sends Authorization (the token must never sit in

@@ -1,0 +1,748 @@
+package transport
+
+// Pooling settlement (WP-D): per-participant money records, the stranded-escrow
+// guard, and the two pooling sweeps the reconciler tick runs.
+//
+// DESIGN D-15 — pooling gets NO new arithmetic. Every leg below is produced by
+// settlement.ComputeLegs (internal/finance/settlement/service.go:745) from the
+// shares of the green pooling engine (internal/transport/pooling):
+//
+//	ProviderPct = 1.0, PlatformPct = 0, RiderPct = 0
+//	ServiceFeeKobo = this participant's allocated slice of commission_locked
+//	TipKobo        = QuoteResult.PrimaryExcessKobo() — A ONLY
+//
+// With those percentages the terms evaluate to 0 kobo, so each leg is integer
+// exact and the platform leg is precisely the allocated commission. The provider
+// legs then sum to gross − commission_locked with no residual, which
+// pool_settlement_test.go proves over all 1,000 rows of the sweep fixture.
+// A second leg function would be the D-11 failure mode, so there is none here.
+//
+// D-16/D-17 — the driver's commission reservation is the cash rail's, owned by
+// WP-B; this file only settles. A contributing participant with no escrow
+// settlement row is therefore an INVARIANT BREAK (nothing was reserved, or a crash
+// lost the row): it is returned as an error and surfaces as an Operations →
+// Needs attention row (internal/handlers/admin_overview.go), never as a log line.
+//
+// NAMING — the ledger reference namespace is pool:<poolID>:p:<participantID>
+// (D-13), deliberately outside the `trip:` prefix the existing settlement sweeps
+// LIKE-match, so no solo sweep can claim a commuter's money. A's own fare keeps
+// `trip:<tripID>`: she is still the escrow the ride was booked under, and her
+// released share rides the rider leg because Split.Validate refuses a fixed rider
+// leg with no rider. Receipts and copy must name that amount a released share of
+// the fare, never a tip.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"spotlight/backend/internal/finance/settlement"
+	"spotlight/backend/internal/transport/pooling"
+)
+
+// poolExecutor is the seam every pooling money statement runs through. Both
+// *pgxpool.Pool (production) and pgx.Tx (the live-DB tests, which MUST seed and
+// roll back — supabase_db_spotlight is a shared developer database) satisfy it,
+// so no pooling sweep needs to know which one it is driving.
+type poolExecutor interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// poolSettlementReference is D-13's namespace for one participant's settlement.
+func poolSettlementReference(poolID, participantID string) string {
+	return "pool:" + poolID + ":p:" + participantID
+}
+
+// poolTripReference is A's settlement reference — the solo trip escrow, unchanged
+// by pooling, so a pool that never gained a joiner settles byte-identically to
+// today's ride (D-13's third bullet).
+func poolTripReference(tripID string) string {
+	return "trip:" + tripID
+}
+
+// poolLeg is one participant's settlement instruction: the escrowed amount this
+// leg releases, the Split that divides it, and the legs ComputeLegs returned (kept
+// so the pool reconciles without recomputing anything).
+type poolLeg struct {
+	PoolID        string
+	ParticipantID string
+	RiderID       string
+	Reference     string
+	TotalKobo     int64
+	Split         settlement.Split
+	ProviderKobo  int64
+	PlatformKobo  int64
+	RiderKobo     int64
+
+	// SettlementID is filled in while the leg is driven: it is the settlement row
+	// this participant's money moved through, which the receipt mirrors so support
+	// can jump from a participant row straight to the journal.
+	SettlementID string
+}
+
+// poolManifest is a frozen pool row plus its membership, primary first and then
+// joiners in approval order.
+type poolManifest struct {
+	PoolID        string
+	TripID        string
+	DriverID      *string
+	State         string
+	FareKobo      int64
+	RouteLengthM  int64
+	CommissionBps int64
+	ReservedKobo  int64
+	Members       []poolMember
+}
+
+// poolMember is one trip_pool_participants row. HasStops distinguishes a NULL
+// pickup/dropoff (legal only on the primary row) from a zero metre offset.
+type poolMember struct {
+	ParticipantID string
+	RiderID       string
+	Role          pooling.Role
+	State         pooling.MemberState
+	PickupM       int64
+	DropoffM      int64
+	HasStops      bool
+	DueKobo       int64
+	Paid          bool
+}
+
+const (
+	poolSettleSQL    = "SELECT id FROM public.settlements WHERE reference = $1 AND status = 'escrowed'"
+	poolSettledSQL   = "SELECT id FROM public.settlements WHERE reference = $1 AND status = 'settled'"
+	poolReceiptSQL   = `UPDATE public.trip_pool_participants SET settlement_id = $2, paid_at = NOW(), receipt_ref = $3 WHERE id = $1 AND paid_at IS NULL`
+	poolUnsettledSQL = `SELECT count(*) FROM public.trip_pool_participants m
+		JOIN public.trip_pools q ON q.id = m.pool_id
+		WHERE q.trip_id = $1 AND m.state = 'APPROVED' AND m.paid_at IS NULL`
+)
+
+// loadPoolManifest reads one pool and its membership. Approval order is
+// (decided_at, joined_at, id): the engine documents the joiner list as the
+// immutable driver-approval order because that order IS the largest-remainder
+// tie-break, so re-sorting it silently moves the odd kobo between commuters.
+func loadPoolManifest(ctx context.Context, ex poolExecutor, poolID string) (*poolManifest, error) {
+	m := &poolManifest{}
+	err := ex.QueryRow(ctx, `
+		SELECT id, trip_id, driver_id, state, fare_kobo, route_length_m, commission_bps, reserved_kobo
+		FROM public.trip_pools WHERE id = $1`, poolID).Scan(
+		&m.PoolID, &m.TripID, &m.DriverID, &m.State,
+		&m.FareKobo, &m.RouteLengthM, &m.CommissionBps, &m.ReservedKobo)
+	if err != nil {
+		return nil, fmt.Errorf("transport: pooling: load pool %s: %w", poolID, err)
+	}
+	rows, err := ex.Query(ctx, `
+		SELECT id, rider_id, role, state, pickup_m, dropoff_m, due_kobo, paid_at IS NOT NULL
+		FROM public.trip_pool_participants
+		WHERE pool_id = $1
+		ORDER BY (decided_at IS NULL), decided_at, joined_at, id`, poolID)
+	if err != nil {
+		return nil, fmt.Errorf("transport: pooling: load participants of %s: %w", poolID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var mem poolMember
+		var pickup, dropoff, due *int64
+		if err := rows.Scan(&mem.ParticipantID, &mem.RiderID, &mem.Role, &mem.State,
+			&pickup, &dropoff, &due, &mem.Paid); err != nil {
+			return nil, fmt.Errorf("transport: pooling: scan participant of %s: %w", poolID, err)
+		}
+		if pickup != nil && dropoff != nil {
+			mem.HasStops, mem.PickupM, mem.DropoffM = true, *pickup, *dropoff
+		}
+		if due != nil {
+			mem.DueKobo = *due
+		}
+		m.Members = append(m.Members, mem)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("transport: pooling: participants of %s: %w", poolID, err)
+	}
+	if len(m.Members) == 0 {
+		return nil, fmt.Errorf("transport: pooling: pool %s has no membership row", poolID)
+	}
+	return m, nil
+}
+
+// quoteInput projects the stored manifest onto the engine's input. Nothing here
+// computes money: F, D, commission_bps and each leg's metres are the snapshot the
+// pool row froze at open (§3), which is what makes a mid-pool config change unable
+// to move a committed share.
+func (m *poolManifest) quoteInput() (pooling.QuoteInput, error) {
+	in := pooling.QuoteInput{
+		FareKobo:      m.FareKobo,
+		RouteLengthM:  m.RouteLengthM,
+		CommissionBps: m.CommissionBps,
+	}
+	for _, mem := range m.Members {
+		switch mem.Role {
+		case pooling.RolePrimary:
+			if in.PrimaryRiderID != "" {
+				return in, fmt.Errorf("transport: pooling: pool %s has two primary rows", m.PoolID)
+			}
+			in.PrimaryRiderID = mem.RiderID
+		case pooling.RoleJoiner:
+			if !mem.HasStops {
+				return in, fmt.Errorf("transport: pooling: participant %s of pool %s has no projected stops",
+					mem.ParticipantID, m.PoolID)
+			}
+			in.Joiners = append(in.Joiners, pooling.Leg{
+				RiderID: mem.RiderID, State: mem.State,
+				PickupM: mem.PickupM, DropoffM: mem.DropoffM,
+			})
+		default:
+			return in, fmt.Errorf("transport: pooling: participant %s has unknown role %q",
+				mem.ParticipantID, string(mem.Role))
+		}
+	}
+	if in.PrimaryRiderID == "" {
+		return in, fmt.Errorf("transport: pooling: pool %s has no primary participant", m.PoolID)
+	}
+	return in, nil
+}
+
+// planPoolLegs is the whole of D-15's wiring.
+//
+// The commission is ONE number for the pool (applied to gross, never per share),
+// so it must be allocated across participants before it can become anybody's
+// ServiceFeeKobo. pooling.SplitFare is the repo's only largest-remainder splitter
+// and it sums exactly, which is what makes Σ platform == commission_locked and
+// therefore Σ provider == gross − commission_locked — no residual, no new rule.
+// Weights are each participant's own due, in manifest order, so the tie-break
+// falls to A first and then approval order (the same order the fare was split in).
+//
+// A's leg settles the escrow she actually funded — the fare F, not her share —
+// and hands the difference F − share back to her on the rider leg. That is what
+// keeps the identity true: the driver receives (F − excess) − commission_A, which
+// is A's share net of her slice of the commission.
+func planPoolLegs(driverUserID, poolID string, q *pooling.QuoteResult, participantIDs map[string]string) ([]poolLeg, error) {
+	if q == nil {
+		return nil, errors.New("transport: pooling: nil quote")
+	}
+	// Tripwire first: a failure here means the engine produced a manifest it
+	// cannot vouch for, so no money may move on it.
+	if err := q.AssertInvariants(); err != nil {
+		return nil, fmt.Errorf("transport: pooling: manifest rejected: %w", err)
+	}
+	if driverUserID == "" {
+		return nil, errors.New("transport: pooling: no driver user id to pay")
+	}
+	weights := make([]int64, 0, len(q.Participants))
+	shares := make([]pooling.Share, 0, len(q.Participants))
+	for _, p := range q.Participants {
+		if !p.Contributes {
+			continue // PENDING / DECLINED / WITHDRAWN / VOIDED owe nothing
+		}
+		weights = append(weights, p.DueKobo)
+		shares = append(shares, p)
+	}
+	if len(shares) == 0 {
+		return nil, errors.New("transport: pooling: no contributing participant to settle")
+	}
+	allocated, err := pooling.SplitFare(q.CommissionKobo, weights)
+	if err != nil {
+		return nil, fmt.Errorf("transport: pooling: allocate commission: %w", err)
+	}
+
+	excess := q.PrimaryExcessKobo()
+	legs := make([]poolLeg, 0, len(shares))
+	var sumProvider, sumPlatform, sumRider int64
+	for i, p := range shares {
+		participantID, ok := participantIDs[p.RiderID]
+		if !ok || participantID == "" {
+			return nil, fmt.Errorf("transport: pooling: no participant row for rider %s", p.RiderID)
+		}
+		total, riderID := p.DueKobo, p.RiderID
+		sp := settlement.Split{ProviderID: driverUserID, ProviderPct: 1.0}
+		if p.Role == pooling.RolePrimary {
+			total = q.FareKobo // A funded the fare, not her share
+			if excess > 0 {
+				sp.RiderID = &riderID // Split.Validate: a fixed rider leg needs a rider
+			}
+		}
+		sp.ServiceFeeKobo = allocated[i]
+		sp.TipKobo = 0
+		if sp.RiderID != nil {
+			sp.TipKobo = excess
+		}
+		// ComputeLegs is the same function Settle moves money by, so the plan and
+		// the journal can never disagree about a kobo.
+		lg, err := settlement.ComputeLegs(total, sp)
+		if err != nil {
+			return nil, fmt.Errorf("transport: pooling: legs for participant %s: %w", participantID, err)
+		}
+		legs = append(legs, poolLeg{
+			PoolID: poolID, ParticipantID: participantID, RiderID: riderID,
+			Reference: poolSettlementReference(poolID, participantID),
+			TotalKobo: total, Split: sp,
+			ProviderKobo: lg.ProviderKobo, PlatformKobo: lg.PlatformKobo, RiderKobo: lg.RiderKobo,
+		})
+		sumProvider += lg.ProviderKobo
+		sumPlatform += lg.PlatformKobo
+		sumRider += lg.RiderKobo
+	}
+	// THE identity (design D-15, T09's assertion). Any residual here is money that
+	// would silently vanish into, or be conjured out of, the escrow account.
+	if sumProvider != q.GrossKobo-q.CommissionKobo {
+		return nil, fmt.Errorf("transport: pooling: Σ provider legs %d != gross %d − commission %d (residual %d)",
+			sumProvider, q.GrossKobo, q.CommissionKobo, sumProvider-(q.GrossKobo-q.CommissionKobo))
+	}
+	if sumPlatform != q.CommissionKobo {
+		return nil, fmt.Errorf("transport: pooling: Σ platform legs %d != commission locked %d", sumPlatform, q.CommissionKobo)
+	}
+	if sumRider != excess {
+		return nil, fmt.Errorf("transport: pooling: Σ rider legs %d != released share %d", sumRider, excess)
+	}
+	return legs, nil
+}
+
+// plan settles nothing: it reads the stored manifest, re-prices it with the
+// engine, and returns the legs plus the quote they came from. Re-pricing from the
+// frozen snapshot (rather than trusting stored due_kobo) is what makes the sweep
+// safe to re-run after a crash: it can only ever reproduce the same numbers.
+func (m *poolManifest) plan(driverUserID string) ([]poolLeg, *pooling.QuoteResult, error) {
+	in, err := m.quoteInput()
+	if err != nil {
+		return nil, nil, err
+	}
+	q, err := pooling.Quote(in)
+	if err != nil {
+		return nil, nil, fmt.Errorf("transport: pooling: price pool %s: %w", m.PoolID, err)
+	}
+	ids := make(map[string]string, len(m.Members))
+	for _, mem := range m.Members {
+		if _, dup := ids[mem.RiderID]; dup {
+			return nil, nil, fmt.Errorf("transport: pooling: pool %s has two rows for rider %s", m.PoolID, mem.RiderID)
+		}
+		ids[mem.RiderID] = mem.ParticipantID
+	}
+	legs, err := planPoolLegs(driverUserID, m.PoolID, q, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	return legs, q, nil
+}
+
+// poolUnsettledParticipants counts the APPROVED members of a trip's pool that
+// still have no money record. A read failure is an answer, not a zero: callers
+// must not flip anything on an unknown count.
+func poolUnsettledParticipants(ctx context.Context, ex poolExecutor, tripID string) (int, error) {
+	var n int
+	if err := ex.QueryRow(ctx, poolUnsettledSQL, tripID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("transport: pooling: count unsettled participants of trip %s: %w", tripID, err)
+	}
+	return n, nil
+}
+
+// ErrPoolParticipantsUnsettled is the stranded-escrow refusal: the pooled trip
+// reached the end of its ride, but at least one commuter's money record is
+// missing. Flipping trips.settlement_status anyway is exactly the defect D-15
+// records, so the caller keeps the trip non-settled (which is also what makes the
+// Needs attention row count it) and returns this.
+var ErrPoolParticipantsUnsettled = errors.New("transport: pooling: participants still unsettled")
+
+// markPoolTripSettled is the pooling-aware replacement for the crash-safety mirror
+// write at service.go:755. Two differences, both deliberate:
+//
+//   - it REFUSES while any participant row of the pool is unsettled, and
+//   - every error is returned. The line it replaces writes `_, _ =`, so a
+//     half-applied flip there is invisible; here the caller learns.
+//
+// A trip with no pool has nothing to reconcile and flips as before. Returns
+// whether this call wrote the mirror (false = already settled, or refused).
+func markPoolTripSettled(ctx context.Context, ex poolExecutor, tripID string) (bool, error) {
+	n, err := poolUnsettledParticipants(ctx, ex, tripID)
+	if err != nil {
+		return false, err
+	}
+	if n > 0 {
+		return false, fmt.Errorf("%w: trip %s has %d participant row(s) without a money record",
+			ErrPoolParticipantsUnsettled, tripID, n)
+	}
+	tag, err := ex.Exec(ctx, `
+		UPDATE trips SET settlement_status='settled', updated_at=NOW()
+		WHERE id=$1 AND settlement_status <> 'settled'`, tripID)
+	if err != nil {
+		return false, fmt.Errorf("transport: pooling: mark trip %s settled: %w", tripID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// recordPoolReceipt writes ONE participant's money record: the settlement it
+// settled, when, and the receipt reference. Guarded on paid_at IS NULL so a
+// retried sweep (or a sweep racing the live completion path) cannot move a
+// receipt onto a participant who already has one — the receipt is the operator's
+// word that this commuter's money is done, so it must be written once.
+func recordPoolReceipt(ctx context.Context, ex poolExecutor, leg poolLeg) (bool, error) {
+	tag, err := ex.Exec(ctx, poolReceiptSQL, leg.ParticipantID, leg.SettlementID, leg.ReceiptRef())
+	if err != nil {
+		return false, fmt.Errorf("transport: pooling: receipt for participant %s: %w", leg.ParticipantID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// ReceiptRef is the participant's receipt handle: the D-13 reference, which is
+// already unique per (pool, participant) and therefore replay-stable.
+func (l poolLeg) ReceiptRef() string { return l.Reference }
+
+// settlePoolMirror records the locked totals on the pool row and marks it SETTLED.
+// Guarded on the state it is leaving so two reconciler instances (or the live
+// path racing the sweep) cannot both write, and so the CHECK that requires the
+// totals to be present at SETTLED is satisfied by the same statement that flips.
+func settlePoolMirror(ctx context.Context, ex poolExecutor, poolID string, q *pooling.QuoteResult) (bool, error) {
+	tag, err := ex.Exec(ctx, `
+		UPDATE public.trip_pools
+		   SET state='SETTLED', gross_kobo=$2, commission_locked_kobo=$3, net_kobo=$4,
+		       confirmed_at = COALESCE(confirmed_at, NOW()), state_version = state_version + 1, updated_at = NOW()
+		 WHERE id=$1 AND state <> 'SETTLED'`,
+		poolID, q.GrossKobo, q.CommissionKobo, q.NetKobo)
+	if err != nil {
+		return false, fmt.Errorf("transport: pooling: settle pool %s: %w", poolID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// ─── sweep 1: pools whose join window closed ────────────────────────────────
+//
+// Idempotent: the UPDATE is guarded on state='OPEN' AND the same deadline
+// predicate the candidate list used, so a second pass — or a pass racing the
+// driver's own close — writes 0 rows and counts nothing.
+// Multi-instance safe: that same guarded UPDATE is the arbiter, so two pods
+// ticking at once cannot both expire one pool (and therefore cannot both release
+// the same reservation). No advisory lock, no cron framework.
+//
+// Only an UNCONFIRMED pool with nobody approved is expired here. A pool that
+// already carries approved commuters has money behind it — holds, escrows, a
+// driver who accepted — and closing it is the void path's job, not a sweeper's.
+// Those pools stay OPEN and land in Needs attention instead.
+
+// expireStalePools cancels OPEN pools whose join window closed a full grace ago
+// (the margin is what stops the sweep from closing a pool under a join that is
+// mid-flight at the deadline) and declines the requests nobody answered.
+func expireStalePools(ctx context.Context, ex poolExecutor, grace time.Duration) (int, error) {
+	rows, err := ex.Query(ctx, `
+		SELECT q.id, q.fare_kobo, q.commission_bps
+		FROM public.trip_pools q
+		WHERE q.state = 'OPEN'
+		  AND q.join_deadline_at IS NOT NULL
+		  AND q.join_deadline_at < NOW() - $1::interval
+		  AND NOT EXISTS (SELECT 1 FROM public.trip_pool_participants m
+		                   WHERE m.pool_id = q.id AND m.state = 'APPROVED' AND m.role = 'joiner')
+		ORDER BY q.join_deadline_at
+		LIMIT 200`, formatInterval(grace))
+	if err != nil {
+		return 0, fmt.Errorf("transport: pooling: list stale pools: %w", err)
+	}
+	type stale struct {
+		id        string
+		fare, bps int64
+	}
+	var candidates []stale
+	for rows.Next() {
+		var s stale
+		if err := rows.Scan(&s.id, &s.fare, &s.bps); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("transport: pooling: scan stale pools: %w", err)
+		}
+		candidates = append(candidates, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("transport: pooling: stale pools: %w", err)
+	}
+
+	expired := 0
+	for _, s := range candidates {
+		// Nobody joined, so the pool's locked totals are the solo manifest: F, and
+		// the commission Prorate gives at the snapshot rate. Same rounding primitive
+		// the engine uses — no second rule for the same number.
+		commission, err := pooling.Prorate(s.fare, s.bps, pooling.BpsDenominator)
+		if err != nil {
+			return expired, fmt.Errorf("transport: pooling: commission of pool %s: %w", s.id, err)
+		}
+		tag, err := ex.Exec(ctx, `
+			UPDATE public.trip_pools
+			   SET state='CANCELLED', close_reason='EXPIRED', gross_kobo=$2,
+			           commission_locked_kobo=$3, net_kobo=$4,
+			           state_version = state_version + 1, updated_at = NOW()
+			 WHERE id=$1 AND state='OPEN' AND join_deadline_at < NOW() - $5::interval`,
+			s.id, s.fare, commission, s.fare-commission, formatInterval(grace))
+		if err != nil {
+			return expired, fmt.Errorf("transport: pooling: expire pool %s: %w", s.id, err)
+		}
+		if tag.RowsAffected() == 0 {
+			continue // closed by the driver, or by another instance, in the meantime
+		}
+		// The requests nobody answered are now moot. Guarded on state='PENDING' so
+		// a decision that landed between the two statements is never overwritten.
+		if _, err := ex.Exec(ctx, `
+			UPDATE public.trip_pool_participants
+			   SET state='DECLINED', decision='declined', decided_by='system', decided_at = NOW(),
+			           state_version = state_version + 1
+			 WHERE pool_id=$1 AND state='PENDING'`, s.id); err != nil {
+			return expired, fmt.Errorf("transport: pooling: decline stale requests of pool %s: %w", s.id, err)
+		}
+		expired++
+	}
+	return expired, nil
+}
+
+// ExpireStalePools is the Service seam the reconciler tick calls.
+func (s *Service) ExpireStalePools(ctx context.Context, grace time.Duration) (int, error) {
+	if s == nil || s.db == nil {
+		return 0, nil
+	}
+	return expireStalePools(ctx, s.db, grace)
+}
+
+// ─── sweep 2: finished pools whose money never landed ───────────────────────
+//
+// Idempotent: a participant is only re-driven while paid_at IS NULL, Settle
+// refuses anything no longer 'escrowed', and every ledger pair Settle posts is
+// ON CONFLICT (idempotency_key) DO NOTHING — so a re-run converges instead of
+// double-paying. Overlapping instances serialise on Settle's own
+// SELECT ... FOR UPDATE of the settlement row.
+// Multi-instance safe: the receipt UPDATE is guarded on paid_at IS NULL, so the
+// loser of a race writes 0 rows and reports nothing, and the pool mirror UPDATE
+// is guarded on state <> 'SETTLED'.
+// A per-pool failure never aborts the sweep: it is logged and the pool stays
+// visible to the Needs attention row, which is the operator's queue for it.
+
+// reconcileStrandedPoolSettlements re-drives settlement for pools whose ride is
+// over but whose participants still have no money record. The driver user id is
+// read per pool from drivers.user_id — the assignment of record — because a
+// driver swap mid-pool must pay the driver who drove.
+func (s *Service) reconcileStrandedPoolSettlements(ctx context.Context, ex poolExecutor, grace time.Duration) (int, error) {
+	if s.settlement == nil {
+		return 0, errors.New("transport: pooling: settlement service not wired")
+	}
+	rows, err := ex.Query(ctx, `
+		SELECT DISTINCT q.id
+		FROM public.trip_pools q
+		JOIN public.trips t ON t.id = q.trip_id
+		JOIN public.trip_pool_participants m ON m.pool_id = q.id
+		WHERE q.state IN ('CONFIRMED','IN_TRIP','SETTLED')
+		  AND m.state = 'APPROVED' AND m.paid_at IS NULL
+		  AND t.updated_at < NOW() - $1::interval
+		ORDER BY q.id
+		LIMIT 50`, formatInterval(grace))
+	if err != nil {
+		return 0, fmt.Errorf("transport: pooling: list stranded pools: %w", err)
+	}
+	var poolIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("transport: pooling: scan stranded pools: %w", err)
+		}
+		poolIDs = append(poolIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("transport: pooling: stranded pools: %w", err)
+	}
+
+	drove := 0
+	for _, id := range poolIDs {
+		if err := s.settlePool(ctx, ex, id); err != nil {
+			// One stranded pool must not abort the sweep — but say so, and let the
+			// Needs attention row carry it. service.go:755's `_, _ =` is the habit
+			// this file exists to not copy.
+			log.Printf("[transport] pooling: reconcile pool=%s failed: %v", id, err)
+			continue
+		}
+		drove++
+	}
+	return drove, nil
+}
+
+// settlePool drives ONE pool to a settled state: re-price the frozen manifest,
+// settle every unpaid participant through settlement.Settle, write each
+// participant's receipt, and only then flip the pool and the trip mirror.
+func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string) error {
+	m, err := loadPoolManifest(ctx, ex, poolID)
+	if err != nil {
+		return err
+	}
+	var driverUserID string
+	if m.DriverID != nil {
+		// trips.driver_id is the assignment of record; trip_pools.driver_id is the
+		// snapshot of who consented, kept separate precisely so a swap is detectable.
+		// Money follows the snapshot driver — the one whose hold funded this pool.
+		if err := ex.QueryRow(ctx, `SELECT user_id FROM public.drivers WHERE id=$1`, *m.DriverID).Scan(&driverUserID); err != nil {
+			return fmt.Errorf("transport: pooling: driver of pool %s: %w", poolID, err)
+		}
+	}
+	if driverUserID == "" {
+		return fmt.Errorf("transport: pooling: pool %s has no driver account to pay", poolID)
+	}
+	legs, q, err := m.plan(driverUserID)
+	if err != nil {
+		return err
+	}
+	unpaid := make(map[string]bool, len(m.Members))
+	for _, mem := range m.Members {
+		unpaid[mem.ParticipantID] = mem.State == pooling.StateApproved && !mem.Paid
+	}
+
+	for _, leg := range legs {
+		if !unpaid[leg.ParticipantID] {
+			continue
+		}
+		settledID, status, err := findPoolSettlement(ctx, ex, leg.Reference, leg.RiderID, m)
+		if err != nil {
+			return err
+		}
+		leg.SettlementID = settledID
+		switch status {
+		case poolSettlementEscrowed, poolSettlementPrimary:
+			// A's own fare rides the trip escrow she funded (D-13); a joiner's is the
+			// pool-namespaced escrow WP-C opened at approval. Both go through the same
+			// Settle call with this participant's own Split.
+			if err := s.settlement.Settle(ctx, settledID, leg.Split); err != nil {
+				return fmt.Errorf("transport: pooling: settle %s: %w", leg.Reference, err)
+			}
+		case poolSettlementSettled:
+			// A crash landed between Settle's commit and the receipt write. The money
+			// is already where it belongs; only the record is missing, so converge on
+			// the existing row rather than posting a second journal.
+			log.Printf("[transport] pooling: %s already settled, writing the missing receipt only", leg.Reference)
+		default:
+			return fmt.Errorf("transport: pooling: participant %s of pool %s has no escrow settlement (%s) — money was never reserved for it",
+				leg.ParticipantID, poolID, leg.Reference)
+		}
+		if _, err := recordPoolReceipt(ctx, ex, leg); err != nil {
+			return err
+		}
+	}
+
+	if _, err := settlePoolMirror(ctx, ex, poolID, q); err != nil {
+		return err
+	}
+	// The trip mirror goes through the guard: 0 remaining unpaid participants is a
+	// precondition, not an assumption. need==0 pools are not in this sweep's list
+	// at all, so reaching here with a participant still unpaid means someone joined
+	// mid-sweep and the pool must not flip.
+	if n, err := poolUnsettledParticipants(ctx, ex, m.TripID); err != nil {
+		return err
+	} else if n > 0 {
+		return fmt.Errorf("%w: pool %s settled %d of %d", ErrPoolParticipantsUnsettled, poolID, len(legs)-n, len(legs))
+	}
+	if _, err := markPoolTripSettled(ctx, ex, m.TripID); err != nil {
+		return err
+	}
+	return nil
+}
+
+type poolSettlementState int
+
+const (
+	poolSettlementMissing poolSettlementState = iota
+	poolSettlementEscrowed
+	poolSettlementSettled
+	poolSettlementPrimary
+)
+
+// findPoolSettlement resolves the settlement row one participant's money sits in.
+// A joiner's is the pool-namespaced escrow WP-C created at approval; A's is the
+// trip escrow the ride was booked under, which is also the row whose reference the
+// solo `trip:` sweeps already know.
+func findPoolSettlement(ctx context.Context, ex poolExecutor, ref, primaryRiderID string, m *poolManifest) (string, poolSettlementState, error) {
+	var id string
+	err := ex.QueryRow(ctx, poolSettleSQL, ref).Scan(&id)
+	if err == nil {
+		return id, poolSettlementEscrowed, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", poolSettlementMissing, fmt.Errorf("transport: pooling: look up escrow %s: %w", ref, err)
+	}
+	if err := ex.QueryRow(ctx, poolSettledSQL, ref).Scan(&id); err == nil {
+		return id, poolSettlementSettled, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return "", poolSettlementMissing, fmt.Errorf("transport: pooling: look up settled %s: %w", ref, err)
+	}
+	// A's fare was escrowed under trip:<tripID> at booking, not under a pool: key.
+	if riderID := m.PrimaryRiderID(); riderID != "" && riderID == primaryRiderID {
+		if err := ex.QueryRow(ctx, poolSettleSQL, poolTripReference(m.TripID)).Scan(&id); err == nil {
+			return id, poolSettlementPrimary, nil
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return "", poolSettlementMissing, fmt.Errorf("transport: pooling: look up trip escrow of %s: %w", m.TripID, err)
+		}
+	}
+	return "", poolSettlementMissing, nil
+}
+
+// PrimaryRiderID is A's rider id, or "" when the manifest has no primary row
+// (which loadPoolManifest already refuses at plan time).
+func (m *poolManifest) PrimaryRiderID() string {
+	for _, mem := range m.Members {
+		if mem.Role == pooling.RolePrimary {
+			return mem.RiderID
+		}
+	}
+	return ""
+}
+
+// ReconcileStrandedPoolSettlements is the Service seam the reconciler tick calls.
+func (s *Service) ReconcileStrandedPoolSettlements(ctx context.Context, grace time.Duration) (int, error) {
+	if s == nil || s.db == nil {
+		return 0, nil
+	}
+	return s.reconcileStrandedPoolSettlements(ctx, s.db, grace)
+}
+
+// ─── pooling sweep cadence ──────────────────────────────────────────────────
+//
+// The two pooling sweeps ride the EXISTING transport reconciler goroutine (see
+// StartStuckSettlementReconciler) on their own ticker: a seat held past its
+// window is user-visible, so expiry wants ~60 s while the ride-reconcile tick is
+// happy at 5 minutes, and a second goroutine over the same database is a second
+// thing to crash, restart and audit.
+//
+// Calling SetPoolSweepCadence IS the opt-in. RegisterFinance calls it inside the
+// FEATURE_RIDE_POOLING_ENABLED block, because a deployment that never enabled
+// pooling also never applied the trip_pools migration — ticking there would log a
+// 42P01 forever and hide the sweeps that matter. Until wiring speaks up the tick
+// does nothing pooling-shaped.
+
+const (
+	defaultPoolSweepInterval = 60 * time.Second
+	defaultPoolSweepGrace    = 10 * time.Minute
+)
+
+var poolSweepConfig atomic.Pointer[poolSweepCadence]
+
+type poolSweepCadence struct{ interval, grace time.Duration }
+
+// SetPoolSweepCadence is called once at wiring time, from
+// POOL_EXPIRY_SWEEP_INTERVAL_SECONDS and POOL_SETTLE_GRACE_MINUTES. Non-positive
+// values fall back to the defaults rather than disabling a money sweep — a pool
+// sweep that silently stopped running is the stranded-escrow bug with extra steps.
+func SetPoolSweepCadence(interval, grace time.Duration) {
+	if interval <= 0 {
+		interval = defaultPoolSweepInterval
+	}
+	if grace <= 0 {
+		grace = defaultPoolSweepGrace
+	}
+	poolSweepConfig.Store(&poolSweepCadence{interval: interval, grace: grace})
+}
+
+// poolSweepEnabled reports the pooling tick's cadence and grace, or ok=false when
+// wiring never opted in.
+func poolSweepEnabled() (interval, grace time.Duration, ok bool) {
+	c := poolSweepConfig.Load()
+	if c == nil {
+		return 0, 0, false
+	}
+	return c.interval, c.grace, true
+}

@@ -192,6 +192,29 @@ jobs:
       node-version: '22'
       typecheck-command: npm run test:crowdfunding
 
+  # Same class as the three lanes above, and it closes the gap this PR would
+  # otherwise have shipped with. `npm run test:mobility` is the suite that runs the
+  # nine pooling files (disclosure, errors, flag-off, flow, no-client-math, privacy,
+  # shares, trace, wire-codes), and nothing invoked it: the set of mobile suites CI
+  # runs is `grep -rhno "npm run test:[a-z0-9-]*" .github/workflows/ | sed 's/.*npm run //'
+  # | sort -u` = crowdfunding, dues, modules, money, regression, voting — mobility
+  # absent. So without this lane the pooling share/privacy/wire guards are
+  # laptop-only, which is the exact defect the comments above document for voting,
+  # modules, dues and crowdfunding.
+  # Measured 2026-12-21 off 8a754cce9: 25 files, 177 tests, pass 177, fail 0,
+  # skipped 0, exit 0 in 1.9 s (`node --test`, no database, no network).
+  # Non-required on purpose, like the lanes above: a red here is a signal, not a
+  # merge block. `.github/required-checks.txt` still names only
+  # `mobile (whole-app tsc) / typecheck` from this package, and nothing is renamed,
+  # so the 14 enforced contexts on main are untouched.
+  mobile-pooling-tests:
+    name: mobile (mobility pooling tests)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: mobile-app/reactnative
+      node-version: '22'
+      typecheck-command: npm run test:mobility
+
   # `mobile-app/reactnative/.gitignore` excludes ios/ and android/, so EVERY
   # native build — local `expo run:*` and the EAS pipeline — regenerates the
   # projects with `expo prebuild`. Nothing in CI ran that command: the only
