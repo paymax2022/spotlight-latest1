@@ -357,10 +357,18 @@ function mapApplicationRow(row: any): OpenMicApplication {
   };
 }
 
-export async function listContests(input?: { includeNonPublic?: boolean; month?: number; year?: number }) {
+export async function listContests(input?: {
+  includeNonPublic?: boolean;
+  month?: number;
+  year?: number;
+  deadlineAt?: number;
+}) {
   if (!hasUsableSupabaseReadConfig()) return [];
   try {
-    const supabase = await createClient();
+    // `deadlineAt` comes from the public Open Mic pages, which fall back to their
+    // "no edition yet" copy. The admin list and the mobile API routes leave it unset
+    // and keep waiting for a full answer rather than an empty one.
+    const supabase = await createClient({ deadlineAt: input?.deadlineAt });
     const { data, error } = await supabase
       .from('contests')
       .select('*, competition_beats(*)')
@@ -624,10 +632,10 @@ export async function bulkUpdatePaymentEventStatus(
   return safeArray<any>(data).map(mapPaymentEventRow);
 }
 
-export async function getContestBySlug(slug: string) {
+export async function getContestBySlug(slug: string, options?: { deadlineAt?: number }) {
   if (!hasUsableSupabaseReadConfig()) return null;
   try {
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ deadlineAt: options?.deadlineAt });
     const { data, error } = await supabase
       .from('contests')
       .select('*, competition_beats(*)')
@@ -644,10 +652,10 @@ export async function getContestBySlug(slug: string) {
   }
 }
 
-export async function getContestById(contestId: string) {
+export async function getContestById(contestId: string, options?: { deadlineAt?: number }) {
   if (!hasUsableSupabaseReadConfig()) return null;
   try {
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ deadlineAt: options?.deadlineAt });
     const { data, error } = await supabase
       .from('contests')
       .select('*, competition_beats(*)')
@@ -1770,10 +1778,15 @@ export async function recordSubmissionUploadComplete(input: {
   };
 }
 
-export async function listSubmissions(input?: { contestId?: string; userId?: string; status?: OpenMicSubmission['status'] }) {
+export async function listSubmissions(input?: {
+  contestId?: string;
+  userId?: string;
+  status?: OpenMicSubmission['status'];
+  deadlineAt?: number;
+}) {
   if (!shouldUseDb()) return [];
   try {
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ deadlineAt: input?.deadlineAt });
     let query = supabase.from('competition_entries').select('*');
     if (input?.contestId) query = query.eq('competition_id', input.contestId);
     if (input?.userId) query = query.eq('user_id', input.userId);
@@ -1985,10 +1998,10 @@ export async function castVote(input: OpenMicVoteInput) {
   }
 }
 
-export async function getLeaderboard(contestId: string) {
+export async function getLeaderboard(contestId: string, options?: { deadlineAt?: number }) {
   if (!shouldUseDb()) return [];
   try {
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ deadlineAt: options?.deadlineAt });
     const { data, error } = await supabase
       .from('competition_entries')
       .select('*')
@@ -2052,10 +2065,12 @@ export async function announceWinner(contestId: string, submissionId: string, ac
   }
 }
 
-export async function getFinalePlaylist(contestId: string) {
+export async function getFinalePlaylist(contestId: string, options?: { deadlineAt?: number }) {
   if (!shouldUseDb()) return [];
   try {
-    const contest = await getContestById(contestId);
+    // The deadline travels with the read this helper makes, not just with the one the page
+    // issues: /open-mic/<slug>/finale costs 20.14 s on a dead database through this call alone.
+    const contest = await getContestById(contestId, options);
     if (!contest) throw new Error('Contest not found.');
     return contest.finalePlaylist || [];
   } catch (error) {

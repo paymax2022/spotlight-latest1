@@ -4,16 +4,20 @@ import { getContestBySlug } from '@/src/server/openmic/persistence';
 import { readHandinRecord } from '@/src/server/openmic/handin-record';
 import OpenMicProgressTracker from '@/components/openmic/OpenMicProgressTracker';
 import OpenMicAuthGate from '@/components/openmic/OpenMicAuthGate';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
 export default async function OpenMicContestEntryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const contest = await getContestBySlug(slug);
+  // Signed-in path only (anonymous gets the 307), but the same unbounded read: one deadline for
+  // the contest lookup and the hand-in record below it.
+  const deadlineAt = newSsrReadDeadline();
+  const contest = await getContestBySlug(slug, { deadlineAt });
   if (!contest) notFound();
   // What this artist already answered, so the form confirms it instead of asking
   // again. Never required: an empty record leaves every question on screen.
-  const handinRecord = await readHandinRecord(contest.slug);
+  const handinRecord = await readHandinRecord(contest.slug, { deadlineAt });
 
   return (
     <section className="about-section section-padding fix bg-cover" style={{ backgroundImage: 'url("/assets/img/service/service-bg-2.jpg")' }}>

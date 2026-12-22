@@ -2,6 +2,7 @@ import Link from 'next/link';
 import Layout from '@/components/layout/Layout';
 import { CardGrid, CtaBand, JourneyRoadmap, PageHero, SectionHeader } from '@/src/components/spotlight/site/Sections';
 import { listContests } from '@/src/server/openmic/persistence';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 import { hasUsableSupabaseConfig } from '@/src/lib/supabase/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,14 @@ const winnerPerks = [
 
 export default async function OpenMicLandingPage() {
   const dbConfigured = hasUsableSupabaseConfig();
-  const contests = await listContests({ includeNonPublic: true });
+  // `listContests` re-throws, so without the catch an unreadable database would turn
+  // this page's fast answer into a 500. The empty list is the shape the section below
+  // already draws ("check back soon"), and `dbConfigured` above still distinguishes
+  // "not wired up" from "did not answer".
+  const contests = await listContests({
+    includeNonPublic: true,
+    deadlineAt: newSsrReadDeadline(),
+  }).catch(() => [] as Awaited<ReturnType<typeof listContests>>);
 
   return (
     <Layout

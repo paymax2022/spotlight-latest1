@@ -4,6 +4,7 @@ import { getContestBySlug, getLeaderboard } from '@/src/server/openmic/persisten
 import { slugifyArtist } from '@/src/features/openmic/workflow';
 import { clientStandings, standingsSwitches } from '@/src/features/openmic/standings-visibility';
 import OpenMicArtistVotingCard from '@/components/openmic/OpenMicArtistVotingCard';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +14,13 @@ export default async function OpenMicArtistVotingPage({
   params: Promise<{ slug: string; artistSlug: string }>;
 }) {
   const { slug, artistSlug } = await params;
-  const contest = await getContestBySlug(slug);
+  // 19.88 s on the dead staging database (2026-12-20). This is the page a share link opens, so a
+  // blip must not become a 404 that tells the artist their own link is wrong.
+  const deadlineAt = newSsrReadDeadline();
+  const contest = await getContestBySlug(slug, { deadlineAt });
   if (!contest) notFound();
 
-  const entries = await getLeaderboard(contest.id);
+  const entries = await getLeaderboard(contest.id, { deadlineAt });
   const entry = entries.find((e) => slugifyArtist(e.stageName) === artistSlug);
   if (!entry) notFound();
 

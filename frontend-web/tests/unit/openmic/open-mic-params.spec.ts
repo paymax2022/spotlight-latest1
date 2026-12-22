@@ -36,15 +36,18 @@ describe('Open Mic pages unwrap params before use', () => {
   });
 
   it('passes the destructured segment, not params, to the read', () => {
-    expect(sources.get('app/open-mic/[slug]/page.tsx')).toContain('getContestBySlug(slug)');
-    expect(sources.get('app/open-mic/[slug]/apply/page.tsx')).toContain('getContestBySlug(slug)');
-    expect(sources.get('app/open-mic/[slug]/enter/page.tsx')).toContain('getContestBySlug(slug)');
-    expect(sources.get('app/open-mic/[slug]/entries/page.tsx')).toContain('getContestBySlug(slug)');
-    expect(sources.get('app/open-mic/[slug]/finale/page.tsx')).toContain('getContestBySlug(slug)');
-    expect(sources.get('app/open-mic/[slug]/entry/[artistSlug]/page.tsx')).toContain('getContestBySlug(slug)');
+    expect(sources.get('app/open-mic/[slug]/page.tsx')).toContain('getContestBySlug(slug');
+    expect(sources.get('app/open-mic/[slug]/apply/page.tsx')).toContain('getContestBySlug(slug');
+    expect(sources.get('app/open-mic/[slug]/enter/page.tsx')).toContain('getContestBySlug(slug');
+    expect(sources.get('app/open-mic/[slug]/entries/page.tsx')).toContain('getContestBySlug(slug');
+    expect(sources.get('app/open-mic/[slug]/finale/page.tsx')).toContain('getContestBySlug(slug');
+    expect(sources.get('app/open-mic/[slug]/entry/[artistSlug]/page.tsx')).toContain('getContestBySlug(slug');
     // Pinned per file because a wrong-variable read stays type-correct: `slug`
     // and `artistSlug` are both strings, so only this assertion tells them apart.
-    expect(sources.get('app/dashboard/open-mic/[slug]/page.tsx')).toContain('getContestBySlug(slug)');
+    // The needle stops before the closing paren on purpose: each page now also passes
+    // `{ deadlineAt }` (see tests/unit/perf/supabase-read-deadline.spec.ts), and a call that
+    // forwarded `params` instead of the destructured segment still fails this substring test.
+    expect(sources.get('app/dashboard/open-mic/[slug]/page.tsx')).toContain('getContestBySlug(slug');
     expect(sources.get('app/open-mic/[slug]/entry/[artistSlug]/page.tsx')).toContain('=== artistSlug');
     expect(sources.get('app/open-mic/[slug]/entry/page.tsx')).toContain('redirect(`/open-mic/${slug}/entries`)');
   });

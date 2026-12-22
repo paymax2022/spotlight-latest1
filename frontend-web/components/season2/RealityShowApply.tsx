@@ -1,6 +1,7 @@
 import RealityTvShowApplicationWizard from '@/components/forms/RealityTvShowApplicationWizard';
 import { getRegistrationContestBySlug, listRegistrationContests } from '@/src/server/registration/store';
 import { listSeasons } from '@/src/server/services/reality-show/persistence';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 import { formatNaira, formatProgrammeDate } from '@/app/service-details/film-academy/format';
 import type { SeasonFacts } from './RegistrationPanel';
 import { fontVariables } from './applicationFonts';
@@ -20,7 +21,7 @@ async function readFacts(): Promise<SeasonFacts> {
   let windowLabel: string | null = null;
 
   try {
-    const seasons = await listSeasons();
+    const seasons = await listSeasons({ deadlineAt: newSsrReadDeadline() });
     const season = seasons.find((item) => item.status !== 'completed') ?? null;
     seasonName = season?.seasonName ?? null;
     const start = formatProgrammeDate(season?.auditionStartDate);

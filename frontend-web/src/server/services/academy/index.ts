@@ -9,8 +9,10 @@ import { tuitionPlanShape } from './pricing';
  * the two must never read different rows or quote different amounts, so the
  * query lives exactly once, here.
  */
-export async function getActiveAcademySettings() {
-  const supabase = createAdminClient();
+export async function getActiveAcademySettings(options?: { deadlineAt?: number }) {
+  // Only the public catalogue passes a deadline. The application-fee and Paystack
+  // quote paths read this same row and must not trade a slow answer for a wrong one.
+  const supabase = createAdminClient(options);
   const { data, error } = await supabase
     .from('academy_settings')
     .select('registration_type, application_fee, application_fee_refundable, tuition_fee')

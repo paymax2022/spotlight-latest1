@@ -10,6 +10,7 @@ import SiteChrome from '@/components/layout/SiteChrome';
 import SeasonTwoCta from '@/components/season2/SeasonTwoCta';
 import { SEASON2_IMG, recapBands } from '@/components/season2/content';
 import { getRegistrationContestBySlug, listRegistrationContests } from '@/src/server/registration/store';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 import { listSeasons } from '@/src/server/services/reality-show/persistence';
 import type { ShowSeason } from '@/src/server/services/reality-show/store';
 import type { ContestRegistrationDefinition } from '@/src/features/registration/types';
@@ -101,7 +102,7 @@ async function readSeasonFacts(): Promise<SeasonFacts> {
 /** The newest season that has not been called finished. listSeasons() is newest first. */
 async function readNextSeason(): Promise<ShowSeason | null> {
   try {
-    const seasons = await listSeasons();
+    const seasons = await listSeasons({ deadlineAt: newSsrReadDeadline() });
     return seasons.find((item) => item.status !== 'completed') ?? null;
   } catch (error) {
     // An unreadable season row costs the page its dates, not the page itself.

@@ -15,6 +15,7 @@
 // admin client server-side and hands the page plain, already-priced rows.
 
 import { createAdminClient } from '@/lib/supabase/server';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 import { getActiveAcademySettings } from '@/src/server/services/academy';
 import { tryGetTrainingFormats } from './formats';
 import {
@@ -97,7 +98,10 @@ export function isIntakeOpen(
 }
 
 export async function getAcademyCatalogue(): Promise<AcademyCatalogue> {
-  const supabase = createAdminClient();
+  // One deadline for the whole read: this function awaits six queries, and a page
+  // must not pay the budget six times over when the database has stopped answering.
+  const deadlineAt = newSsrReadDeadline();
+  const supabase = createAdminClient({ deadlineAt });
   const loadErrors: string[] = [];
 
   const { data: batchRows, error: batchError } = await supabase
@@ -123,7 +127,7 @@ export async function getAcademyCatalogue(): Promise<AcademyCatalogue> {
   // The operator's own format list — names, order, what is on offer. Read once
   // here and handed to every pricing helper below, so the page cannot show a
   // format the application endpoint would refuse (or hide one it would accept).
-  const { formats, degraded } = await tryGetTrainingFormats();
+  const { formats, degraded } = await tryGetTrainingFormats({ deadlineAt });
   if (degraded) loadErrors.push('tuition formats');
 
   // A batch offers EXACTLY the trainings linked to it. An empty entry is that
@@ -158,7 +162,7 @@ export async function getAcademyCatalogue(): Promise<AcademyCatalogue> {
 
   let settings: AcademyCatalogue['settings'] = null;
   try {
-    settings = await getActiveAcademySettings();
+    settings = await getActiveAcademySettings({ deadlineAt });
   } catch (error) {
     console.warn('[academy/catalogue] settings unavailable:', error);
     loadErrors.push('fees');

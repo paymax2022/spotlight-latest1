@@ -1,14 +1,18 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getContestBySlug, getFinalePlaylist } from '@/src/server/openmic/persistence';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
 export default async function OpenMicFinalePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const contest = await getContestBySlug(slug);
+  // 20.14 s on the dead staging database (2026-12-20). getFinalePlaylist makes its own lookup,
+  // so the deadline has to be passed to it as well as to the slug read.
+  const deadlineAt = newSsrReadDeadline();
+  const contest = await getContestBySlug(slug, { deadlineAt });
   if (!contest) notFound();
-  const playlist = await getFinalePlaylist(contest.id);
+  const playlist = await getFinalePlaylist(contest.id, { deadlineAt });
 
   const f = contest.finale;
 

@@ -101,6 +101,12 @@ describe('getActiveOpenMicEdition', () => {
   it('does not re-filter: it asks listContests for its default, public view', async () => {
     listContests.mockResolvedValue([]);
     await getActiveOpenMicEdition();
-    expect(listContests).toHaveBeenCalledWith();
+    // Not `toHaveBeenCalledWith()`: the caller may pass a read deadline (2026-12-20 fail-fast work),
+    // which is not a filter. What must stay impossible is an option that widens the row set —
+    // `includeNonPublic` here would let the programme page point at a draft edition.
+    const arg = (listContests.mock.calls[0]?.[0] ?? {}) as Record<string, unknown>;
+    expect(Object.keys(arg).filter((key) => arg[key] !== undefined)).toEqual([]);
+    expect(await getActiveOpenMicEdition({ deadlineAt: 123 })).toBeNull();
+    expect(listContests.mock.calls[1]?.[0]).toEqual({ deadlineAt: 123 });
   });
 });

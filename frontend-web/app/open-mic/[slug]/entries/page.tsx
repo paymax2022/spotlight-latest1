@@ -3,14 +3,18 @@ import Link from 'next/link';
 import { getContestBySlug, getLeaderboard } from '@/src/server/openmic/persistence';
 import { clientEntryRows, standingsSwitches } from '@/src/features/openmic/standings-visibility';
 import OpenMicEntriesBoard from '@/components/openmic/OpenMicEntriesBoard';
+import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 
 export const dynamic = 'force-dynamic';
 
 export default async function OpenMicEntriesPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const contest = await getContestBySlug(slug);
+  // 20.02 s on the dead staging database (2026-12-20). No fallback catch: an unreadable database
+  // must not render as an empty ballot for a live contest — see the same call in ../page.tsx.
+  const deadlineAt = newSsrReadDeadline();
+  const contest = await getContestBySlug(slug, { deadlineAt });
   if (!contest) notFound();
-  const leaderboard = await getLeaderboard(contest.id);
+  const leaderboard = await getLeaderboard(contest.id, { deadlineAt });
   const { showLeaderboard, showVoteCounts } = standingsSwitches(contest.votingConfig);
 
   return (
