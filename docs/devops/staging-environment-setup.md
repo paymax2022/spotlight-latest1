@@ -84,9 +84,26 @@ clear on run 32545670584).
   the whole ancestry, so deleting them would red the lane on history rather than
   on HEAD.
 
-Local `backend/.env` and the root `.env` are re-pointed by hand, and `NEXT_PUBLIC_*`
-changes reach the frontends only through a rebuild (`ops-railway-upload.yml`) — a
-`railway redeploy` reuses the compiled bundle.
+### What the local machine actually points at
+
+Checked rather than assumed, because the obvious guess was wrong. `backend/.env`,
+`frontend-web/.env.local` and `frontend-admin/.env.local` all target the **local**
+`supabase start` stack (`127.0.0.1:54321`, direct Postgres on `:54322`) — there was
+nothing to re-point there, and the root `.env` this page used to describe no longer
+exists on disk. The only local file that named the retired project was
+`mobile-app/reactnative/.env`, whose eight Supabase lines (URL, JWKS URL,
+`DATABASE_URL`, anon/publishable, service-role/secret) were replaced 2026-12-21, with
+the previous file kept as `.env.bak-20261221` at 0600. The new `DATABASE_URL` was
+proved by connecting with it (`current_user = postgres`), not by reading it back, and
+`supabase link --project-ref whstexijbuwqzweumvix` refreshed the CLI's
+`supabase/.temp` link state so `migration list --linked` answers.
+
+Two habits this exposed. That `.env` held a plaintext staging database password, and
+a value copied into a shell transcript cannot be un-shown: replace it and change
+anything that reused it. And `NEXT_PUBLIC_*` is compiled into the client bundle, so a
+frontend re-point reaches the browser only through a rebuild
+(`ops-railway-upload.yml`) — `railway redeploy` reuses the artefact and looks
+successful while serving the old host.
 
 Everything below this section is kept as written: it records what was true in
 August and November and how each claim was measured. Dated evidence records
