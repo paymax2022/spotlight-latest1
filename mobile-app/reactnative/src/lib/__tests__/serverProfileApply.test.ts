@@ -11,7 +11,7 @@ describe('supabaseAuthStorageKey', () => {
     assert.equal(supabaseAuthStorageKey('http://localhost:54321'), 'sb-localhost-auth-token');
     assert.equal(supabaseAuthStorageKey('http://192.168.1.5:54321'), 'sb-192-auth-token');
     assert.equal(supabaseAuthStorageKey('http://10.0.2.2:54321'), 'sb-10-auth-token');
-    assert.equal(supabaseAuthStorageKey('https://wnicsubiznmishkmunsv.supabase.co'), 'sb-wnicsubiznmishkmunsv-auth-token');
+    assert.equal(supabaseAuthStorageKey('https://whstexijbuwqzweumvix.supabase.co'), 'sb-whstexijbuwqzweumvix-auth-token');
   });
   test('null when there is no usable hostname', () => {
     for (const u of ['', 'not a url', 'http://', 'http://[::1]:54321']) {

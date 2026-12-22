@@ -32,7 +32,7 @@ const GUARD = join(RN, 'scripts/check-env-plane.mjs');
 const PROD_API = 'https://frontend-web-production-9259.up.railway.app';
 const PROD_SB = 'https://nmseefdlliejmdbxytej.supabase.co';
 const STAGING_API = 'https://frontend-web-staging-new.up.railway.app';
-const STAGING_SB = 'https://wnicsubiznmishkmunsv.supabase.co';
+const STAGING_SB = 'https://whstexijbuwqzweumvix.supabase.co';
 
 // A reference of our own, so the fixtures assert against known values instead of
 // coupling every case to whatever the repo's eas.json says today.
@@ -80,7 +80,7 @@ test('the real defect — staging values in .env.production — fails on all thr
   ]);
   assert.equal(code, 1, out);
   assert.match(out, /EXPO_PUBLIC_API_BASE_URL → frontend-web-staging-new\.up\.railway\.app/s);
-  assert.match(out, /EXPO_PUBLIC_SUPABASE_URL → wnicsubiznmishkmunsv\.supabase\.co/s);
+  assert.match(out, /EXPO_PUBLIC_SUPABASE_URL → whstexijbuwqzweumvix\.supabase\.co/s);
   assert.match(out, /EXPO_PUBLIC_APP_ENV → "staging"/);
   // The consequence, not just the mismatch: this line is what tells an operator why
   // a build named production must not say staging.

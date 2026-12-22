@@ -131,12 +131,12 @@ export async function seedSession(page: Page, user: AnyTestUser = users.funded) 
     const encoded = JSON.stringify(session);
     // Supabase derives the storage key from the FIRST dot-piece of the configured
     // URL's hostname: localhost → sb-localhost, 127.0.0.1 → sb-127,
-    // wnicsubiznmishkmunsv.supabase.co → sb-wnicsubiznmishkmunsv. Seed all three
+    // whstexijbuwqzweumvix.supabase.co → sb-whstexijbuwqzweumvix. Seed all three
     // so the helper is correct whichever .env the live Metro bundled against
     // (dev-local defaults to localhost, production profiles use the project slug).
     window.localStorage.setItem('paymax_secure_sb-localhost-auth-token', encoded);
     window.localStorage.setItem('paymax_secure_sb-127-auth-token', encoded);
-    window.localStorage.setItem('paymax_secure_sb-wnicsubiznmishkmunsv-auth-token', encoded);
+    window.localStorage.setItem('paymax_secure_sb-whstexijbuwqzweumvix-auth-token', encoded);
   }, { seededUser: user });
 }
 
