@@ -84,6 +84,46 @@ clear on run 32545670584).
   the whole ancestry, so deleting them would red the lane on history rather than
   on HEAD.
 
+### How the repoint was actually run, and why not through the lane
+
+A workflow file that exists only on a non-default branch **cannot be dispatched**.
+`gh workflow run ops-staging-supabase-repoint.yml --ref feat/staging-supabase-cutover`
+returns `HTTP 404: workflow not found on the default branch`, and the file has no
+entry in `/actions/workflows` at all until it lands on `main` — so there is not even
+a numeric workflow id to dispatch by. The lane is therefore written for the *next*
+cutover; this one was executed by the operator against the same three services with
+the local Railway CLI, from values read out of `~/.config/spotlight` (0600), with
+each key passed on stdin rather than in argv, and the same digest read-back. Every
+value below is a sha256 prefix, never a credential:
+
+| key | before (all three services) | after |
+|---|---|---|
+| project host | `wnicsubiznmishkmunsv.supabase.co` | `whstexijbuwqzweumvix.supabase.co` |
+| publishable key | `sha=bfd12ce653eb` | `sha=43d20cc87020` |
+| secret key | `sha=bf05303792c8` | `sha=98ef22c08d78` |
+| `DATABASE_URL` host | `aws-1-eu-west-1.pooler.supabase.com:5432/postgres` (no `sslmode`) | `aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require` |
+
+Twelve variables, `--skip-deploys` on every write, then one `railway redeploy` on
+`backend` (deployment `2026-12-22T00:23:17Z`). `/readyz` on
+`backend-staging-new.up.railway.app` went from `503 {"db":"down","redis":"up"}` to
+`200 {"db":"up","redis":"up"}` — measured 00:26:03Z. The two frontends cannot be
+fixed by a redeploy, because `NEXT_PUBLIC_*` is compiled in, so both were rebuilt
+from `main`'s tip `0492c6352` through `ops-railway-upload.yml` (runs
+`50934863157`, `50934869318`; deployments `00:26:11Z` / `00:26:14Z`, both SUCCESS).
+
+The same run also proved this PR's token selection is load-bearing rather than
+cosmetic. A `db-migrate.yml` dry-run dispatched from the in-flight ride branch
+(run `50934939438`) reached `Link project` and died with **“Your account does not
+have the necessary privileges to access this endpoint”** — that branch still carries
+`main`’s behaviour of linking staging with the production account’s
+`SUPABASE_ACCESS_TOKEN`, which cannot see a project in another account. The
+identical check run locally with `SUPABASE_STAGING_ACCESS_TOKEN` finished the link
+and listed **778** migration rows with **0 pending in either direction**, the four
+`20273000000000…03` ride-pooling versions included. Until this PR lands, every
+staging migration leg dispatched from a branch is expected to red at that step, and
+the answer has to come from `migration list --linked` on a machine that holds the
+staging token.
+
 ### What the local machine actually points at
 
 Checked rather than assumed, because the obvious guess was wrong. `backend/.env`,
