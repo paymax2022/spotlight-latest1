@@ -2929,14 +2929,15 @@ func (s *Service) DecidePoolRequest(ctx context.Context, poolID, participantID, 
 	}
 
 	var (
-		row      participantRow
-		hold     poolHold
-		q        *pooling.QuoteResult
-		view     *PoolQuoteView
-		pool     PoolView
-		elig     *CommissionEligibility
-		toState  = pooling.StateDeclined
-		seatsOut = 0
+		row       participantRow
+		hold      poolHold
+		q         *pooling.QuoteResult
+		view      *PoolQuoteView
+		pool      PoolView
+		elig      *CommissionEligibility
+		toState   = pooling.StateDeclined
+		seatsOut  = 0
+		decidedBy = "driver"
 	)
 	if decision == "approved" {
 		toState = pooling.StateApproved
@@ -2959,7 +2960,8 @@ func (s *Service) DecidePoolRequest(ctx context.Context, poolID, participantID, 
 		if err != nil {
 			return err
 		}
-		decidedBy := "driver"
+		// decidedBy is declared with the response fields above: the decide
+		// response must name who answered, and that is only known here.
 		if isDriver {
 			decidedBy = "driver"
 		} else if prim.RiderID == callerID {
@@ -3035,21 +3037,28 @@ func (s *Service) DecidePoolRequest(ctx context.Context, poolID, participantID, 
 		// The row. A declined rider keeps the preview they were shown (due_kobo > 0 is a
 		// CHECK, and history rows must not be rewritten to zero), but contributes nothing
 		// to the manifest from here on.
+		//
+		// `state` and `decision` are not one vocabulary: trip_pool_participants_state_check
+		// holds the uppercase engine constants (PENDING/APPROVED/…), while
+		// trip_pool_participants_decision_check holds the lowercase verbs the API takes
+		// ('approved'/'declined'). Writing a single value into both columns is refused by
+		// 23514, so each column is bound from its own parameter — mirroring the expiry
+		// writer below, which spells both halves out (state='DECLINED', decision='declined').
 		const updRow = `
 			UPDATE public.trip_pool_participants
-			   SET state = $2, decision = $2, decided_by = $3, decided_at = NOW(),
-			 	   travelled_m = COALESCE($4, travelled_m),
-			 	   initial_kobo = COALESCE($5, initial_kobo),
-			 	   share_kobo = COALESCE($6, share_kobo),
-			 	   bonus_kobo = COALESCE($7, bonus_kobo),
-			 	   due_kobo = COALESCE($8, due_kobo),
-			 	   state_version = state_version + 1
+			   SET state = $2, decision = $3, decided_by = $4, decided_at = NOW(),
+			   travelled_m = COALESCE($5, travelled_m),
+			   initial_kobo = COALESCE($6, initial_kobo),
+			   share_kobo = COALESCE($7, share_kobo),
+			   bonus_kobo = COALESCE($8, bonus_kobo),
+			   due_kobo = COALESCE($9, due_kobo),
+			   state_version = state_version + 1
 			 WHERE id=$1 AND state='PENDING'`
 		var money [5]*int64
 		if sh != nil && toState == pooling.StateApproved {
 			money = [5]*int64{&sh.TravelledM, &sh.InitialKobo, &sh.ShareKobo, &sh.BonusKobo, &sh.DueKobo}
 		}
-		tag, err := tx.Exec(ctx, updRow, participantID, string(toState), decidedBy,
+		tag, err := tx.Exec(ctx, updRow, participantID, string(toState), decision, decidedBy,
 			money[0], money[1], money[2], money[3], money[4])
 		if err != nil {
 			return fmt.Errorf("transport: pooling: decide participant %s: %w", participantID, err)
@@ -3139,8 +3148,20 @@ func (s *Service) DecidePoolRequest(ctx context.Context, poolID, participantID, 
 	pool = p2.poolView(view)
 	out := row.view(v, shareOf(q2, row.RiderID))
 	// The re-read can land after another transaction already answered the same request, so
-	// the response states the transition THIS call made.
+	// the response states the transition THIS call made — and that is all three of its
+	// columns. `row` was read BEFORE the UPDATE, where the seat was still PENDING, so its
+	// decision/decided_by/decided_at are NULL; patching only the state made the route
+	// answer a successful approve with "decision": null on a row the database holds as
+	// approved, and a client rendering this response showed an unanswered request.
 	out.State = toState
+	out.Decision = &decision
+	out.DecidedBy = &decidedBy
+	for _, m := range m2 {
+		if m.ID == participantID && m.DecidedAt != nil {
+			out.DecidedAt = m.DecidedAt
+			break
+		}
+	}
 	return &out, &pool, view, elig, nil
 }
 
@@ -3480,5 +3501,3 @@ func (s *Service) cancelPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *po
 	}
 	return fromReserved, nil
 }
-
-
