@@ -461,7 +461,17 @@ func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantI
 	if err := s.checkPin(ctx, "trip_participant", m.ID, "handover", derefStr(m.Pin), strings.TrimSpace(pin), callerID); err != nil {
 		return nil, err
 	}
-	q, err := quoteRunOf(p, []participantRow{m})
+	// Price the HANDOVER on the whole manifest, not on this one row. quoteRunOf derives
+	// the run from its primary rider, and a single joiner carries none, so quoting
+	// []participantRow{m} fails with "this pool has no primary rider recorded" and the
+	// driver cannot complete a verified handover on any pool. Every other read rail in
+	// this file loads the membership first (see the decline path's poolParticipants →
+	// quoteRunOf), and the share shown here has to be the one the pool was confirmed at.
+	members, err := s.poolParticipants(ctx, s.db, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	q, err := quoteRunOf(p, members)
 	if err != nil {
 		return nil, err
 	}
