@@ -161,12 +161,35 @@ jobs:
   govulncheck:
     name: govulncheck (Go)
     runs-on: ubuntu-latest
-    # BLOCKING: every prior finding was a Go stdlib CVE tied to the pinned
-    # go.mod version (1.25.0), not a third-party dependency — bumping the `go`
-    # directive to a patched point release closes all of them (verified
-    # locally against the exact go1.25.13 toolchain setup-go installs from
-    # go-version-file). A NEW finding now means a real regression.
+    # BLOCKING: every prior finding was a Go stdlib CVE tied to the `go` directive in
+    # the scanned module's go.mod, not a third-party dependency — bumping that
+    # directive to a patched point release closes them (measured with the same
+    # toolchain setup-go installs from go-version-file: GOTOOLCHAIN=go1.27.5
+    # govulncheck ./... in backend/ takes six called-by-code stdlib findings to zero).
+    # A NEW stdlib finding now means a real regression.
+    #
+    # fail-fast: false is what makes that BLOCKING mean anything, and it is already
+    # this file's own convention: codeql and npm-audit both set it (since 10835f15a,
+    # the commit that created them). govulncheck was the only matrix here that omitted
+    # it, so the first red module cancelled the second, and mobile-app/reactnative
+    # /backend is the one that goes red first. Over the last 30 completed runs of this
+    # job: 27 reported mobile=failure / backend=cancelled and the other 3 reported the
+    # reverse. Not one run reported both. So for 27 of 30 runs the answer for backend/
+    # -- the module that serves this product -- was not "clean" or even "pending", it
+    # was unobtainable, and a PR rollup that looked otherwise green gave no signal that
+    # a scan had not run.
+    #
+    # The cancelled leg is not a timeout or a runner fault. Sampling 14 runs from the
+    # jobs API: the legs start within +-12 s of each other, mobile fails 20-34 s into
+    # its run, and backend is killed 16-50 s into its own. A full scan of backend/
+    # takes ~26 s warm (mobile/ ~4 s locally), so that window straddles the scan's own
+    # cost: on some runs the killed leg had not reached its answer, and on the others
+    # the answer existed but was thrown away because fail-fast discards it as
+    # `cancelled`. Either way no backend verdict is ever delivered. With fail-fast off
+    # each module's verdict is its own and a fix in one directory stops masking the
+    # other.
     strategy:
+      fail-fast: false
       matrix:
         module: [backend, mobile-app/reactnative/backend]
     steps:
