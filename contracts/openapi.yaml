@@ -20499,4 +20499,4 @@ paths:
       responses:
         '200': { description: 'Pool voided, holds released' }
         '403': { description: 'Missing mobility.pooling.manage' }
-        '409': { description: 'Void refused by the state gate: SETTLED (use the refund rail), CANCELLED (already voided), or a riding pool whose trip is live, held, or completed; a riding pool of a cancelled or no-show trip is voidable' }
+        '409': { description: 'Void refused by the state gate: SETTLED (use the refund rail), CANCELLED (already voided — this attempt is a replay), a riding pool whose trip is live, held, completed, or could not be read, or a state the gate does not know (the only refusal naming it); a riding pool of a cancelled or no-show trip is voidable' }
