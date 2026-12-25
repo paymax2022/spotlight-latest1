@@ -60,6 +60,26 @@ export default function StateView({ kind, title, message, icon, actionLabel, onA
               <PrimaryButton label={actionLabel} onPress={onAction} fullWidth={false} />
             </View>
           ) : null}
+          {/*
+            The quieter link the prop comment above promises. `0edc8e05b` added the props, the
+            destructure and the two style keys, and no JSX — so for the life of this component every
+            caller has been passing an action into a void. Both callers exist and both are the
+            recoverable kind: a restaurant owner's "Feature my restaurant", and on the shared-ride
+            side the "Try again" that is a commuter's only way back from an invitation that failed
+            to resolve (`app/mobility/ride-share/invite/[token].tsx:117-118`). Rendered on its own
+            guard, not nested under the primary, because a secondary without a primary is still an
+            action somebody declared.
+          */}
+          {secondaryActionLabel && onSecondaryAction ? (
+            <Pressable
+              onPress={onSecondaryAction}
+              accessibilityRole="button"
+              hitSlop={8}
+              style={styles.secondaryAction}
+            >
+              <Text style={styles.secondaryActionLabel}>{secondaryActionLabel}</Text>
+            </Pressable>
+          ) : null}
         </>
       )}
     </View>
