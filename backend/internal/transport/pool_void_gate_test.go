@@ -36,11 +36,18 @@ func TestPoolVoidGate(t *testing.T) {
 		{"riding pool of a cancelled ride", "IN_TRIP", "cancelled", poolDeadRideStates, ""},
 		{"riding pool of a no-show", "IN_TRIP", "no_show", poolDeadRideStates, ""},
 		// … and its opposite: people are in the car.
-		{"riding pool, ride under way", "IN_TRIP", "in_progress", nil, "on the road"},
-		{"riding pool, ride not started yet", "IN_TRIP", "pin_verified", nil, "on the road"},
+		{"riding pool, ride under way", "IN_TRIP", "in_progress", nil, "still on the road"},
+		{"riding pool, ride not started yet", "IN_TRIP", "pin_verified", nil, "still on the road"},
+		// A hold is neither: it is a ride being investigated, and it can still become a cancellation
+		// (model.go:54), which is the route out. Refused now, voidable later — the live sentence is
+		// the honest one, and poolTripIsDead deliberately does not name safety_hold.
+		{"riding pool, ride on a safety hold", "IN_TRIP", "safety_hold", nil, "still on the road"},
 		// A completed trip whose pool never settled is NOT a dead ride: the reconciler owns it,
 		// and a void here would release money the completion path is about to capture.
-		{"riding pool of a completed ride", "IN_TRIP", "completed", nil, "settles"},
+		{"riding pool of a completed ride", "IN_TRIP", "completed", nil, "reconciliation sweep"},
+		// The rail reads the phase for IN_TRIP; if it ever stops doing so, an empty phase is a
+		// caller bug and must refuse rather than be answered with the "live ride" sentence.
+		{"riding pool, phase never read", "IN_TRIP", "", nil, "could not be read"},
 		{"settled pool", "SETTLED", "completed", nil, "refund rail"},
 		{"already voided", "CANCELLED", "cancelled", nil, "already voided"},
 		// A state this switch has never been told about must never default to "go ahead".

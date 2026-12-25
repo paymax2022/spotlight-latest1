@@ -19,7 +19,9 @@ import { POOL_PERMS } from '@/types/poolingAdmin';
 
 const SETTLED_MSG = 'this pool is settled — a captured commission goes back through the refund rail, not a void';
 const VOIDED_MSG = 'this pool was already voided';
-const IN_TRIP_MSG = 'this pool is IN_TRIP and cannot be voided';
+const IN_TRIP_MSG = 'this ride is still on the road, so a void is not the way out — the pool settles when the trip completes';
+const SETTLING_MSG = 'the trip has finished, so this pool settles with it — a void would take back money the ride earned, and the reconciliation sweep owns this step';
+const OLD_IN_TRIP_MSG = 'this pool is IN_TRIP and cannot be voided';
 
 function conflict(message: string) {
   return new PoolAdminError(`${message} [POOL_STATE_CONFLICT]`, 409, 'POOL_STATE_CONFLICT');
@@ -72,10 +74,11 @@ describe('voidGate', () => {
     expect(voidGate({ poolState: 'OPEN', submitting: true }).submitLabel).toBe('Voiding…');
   });
 
-  it('the three 409 states get three different gates, end to end', () => {
+  it('the 409 states get their own gates, end to end', () => {
     const settled = voidFailure(conflict(SETTLED_MSG), 'OPEN');
     const voided = voidFailure(conflict(VOIDED_MSG), 'OPEN');
     const inTrip = voidFailure(conflict(IN_TRIP_MSG), 'OPEN');
+    const settling = voidFailure(conflict(SETTLING_MSG), 'IN_TRIP');
 
     expect(settled.kind).toBe('pool-settled');
     expect(voidGate({ poolState: 'OPEN', failureRetry: settled.retry }).blocked).toBe(true);
@@ -83,12 +86,16 @@ describe('voidGate', () => {
     expect(voidGate({ poolState: 'OPEN', failureRetry: voided.retry }).blocked).toBe(true);
     expect(inTrip.kind).toBe('pool-in-trip');
     expect(voidGate({ poolState: 'OPEN', failureRetry: inTrip.retry }).blocked).toBe(false);
+    // A finished trip is the fourth answer, and it is not a dead end either: the pool has to be
+    // re-read, and if the ride turns out to have been called off the void will then go through.
+    expect(settling.kind).toBe('pool-settling');
+    expect(voidGate({ poolState: 'IN_TRIP', failureRetry: settling.retry }).blocked).toBe(false);
 
     // The server's own sentence is what the dialog prints as evidence, unedited.
     expect(inTrip.detail).toContain(IN_TRIP_MSG);
     expect(inTrip.detail).toContain('[POOL_STATE_CONFLICT]');
-    // …and the three titles are three different sentences, not one reused banner.
-    expect(new Set([settled.title, voided.title, inTrip.title]).size).toBe(3);
+    // …and the four titles are four different sentences, not one reused banner.
+    expect(new Set([settled.title, voided.title, inTrip.title, settling.title]).size).toBe(4);
   });
 
   it('keeps the non-409 refusals honest about their next step', () => {
