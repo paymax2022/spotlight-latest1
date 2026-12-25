@@ -23,6 +23,7 @@ const SCREENS = [
   'app/mobility/trip/[id]/share.tsx',
   'app/mobility/ride-share/index.tsx',
   'app/mobility/ride-share/[offerId].tsx',
+  'app/mobility/ride-share/invite/[token].tsx',
   'app/mobility/driver/pool/[id].tsx',
 ];
 

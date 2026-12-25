@@ -268,3 +268,39 @@ test('DRV-03/10/11: the money gate is stated in prose and the solo comparison is
   assert.match(src, /soloReferenceKobo=\{pool\.quote\?\.soloReferenceKobo/, 'the driver sees the solo figure beside the pool net');
   assert.ok(!/formatNaira\([^)\n]*[+*/%]/.test(src), 'the comparison is printed, never subtracted');
 });
+
+// ─── F-1: the invitation link has somewhere to land ────────────────────────────
+//
+// The backend mints `<WEB_APP_BASE_URL>/ride/pool/invite/<token>`
+// (pooling_service.go:1904) and that page's only call to action is
+// `paymaxrn://mobility/ride-share/invite/<token>`. A scheme URL with no route behind it is the
+// worst outcome in the journey: the commuter has already been convinced, and the app answers with
+// expo-router's unmatched-route screen. These guards fail if the screen is deleted, if it stops
+// being registered, or if it hands off without the two things the join needs.
+test('F-1: the invite deep link resolves, says why a dead token died, and hands off with a version', () => {
+  const layout = readApp('_layout.tsx');
+  assert.match(layout, /ride-share\/invite\/\[token\]/, 'the deep-link target is a registered route');
+
+  const src = readApp('ride-share', 'invite', '[token].tsx');
+  assert.match(src, /useInviteResolve\(token\)/, 'the token is resolved through the authenticated rail');
+  assert.match(src, /if \(!POOLING_ENABLED\) \{/, 'the screen bails while the flag is off');
+  assert.match(src, /isPoolJoinable\(pool\)/, 'the CTA is gated on the server state, not on a seat count guessed here');
+  // `v` is load-bearing: [offerId] reads a pool's version from the discovery feed otherwise, and
+  // an invited pool need not be in that feed (discovery has its own flag and a radius).
+  assert.match(
+    src,
+    /params: \{ offerId: pool\.id, token, v: String\(pool\.stateVersion\) \}/,
+    'the hand-off carries the pool id, the token and the version this read returned',
+  );
+  // 410 POOL_INVITE_INVALID covers expired / withdrawn / already used, and Go names which one in
+  // the sentence (`inviteWhy`). Printing the server line is the difference between "ask for a new
+  // link" and "ask them to say which happened".
+  assert.match(src, /firstLine\(e\.message\)/, 'a dead invitation prints the server\'s own reason');
+  assert.match(src, /POOL_NOT_AUTHORIZED/, 'an invitation for another account is its own answer');
+  assert.match(src, /errKind\(q\.error\) === .offline./, 'an unreachable backend is not reported as a dead invitation');
+
+  assert.match(src, /if \(!pool\) \{/, 'a 200 that carries no pool is a state the screen renders, not a crash');
+  // The receiving half: the offer screen is what actually spends the token.
+  const offer = readApp('ride-share', '[offerId].tsx');
+  assert.match(offer, /invite_token: params\.token/, 'the join body sends the invite token it was handed');
+});

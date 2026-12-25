@@ -29,6 +29,13 @@ export default function MobilityLayout() {
       <Stack.Screen name="trip/[id]/share" options={{ gestureEnabled: false }} />
       <Stack.Screen name="ride-share/index" />
       <Stack.Screen name="ride-share/[offerId]" options={{ gestureEnabled: false }} />
+      {/* The target of the web invite page's `paymaxrn://…/ride-share/invite/<token>` link.
+          expo-router resolves by file structure, and its matcher ranks candidates by the number
+          of static segments they carry (node_modules/expo-router/build/fork/
+          getStateFromPath-forks.js:267 sorts `staticPartCount` descending), so `invite/<token>`
+          wins over the sibling `[offerId]` — which in any case cannot match a three-segment path.
+          The registration carries options; it does not order the match. */}
+      <Stack.Screen name="ride-share/invite/[token]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="history" />
 
       {/* Safety */}

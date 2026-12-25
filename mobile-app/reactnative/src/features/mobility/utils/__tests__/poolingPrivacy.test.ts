@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { quoteFor, golden } from './poolingGolden.ts';
 import { mapPool, mapQuote, mapNearby, mapParticipant, toPoolShareRows } from '../poolingWire.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const LEAKY_KEYS = ['pin', 'phone', 'email', 'riderId', 'address', 'pickupAddress', 'dropoffAddress', 'destAddress'];
 
@@ -196,3 +199,36 @@ test('DRV-09: a roster row shows a first name and an initial, never the commuter
     assert.ok(!row.name.includes('Okechukwu') && !row.name.includes('Okafor'), `row shows ${row.name}`);
   }
 });
+
+// The invitation screen is the first pooling surface a stranger ever sees, and it is the one
+// where the temptation is strongest to "helpfully" show the route. It may not: the resolve answer
+// carries the whole quote — coordinates, checksum, every other participant — because the same
+// endpoint serves the signed-in organiser, and a landing page that renders any of it turns a
+// one-tap link into a directory of other people's trips.
+//
+// Checked as literal substrings of the code (comments stripped), not as regular expressions: a
+// pattern here would need to survive two escaping layers to mean ".lat", and a test that quietly
+// matches prose is worse than no test — it reports a leak where there is none until someone
+// weakens it, then reports nothing when there is one.
+test('F-1: the invitation screen renders the coarse label and the price, and nothing else', () => {
+  const here = fileURLToPath(import.meta.url).slice(0, fileURLToPath(import.meta.url).lastIndexOf('/'));
+  const root = join(here, '..', '..', '..', '..', '..');
+  const raw = readFileSync(join(root, 'app', 'mobility', 'ride-share', 'invite', '[token].tsx'), 'utf8');
+  const code = raw
+    .split('\n')
+    .map((l) => l.trimStart())
+    .filter((l) => !l.startsWith('//') && !l.startsWith('*') && !l.startsWith('/*'))
+    .join('\n');
+
+  // The one location field the projection is designed to show, and the price line.
+  assert.ok(code.includes('pool.originArea'), 'it shows the coarse origin label');
+  assert.ok(code.includes('formatNaira(seatKobo)'), 'and the next seat price, through the app formatter');
+
+  for (const forbidden of [
+    '.lat', '.lng', 'checksum', 'riderId', '.participants', 'displayName', 'initials',
+    '.pickupM', '.dropoffM', '.phone', '.email', '.address',
+  ]) {
+    assert.ok(!code.includes(forbidden), `the invitation screen reads ${forbidden} off a payload`);
+  }
+}
+);
