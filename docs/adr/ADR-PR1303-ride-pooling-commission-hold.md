@@ -397,7 +397,7 @@ compensation plus an exception queue, not a promise of atomicity:
   the join (`POOL_ELIGIBILITY_UNKNOWN` fails closed);
 * anything that cannot be compensated becomes a **Needs-attention row** — the six detector
   queries in runbook §4, surfaced by `GET /api/finance/admin/transport/pools?exceptionOnly=true`
-  (`contracts/transport.openapi.yaml:3463`) and the admin overview row that WP-D adds beside
+  (`contracts/transport.openapi.yaml:3475`) and the admin overview row that WP-D adds beside
   the existing `overviewSpecs` module list
   (`backend/internal/handlers/admin_overview.go:95`, shape per `:178-181`);
 * the reconcile sweep runs inside the *existing* transport tick

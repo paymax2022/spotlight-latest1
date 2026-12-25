@@ -169,7 +169,7 @@ The eligibility payload's `mode` field is what you read on the client side:
 ## 4. Exception catalogue
 
 Six states mean "a pool is wrong", and the console now names six kinds per pool (`PoolException.kind.enum`: `POOL_OPEN_PAST_JOIN_DEADLINE`, `HOLD_WITHOUT_CAPTURE`, `POOL_ARITHMETIC_MISMATCH`, `STRANDED_ESCROW`, `POOL_TRIP_NOT_RIDDEN`, `POOL_JOINER_WITHOUT_ESCROW`) — §4.3 splits across `STRANDED_ESCROW` and the newest of them, `POOL_JOINER_WITHOUT_ESCROW`, because they are the same missing row seen from either side of the pool's life. The admin list carries an `exceptionOnly=true` filter
-(`contracts/transport.openapi.yaml:3470`, described as "Holds that do not reconcile against
+(`contracts/transport.openapi.yaml:3482`, described as "Holds that do not reconcile against
 `ledger_entries` — the Needs-attention rows"), and `GET /api/finance/admin/transport/pools/{id}`
 returns `PoolAdminDetail`: `{pool, quote, participants, invites, settlementSummary, journalEntries,
 exceptions, exceptionCount}` (`:3503-3504`, typed at `:506-526`; the Go view is
@@ -446,7 +446,7 @@ cannot lose races it should win — it can only be handed stale numbers.
 
 Voiding is the **only** supported operator write. It sets members to `VOIDED`, releases every
 outstanding hold with balanced reversal entries, and records actor + reason as an audit event
-(`contracts/transport.openapi.yaml:3514-3518`; "never deletes money history" is the summary's own words). It never deletes money history.
+(`contracts/transport.openapi.yaml:3527-3531`; "never deletes money history" is the summary's own words). It never deletes money history.
 
 ```bash
 BASE=https://backend-production-1b33d.up.railway.app   # staging: backend-staging-new.up.railway.app
@@ -482,9 +482,9 @@ them are `backend/internal/middleware/admin_auth.go` behaviour that is live toda
 |---|---|---|
 | 503 `admin API is not configured` | `ADMIN_API_KEY` is unset on the backend service and `APP_ENV` is not `development` — the gate **fails closed** rather than allowing the request (`admin_auth.go:36-49`) | Fix the service variable; do not retry with a different key |
 | 401 `unauthorized` | the header value does not match, constant-time (`admin_auth.go:51-53`) | Wrong key, wrong service, or the key was rotated without restarting |
-| 403 `Missing mobility.pooling.view` / `mobility.pooling.manage` | session is fine, RBAC is not (`contracts/transport.openapi.yaml:3494,:3509,:3533`; seeds `20273000000001_transport_pooling_rbac.sql:30-31`) | Run §1's `probe-rbac-grants.sh`; a booked migration with no grants is the known failure mode |
+| 403 `Missing mobility.pooling.view` / `mobility.pooling.manage` | session is fine, RBAC is not (`contracts/transport.openapi.yaml:3507,:3522,:3547`; seeds `20273000000001_transport_pooling_rbac.sql:30-31`) | Run §1's `probe-rbac-grants.sh`; a booked migration with no grants is the known failure mode |
 | 404 | route not mounted → `FEATURE_RIDE_POOLING_ENABLED` is off for this deployment (`ride_pooling_routes.go:80-82` returns before any mount; the wiring itself is called at `finance_routes.go:2672`), **or** the whole transport block is off (`finance_routes.go:2400` opens it, `:2882` closes it, and the admin transport group at `:2640` lives inside it) | Check the flag on **`backend`**, then whether a restart happened after it was set (§2) |
-| 409 `this pool is settled — a captured commission goes back through the refund rail, not a void` | the pool is `SETTLED`; the money has already moved (`admin_pooling.go:962-963`, and the void-409 enumeration at `contracts/transport.openapi.yaml:3534`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
+| 409 `this pool is settled — a captured commission goes back through the refund rail, not a void` | the pool is `SETTLED`; the money has already moved (`admin_pooling.go:962-963`, and the void-409 enumeration at `contracts/transport.openapi.yaml:3548`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
 | 409 `this pool was already voided` | the pool is `CANCELLED` — this attempt is a replay, not a failure (`admin_pooling.go:964-965`) | Read the pool. The audit row already carries actor, verbatim reason and released kobo; do not issue a second void under a new `Idempotency-Key` |
 | 409 `this ride is still on the road, so a void is not the way out — the pool settles when the trip completes` | `IN_TRIP` with the trip at `requested`/`driver_assigned`/`driver_arriving`/`pin_verified`/`in_progress`, **or** on `safety_hold` (`admin_pooling.go:959-960`) | Wait for the ride. A hold is not a dead ride — it can still become a cancellation (`model.go:54`), and if it does, reload the pool and the void works then |
 | 409 `the trip has finished, so this pool settles with it — … the reconciliation sweep owns this step` | `IN_TRIP` on a `completed` trip whose settlement has not landed — the `POOL_JOINER_WITHOUT_ESCROW` shape at §4.3 (`admin_pooling.go:955-956`) | Run §4.3's query against the pool. This is the one refusal with **no operator exit** until WP-C ships a collect rail; it is an owner decision about forgiving a commission, and the gate will not make it for them |
