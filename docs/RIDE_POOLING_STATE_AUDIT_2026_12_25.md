@@ -356,7 +356,10 @@ Gates re-run on this tree rather than inherited: `gofmt -l` on the touched Go fi
 ./internal/app/... -count=1` → ok, `-run 'Pool|Pin'` over `./internal/transport ./internal/handlers` →
 **42 top-level PASS / 42 SKIP / 0 FAIL, 12 subtest PASS / 37 SKIP / 0 FAIL**, widened to
 `./internal/transport/...` → 41/36 top-level and 23 subtest PASS — identical in shape to the seventh
-pass, as expected when no executable line moved. `mobile-app/reactnative`: `npm run test:mobility` →
+pass, as expected when no executable line moved. The whole `frontend-admin` suite was re-run on the
+committed tree as well → **1 failed / 39 passed files (40), 3 failed / 533 passed tests (536),
+`Errors 78`** — identical in shape to the run `de06673cd` carries in the PR body, which is what lets that
+row stop saying which older tree it came from. `mobile-app/reactnative`: `npm run test:mobility` →
 **212 / 212 pass / 0 fail**, `npm run typecheck` → clean. `frontend-web`: `npx vitest run pool` → **2
 files / 33 pass**, `npm run contract:check` → **46 contract files valid, 2377 documented operations**
 — unchanged, and that is the check that matters here, because four of the contract's *description
