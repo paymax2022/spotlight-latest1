@@ -284,7 +284,25 @@ test('F-1: the invite deep link resolves, says why a dead token died, and hands 
   const src = readApp('ride-share', 'invite', '[token].tsx');
   assert.match(src, /useInviteResolve\(token\)/, 'the token is resolved through the authenticated rail');
   assert.match(src, /if \(!POOLING_ENABLED\) \{/, 'the screen bails while the flag is off');
-  assert.match(src, /isPoolJoinable\(pool\)/, 'the CTA is gated on the server state, not on a seat count guessed here');
+  assert.match(src, /poolJoinBlocker\(pool\)/, 'the CTA is gated on the server\'s join predicate, not on a seat count guessed here');
+  assert.match(src, /blocker === null \? \(\s*<PrimaryButton/, 'the CTA branches on the predicate itself, so no card can render beside an armed button');
+  // A stale invitation used to show a live seat count, a price and a countdown ABOVE its own refusal,
+  // so the screen argued with itself: "3 of 4 shared seats still open, ₦2,100 … nothing is charged
+  // until the trip completes", then "this ride is no longer open for joining". Resolve authorises the
+  // token and not the ride (`pooling_service.go:2254` returns the pool with no state guard), so every
+  // non-OPEN state arrives here as a 200. The web landing page was fixed in 0243dd273; this is the app.
+  assert.match(src, /\{rideOpen && seatKobo > 0/, 'the price is still shown on a ride that cannot be joined');
+  assert.match(src, /\{rideOpen && closesAt/, 'the countdown is still shown on a ride that cannot be joined');
+  assert.match(src, /\{rideOpen \? \(\s*<View style=\{styles\.metaRow\}>\s*<Users/, 'the seat count is still shown on a ride that cannot be joined');
+  // Four causes, four sentences: the join rail refuses an expired window and a driver who has not
+  // consented, and both used to be described as "the organiser has moved this ride past the point
+  // where seats can be added" — which sends a commuter to ask for a link that already works.
+  for (const cause of ['moved', 'full', 'driver', 'window']) {
+    assert.ok(src.includes(`${cause}: (`), `no copy for the ${cause} refusal, which the predicate can return`);
+  }
+  assert.match(src, /\{\.\.\.BLOCKER_COPY\[blocker\]\(pool\.state\)\}/, 'the refusal is composed from the predicate\'s answer');
+  assert.match(src, /onAction=\{[\s\S]{0,400}blocker === 'driver' \? \(\) => void q\.refetch\(\)/, 'the "check again" card has no way to check again');
+  assert.doesNotMatch(src, /\(\$\{label\(pool\.state\)\}\)|label\(pool\.state\)/, 'the screen keeps a private state vocabulary');
   // `v` is load-bearing: [offerId] reads a pool's version from the discovery feed otherwise, and
   // an invited pool need not be in that feed (discovery has its own flag and a radius).
   assert.match(

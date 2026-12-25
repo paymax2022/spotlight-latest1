@@ -13,8 +13,14 @@ import PrimaryButton from '@/components/PrimaryButton';
 import { formatNaira } from '@/features/mobility/utils/mobilityFormatters';
 import { errKind } from '@/features/mobility/utils/errKind';
 import { POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
-import { mapQuote, toPoolError, isPoolJoinable } from '@/features/mobility/api/pooling.api';
+import {
+  mapQuote,
+  toPoolError,
+  poolJoinBlocker,
+  poolRideMovedWords,
+} from '@/features/mobility/api/pooling.api';
 import { useInviteResolve } from '@/features/mobility/hooks/usePooling';
+import type { Pool } from '@/features/mobility/types/pooling';
 
 /**
  * The app half of an invitation.
@@ -35,9 +41,13 @@ import { useInviteResolve } from '@/features/mobility/hooks/usePooling';
  *      one that carries the quote. A signed-out visitor never reaches this file — the root auth
  *      guard (`app/_layout.tsx`) sends them to sign-in with `returnTo` set to this path, and
  *      `currentPathForReturn()` preserves it across a cold boot.
- *   2. Show what was offered: coarse origin, seats, deadline, the price of the next seat. Nothing
- *      else. `pool.originArea` is the only location the projection carries, and the payload's
- *      coordinates, `quote.checksum` and other riders' identities are deliberately not rendered.
+ *   2. Show what was offered — but only what a join could still honour. Coarse origin always; seats,
+ *      the countdown and the price of the next seat only while the pool is `OPEN`, because resolve
+ *      authorises the invitation and not the ride (`pooling_service.go:2254` loads the pool with no
+ *      state guard), so a ride that has been confirmed, boarded, finished or called off arrives here
+ *      as a 200 with its numbers intact. Nothing else: `pool.originArea` is the only location the
+ *      projection carries, and the payload's coordinates, `quote.checksum` and other riders'
+ *      identities are deliberately not rendered.
  *   3. Hand off to the screen that can actually join, carrying the pool id, the token and the
  *      `state_version` this read returned. `v` is not decoration: `[offerId]` otherwise takes its
  *      version from the discovery feed, and an invited pool is not necessarily in that feed
@@ -166,7 +176,14 @@ export default function RideShareInviteScreen() {
   // because a free seat on a paid rail means the manifest did not price one.
   const seatKobo = quote?.joinerDueKobo[quote.joinerDueKobo.length - 1] ?? quote?.soloReferenceKobo ?? 0;
   const seatsLeft = Math.max(pool.seatsTotal - pool.seatsTaken, 0);
-  const joinable = isPoolJoinable(pool);
+  // Which of the join rail's four refusals applies, from the same predicate that decides the button
+  // (`pooling_service.go:263-276`). `moved` is the one that outranks everything else on this screen:
+  // a CONFIRMED / IN_TRIP / SETTLED / CANCELLED pool still reports seats and a price, and until now
+  // this file printed them ABOVE its own refusal, so the page argued with itself — "3 of 4 seats
+  // still open, ₦2,100, nothing is charged until the trip completes … this ride is no longer open".
+  // `0243dd273` made the web landing page read the ride's state first; this is the app half.
+  const blocker = poolJoinBlocker(pool);
+  const rideOpen = pool.state === 'OPEN';
   const deadline = pool.joinDeadlineAt ? new Date(pool.joinDeadlineAt) : null;
   // `invite.expiresAt` is the token's own life, which the join window can outlive or be outlived
   // by. Whichever comes first is the honest "you have until", and an unparseable date is omitted.
@@ -191,14 +208,19 @@ export default function RideShareInviteScreen() {
           </View>
         ) : null}
 
-        <View style={styles.metaRow}>
-          <Users size={14} color={Colors.onSurfaceVariant} />
-          <Text style={styles.metaText}>
-            {seatsLeft} of {pool.seatsTotal} shared seats still open
-          </Text>
-        </View>
+        {rideOpen ? (
+          <View style={styles.metaRow}>
+            <Users size={14} color={Colors.onSurfaceVariant} />
+            <Text style={styles.metaText}>
+              {seatsLeft} of {pool.seatsTotal} shared seats still open
+            </Text>
+          </View>
+        ) : null}
 
-        {closesAt ? (
+        {/* A deadline is only a promise while there is something to do before it. On a ride that has
+            already left, "Your invitation closes 14 March, 08:12" reads as a countdown that can be
+            waited out. */}
+        {rideOpen && closesAt ? (
           <View style={styles.metaRow}>
             <Clock size={14} color={Colors.onSurfaceVariant} />
             <Text style={styles.metaText}>
@@ -207,7 +229,10 @@ export default function RideShareInviteScreen() {
           </View>
         ) : null}
 
-        {seatKobo > 0 ? (
+        {/* The seat's price is the amount the join would reserve, so it belongs to a joinable ride
+            only. `nothing is charged until the trip completes` is a true sentence about the rail and a
+            wrong one about a ride that completed, or was called off, before this reader arrived. */}
+        {rideOpen && seatKobo > 0 ? (
           <View style={styles.priceBlock}>
             <Text style={styles.price}>{formatNaira(seatKobo)}</Text>
             <Text style={styles.priceNote}>
@@ -217,21 +242,20 @@ export default function RideShareInviteScreen() {
           </View>
         ) : null}
 
-        {joinable ? (
+        {blocker === null ? (
           <PrimaryButton label="Continue to this ride" onPress={openOffer} />
         ) : (
           <StateView
             kind="empty"
             compact
             hideIcon
-            title={pool.seatsTotal - pool.seatsTaken <= 0 ? 'Every seat is taken' : 'This ride is no longer open for joining'}
-            message={
-              pool.seatsTotal - pool.seatsTaken <= 0
-                ? 'The shared seats went to other commuters. Your invitation is still good for a later ride — ask your friend to send a new one.'
-                : `The organiser has moved this ride past the point where seats can be added${pool.state ? ` (${label(pool.state)})` : ''}. Nothing was charged to you.`
+            {...BLOCKER_COPY[blocker](pool.state)}
+            onAction={
+              // Each card's button has to do the thing its own sentence promises. "Check again" on a
+              // driver who has not consented yet re-reads this invitation; everything else sends the
+              // reader to the feed, where another ride might genuinely be open.
+              blocker === 'driver' ? () => void q.refetch() : () => router.replace('/mobility/ride-share')
             }
-            actionLabel="Browse shared rides"
-            onAction={() => router.replace('/mobility/ride-share')}
           />
         )}
 
@@ -266,16 +290,44 @@ function earliest(a: Date | null, b: Date | null): Date | null {
   return null;
 }
 
-/** A pool state, in commuter words. An unrecognised value says nothing rather than echoing the token. */
-function label(state: string): string {
-  switch (state) {
-    case 'CONFIRMED': return 'the organiser has confirmed the ride';
-    case 'IN_TRIP': return 'the ride is already under way';
-    case 'SETTLED': return 'the ride has finished';
-    case 'CANCELLED': return 'the ride was cancelled';
-    default: return '';
-  }
-}
+/**
+ * The refusal, one entry per reason `poolJoinBlocker` can return, so the screen cannot show a
+ * sentence for a cause the gate did not answer with. Each one states the fact, states that no money
+ * moved, and points at the thing that actually helps — which differs per case, and "ask your friend
+ * for a new link" is the right advice for a spent invitation and the wrong advice for a ride that
+ * simply left on time.
+ *
+ * `moved` no longer interpolates the state: `poolRideMovedWords` says it in words, which is rank 13's
+ * rule (the old code printed `(IN_TRIP)` into a commuter's face), and it now lives with the other
+ * shared pool wording instead of a fourth private copy per surface.
+ */
+const BLOCKER_COPY: Record<
+  NonNullable<ReturnType<typeof poolJoinBlocker>>,
+  (state: Pool['state']) => { title: string; message: string; actionLabel: string }
+> = {
+  moved: (state) => ({
+    title: 'This ride is no longer open for joining',
+    message: `Your invitation is real, but ${poolRideMovedWords(state)}. Nothing was charged to you — ask your friend about a later ride.`,
+    actionLabel: 'Browse shared rides',
+  }),
+  full: () => ({
+    title: 'Every seat is taken',
+    message: 'The shared seats went to other commuters. Your invitation is still good for a later ride — ask your friend to send a new one.',
+    actionLabel: 'Browse shared rides',
+  }),
+  driver: () => ({
+    title: 'The driver has not agreed to share this ride yet',
+    message:
+      'The organiser invited you, but the driver behind this trip has still to say yes to sharing. Nothing was charged to you, and your invitation stays valid — it is worth opening again shortly.',
+    actionLabel: 'Check again',
+  }),
+  window: () => ({
+    title: 'The joining window on this ride has closed',
+    message:
+      'The organiser set a time after which no more seats could be added, and it has passed. Nothing was charged to you. Ask them about a later ride — this invitation cannot be used on another one.',
+    actionLabel: 'Browse shared rides',
+  }),
+};
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },

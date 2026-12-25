@@ -20,6 +20,7 @@ import type {
   PoolParticipant,
   PoolQuote,
   PoolShareRow,
+  PoolState,
 } from '../types/pooling';
 
 /**
@@ -427,8 +428,109 @@ export function poolStateLabel(state?: string | null): string {
   }
 }
 
-export function isPoolJoinable(pool?: Pool | null): boolean {
-  return Boolean(pool && pool.state === 'OPEN' && pool.maxSeatsOffered > 0);
+/**
+ * Whether a seat can still be taken here, as close to the server's own `joinable`
+ * (`pooling_service.go:263-276`) as a client can be. It used to check two of the four things the
+ * rail checks, so an invitation could arm a "Continue to this ride" that the join then refused:
+ * `driver has not agreed to share this ride yet` and `this pool's join window closed at …` are both
+ * 409/410 answers a reader has no way to produce themselves.
+ *
+ * A missing `driverConsentedAt` is NOT treated as a refusal. `PoolView` serialises the field without
+ * `omitempty` (`pooling_service.go:900`), so a real payload says `null` when the driver has not
+ * agreed; a projection that does not carry the key at all (the feed's narrower row, the mock's
+ * fixtures) must not lose its call to action to a field it was never given. Unknown stays joinable;
+ * known-and-absent does not.
+ */
+export type PoolJoinBlocker = 'moved' | 'full' | 'driver' | 'window';
+
+/**
+ * WHICH of the rail's four reasons applies, in the order the server tests them, or null when a seat
+ * can be taken. The invitation screen needs the reason and not just the verdict: it used to answer a
+ * closed join window with "the organiser has moved this ride past the point where seats can be
+ * added", which sends a commuter to ask their friend for a new link when the link is fine and the
+ * ride simply left without them. One function returns both answers, so the sentence cannot drift
+ * from the gate.
+ */
+export function poolJoinBlocker(pool?: Pool | null, now: number = Date.now()): PoolJoinBlocker | null {
+  if (!pool || pool.state !== 'OPEN') return 'moved';
+  if (!(pool.maxSeatsOffered > 0)) return 'full';
+  if (pool.driverConsentedAt === null) return 'driver';
+  if (pool.joinDeadlineAt) {
+    const closes = new Date(pool.joinDeadlineAt).getTime();
+    if (!Number.isNaN(closes) && now >= closes) return 'window';
+  }
+  return null;
+}
+
+export function isPoolJoinable(pool?: Pool | null, now: number = Date.now()): boolean {
+  return poolJoinBlocker(pool, now) === null;
+}
+
+/**
+ * A pool invitation, in the words the organiser has already used. `trip_pool_invites.status` is
+ * 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED' (migration 20273000000000:189), and the share
+ * screen printed it raw beside a link — so "PENDING" and "EXPIRED" looked like two spellings of the
+ * same thing to the person who has to decide whether to send another.
+ */
+export function poolInviteLabel(status?: string | null): string {
+  switch (status) {
+    case 'PENDING':
+      return 'Waiting for them to answer';
+    case 'ACCEPTED':
+      return 'Used — they took the seat';
+    case 'REVOKED':
+      return 'You withdrew it';
+    case 'EXPIRED':
+      return 'Expired';
+    default:
+      return 'No longer active';
+  }
+}
+
+/**
+ * Where a ride got to, phrased for the person standing outside it. The invitation screens used to
+ * keep their own private copies of this map — one per file, three in the feature — and the web
+ * landing page has a fourth (`RIDE_STATE_WORDS`), so the same pool could read as "under way" on one
+ * surface and "confirmed" on another. Same rule as rank 13: an unlisted state says the general
+ * sentence rather than echoing the token.
+ */
+export function poolRideMovedWords(state?: string | null): string {
+  switch (state) {
+    case 'CONFIRMED':
+      return 'the organiser has confirmed the ride';
+    case 'IN_TRIP':
+      return 'the ride is already under way';
+    case 'SETTLED':
+      return 'the ride has finished';
+    case 'CANCELLED':
+      return 'the ride was cancelled';
+    default:
+      return 'the organiser has moved this ride past the point where seats can be added';
+  }
+}
+
+/**
+ * What the reader's own seat means, given where the ride got to. The card used to branch on the
+ * translated label (`stateLabel(pool.state) === 'Open to joins'`), which makes rewording a screen a
+ * behaviour change, and it said "Your seat is confirmed" for a CANCELLED ride — the one sentence a
+ * commuter must not be given after their ride was called off.
+ */
+export function poolSeatNote(poolState?: PoolState | string | null, seatState?: string | null): string {
+  if (seatState === 'PENDING') return 'Waiting for the host to approve your request';
+  switch (poolState) {
+    case 'OPEN':
+      return 'Your seat is confirmed while others can still join';
+    case 'CONFIRMED':
+      return 'Your seat is confirmed and the ride is ready to start';
+    case 'IN_TRIP':
+      return 'The ride is on the road';
+    case 'SETTLED':
+      return 'The ride has finished';
+    case 'CANCELLED':
+      return 'This ride was cancelled';
+    default:
+      return 'Your seat is on this ride';
+  }
 }
 
 // ─── Honest labels: an unreadable server figure never renders as zero ──────────

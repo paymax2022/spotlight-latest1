@@ -297,12 +297,24 @@ export default function DriverPoolScreen() {
         <ScrollView contentContainerStyle={styles.body}>
           <View style={styles.head}>
             <Text style={styles.h}>{poolStateLabel(pool.state)}</Text>
+            {/* `maxSeatsOffered` is the server's arithmetic on seats, not a promise that anybody can
+                take one: it is `seats_total − seats_taken` (`pooling_service.go:931-939`), and the join
+                rail additionally refuses anything that is not `OPEN` (`:263-266`). Under a header that
+                already read "Cancelled" or "On the road", "· 2 still offered" told a driver to expect
+                requests that the rail will never deliver, so the count is stated only while the pool
+                can actually grow. */}
             <Text style={styles.p}>
-              {pool.seatsTaken} of {pool.seatsTotal} seats taken · {seatsOffered} still offered
+              {pool.seatsTaken} of {pool.seatsTotal} seats taken
+              {pool.state === 'OPEN' ? ` · ${seatsOffered} still offered` : ''}
             </Text>
+            {pool.state === 'CONFIRMED' ? (
+              <Text style={styles.p}>No more riders can join this one.</Text>
+            ) : null}
             {/* DRV-15: the deadline is a countdown while it runs, and its absence is the
-                normal pre-accept state, so it is explained rather than dropped. */}
-            {deadlineAt ? (
+                normal pre-accept state, so it is explained rather than dropped. It speaks about
+                NEW requests, so it belongs to an open pool only — a completed run with a live
+                countdown under it reads as a clock that can still be waited out. */}
+            {deadlineAt && pool.state === 'OPEN' ? (
               <Text style={styles.p}>
                 Join window closes{' '}
                 {new Date(deadlineAt).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}

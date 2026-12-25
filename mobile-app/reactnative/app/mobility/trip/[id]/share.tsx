@@ -24,6 +24,7 @@ import {
   poolDecideErrorMessage,
   poolParticipantName,
   poolStateLabel,
+  poolInviteLabel,
 } from '@/features/mobility/api/pooling.api';
 import {
   usePool,
@@ -33,7 +34,6 @@ import {
   useRevokeInvite,
   usePoolRequests,
   useDecidePoolRequest,
-  useWithdrawPool,
   useClosePool,
 } from '@/features/mobility/hooks/usePooling';
 import type { PoolInvite, PoolShareRow } from '@/features/mobility/types/pooling';
@@ -58,7 +58,6 @@ export default function TripShareScreen() {
   const summary = usePoolShareSummary(id);
   const invite = useCreateInvite(pool.data?.id);
   const revoke = useRevokeInvite(pool.data?.id);
-  const withdraw = useWithdrawPool(pool.data?.id, id);
   const close = useClosePool(pool.data?.id, id);
   // The organiser is a decider, not an onlooker. `DecidePoolRequest` accepts the pool's
   // driver OR its organiser and records which one answered
@@ -192,16 +191,6 @@ export default function TripShareScreen() {
     }
   };
 
-  const onWithdraw = () => {
-    if (!p) return;
-    setError(null);
-    // The version we are holding goes with the mutation; a refusal refreshes.
-    withdraw.mutate(
-      { expected_version: p.stateVersion, reason: 'Plans changed' },
-      { onError: (e) => setError(poolErrorMessage(e)) },
-    );
-  };
-
   const onClose = () => {
     if (!p) return;
     setError(null);
@@ -241,9 +230,13 @@ export default function TripShareScreen() {
           ) : (
             <>
               <View style={styles.statRow}>
-                <Stat label="State" value={p.state} />
+                {/* Rank 13's rule, still live on this screen: `maxSeatsOffered` is the server's own
+                    `seats_total − seats_taken` (`pooling_service.go:931-939`), so it counts what is
+                    still on offer, never what the organiser asked for. Naming it "Seats you offered"
+                    made a filled ride look like a mis-set limit. */}
+                <Stat label="Status" value={poolStateLabel(p.state)} />
                 <Stat label="Seats filled" value={`${p.seatsTaken} of ${p.seatsTotal}`} />
-                <Stat label="Seats you offered" value={`${p.maxSeatsOffered}`} />
+                <Stat label="Seats still open" value={`${p.maxSeatsOffered}`} />
               </View>
 
               {p.state === 'OPEN' ? (
@@ -265,7 +258,7 @@ export default function TripShareScreen() {
                       {invites.map((i) => (
                         <View key={i.id} style={styles.inviteRow} testID={`invite-${i.id}`}>
                           <View style={styles.inviteText}>
-                            <Text style={styles.inviteStatus}>{i.status}</Text>
+                            <Text style={styles.inviteStatus}>{poolInviteLabel(i.status)}</Text>
                             <Text style={styles.inviteUrl} numberOfLines={1}>{i.url ?? 'Link shown once at creation'}</Text>
                           </View>
                           {i.status === 'PENDING' && i.url ? (
@@ -391,12 +384,16 @@ export default function TripShareScreen() {
                   onPress={onShareText}
                   loading={busy === 'share'}
                 />
-                <PrimaryButton
-                  label="Leave this shared ride"
-                  variant="ghost"
-                  onPress={onWithdraw}
-                  loading={withdraw.isPending}
-                />
+                {/* No withdrawal here, and not because the screen forgot one. This route is the
+                    organiser's share screen — every other affordance on it is organiser-only — and
+                    the server refuses a primary's withdrawal in EVERY state:
+                    `you opened this pool — close it instead of withdrawing` (pooling_service.go
+                    :3423, after :3418's state guard). The button was therefore a guaranteed 409 with
+                    a confirmation sheet in front of it, which is the class of bug e3e633c33 removed
+                    from the seat screen. A commuter's exit is /mobility/ride-share/seat/[tripId];
+                    the organiser's is "Stop new joins" below, and once the pool has left OPEN the
+                    honest answer is that nothing on this screen can undo it — which the state line
+                    above now says in words instead of as an enum. */}
                 {p.state === 'OPEN' ? (
                   <PrimaryButton
                     label="Stop new joins"

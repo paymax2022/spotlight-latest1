@@ -13,25 +13,26 @@ import MobilityEdgeState from '@/features/mobility/components/MobilityEdgeState'
 import TopUpWalletButton from '@/components/TopUpWalletButton';
 import { formatNaira } from '@/features/mobility/utils/mobilityFormatters';
 import { POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
-import { mapQuote, poolErrorMessage, toPoolError } from '@/features/mobility/api/pooling.api';
+import {
+  mapQuote,
+  poolErrorMessage,
+  toPoolError,
+  poolStateLabel,
+  poolSeatNote,
+} from '@/features/mobility/api/pooling.api';
 import { useMyPoolSeats, useNearbyPools } from '@/features/mobility/hooks/usePooling';
 import { useDeviceCoords } from '@/features/location/useDeviceCoords';
-import type { NearbyPool, Pool, PoolState } from '@/features/mobility/types/pooling';
+import type { NearbyPool, Pool } from '@/features/mobility/types/pooling';
 
 // Where a fix is unavailable, and before the rider has agreed to share their position. It is a
 // real place (Ikeja), so the copy names it instead of implying the list is around the user.
 const FALLBACK = { lat: 6.4459, lng: 3.473, label: 'Ikeja' };
 
-/** Never print the wire token: an unlisted state still reads as prose. */
-const STATE_LABEL: Record<PoolState, string> = {
-  OPEN: 'Open to joins',
-  CONFIRMED: 'Seats confirmed',
-  IN_TRIP: 'On the road',
-  SETTLED: 'Completed',
-  CANCELLED: 'Cancelled',
-};
-
-const stateLabel = (s: PoolState) => STATE_LABEL[s] ?? 'Shared ride';
+// No local state vocabulary: the feature already has one (`poolStateLabel`), and this file used to
+// carry a second that called the same pool "Seats confirmed" here while the host's own screen and
+// the driver's card called it "Ready to start". One rider's two screens therefore disagreed about
+// whether their ride was confirmed or ready. The shared function keeps the never-print-the-token
+// rule — an unlisted state reads as "Shared ride".
 
 /**
  * The joinable-pools feed for a commuter (side B), plus their own live seats.
@@ -221,18 +222,17 @@ function SeatCard({
         <Text style={styles.title} numberOfLines={1}>
           {pool.originArea || 'Your shared ride'}
         </Text>
-        <Text style={styles.state}>{stateLabel(pool.state)}</Text>
+        <Text style={styles.state}>{poolStateLabel(pool.state)}</Text>
       </View>
       <Text style={styles.host}>
         {role === 'primary' ? 'You are hosting this ride' : 'You hold a seat on this ride'}
       </Text>
-      <Text style={styles.metaText}>
-        {state === 'PENDING'
-          ? 'Waiting for the host to approve your request'
-          : stateLabel(pool.state) === 'Open to joins'
-            ? 'Your seat is confirmed while others can still join'
-            : 'Your seat is confirmed'}
-      </Text>
+      {/* poolSeatNote takes the STATE, not the label. The old branch compared
+          `stateLabel(pool.state) === 'Open to joins'`, so anyone rewording the chip — a purely
+          cosmetic change — silently changed which sentence the card told a commuter about their own
+          seat. And it said "Your seat is confirmed" on a CANCELLED ride, which is the one thing a
+          commuter must not read after their ride was called off. */}
+      <Text style={styles.metaText}>{poolSeatNote(pool.state, state)}</Text>
       {role === 'joiner' ? (
         <Text style={styles.cta}>Tap to see your handover PIN and your share</Text>
       ) : (
@@ -290,7 +290,7 @@ function PoolCard({ pool, seatId }: { pool: NearbyPool; seatId?: string }) {
         <Text style={styles.title} numberOfLines={1}>
           {area} → {host?.dropoffArea || 'same route'}
         </Text>
-        <Text style={styles.state}>{stateLabel(pool.state)}</Text>
+        <Text style={styles.state}>{poolStateLabel(pool.state)}</Text>
       </View>
 
       <Text style={styles.host}>Hosted by {host?.displayName || 'a Paymax rider'}</Text>
