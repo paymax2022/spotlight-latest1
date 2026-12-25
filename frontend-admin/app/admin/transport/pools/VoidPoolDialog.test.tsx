@@ -127,7 +127,12 @@ describe('VoidPoolDialog', () => {
     });
     await voidWith('An earlier shift voided this pool and the note was lost.');
 
-    expect(await screen.findByText(/This pool was already voided/i)).toBeTruthy();
+    // Anchored, and it has to be: the headline deliberately repeats the server's own
+    // words, so the evidence line below it ("The service answered: this pool was already
+    // voided [POOL_STATE_CONFLICT]") matches an unanchored regex too and findByText fails
+    // on two nodes. This ran for the first time on a Node build with zlib zstd, which is
+    // what undici needs to boot a jsdom worker; on 22.14 the file never started.
+    expect(await screen.findByText(/^This pool was already voided$/i)).toBeTruthy();
     expect(screen.queryByText(/SETTLED/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Void pool|Try the void/i })).toBeNull();
   });
