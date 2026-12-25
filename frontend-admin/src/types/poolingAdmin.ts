@@ -106,7 +106,7 @@ export type PoolQuote = {
    * CONTRACT GAP (naming): the fragment calls this `commissionKobo`; the column is
    * `trip_pools.commission_locked_kobo` and the CHECK is
    * `net_kobo = gross_kobo - commission_locked_kobo`
-   * (supabase/migrations/20273000000000_transport_trip_pooling.sql:91-93,
+   * (supabase/migrations/20273000000000_transport_trip_pooling.sql:99-101,
    * `trip_pools_gross_ck` / `trip_pools_net_ck`).
    * This is the LOCKED COMMISSION — what the platform keeps — and it is NOT the same
    * number as `reservedKobo` below. The whole point of the review screen is that an

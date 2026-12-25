@@ -420,8 +420,8 @@ components:
         grossKobo: { $ref: '#/components/schemas/Money', description: 'F + Σ bonuses' }
         commissionBps: { type: integer, description: 'Applied ONCE to grossKobo, never per share' }
         commissionTier: { type: string }
-        commissionKobo: { $ref: '#/components/schemas/Money', description: 'Reserved for cash-funded participants, captured at completion' }
-        reservedKobo: { $ref: '#/components/schemas/Money', description: 'Currently held on the driver wallet' }
+        commissionKobo: { $ref: '#/components/schemas/Money', description: 'C — the engine''s commission for this manifest, stored as `trip_pools.commission_locked_kobo` and applied ONCE to grossKobo. `trip_pools_net_ck` (`20273000000000_transport_trip_pooling.sql:100-101`) ties it to `netKobo`; it is the platform''s cut, not anybody''s fare, and the console recomputes gross × bps beside it to flag divergence' }
+        reservedKobo: { $ref: '#/components/schemas/Money', description: 'The reservation RECORD on the pool row (`trip_pools.reserved_kobo`, commented at `20273000000000_transport_trip_pooling.sql:71-73`): the delta rule''s memory of what was held against the driver''s payout (`required = max(0, revised commission - reserved_kobo)`) and a support trace. NOT a balance, NOT the commission, NOT money anybody has taken — the journal is the money (`hold:pool:<poolId>:%`), and on the escrow rail nothing moves (D-16)' }
         netKobo: { $ref: '#/components/schemas/Money', description: 'grossKobo - commissionKobo' }
         primaryDueKobo: { $ref: '#/components/schemas/Money', description: 'A never pays a bonus (brief §52-54)' }
         joinerDueKobo: { type: array, items: { $ref: '#/components/schemas/Money' }, description: 'In approval order' }
@@ -509,7 +509,7 @@ components:
         What `GET /admin/transport/pools/{id}` returns. Declared 2026-12-21 because the response was
         previously a prose string ('{ pool, quote, participants, journalEntries, exceptions }') with
         no schema, and it omitted `invites` entirely. Wire casing is **camelCase**; DB columns are
-        snake_case, so `commissionLockedKobo` here is `trip_pools.commission_locked_kobo` — they are
+        snake_case, so `quote.commissionKobo` here is `trip_pools.commission_locked_kobo` (`:78`) — they are
         two layers, not two names for one number.
       required: [pool]
       properties:
