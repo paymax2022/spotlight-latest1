@@ -495,6 +495,15 @@ func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantI
 	if err := s.checkPin(ctx, "trip_participant", m.ID, "handover", derefStr(m.Pin), strings.TrimSpace(pin), callerID); err != nil {
 		return nil, err
 	}
+	// D-3's IN_TRIP edge, which this rail is the only place in the backend that can lawfully
+	// drive: `pooling_service.go:23` defines the state as "the first participant's handover PIN
+	// verified". Until now nothing wrote it, so every branch keyed on it was decoration — the
+	// admin void's refusal (admin_pooling.go:900-909), the sweep leaving a riding pool alone,
+	// the attention volumes (admin_overview.go:361), and the rider's own "the ride is already
+	// under way" / "You are on board" copy. See rank 13.
+	if err := s.markPoolInTrip(ctx, p, m.ID, callerID); err != nil {
+		return nil, err
+	}
 	// Price the HANDOVER on the whole manifest, not on this one row. quoteRunOf derives
 	// the run from its primary rider, and a single joiner carries none, so quoting
 	// []participantRow{m} fails with "this pool has no primary rider recorded" and the
@@ -511,4 +520,57 @@ func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantI
 	}
 	v := m.view(poolViewer{userID: callerID, identified: true, paymentMethod: p.paymentMethod}, shareOf(q, m.RiderID))
 	return &v, nil
+}
+
+// markPoolInTrip moves a CONFIRMED pool to IN_TRIP the first time a handover on it verifies.
+// It runs inside poolTx like every other pooling mutation, and it is a no-op rather than an
+// error when the pool is already past CONFIRMED, because the second, third and fourth
+// commuter boarding the same run all verify handovers too — the edge happens once and the
+// handovers happen many times.
+//
+// A database failure is returned, not swallowed. Losing this write leaves the pool in
+// CONFIRMED, which is precisely the state an operator may void and the unwind sweep may
+// dismantle, so "the handover succeeded" would be a lie about a money-bearing guard. The
+// driver's retry is harmless: the PIN check is idempotent and the CAS below can only win once.
+func (s *Service) markPoolInTrip(ctx context.Context, p *poolRow, participantID, actorID string) error {
+	if p.State != "CONFIRMED" {
+		return nil
+	}
+	return s.poolTx(ctx, p.ID, func(tx pgx.Tx) error {
+		moved, err := casPoolInTrip(ctx, tx, p.ID)
+		if err != nil || !moved {
+			return err
+		}
+		// The caller's row is updated so a view built after this call cannot re-serve the
+		// pre-handover state from the same load.
+		p.State = "IN_TRIP"
+		if err := s.recordEventTx(ctx, tx, p.TripID, "pool.state_in_trip", actorID, "", "",
+			map[string]any{"pool_id": p.ID, "participant_id": participantID}); err != nil {
+			return fmt.Errorf("transport: pooling: event for in-trip edge on %s: %w", p.ID, err)
+		}
+		return poolAudit(ctx, tx, actorID, "pool.in_trip", p.ID,
+			map[string]any{"state": "CONFIRMED"},
+			map[string]any{"state": "IN_TRIP", "first_handover": participantID},
+			"first handover verified on this pool")
+	})
+}
+
+// casPoolInTrip is the edge as one statement: the WHERE clause is the arbiter, so a concurrent
+// close, void or another handover loses quietly instead of double-writing. It takes the
+// package's auditExecer (service.go:682), which both *pgxpool.Pool and pgx.Tx satisfy, so the
+// guard is testable without a server and runs inside the caller's transaction.
+//
+// Only CONFIRMED is offered: `trip_pools_locked_totals_ck` (20273000000000:95) refuses any
+// non-OPEN row without the frozen totals, so an OPEN→IN_TRIP write would be SQLSTATE 23514
+// where the state machine intends a refusal, and SETTLED/CANCELLED pools must never move back.
+func casPoolInTrip(ctx context.Context, ex auditExecer, poolID string) (bool, error) {
+	const cas = `
+		UPDATE public.trip_pools
+		   SET state='IN_TRIP', state_version = state_version + 1, updated_at = NOW()
+		 WHERE id=$1 AND state='CONFIRMED'`
+	tag, err := ex.Exec(ctx, cas, poolID)
+	if err != nil {
+		return false, fmt.Errorf("transport: pooling: IN_TRIP edge on %s: %w", poolID, err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
