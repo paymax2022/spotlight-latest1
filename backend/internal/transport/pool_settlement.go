@@ -393,6 +393,44 @@ var ErrPoolParticipantsUnsettled = errors.New("transport: pooling: participants 
 // not a guard.
 var ErrPoolTripNotRidden = errors.New("transport: pooling: the ride behind this pool never happened")
 
+// ErrPoolVoidedBeforeSettlement is the other half of the same question. ErrPoolTripNotRidden asks
+// whether the RIDE happened; this asks whether anyone already finished this POOL's money. It fires
+// when an operator voided the pool between the sweep listing it and the work reaching it: the void
+// voided the seats, released the holds and wrote balanced REVERSAL journals, so capturing the
+// commission here would book the same fare twice — once as revenue, once as a release — and leave
+// the pool's audit row saying "voided" underneath a SETTLED state.
+//
+// The sentence is deliberately prose with no state token, because settleTrip's failure path is a
+// driver-facing edge: dispatch.go:317 keeps the error in a log and a settlement_pending marker, and
+// service.go:520 wraps it into whatever the completion call returns. The state belongs in the log
+// line beside it, not in the answer.
+var ErrPoolVoidedBeforeSettlement = errors.New("transport: pooling: this pool was already voided, so its money is reconciled")
+
+// poolSettleMirrorStates are the pool states settlement may write SETTLED from: the three the ride
+// can still move through. 'CANCELLED' is absent because a void owns that row, and an unlisted state
+// is absent because a money rail may not guess at one it has never been told about.
+//
+// It is ONE list with two readers on purpose — the same argument poolVoidGate makes about
+// poolTripIsDead. settlePool asks it before any kobo moves, and settlePoolMirror puts it in the
+// UPDATE's WHERE clause, so the read and the write cannot drift into agreeing about different sets.
+var poolSettleMirrorStates = []string{"OPEN", "CONFIRMED", "IN_TRIP"}
+
+// poolSettleOwns answers "may this rail still move this pool's money". 'SETTLED' answers yes: the
+// row is this rail's own finished work, and a crash between the mirror flip and markPoolTripSettled
+// has to converge on retry rather than fail forever — the sweep re-drives the pool, the mirror no-ops,
+// and the trip gets the marker it is missing. Anything else is judged by the list above.
+func poolSettleOwns(state string) bool {
+	if state == "SETTLED" {
+		return true
+	}
+	for _, allowed := range poolSettleMirrorStates {
+		if allowed == state {
+			return true
+		}
+	}
+	return false
+}
+
 // poolTripIsDead names the trip phases that settle a pooled ride's money CANNOT be driven
 // through: the ride is over, and it did not take place. Every other phase — including
 // 'safety_hold', which is a ride under investigation rather than a cancelled one — is left to
@@ -479,14 +517,20 @@ func (l poolLeg) ReceiptRef() string { return l.Reference }
 // exception — a false alarm this file's own completion test caught on staging.
 // The ledger keeps the traceability D-5 asks for: hold:/release:/commission: keys
 // are per-pool and survive this write.
-func settlePoolMirror(ctx context.Context, ex poolExecutor, poolID string, q *pooling.QuoteResult) (bool, error) {
+//
+// The guard is the shared list, not the negation of one state. `state <> 'SETTLED'` admitted
+// CANCELLED, so the sweep could walk a voided pool back into SETTLED and post the commission on top
+// of the release journals cancelPoolTx had written — the double leg ErrPoolVoidedBeforeSettlement
+// exists to prevent. A 0-row answer means the row is not this rail's to flip, and settlePool checks
+// it instead of discarding it.
+func settlePoolMirror(ctx context.Context, ex poolExecutor, poolID string, q *pooling.QuoteResult, fromStates []string) (bool, error) {
 	tag, err := ex.Exec(ctx, `
 		UPDATE public.trip_pools
 		   SET state='SETTLED', gross_kobo=$2, commission_locked_kobo=$3, net_kobo=$4,
 		       reserved_kobo = 0,
 		       confirmed_at = COALESCE(confirmed_at, NOW()), state_version = state_version + 1, updated_at = NOW()
-		 WHERE id=$1 AND state <> 'SETTLED'`,
-		poolID, q.GrossKobo, q.CommissionKobo, q.NetKobo)
+		 WHERE id=$1 AND state = ANY($5::text[])`,
+		poolID, q.GrossKobo, q.CommissionKobo, q.NetKobo, fromStates)
 	if err != nil {
 		return false, fmt.Errorf("transport: pooling: settle pool %s: %w", poolID, err)
 	}
@@ -746,6 +790,17 @@ func (s *Service) reconcileStrandedPoolSettlements(ctx context.Context, ex poolE
 	return drove, nil
 }
 
+// loadPoolState re-reads the single column that decides whether settlement still owns the pool.
+// It exists for the 0-row mirror answer, where "the row moved" is not one fact but two opposite
+// ones, and guessing between them would either strand a finished pool or walk a voided one back.
+func loadPoolState(ctx context.Context, ex poolExecutor, poolID string) (string, error) {
+	var state string
+	if err := ex.QueryRow(ctx, `SELECT state FROM public.trip_pools WHERE id=$1`, poolID).Scan(&state); err != nil {
+		return "", fmt.Errorf("transport: pooling: state of pool %s: %w", poolID, err)
+	}
+	return state, nil
+}
+
 // settlePool drives ONE pool to a settled state: re-price the frozen manifest,
 // settle every unpaid participant through settlement.Settle, write each
 // participant's receipt, and only then flip the pool and the trip mirror.
@@ -772,6 +827,16 @@ func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string
 		log.Printf("[transport] POOL_SETTLE_REFUSED_DEAD_TRIP pool=%s trip=%s trip_phase=%s reserved_kobo=%d — the ride was %s, so no commission is captured and no escrow is released; void the pool to settle it",
 			poolID, m.TripID, m.TripPhase, m.ReservedKobo, m.TripPhase)
 		return fmt.Errorf("%w: pool %s is on trip %s, which is %q", ErrPoolTripNotRidden, poolID, m.TripID, m.TripPhase)
+	}
+	// … and the POOL has to still be this rail's. The sweep's own SQL excludes CANCELLED
+	// (reconcileStrandedPoolSettlements:713, SettlePooledTrip:895), so this only fires on the
+	// interleaving that SQL cannot see: the row was live when it was listed and an operator voided
+	// it before the work ran. Refusing here, rather than at the mirror, is the point — the capture
+	// journal below and the receipts after it are the money the void already reconciled.
+	if !poolSettleOwns(m.State) {
+		log.Printf("[transport] POOL_SETTLE_REFUSED_VOIDED pool=%s trip=%s state=%s reserved_kobo=%d — an operator voided this pool, so no commission is captured and no receipt is written; the release journals the void posted are the answer",
+			poolID, m.TripID, m.State, m.ReservedKobo)
+		return fmt.Errorf("%w: pool %s of trip %s", ErrPoolVoidedBeforeSettlement, poolID, m.TripID)
 	}
 	var driverUserID string
 	if m.DriverID != nil {
@@ -851,8 +916,26 @@ func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string
 		}
 	}
 
-	if _, err := settlePoolMirror(ctx, ex, poolID, q); err != nil {
+	flipped, err := settlePoolMirror(ctx, ex, poolID, q, poolSettleMirrorStates)
+	if err != nil {
 		return err
+	}
+	if !flipped && m.State != "SETTLED" {
+		// The row moved between the manifest read and the write. Re-read to say which of the two
+		// answers this is, because they are opposite: an already-SETTLED pool is this rail's own
+		// crash-recovery convergence, and a pool a void took over must not have the legs above
+		// treated as settled. Reading it again is one query on the rare path, and the alternative
+		// is reporting success for a flip that did not happen.
+		state, err := loadPoolState(ctx, ex, poolID)
+		if err != nil {
+			return err
+		}
+		if !poolSettleOwns(state) {
+			log.Printf("[transport] POOL_SETTLE_RACED_VOID pool=%s state=%s — the legs above were written before the void landed; the pool row keeps the void's answer",
+				poolID, state)
+			return fmt.Errorf("%w: pool %s", ErrPoolVoidedBeforeSettlement, poolID)
+		}
+		log.Printf("[transport] pooling: pool %s was already settled, converging on the existing mirror row", poolID)
 	}
 	// The trip mirror goes through the guard: 0 remaining unpaid participants is a
 	// precondition, not an assumption. need==0 pools are not in this sweep's list
