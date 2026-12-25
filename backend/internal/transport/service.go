@@ -505,32 +505,48 @@ func (s *Service) settleTrip(ctx context.Context, t *tripRow) error {
 		ProviderPct: comm.ProviderPct,
 		PlatformPct: comm.PlatformPct,
 	}
-	// Settle every escrowed settlement linked to this trip (base + deltas).
-	rows, err := s.db.Query(ctx, `SELECT id FROM settlements WHERE reference LIKE $1 AND status='escrowed'`, "trip:"+t.ID+"%")
+	// A POOLED trip's money belongs to the pool, not to the solo trip rails below.
+	// SettlePooledTrip drives it through settlePool: the escrow rail releases one
+	// settlement per participant with that participant's own Split, and the cash rail
+	// captures the commission hold that reserveCommission moved out of the driver's wallet
+	// when the last seat confirmed (D-16). Both solo blocks would otherwise do damage:
+	// settling A's trip:<id> escrow with the SOLO split spends the row the pool plan needs
+	// (so A's released share never comes back and the platform takes a percentage of her
+	// fare instead of her allocated share of the manifest commission), and settleCashTrip
+	// debits the driver a second commission under a key the hold cannot dedupe against —
+	// the double collection pool_commission_hold.go:190-196 names as forbidden.
+	pooled, err := s.SettlePooledTrip(ctx, t.ID)
 	if err != nil {
-		return fmt.Errorf("transport: load settlements: %w", err)
+		return fmt.Errorf("transport: pooling: settle trip %s: %w", t.ID, err)
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
+	if !pooled {
+		// Settle every escrowed settlement linked to this trip (base + deltas).
+		rows, err := s.db.Query(ctx, `SELECT id FROM settlements WHERE reference LIKE $1 AND status='escrowed'`, "trip:"+t.ID+"%")
+		if err != nil {
+			return fmt.Errorf("transport: load settlements: %w", err)
 		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	for _, id := range ids {
-		if err := s.settlement.Settle(ctx, id, split); err != nil {
-			return fmt.Errorf("transport: settle %s: %w", id, err)
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
 		}
-	}
-	// Cash trips have no escrow (the ids loop above is empty for them) — the
-	// platform's commission instead comes straight out of the driver's own
-	// wallet, since the rider already paid the driver directly, out of band.
-	if isCashPayment(t.PaymentMethod) {
-		if err := s.settleCashTrip(ctx, t); err != nil {
-			return fmt.Errorf("transport: settle cash fee: %w", err)
+		rows.Close()
+		for _, id := range ids {
+			if err := s.settlement.Settle(ctx, id, split); err != nil {
+				return fmt.Errorf("transport: settle %s: %w", id, err)
+			}
+		}
+		// Cash trips have no escrow (the ids loop above is empty for them) — the
+		// platform's commission instead comes straight out of the driver's own
+		// wallet, since the rider already paid the driver directly, out of band.
+		if isCashPayment(t.PaymentMethod) {
+			if err := s.settleCashTrip(ctx, t); err != nil {
+				return fmt.Errorf("transport: settle cash fee: %w", err)
+			}
 		}
 	}
 	// Record realized Spotlight profit into the central Commission & Profit registry.

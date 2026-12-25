@@ -99,8 +99,17 @@ type poolManifest struct {
 	RouteLengthM  int64
 	CommissionBps int64
 	ReservedKobo  int64
+	// PaymentMethod is the ride's own rail, read off the trip. It decides HOW a
+	// participant's money is closed: the escrow rail releases a settlement row per
+	// leg (D-15), the cash rail has none — the platform was secured from the
+	// driver's wallet at confirm (D-16) and completion captures it.
+	PaymentMethod string
 	Members       []poolMember
 }
+
+// cashFunded reports the rail this pool's ride was paid on. It is the same predicate
+// poolRow.cashFunded uses, so a pool and its trip can never disagree about the rail.
+func (m *poolManifest) cashFunded() bool { return isCashPayment(m.PaymentMethod) }
 
 // poolMember is one trip_pool_participants row. HasStops distinguishes a NULL
 // pickup/dropoff (legal only on the primary row) from a zero metre offset.
@@ -117,10 +126,16 @@ type poolMember struct {
 }
 
 const (
-	poolSettleSQL    = "SELECT id FROM public.settlements WHERE reference = $1 AND status = 'escrowed'"
-	poolSettledSQL   = "SELECT id FROM public.settlements WHERE reference = $1 AND status = 'settled'"
-	poolReceiptSQL   = `UPDATE public.trip_pool_participants SET settlement_id = $2, paid_at = NOW(), receipt_ref = $3 WHERE id = $1 AND paid_at IS NULL`
-	poolUnsettledSQL = `SELECT count(*) FROM public.trip_pool_participants m
+	poolSettleSQL  = "SELECT id FROM public.settlements WHERE reference = $1 AND status = 'escrowed'"
+	poolSettledSQL = "SELECT id FROM public.settlements WHERE reference = $1 AND status = 'settled'"
+	poolReceiptSQL = `UPDATE public.trip_pool_participants SET settlement_id = $2, paid_at = NOW(), receipt_ref = $3 WHERE id = $1 AND paid_at IS NULL`
+	// poolCashReceiptSQL closes a CASH participant's money record. A cash ride has no
+	// settlement row at all (settleTrip's own comment: "Cash trips have no escrow"), so
+	// settlement_id stays NULL rather than being faked with an empty string — the column
+	// is a uuid, and a receipt that names a settlement which never existed would send
+	// support to the wrong row. The platform's kobo for this pool is the capture journal.
+	poolCashReceiptSQL = `UPDATE public.trip_pool_participants SET paid_at = NOW(), receipt_ref = $2 WHERE id = $1 AND paid_at IS NULL`
+	poolUnsettledSQL   = `SELECT count(*) FROM public.trip_pool_participants m
 		JOIN public.trip_pools q ON q.id = m.pool_id
 		WHERE q.trip_id = $1 AND m.state = 'APPROVED' AND m.paid_at IS NULL`
 )
@@ -132,10 +147,13 @@ const (
 func loadPoolManifest(ctx context.Context, ex poolExecutor, poolID string) (*poolManifest, error) {
 	m := &poolManifest{}
 	err := ex.QueryRow(ctx, `
-		SELECT id, trip_id, driver_id, state, fare_kobo, route_length_m, commission_bps, reserved_kobo
-		FROM public.trip_pools WHERE id = $1`, poolID).Scan(
+		SELECT q.id, q.trip_id, q.driver_id, q.state, q.fare_kobo, q.route_length_m,
+		       q.commission_bps, q.reserved_kobo, t.payment_method
+		FROM public.trip_pools q
+		JOIN public.trips t ON t.id = q.trip_id
+		WHERE q.id = $1`, poolID).Scan(
 		&m.PoolID, &m.TripID, &m.DriverID, &m.State,
-		&m.FareKobo, &m.RouteLengthM, &m.CommissionBps, &m.ReservedKobo)
+		&m.FareKobo, &m.RouteLengthM, &m.CommissionBps, &m.ReservedKobo, &m.PaymentMethod)
 	if err != nil {
 		return nil, fmt.Errorf("transport: pooling: load pool %s: %w", poolID, err)
 	}
@@ -389,6 +407,18 @@ func recordPoolReceipt(ctx context.Context, ex poolExecutor, leg poolLeg) (bool,
 	return tag.RowsAffected() > 0, nil
 }
 
+// recordPoolCashReceipt is the cash rail's version of the same money record. It writes
+// the receipt and the timestamp but NO settlement_id: the rider paid the driver out of
+// band, so there is no settlement row to point at. The platform's share of a cash pool is
+// the capture journal, written once for the whole pool by captureCommission at completion.
+func recordPoolCashReceipt(ctx context.Context, ex poolExecutor, leg poolLeg) (bool, error) {
+	tag, err := ex.Exec(ctx, poolCashReceiptSQL, leg.ParticipantID, leg.ReceiptRef())
+	if err != nil {
+		return false, fmt.Errorf("transport: pooling: cash receipt for participant %s: %w", leg.ParticipantID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // ReceiptRef is the participant's receipt handle: the D-13 reference, which is
 // already unique per (pool, participant) and therefore replay-stable.
 func (l poolLeg) ReceiptRef() string { return l.Reference }
@@ -397,10 +427,21 @@ func (l poolLeg) ReceiptRef() string { return l.Reference }
 // Guarded on the state it is leaving so two reconciler instances (or the live
 // path racing the sweep) cannot both write, and so the CHECK that requires the
 // totals to be present at SETTLED is satisfied by the same statement that flips.
+//
+// It retires the reservation record (`reserved_kobo = 0`) in the same statement that
+// flips, which is what cancelPoolTx already does for a dead pool (pooling_service.go:3427).
+// Without it a SETTLED pool carries a reservation that no longer exists: on the cash rail
+// the hold has just become revenue, and on the escrow rail the pledge has just been carved
+// out of the escrowed gross (D-15/D-16). Both are exactly the condition admin Needs
+// attention kind POOL_SETTLED_WITH_RESERVATION reports (admin_pooling.go:165), so leaving
+// the column set turns every healthy settled pool into a critical exception — a false alarm
+// this file's own completion test caught on staging. The ledger keeps the traceability D-5
+// asks for: hold:/release:/commission: keys are per-pool and survive this write.
 func settlePoolMirror(ctx context.Context, ex poolExecutor, poolID string, q *pooling.QuoteResult) (bool, error) {
 	tag, err := ex.Exec(ctx, `
 		UPDATE public.trip_pools
 		   SET state='SETTLED', gross_kobo=$2, commission_locked_kobo=$3, net_kobo=$4,
+		       reserved_kobo = 0,
 		       confirmed_at = COALESCE(confirmed_at, NOW()), state_version = state_version + 1, updated_at = NOW()
 		 WHERE id=$1 AND state <> 'SETTLED'`,
 		poolID, q.GrossKobo, q.CommissionKobo, q.NetKobo)
@@ -594,8 +635,34 @@ func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string
 		unpaid[mem.ParticipantID] = mem.State == pooling.StateApproved && !mem.Paid
 	}
 
+	// The cash rail collects ONCE, here. When the last seat confirmed, reserveCommission
+	// moved the manifest's commission out of the driver's wallet and into
+	// AccountCommissionHold (D-16); this is the edge that turns that hold into platform
+	// revenue. Without it the hold is stranded forever AND the driver is charged a second
+	// time by settleCashTrip's cash_fee leg — which is why settleTrip routes a pooled trip
+	// here instead of running its solo rails (pool_commission_hold.go documents the rule:
+	// "a POOLED trip must never also run settleCashTrip"). It is idempotent under
+	// commission:pool:<poolID>, so a crash between this line and the receipts below
+	// re-drives through the sweep without posting a second journal.
+	if m.cashFunded() {
+		if _, err := s.captureCommission(ctx, m.TripID, m.PoolID, driverUserID, q.CommissionKobo); err != nil {
+			return err
+		}
+	}
+
 	for _, leg := range legs {
 		if !unpaid[leg.ParticipantID] {
+			continue
+		}
+		if m.cashFunded() {
+			// A cash rider paid the driver directly; no settlement row was ever opened
+			// for them (settlePool would otherwise refuse with "money was never reserved
+			// for it", which is true of the rider and irrelevant to the rail). The
+			// participant's money record is the receipt, and the platform's kobo is the
+			// capture journal above.
+			if _, err := recordPoolCashReceipt(ctx, ex, leg); err != nil {
+				return err
+			}
 			continue
 		}
 		settledID, status, err := findPoolSettlement(ctx, ex, leg.Reference, leg.RiderID, m)
@@ -641,6 +708,41 @@ func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string
 		return err
 	}
 	return nil
+}
+
+// SettlePooledTrip is the completion edge for a trip that carries a live pool. It returns
+// handled=false when the trip has no pool to close, in which case the caller runs the solo
+// rails exactly as before; handled=true means the pooling rail owns this trip's money and
+// the solo escrow loop and the cash_fee debit must NOT run.
+//
+// Which pools count as live is the same set the stranded sweep selects
+// (CONFIRMED / IN_TRIP / SETTLED): those are the pools whose commission hold or escrow is
+// real. A CANCELLED or EXPIRED pool holds nothing — cancelPoolTx reconciled the reservation
+// to zero and voided the seats — so its ride, if it happened anyway, is an ordinary solo
+// ride and the solo rails are the correct ones.
+//
+// Called by settleTrip, and idempotent the way settlePool is: the capture key is
+// per-pool, each receipt is guarded on paid_at IS NULL, and the pool mirror is guarded on
+// state <> 'SETTLED'. Errors are returned, never discarded — a pooled trip whose money did
+// not close must land in settlement_pending so the reconciler re-drives it.
+func (s *Service) SettlePooledTrip(ctx context.Context, tripID string) (handled bool, err error) {
+	if s == nil || s.db == nil {
+		return false, nil
+	}
+	var poolID string
+	if err := s.db.QueryRow(ctx, `
+		SELECT id
+		FROM public.trip_pools
+		WHERE trip_id = $1 AND state IN ('CONFIRMED','IN_TRIP','SETTLED')`, tripID).Scan(&poolID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, fmt.Errorf("transport: pooling: pool of trip %s: %w", tripID, err)
+	}
+	if s.settlement == nil {
+		return true, errors.New("transport: pooling: settlement service not wired")
+	}
+	return true, s.settlePool(ctx, s.db, poolID)
 }
 
 type poolSettlementState int

@@ -138,9 +138,14 @@ const (
 	poolAdminSettleUnknown  = "UNKNOWN"
 )
 
-// poolMemberAgg is one pool's participant-side settlement aggregate.
+// poolMemberAgg is one pool's participant-side settlement aggregate. `approved` is the
+// population that owes money: only an APPROVED seat carries a fare the platform must
+// collect, so the settlement state is measured against it, while `total` stays every seat
+// ever requested — the console's members column answers "how many asked", not "how many
+// owe", and the two differ for every pool where someone asked and was never accepted.
 type poolMemberAgg struct {
 	total       int
+	approved    int
 	settled     int
 	settledKobo int64
 	lastSettled *time.Time
@@ -182,6 +187,26 @@ const poolExceptionRowsSQL = `
 		  FROM public.trip_pools q
 		 WHERE q.id = ANY($1::uuid[]) AND q.state = 'OPEN'
 		   AND q.join_deadline_at IS NOT NULL AND q.join_deadline_at < NOW()
+		   AND NOT EXISTS (SELECT 1 FROM public.trip_pool_participants m
+		                    WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED')
+		UNION ALL
+		-- The same window-closed fact, but this pool has commuters who were ALREADY
+		-- approved, so the expiry worker did run and deliberately left it alone: it never
+		-- closes a pool with money behind it. Saying "the worker has not run" here sends the
+		-- operator to a cron job instead of to the void button, and the pool sits unrideable
+		-- with its driver hold parked. Same kind, different sentence and severity — the
+		-- contract's enum is not this row's to extend.
+		SELECT q.id::text, 'POOL_OPEN_PAST_JOIN_DEADLINE', 'critical',
+		       'the join window shut at ' || to_char(q.join_deadline_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') ||
+		       ' with ' || (SELECT count(*)::int FROM public.trip_pool_participants m
+		                      WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED') ||
+		       ' approved seat(s) and the pool never confirmed: the expiry worker skips pools that hold money, so void it or the ride is lost',
+		       q.reserved_kobo, NULL::text, q.updated_at
+		  FROM public.trip_pools q
+		 WHERE q.id = ANY($1::uuid[]) AND q.state = 'OPEN'
+		   AND q.join_deadline_at IS NOT NULL AND q.join_deadline_at < NOW()
+		   AND EXISTS (SELECT 1 FROM public.trip_pool_participants m
+		                 WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED')
 		UNION ALL
 		SELECT q.id::text, 'HOLD_WITHOUT_CAPTURE', 'critical',
 		       'reserved_kobo is ' || q.reserved_kobo || ' on a ' || lower(q.state) ||
@@ -357,6 +382,7 @@ func (a *AdminService) poolParticipantAggregates(ctx context.Context, ex poolExe
 	const q = `
 		SELECT m.pool_id::text,
 		       count(*)::int,
+		       count(*) FILTER (WHERE m.state = 'APPROVED')::int,
 		       count(*) FILTER (WHERE m.paid_at IS NOT NULL)::int,
 		       COALESCE(SUM(m.due_kobo) FILTER (WHERE m.paid_at IS NOT NULL), 0)::bigint,
 		       MAX(m.paid_at)
@@ -373,7 +399,7 @@ func (a *AdminService) poolParticipantAggregates(ctx context.Context, ex poolExe
 		var id string
 		var m poolMemberAgg
 		var last *time.Time
-		if err := rows.Scan(&id, &m.total, &m.settled, &m.settledKobo, &last); err != nil {
+		if err := rows.Scan(&id, &m.total, &m.approved, &m.settled, &m.settledKobo, &last); err != nil {
 			return nil, false
 		}
 		m.lastSettled = utcPtr(last)
@@ -394,6 +420,14 @@ type poolCaptureRef struct {
 // poolCapturedKobo reads each pool's capture leg. The reference is spelled out in
 // full (`trip:<tripId>:pool:<poolId>:capture`), so this read involves no wildcard at
 // all and no other trip's row can be pulled in — D-13's discipline applied to a page.
+//
+// It counts the DEBIT leg only. `ledger_entries.amount_kobo` is always positive and the
+// direction comes from `type` (ledger/service.go:486), and PostJournal writes TWO rows per
+// capture — DEBIT on AccountCommissionHold and CREDIT on paymax_revenue, both under this
+// reference — so an unfiltered SUM returns twice the kobo that was captured. The figures
+// this feeds are `settlementState` and `outstandingKobo = locked − captured`
+// (poolSettlementSummary), so the filter is the difference between a completed pool reading
+// "settled" and reading a negative capture the console then presents as money owed.
 func (a *AdminService) poolCapturedKobo(ctx context.Context, ex poolExecutor, refs []poolCaptureRef) (map[string]int64, bool) {
 	byRef := map[string]string{}
 	plain := make([]string, 0, len(refs))
@@ -412,6 +446,7 @@ func (a *AdminService) poolCapturedKobo(ctx context.Context, ex poolExecutor, re
 		SELECT e.reference, COALESCE(SUM(e.amount_kobo), 0)::bigint
 		  FROM public.ledger_entries e
 		 WHERE e.reference = ANY($1::text[])
+		   AND e.type = 'DEBIT'
 		 GROUP BY e.reference`
 	rows, err := ex.Query(ctx, q, plain)
 	if err != nil {
@@ -754,7 +789,12 @@ func poolSettlementSummary(in poolSummaryInput) PoolSettlementSummaryView {
 		// The ride has not been settled yet, by definition.
 		state = poolAdminSettleNone
 	case in.captured > 0 && in.agg.settled > 0:
-		if in.agg.settled >= in.agg.total &&
+		// Every seat that OWES money is settled and the whole locked commission is
+		// captured. Measured against `approved`, not `total`: a request that was never
+		// accepted owes nothing, so a pool that rode out with an unanswered request on it
+		// is fully settled — comparing against every seat ever requested would hold such a
+		// pool at PARTIAL forever, which is the ordinary case, not the exceptional one.
+		if in.agg.settled >= in.agg.approved &&
 			(in.p.CommissionLockedKobo == nil || in.captured >= *in.p.CommissionLockedKobo) {
 			state = poolAdminSettleSettled
 		} else {
