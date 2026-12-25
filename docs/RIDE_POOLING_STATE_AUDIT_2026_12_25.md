@@ -577,6 +577,24 @@ covers it.
 
 **Pass sixteen annotated the enum nobody writes** rather than restating it for a sixth time. `Pool.closeReason` now carries the writer census as a field description in the contract and `poolingAdmin.ts:21` says the same thing where the console imports the union, so whoever reads `DRIVER_REPLACED` learns at the point of use that nothing writes it and that the admin overview arm counting it can only fire on a hand-seeded row. Both edits are line-neutral by design: a `description:` block under `PoolCloseReason` at `contracts/transport.openapi.yaml:334` would push every contract citation below it (`:343`, `:353`, `:369-370`, `:378`, `:409`, `:423-424`, `:529`, `:556`, `:3463`, `:3504-3511`) across five documents, which is the same trap that kept rank 39 from being wired in place. The mobile union is deliberately untouched for that reason — a comment there moves `types/pooling.ts:216` and `:369`, both cited above. `contract:check` is green (46 contract files, 2377 documented operations) and both files show zero line delta. The rank itself stays OPEN: an enum value with no writer is a decision, not a comment. Either a pooled ride's driver can be replaced, which means a state transition with a money question attached, or `DRIVER_REPLACED` comes out of the CHECK, which is a migration.
 
+Then the whole gate set was re-measured rather than inherited. `/tmp/ride/gates.sh` recorded
+`head=d405cd4ba tree_dirty=0` and walked it: `go build ./...`, `go vet ./internal/app/... ./internal/transport/...
+./internal/handlers/...` and `gofmt -l` clean, full `go test ./internal/transport/... ./internal/handlers/...
+./internal/app/... -count=1` ok (`transport` 4.1 s, `paystackcheckout` 6.5 s, `pooling` 8.3 s, `handlers` 16.7 s,
+`app` 6.4 s), `-run 'Pool|Pin'` over transport+handlers **46 top-level PASS / 0 fail** with the same 43 top-level and
+37 subtest SKIP (live-DB suites, reported as not run), the `./internal/transport/...` shape **45 / 29 subtests**,
+mobile `test:mobility` **229 pass / 0 fail** with typecheck exit 0, web `vitest run pool` **2 files / 33 pass**,
+`contract:check` **46 files / 2377 operations**, web tsc exit 0, and `vitest run pooling` in
+`frontend-admin` **4 files / 53 pass** with admin tsc exit 0. One row is worth the
+sentence it costs: the script's admin lane exited 1 with `Failed to start forks worker` reading `'bind'` of
+undefined, because I wrote `gates.sh` before finding the preload and never gave those two steps the
+`--require /tmp/ride/zstd-shim.cjs` the jsdom file needs on Node v22.14.0 — the undici 8.12.3 zstd destructure,
+rank 38's environment problem, appearing as a false red in my own harness. That is fixed in the script now, and
+with the preload on the head that carries this commit the three relevant admin files are **drift 7, gate 8,
+VoidPoolDialog 10 = 25 passed, exit 0**. The run's admin steps happened to execute after `4891b276a` was
+committed, so those are the new head's numbers; the Go, mobile and web rows belong to `d405cd4ba`, which is the
+head the script recorded, and `4891b276a` changes one contract field description and one comment.
+
 ## Mutation evidence
 
 Eight faults injected one at a time, all eight caught (`M1` sweep stops zeroing the locked
