@@ -90,7 +90,7 @@ test('an absent quote renders no rows and no totals rather than zeros', () => {
   assert.equal(toMoneySummary(null), null);
 });
 
-// DRV-07: the manifest arrives in decision order (`participantOrder`, pooling_service.go:323),
+// DRV-07: the manifest arrives in decision order (`participantOrder`, pooling_service.go:329),
 // so the stop sequence may only come from the server's own route positions.
 test('the handover sequence follows the server’s route positions and refuses to guess', () => {
   const q = quoteFor(cases[3].c);

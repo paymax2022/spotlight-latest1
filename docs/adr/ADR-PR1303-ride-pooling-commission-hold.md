@@ -86,14 +86,14 @@ direction of the error matters — a separate state column means the true number
 irrelevant to correctness.
 
 The two ladders do interact, and the mapping is part of the decision, reconciled against the merged
-code: a pool row is created by `PoolConsent` (`pooling_service.go:1598`, INSERT at `:1705`) and the only
-trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1576-1579` answers
+code: a pool row is created by `PoolConsent` (`pooling_service.go:1721`, pool INSERT at `:1861`) and the only
+trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1732-1734` answers
 `POOL_STATE_CONFLICT` for `completed`/`cancelled`/`no_show` — so consenting **before** a driver is
 assigned is allowed, not forbidden. `CONFIRMED` is written by the last-seat, owner-close and expiry
-edges (`pooling_service.go:3126`), `CANCELLED` by decline and void (`:3435`, `pool_settlement.go:473`),
-`SETTLED` by `settlePoolMirror` (`pool_settlement.go:403`). `IN_TRIP` has no writer: it exists in the
-CHECK and is read by the settlement guard (`pool_settlement.go:532`), while `VerifyParticipantPin`
-(`pool_driver_service.go:432`) verifies the handover PIN through `checkPin` without touching the pool
+edges (`pooling_service.go:3282`, `:3654`), `CANCELLED` by decline and void (`:3759`, `pool_settlement.go:557`),
+`SETTLED` by `settlePoolMirror` (`pool_settlement.go:482`). `IN_TRIP` has no writer: it exists in the
+CHECK and is read by the settlement guard (`pool_settlement.go:892-895`), while `VerifyParticipantPin`
+(`pool_driver_service.go:455`) verifies the handover PIN through `checkPin` without touching the pool
 row — the state is declared and reachable only by hand today.
 
 One operational consequence is worth stating here rather than only in the runbook: because
@@ -105,9 +105,9 @@ pools drain to `SETTLED`/`CANCELLED` on their own terms (runbook §6 step 3).
 The existing completion path does not settle one settlement by id; it sweeps by reference
 prefix and settles every hit with a single driver/platform `Split`:
 
-1. `backend/internal/transport/service.go:509` —
+1. `backend/internal/transport/service.go:524` —
    `SELECT id FROM settlements WHERE reference LIKE $1 AND status='escrowed'` bound to
-   `"trip:"+t.ID+"%"`, driven into `s.settlement.Settle` at `:523-527`;
+   `"trip:"+t.ID+"%"`, driven into `s.settlement.Settle` at `:538-542`;
 2. `backend/internal/transport/mobility_service.go:367` and `:374` — the rider-facing "held"
    sum, so a prefix collision would start displaying other commuters' money;
 3. `backend/internal/transport/mobility_service.go:457` — the refund sweep;
@@ -300,8 +300,8 @@ CHECK is `capacity INTEGER NOT NULL DEFAULT 4 CHECK (capacity BETWEEN 1 AND 60)`
 (`20260623000000_transport_mobility.sql:81`) — so a single onboarding form can declare 60
 passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the transport readers are
 the admin display projection (`backend/internal/transport/admin.go:196-221`, column at `:198`) and the
-one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1462-1481`,
-`SELECT capacity::int` at `:1435`, called once from `PoolConsent` at `:1628`).
+one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1585-1604`,
+`SELECT capacity::int` at `:1591`, called once from `PoolConsent` at `:1784`).
 
 The design cites `admin.go:231` as a second writer ("also writes it from an admin form"). That
 is **wrong**: `SetVehicleStatus` (`admin.go:223-242`) updates status, inspection status, insurance

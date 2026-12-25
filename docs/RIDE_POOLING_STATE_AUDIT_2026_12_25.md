@@ -234,6 +234,50 @@ named *is* code-adjacent — the 36 citations into `pooling_service.go` living i
 commit after this one edits those files and re-runs the suites that own them, reporting those runs as
 measured on its own tree.
 
+That commit is the seventh pass, and it is measured here. **60 citation tokens rewritten across the 18
+files** — 49 of them carry a filename (`git diff -U0` over those files removes 49 lines-matched
+`\w+\.(go|yaml):[0-9]+` tokens) and 11 are the bare `:NNNN` that ran after them — which is every prefixed
+token into `pooling_service.go` the sixth pass counted, plus the neighbouring locators in the same
+sentences that had decayed with them. The off-file moves
+are `service.go:509`→`:524` and `isPaystackFunded` `service.go:1120`→`:1145`; `pool_settlement.go:403`,
+`:473`, `:477`→`:482`, `:557`, `:548-561`; `pool_driver_service.go:432`→`:455`;
+`ride_pooling_routes.go:86`→`:106`; the contract's requests-ordering promise `:3128`→`:3235`; and
+`settleCashTrip`'s debit `service.go:1143-1180`→`:1236-1243`. Nothing was arithmetic: each target was
+opened at HEAD and matched to the text its prose names — the seat CAS lands on `:2562-2570` because line
+2569 is `AND (join_deadline_at IS NULL OR join_deadline_at > NOW())`, `poolVehicleCapacity` on
+`:1585-1604` because `SELECT capacity::int` is at 1591, `undoPoolHold` on `:2882` with both of its call
+sites (`:2672`, `:3307`) rather than the one the spec knew about. That is why no single offset could
+have done this: the residue sat at three vintages, and two of its coordinates were wrong against the
+tree they were written on — `…-design.md:585` cited "the seat CAS" at `:2398-2406`, which at
+`df03f21a5` is the advisory-lock re-read and the already-a-member refusal, not the CAS.
+
+Citations checked and found already exact, so left alone: `pool_commission_hold.go:95`, `:133`,
+`:151-158`, `:261,284`; `pin_attempts.go:32-34`, `:70`; `pool_eligibility.go:118-138`, `:314`;
+`pool_handler_test.go:80`; `mobility_service.go:367`, `:374`; `admin.go:196-221`, `:198`, `:231`;
+`handler.go:322-327`; `dispatch.go:39-46`, `:152-154`; `settlement/service.go:355-356`, `:508`, `:589`;
+`ledger/service.go:269`; and `poolingWire.ts`'s own `pooling_service.go:976-986`. One residue is
+deliberately *not* fixed by a coordinate: `types/pooling.ts:216` and `poolingWire.ts:451` both say
+`pool_handler.go:457` "serialises that as an absent `eligibility`", and at HEAD `pool_handler.go:475`
+and `:510` build their responses with the key always present, so a nil check reaches the wire as JSON
+`null`, not as a missing field. The claim is a behaviour claim, the difference matters to any client that
+distinguishes the two, and it is filed under **Coverage honesty — what is not proven** as open rather
+than papered over with a line number.
+
+Gates re-run on this tree, not inherited: `gofmt -l` on the Go files touched → empty; `go build ./...`,
+`go vet ./internal/app/... ./internal/transport/...` → clean; `go test ./internal/transport/...
+./internal/handlers/... ./internal/app/... -count=1` → ok; `-run 'Pool|Pin'` over
+`./internal/transport ./internal/handlers` → **42 top-level PASS, 42 top-level SKIP, 12 subtest PASS,
+37 subtest SKIP, 0 FAIL** — the same shape the sixth pass inherited, now measured where it is published;
+widening that run to `./internal/transport/...` adds the `pooling` package's own tests and gives 41 PASS
+/ 36 SKIP top-level with 23 subtest PASS. `mobile-app/reactnative`: `npm run test:mobility` → **212 pass
+/ 0 fail**, `npm run typecheck` → clean. `frontend-web`: `npx vitest run pool` → **2 files / 33 pass**,
+`npm run contract:check` → **46 contract files valid, 2377 documented operations**, unchanged, because
+the only edits in `contracts/transport.openapi.yaml` are description text. `frontend-admin`: `npx vitest
+run pooling` → **4 files / 53 pass**, unchanged rather than inherited since the contract file it drift-
+checks moved. Every changed line in `mobile-app/` is inside a `//` or `{/* */}` comment or a JSDoc block,
+and the seven Go lines are all inside comments, which is what lets these numbers be compared to the ones
+they replace.
+
 - `go build ./...`, `go vet ./internal/transport/ ./internal/handlers/ ./internal/app/`,
   `go test ./internal/transport/ ./internal/handlers/ ./internal/app/` → all clean. `gofmt -l` on
   the files this branch touches → empty. It is worth recording that `gofmt -l internal/transport/
@@ -317,6 +361,19 @@ than recomputed. Three injected, three caught, tree verified clean afterwards.
 
 
 - The pooling void dialog ships as two files, and only one of them runs on this machine. `app/admin/transport/pools/VoidPoolDialog.gate.test.ts` — 8 tests, node environment, asserts the copy and the state transitions — **passes 8/8 here**. `VoidPoolDialog.test.tsx`, the jsdom render test, never starts: vitest reports `Failed to start forks worker`, caused by `TypeError: Cannot read properties of undefined (reading 'bind')` at `undici/lib/interceptor/decompress.js:78` — undici 8.12.3 needs Node ≥ 22.15 and v22.14.0 is installed. So the DOM-level assertions are **unverified, not passing**, and a report that quotes "VoidPoolDialog: 8 passed" without saying which file it means is misleading; that is exactly the mistake this bullet used to make in the other direction by naming only the .tsx. A control file the pooling work never touched fails identically — and the whole-suite log says how far that reaches, which corrected a claim this bullet used to make. It had said "every `.test.tsx` in the package (78 files)"; the 78 paths in that log are **49 `.test.tsx` plus 29 `.test.ts`**, so the extension is not the rule. The rule is the vitest *environment*: `vitest.config.ts` defaults to `environment: 'jsdom'`, and of the 38 files carrying `// @vitest-environment node` (grep for the annotation, then `comm` against the failure list) **none** is among the 78 — including the only four `.test.tsx` files that did run. Every file that boots jsdom fails here, every file pinned to node runs, which is why all four suites in the `pooling` filter and `VoidPoolDialog.gate.test.ts` are green while `VoidPoolDialog.test.tsx` is not. It is neither pool pressure nor a worker count: `npx vitest run src/lib/csv.test.ts` alone reproduces the identical `reading 'bind'` failure. Note where that undici comes from: `frontend-admin/node_modules` on this branch is a symlink to `../admin-stale-tests/frontend-admin/node_modules`, whose realpath is the sibling worktree `.worktrees/trading-reconcile/frontend-admin/node_modules` — so a dependency *that* worktree chose is what gates this one, and `node_modules/undici/package.json` there reads 8.12.3 against `node -v` = v22.14.0. All of that is measured here, not inferred, and none of it is this branch: it is treated as an environment limit rather than a defect.
+- **The driver screens' third-state claim about `eligibility` is the one citation this file's seventh
+  pass refused to repair with a coordinate.** `mobile-app/reactnative/src/features/mobility/types/pooling.ts:216-217`
+  and `src/features/mobility/utils/poolingWire.ts:450-451` both state that a nil eligibility check
+  "serialises as an absent `eligibility`" at `pool_handler.go:457`. Read the two handlers at HEAD:
+  `DriverAcceptSharing` (`pool_handler.go:457`, response built at `:475`) and `DriverPoolDetail`
+  (`:504`, response at `:510`) each write `gin.H{… "eligibility": …}` unconditionally, so the key is
+  present on the wire and a nil check arrives as JSON `null`. `poolEligibilityCopy` takes
+  `PoolEligibility | null | undefined` and branches on `if (!el)` (`poolingWire.ts:455-467`), so no
+  screen is wrong today — but the comment teaches the next reader to test `'eligibility' in body`, which
+  *would* be wrong. The fix is a wording change plus a
+  decision about whether a nil check should be omitted from the payload at all, and that is an owner
+  call about the contract's shape, not a line number. Filed open, with `contracts/transport.openapi.yaml`
+  left as the arbiter of what the field is allowed to be.
 - GitHub Actions on this account is billing-locked — the run this branch's push fired reports `verify: steps=0` — so no gate above was executed by CI, and none will be until the lock is lifted.
 - There is no Go test exercising `poolExceptionRowsSQL` severities; only the admin vitest drift guard pins them, so a Go-side severity change surfaces in the admin gate rather than in `go test`.
 - **A bullet this file used to carry is now false, and correcting it is the honest part of the

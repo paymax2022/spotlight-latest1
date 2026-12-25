@@ -272,7 +272,7 @@ export function mapNearby(raw: NearbyPool): NearbyPool {
  * the server addressed it to this rider.
  *
  * The row's money is authoritative, not stored: `participantRow.view` overwrites a contributing row's
- * initial/share/bonus/due with the recomputed manifest (`pooling_service.go:988-995`), so the figure
+ * initial/share/bonus/due with the recomputed manifest (`pooling_service.go:992-998`), so the figure
  * reflects every decision made since the join.
  */
 export function myPoolRow(pool: Pool | null | undefined, seatId?: string): PoolParticipant | null {
@@ -389,7 +389,7 @@ export function poolMoneyLabel(kobo: Kobo | null | undefined, naira: PoolMoneyFo
 /**
  * DRV-09 (privacy rule: first name / initials only). The boundary now lives on the server:
  * `participantRow.view` runs the roster's legal name — selected as
- * `COALESCE(NULLIF(up.full_name,''), up.display_name)` (`pooling_service.go:308-311`) —
+ * `COALESCE(NULLIF(up.full_name,''), up.display_name)` (`pooling_service.go:314-317`) —
  * through `poolPublicName` for every viewer but the ops planes
  * (`pooling_service.go:976-986`), so a proxy log or a modified client cannot read a
  * stranger's surname. This clamp stays as the second rail for what predates that change or
@@ -410,10 +410,10 @@ export function poolParticipantName(raw?: string | null): string {
 
 /**
  * DRV-07: the handover sequence. The manifest is NOT in route order — `poolParticipants`
- * sorts by `participantOrder` (`pooling_service.go:323`: undecided first, then decided_at,
+ * sorts by `participantOrder` (`pooling_service.go:329`: undecided first, then decided_at,
  * joined_at, id), so a row's index proves nothing about the order you visit them. What does
  * is each row's own `pickupM`, the metres along the route the detour check was computed from
- * (`:337-340`). When every row in the list reports one, the sequence is the server's; when
+ * (`pooling_service.go:342-347`). When every row in the list reports one, the sequence is the server's; when
  * any row is missing it, this returns null and the screen says nothing about stops rather
  * than guessing an order the backend never promised.
  */
@@ -447,7 +447,7 @@ export interface PoolEligibilityCopy {
 
 /**
  * DRV-10 / DRV-11 / DRV-18. `eligibility` has three states and the driver must be able to
- * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2695-2699`,
+ * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2842-2844`,
  * serialised away at `pool_handler.go:457`), readable and blocking, readable and clear.
  * The raw enum never reaches the screen; an unlisted reason gets prose and the server's
  * numbers, not the token.

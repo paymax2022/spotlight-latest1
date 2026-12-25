@@ -205,7 +205,7 @@ export default function RideShareOfferScreen() {
                       ))}
                   </View>
                   {/* The preview appends the CALLER as an unsaved PENDING row so the quote can price
-                      the detour (pooling_service.go:1081-1088), and it has no id and no name. Left in
+                      the detour (pooling_service.go:1088-1096), and it has no id and no name. Left in
                       the list it read as another stranger already aboard. */}
                   {rows.some((r) => !r.id) ? (
                     <Text style={styles.fine}>

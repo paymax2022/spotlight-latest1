@@ -45,8 +45,8 @@ const PAYMENT_LABEL: Record<string, string> = {
 };
 
 /**
- * A Paystack-funded trip cannot be pooled: the consent gate refuses it (pooling_service.go:1732 via
- * isPaystackFunded, service.go:1120). Compared through a function rather than inline because
+ * A Paystack-funded trip cannot be pooled: the consent gate refuses it (pooling_service.go:1739 via
+ * isPaystackFunded, service.go:1145). Compared through a function rather than inline because
  * `PaymentMethod` does not list "paystack" — an inline `t.paymentMethod !== 'paystack'` is flagged as
  * a comparison with no overlap (TS2367), which is the wrong signal: the runtime value is real and the
  * union is the incomplete half.
@@ -246,7 +246,7 @@ export default function TripScreen() {
             the roster and the leave/close actions were all unreachable (rider audit B1).
 
             Gated on phase, not on a pool read: the server accepts consent in any non-terminal phase
-            (PoolConsent refuses only completed / cancelled / no-show at pooling_service.go:1725-1728)
+            (PoolConsent refuses only completed / cancelled / no-show at pooling_service.go:1732-1734)
             and `usePool` is deliberately not polled on this screen — it is the hottest read in the
             app and a 5 s pooling poll would run on every solo ride.
 

@@ -3125,7 +3125,7 @@ paths:
                   description: >
                     Caller's observed `pool.stateVersion`; a mismatch answers 409 POOL_STALE_VERSION.
                     OPTIONAL, matching `poolJoinBody.ExpectedVersion *int64` and the seat CAS's own
-                    `AND ($2::bigint IS NULL OR state_version = $2)` (pooling_service.go:2561-2569): an
+                    `AND ($2::bigint IS NULL OR state_version = $2)` (pooling_service.go:2562-2570): an
                     omitted version still cannot over-fill a pool, because the same WHERE repeats
                     `state='OPEN' AND seats_taken < seats_total` and the join deadline inside the
                     advisory lock. What omitting it forfeits is only the caller's "the pool moved under
@@ -3250,7 +3250,7 @@ paths:
           of the driver.
         - **cash pool** — the driver physically collects the fares, so approval moves the delta
           `max(0, commission − reserved_kobo)` from the driver's wallet into the commission hold
-          account (the `settleCashTrip` debit at `service.go:1143-1180` draws the hold down at
+          account (the `settleCashTrip` debit at `service.go:1236-1243` draws the hold down at
           completion instead of creating an unsecured debt). Insufficient balance is refused HERE,
           not discovered after the ride.
 
@@ -3380,7 +3380,7 @@ paths:
         actually approachable). A window that has ALREADY EXPIRED is re-armed to the same rule, for
         the same reason: the driver's late answer is what made the ride approachable, and a stale
         stamp would leave a pool that reads OPEN but refuses every join at
-        `pooling_service.go:2566-2568` until the expiry sweep runs. A deadline still in the future is
+        `pooling_service.go:2567-2569` until the expiry sweep runs. A deadline still in the future is
         never moved — a rider who was shown "joins close 19:40" must still find 19:40.
       parameters:
         - { $ref: '#/components/parameters/IdParam' }

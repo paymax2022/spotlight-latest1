@@ -19,7 +19,7 @@ import { useInviteResolve } from '@/features/mobility/hooks/usePooling';
 /**
  * The app half of an invitation.
  *
- * `POST /pools/:id/invites` builds a web link (`pooling_service.go:1937` —
+ * `POST /pools/:id/invites` builds a web link (`pooling_service.go:2041` —
  * `<WEB_APP_BASE_URL>/ride/pool/invite/<token>`), that page offers one button, and the button
  * opens `paymaxrn://mobility/ride-share/invite/<token>`. Until this file existed that URL had no
  * route: Expo matched nothing under `ride-share/` except the dynamic `[offerId]`, so a first-time
@@ -30,7 +30,7 @@ import { useInviteResolve } from '@/features/mobility/hooks/usePooling';
  *
  * What it does, in order:
  *   1. Resolve the token through the AUTHENTICATED rail (`useInviteResolve` →
- *      GET /mobility/pool-invites/:token, mounted at `ride_pooling_routes.go:86`). The web page
+ *      GET /mobility/pool-invites/:token, mounted at `ride_pooling_routes.go:106`). The web page
  *      used the anonymous sibling; here the caller is signed in, and the answer they need is the
  *      one that carries the quote. A signed-out visitor never reaches this file — the root auth
  *      guard (`app/_layout.tsx`) sends them to sign-in with `returnTo` set to this path, and
@@ -46,7 +46,7 @@ import { useInviteResolve } from '@/features/mobility/hooks/usePooling';
  * The refusal copy is per-cause because the causes are different facts for the reader. Go
  * collapses every dead invite onto POOL_INVITE_INVALID / 410 (`pool_handler_test.go:80`) but
  * puts the reason in the sentence — `inviteWhy` returns "expired", "withdrawn" or "already used"
- * (`pooling_service.go:2179-2191`) — and `toPoolError` keeps that message verbatim, so the screen
+ * (`pooling_service.go:2283-2295`) — and `toPoolError` keeps that message verbatim, so the screen
  * prints the server's reason and adds what to do about it, instead of guessing "invalid".
  */
 export default function RideShareInviteScreen() {

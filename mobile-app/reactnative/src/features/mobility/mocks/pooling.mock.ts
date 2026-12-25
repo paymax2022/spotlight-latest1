@@ -323,7 +323,7 @@ export function mockMySeats(): MyPoolSeatsResult {
       .filter((x): x is { pool: MockPool; seat: PoolParticipant } => Boolean(x.seat))
       .sort((a, b) => (a.seat.joinedAt < b.seat.joinedAt ? 1 : -1))
       .map(({ pool, seat }) => {
-        // `PoolView` has no roster and no quote on this route (`pooling_service.go:924-940
+        // `PoolView` has no roster and no quote on this route (`pooling_service.go:930-945
         // poolView(nil)`), so the local `participants` field the mock carries is dropped here
         // rather than handed to a screen that the real server would never populate.
         const { participants: _roster, quote: _quote, ...projection } = pool;

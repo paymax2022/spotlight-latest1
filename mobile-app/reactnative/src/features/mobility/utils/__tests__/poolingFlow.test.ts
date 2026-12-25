@@ -272,7 +272,7 @@ test('DRV-03/10/11: the money gate is stated in prose and the solo comparison is
 // ─── F-1: the invitation link has somewhere to land ────────────────────────────
 //
 // The backend mints `<WEB_APP_BASE_URL>/ride/pool/invite/<token>`
-// (pooling_service.go:1937) and that page's only call to action is
+// (pooling_service.go:2041) and that page's only call to action is
 // `paymaxrn://mobility/ride-share/invite/<token>`. A scheme URL with no route behind it is the
 // worst outcome in the journey: the commuter has already been convinced, and the app answers with
 // expo-router's unmatched-route screen. These guards fail if the screen is deleted, if it stops

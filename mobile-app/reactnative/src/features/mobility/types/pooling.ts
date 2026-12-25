@@ -108,9 +108,9 @@ export interface PoolParticipant {
   decidedAt?: string | null;
   /**
    * Metres along the route this commuter joins and leaves — the same numbers the detour
-   * check runs on (`pooling_service.go:337-340`), and the only honest source of stop
+   * check runs on (`pooling_service.go:342-347`), and the only honest source of stop
    * order, because the manifest itself arrives in decision order (`participantOrder`,
-   * `:323`). Nullable like the server's `*int64` with `omitempty` (`:830-831`): a joiner
+   * `pooling_service.go:329`). Nullable like the server's `*int64` with `omitempty` (`pooling_service.go:839-841`): a joiner
    * whose stops were never projected reports nothing, and the UI must not invent a leg.
    */
   pickupM: number | null;
@@ -174,11 +174,11 @@ export interface Pool {
   seatsTaken: number;
   /**
    * The seat count the vehicle class was resolved to. Nullable because the server
-   * sends `*int` (`pooling_service.go:875`, `PoolView.CapacityRaw`) and it is null for
+   * sends `*int` (`pooling_service.go:884`, `PoolView.CapacityRaw`) and it is null for
    * a trip whose vehicle has no capacity row — staging's QA driver included. Typed
    * non-null before, so `Number(pool.capacityRaw)` / any slider bound built on it
    * produced `NaN` silently. `maxSeatsOffered` is the server-computed ceiling
-   * (`seatsTotal − seatsTaken`, `:904-912`) and is what the UI drives off.
+   * (`seatsTotal − seatsTaken`, `pooling_service.go:931-939`) and is what the UI drives off.
    */
   capacityRaw: number | null;
   capacityIncludesDriver: boolean;
@@ -212,7 +212,7 @@ export type PoolEligibilityReason =
 
 /**
  * `transport.EligibilityCheck` as serialised at `pool_eligibility.go:118-138`, and it is
- * **optional** on every read: `pooling_service.go:2695-2699,2678-2680` returns a nil check
+ * **optional** on every read: `poolEligibilityView` (`pooling_service.go:2826-2846`) returns a nil check
  * when the caller is not the pool's driver or the gate never ran, and `pool_handler.go:457`
  * serialises that as an absent `eligibility`. Absent is a third state, not "eligible"
  * and not "broke" — see `poolEligibilityCopy`.
@@ -366,7 +366,7 @@ export interface JoinBody {
   dest: PoolPlace;
   /**
    * Optional because the server makes it optional (`poolJoinBody.ExpectedVersion *int64`) and its seat
-   * CAS tolerates a null (`AND ($2::bigint IS NULL OR state_version = $2)`, pooling_service.go:2567).
+   * CAS tolerates a null (`AND ($2::bigint IS NULL OR state_version = $2)`, pooling_service.go:2568).
    * A missing version cannot over-fill a pool — `state='OPEN' AND seats_taken < seats_total` is inside
    * the same UPDATE — it only gives up the client-side "re-decide against the new numbers" hint.
    * Contract `required` was relaxed to `[pickup, dest]` to match; the offer screen has cases where no

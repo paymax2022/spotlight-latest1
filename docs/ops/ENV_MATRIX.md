@@ -15,7 +15,7 @@
 | Var | Surface | Sensitivity | Module | Notes |
 |---|---|---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | frontend-web | public | all | |
-| `WEB_APP_BASE_URL` | backend | config | connect/voting, transport pooling | Origin the Go API prefixes stored contest media paths with, so the mobile app gets a loadable absolute URL. Must equal frontend-web's real origin per environment (dev `http://localhost:3000`); default `https://www.spotlightng.com`. Pool invitations use the same dial (`poolInviteURL`, `internal/transport/pooling_service.go:1932-1938`), and because both it and `config.go:1417` default to the production origin, leaving it unset on staging mints share links that point a stranger at `www.spotlightng.com` — set it per environment, and deploy `/ride/pool/invite/[token]` on whatever origin you set |
+| `WEB_APP_BASE_URL` | backend | config | connect/voting, transport pooling | Origin the Go API prefixes stored contest media paths with, so the mobile app gets a loadable absolute URL. Must equal frontend-web's real origin per environment (dev `http://localhost:3000`); default `https://www.spotlightng.com`. Pool invitations use the same dial (`poolInviteURL`, `internal/transport/pooling_service.go:2036-2042`), and because both it and `config.go:1417` default to the production origin, leaving it unset on staging mints share links that point a stranger at `www.spotlightng.com` — set it per environment, and deploy `/ride/pool/invite/[token]` on whatever origin you set |
 | `NEXT_PUBLIC_API_BASE_URL` | frontend-web | public | all | browser → Go API |
 | `GO_BACKEND_URL` / `GO_API_BASE_URL` | frontend-web | config | proxy | server-side only |
 | `NEXT_PUBLIC_SUPABASE_URL` | web/admin | public | auth/data | |

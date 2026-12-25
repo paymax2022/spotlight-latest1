@@ -517,7 +517,7 @@ func TestLiveDB_PoolHandoverReadIsSelfScoped(t *testing.T) {
 // TestLiveDB_MyPoolSeatsFindsTheSeatDiscoveryLost is the only guard on the shape of
 // GET /mobility/pools/mine. Every other PIN-disclosure assertion walks STRUCTS by reflection
 // (pool_pin_disclosure_test.go), and this read returns []map[string]any built at
-// pooling_service.go:1427 — reflection cannot see a key that is assembled by hand, so a
+// pooling_service.go:1428-1436 — reflection cannot see a key that is assembled by hand, so a
 // future `"pin": p.Pin` added to that map literal would pass every offline test in the
 // repository. The second job here is the reason the endpoint exists at all: a pool the
 // commuter was approved into goes CONFIRMED, and discovery's predicate is
@@ -525,8 +525,8 @@ func TestLiveDB_PoolHandoverReadIsSelfScoped(t *testing.T) {
 // discovery can no longer show.
 //
 // Two pending seats, and the decline comes FIRST, because the rail will not allow the other
-// order: decide refuses on `p.State != "OPEN"` (pooling_service.go:3151), and approving the
-// last outstanding request confirms the pool (confirm = left == 0 at :3222-3230). Declining
+// order: decide refuses on `p.State != "OPEN"` (pooling_service.go:3152), and approving the
+// last outstanding request confirms the pool (confirm = left == 0 at :3256-3265). Declining
 // one seat leaves the other PENDING, so the pool is still OPEN to be approved into CONFIRMED
 // afterwards — which is also what makes the confirmation below meaningful: it happens because
 // no request is left, not because the four seats are full.
