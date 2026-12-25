@@ -325,10 +325,10 @@ var overviewSpecs = []moduleSpec{
 		// only here.
 		//
 		// The seat filter is decision='approved', not state IN ('APPROVED','VOIDED'):
-		// a request stores the projection it was shown (pooling_service.go:2419 prices
-		// the candidate AS IF approved), so due_kobo is non-NULL on rows that never
-		// held money — an unanswered or refused request would flood this queue. And
-		// 'approved' survives the state churn: a WITHDRAWN or VOIDED commuter's money
+		// a request stores the projection it was shown (pooling_service.go's `previewOf`
+		// prices the candidate "as if APPROVED"), so due_kobo is non-NULL on rows that
+		// never held money — an unanswered or refused request would flood this queue.
+		// And 'approved' survives the state churn: a WITHDRAWN or VOIDED commuter's money
 		// was taken too, so it belongs here; a state list is what would miss them.
 		// (Writing it as a state list is also unverifiable here — this row's outer table
 		// is trip_pools, so the registry guard reads any state literal against

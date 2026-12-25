@@ -197,10 +197,11 @@ func TestLiveDB_PoolCompletion_CashRailCapturesOnceAndSettles(t *testing.T) {
 		t.Errorf("pool state = %q, want SETTLED", pr.state)
 	}
 	// The reservation record dies with the reservation. A SETTLED pool still carrying
-	// reserved_kobo is admin Needs-attention kind POOL_SETTLED_WITH_RESERVATION (its
-	// predicate is `state IN ('SETTLED','CANCELLED') AND reserved_kobo > 0`), so a non-zero
-	// value here turns every healthy completed pool into a critical operator alarm — the
-	// exact failure this assertion was written for, and the one the first run caught.
+	// reserved_kobo is admin Needs-attention kind HOLD_WITHOUT_CAPTURE, whose predicate is
+	// `state IN ('SETTLED','CANCELLED') AND reserved_kobo > 0` (admin_pooling.go:172), so a
+	// non-zero value here turns every healthy completed pool into a critical operator
+	// alarm — the exact failure this assertion was written for, and the one the first run
+	// caught.
 	if pr.reservedKobo != 0 {
 		t.Errorf("pool %s still records reserved_kobo=%d after the hold became revenue; settlePoolMirror "+
 			"must retire the record the way cancelPoolTx does", f.poolID, pr.reservedKobo)

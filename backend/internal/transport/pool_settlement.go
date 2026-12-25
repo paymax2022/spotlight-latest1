@@ -468,14 +468,17 @@ func (l poolLeg) ReceiptRef() string { return l.Reference }
 // totals to be present at SETTLED is satisfied by the same statement that flips.
 //
 // It retires the reservation record (`reserved_kobo = 0`) in the same statement that
-// flips, which is what cancelPoolTx already does for a dead pool (pooling_service.go:3427).
+// flips, which is what cancelPoolTx already does for a dead pool (its guarded UPDATE in
+// pooling_service.go sets state, close_reason, the three totals and reserved_kobo at once).
 // Without it a SETTLED pool carries a reservation that no longer exists: on the cash rail
 // the hold has just become revenue, and on the escrow rail the pledge has just been carved
-// out of the escrowed gross (D-15/D-16). Both are exactly the condition admin Needs
-// attention kind POOL_SETTLED_WITH_RESERVATION reports (admin_pooling.go:165), so leaving
-// the column set turns every healthy settled pool into a critical exception — a false alarm
-// this file's own completion test caught on staging. The ledger keeps the traceability D-5
-// asks for: hold:/release:/commission: keys are per-pool and survive this write.
+// out of the escrowed gross (D-15/D-16). Both are exactly what admin Needs
+// attention kind HOLD_WITHOUT_CAPTURE reports — its predicate is
+// `state IN ('SETTLED','CANCELLED') AND reserved_kobo > 0` (admin_pooling.go:172) —
+// so leaving the column set turns every healthy settled pool into a critical
+// exception — a false alarm this file's own completion test caught on staging.
+// The ledger keeps the traceability D-5 asks for: hold:/release:/commission: keys
+// are per-pool and survive this write.
 func settlePoolMirror(ctx context.Context, ex poolExecutor, poolID string, q *pooling.QuoteResult) (bool, error) {
 	tag, err := ex.Exec(ctx, `
 		UPDATE public.trip_pools
@@ -971,8 +974,8 @@ func (s *Service) ReconcileStrandedPoolSettlements(ctx context.Context, grace ti
 //
 // The opt-in is deliberately NOT the feature flag. A deployment that rolls
 // pooling back sets FEATURE_RIDE_POOLING_ENABLED=false, and the pools that
-// already exist stay OPEN with money behind them: admin_pooling.go:845-857 says
-// the sweep is the exit that rollback relies on, and ride_pooling_routes.go's
+// already exist stay OPEN with money behind them: admin_pooling.go's VoidPool doc block
+// says the sweep is the exit that rollback relies on, and ride_pooling_routes.go's
 // own header says the same. Nothing in this file consults poolFeatureEnabled —
 // that is the point — so a rolled-back instance still expires stale pools and
 // still re-drives stranded settlement.
