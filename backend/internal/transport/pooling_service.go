@@ -3460,7 +3460,7 @@ func (s *Service) WithdrawFromPool(ctx context.Context, poolID, callerID, idemKe
 			// The caller's row is already WITHDRAWN, so cancelPoolTx's VOIDED sweep finds
 			// only the riders it should: nobody withdraws on someone else's behalf.
 			release, err = s.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, "LAST_SEAT", callerID,
-				"the last rider left the pool")
+				"the last rider left the pool", poolPreRideStates)
 			return err
 		}
 
@@ -3598,7 +3598,7 @@ func (s *Service) ClosePool(ctx context.Context, poolID, callerID string, in Poo
 		if aboard > 0 {
 			return s.confirmPoolTx(ctx, tx, p, q, reason, callerID, aboard, "organiser closed the pool early with riders aboard")
 		}
-		_, err = s.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, reason, callerID, "organiser closed the pool")
+		_, err = s.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, reason, callerID, "organiser closed the pool", poolPreRideStates)
 		return err
 	})
 	if err != nil {
@@ -3719,6 +3719,17 @@ func (s *Service) confirmPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *p
 		auditReason)
 }
 
+// poolPreRideStates are the states a pool may be cancelled from on every rider-facing rail:
+// the two that exist BEFORE the first handover. They are a value rather than a literal inside
+// cancelPoolTx's UPDATE so that the one caller with a wider mandate — the admin void, see
+// poolVoidGate in admin_pooling.go — has to say so at its own call site, and a withdrawal, a
+// decline or a close cannot acquire IN_TRIP by forgetting a guard.
+var poolPreRideStates = []string{"OPEN", "CONFIRMED"}
+
+// poolDeadRideStates is the admin void's set: the pre-ride states plus IN_TRIP, which is only
+// offered after the rail has read the trip and found the ride was called off.
+var poolDeadRideStates = append(append([]string{}, poolPreRideStates...), "IN_TRIP")
+
 // cancelPoolTx is the ONE exit edge that ENDS a pooled ride, shared by A's close when nobody
 // is aboard, by a last-seat withdrawal, by the driver's decline and by an admin void. (A close
 // WITH seats aboard takes confirmPoolTx instead, which is the same shape honouring the seats
@@ -3750,7 +3761,12 @@ func (s *Service) confirmPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *p
 // reported as a divergence, because that file is not mine to edit.
 // trip_pools_locked_totals_ck is not conditional on CONFIRMED: `state = 'OPEN' OR (all three
 // totals NOT NULL)`, so a CANCELLED row without totals would fail at COMMIT.
-func (s *Service) cancelPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *pooling.QuoteResult, fromReserved int64, reason, actorID, auditReason string) (int64, error) {
+//
+// fromStates is the caller's mandate, checked by the WHERE clause rather than by the caller's
+// earlier read: pass poolPreRideStates, or poolDeadRideStates from the admin void after it has
+// proved the ride was called off. An empty slice cancels nothing — the guard reports the row it
+// refused rather than silently writing.
+func (s *Service) cancelPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *pooling.QuoteResult, fromReserved int64, reason, actorID, auditReason string, fromStates []string) (int64, error) {
 	if fromReserved < 0 {
 		fromReserved = 0
 	}
@@ -3759,13 +3775,14 @@ func (s *Service) cancelPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *po
 		   SET state='CANCELLED', close_reason=$2, gross_kobo=$3,
 		       commission_locked_kobo=0, net_kobo=$3, reserved_kobo=0,
 		       state_version = state_version + 1, updated_at = NOW()
-		 WHERE id=$1 AND state IN ('OPEN','CONFIRMED')`
-	tag, err := tx.Exec(ctx, upd, p.ID, reason, p.FareKobo)
+		 WHERE id=$1 AND state = ANY($4::text[])`
+	tag, err := tx.Exec(ctx, upd, p.ID, reason, p.FareKobo, fromStates)
 	if err != nil {
 		return 0, fmt.Errorf("transport: pooling: close pool %s: %w", p.ID, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return 0, pooling.NewError(pooling.CodeStateConflict, "this pool was already closed or settled by someone else")
+		return 0, pooling.NewError(pooling.CodeStateConflict,
+			"this pool is no longer in a state this action can close — it moved on while you were deciding")
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE public.trip_pool_participants

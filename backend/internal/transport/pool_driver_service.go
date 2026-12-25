@@ -406,7 +406,7 @@ func (s *Service) DriverDeclineSharing(ctx context.Context, tripID, callerID, re
 		if err != nil {
 			return err
 		}
-		if _, err := s.cancelPoolTx(ctx, tx, cur, q, cur.ReservedKobo, "ALL_DECLINED", callerID, reasonText); err != nil {
+		if _, err := s.cancelPoolTx(ctx, tx, cur, q, cur.ReservedKobo, "ALL_DECLINED", callerID, reasonText, poolPreRideStates); err != nil {
 			return err
 		}
 		return poolAudit(ctx, tx, callerID, "pool.driver_decline", cur.ID,

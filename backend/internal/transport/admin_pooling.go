@@ -903,6 +903,45 @@ func poolOutstandingKobo(p *poolRow, captured int64) *int64 {
 
 // ─── POST /admin/transport/pools/{id}/void ───────────────────────────────────
 
+// poolVoidGate is the void's state policy as one pure decision, so it can be pinned without a
+// database: it returns the pool states cancelPoolTx may lawfully move FROM, or the sentence the
+// operator reads instead. An empty fromStates means "refuse with refusal".
+//
+// tripPhase is only consulted for IN_TRIP, and it is the SAME predicate settlement uses to
+// refuse (poolTripIsDead, pool_settlement.go:400) rather than a second list of phases invented
+// here: the void is admissible for a riding pool exactly when the money rail has already decided
+// the ride will never settle. A pool in any state this function has not been told about is
+// refused rather than guessed at, because a void moves money.
+func poolVoidGate(state, tripPhase string) (fromStates []string, refusal string) {
+	switch state {
+	case "OPEN", "CONFIRMED":
+		return poolPreRideStates, ""
+	case "IN_TRIP":
+		if poolTripIsDead(tripPhase) {
+			return poolDeadRideStates, ""
+		}
+		return nil, "this ride is on the road, so a void is not the way out — the pool settles when the trip completes"
+	case "SETTLED":
+		return nil, "this pool is settled — a captured commission goes back through the refund rail, not a void"
+	case "CANCELLED":
+		return nil, "this pool was already voided"
+	default:
+		return nil, fmt.Sprintf("this pool's state (%s) is not one a void can act on", state)
+	}
+}
+
+// loadTripPhase reads the one trips column the void needs. The FK at
+// 20273000000000_transport_trip_pooling.sql:34 is `trip_id NOT NULL … ON DELETE CASCADE`, so a
+// pool with no trip row cannot exist; a miss here is a broken read, not a missing ride, and it
+// is returned as an error rather than answered with a guess that would authorise a money move.
+func (s *Service) loadTripPhase(ctx context.Context, ex poolExecutor, tripID string) (string, error) {
+	var phase string
+	if err := ex.QueryRow(ctx, `SELECT phase FROM public.trips WHERE id=$1`, tripID).Scan(&phase); err != nil {
+		return "", fmt.Errorf("transport: pooling: phase of trip %s: %w", tripID, err)
+	}
+	return phase, nil
+}
+
 // VoidPool is the human exit for a pool the state machine cannot leave by itself. It
 // runs the SAME edge as A's close and the driver's decline — s.cancelPoolTx — because a
 // voided pool must look identical to an expired one in the settlement sweep, the admin
@@ -917,6 +956,18 @@ func poolOutstandingKobo(p *poolRow, captured int64) *int64 {
 // A SETTLED pool is refused: its commission has already moved to revenue, and the way
 // back from there is the existing refund rail, not a void. A CANCELLED pool is refused
 // too, because a second void would post a second release for money already returned.
+//
+// An IN_TRIP pool is refused WHILE ITS RIDE IS LIVE and voided when it is dead, because the
+// two cases need opposite answers. A riding pool has commuters in the car: nothing here may
+// dismantle the ride they are on, and the pool settles on its own when the trip completes.
+// A pool whose trip is cancelled or no_show can never complete, so settlement refuses it
+// forever (poolTripIsDead → ErrPoolTripNotRidden, pool_settlement.go:400 and :755) and the
+// hold stays parked — which is the exact row this console already raises as the critical
+// exception POOL_TRIP_NOT_RIDDEN and the exact advice it prints under it: "void the pool to
+// return the holds" is what admin_pooling.go's own exception sentence says (see
+// poolExceptionRowsSQL at :269-278). Before rank 13 of the 2026-12-25 audit put the
+// IN_TRIP edge into the handover rail no pool could reach this state, so that sentence and
+// this guard could not disagree; now they can, and they must not.
 //
 // The pooling feature flag gates this route's MOUNT, not its logic (design §7:
 // FEATURE_RIDE_POOLING_ENABLED "gates route mounting"). Nothing in the admin rail calls
@@ -943,15 +994,21 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 		if err != nil {
 			return err
 		}
-		switch p.State {
-		case "OPEN", "CONFIRMED":
-		case "SETTLED":
-			return pooling.NewError(pooling.CodeStateConflict,
-				"this pool is settled — a captured commission goes back through the refund rail, not a void")
-		case "CANCELLED":
-			return pooling.NewError(pooling.CodeStateConflict, "this pool was already voided")
-		default:
-			return pooling.NewError(pooling.CodeStateConflict, "this pool is %s and cannot be voided", p.State)
+		// A riding pool's answer depends on the ride, so read it — inside the pool's advisory lock,
+		// and on a phase table where 'cancelled' and 'no_show' have no outgoing edges at all
+		// (model.go:47-55), which means a dead ride cannot come back to life between this read and
+		// the CAS below. The worst a race can do is make this attempt refuse, which the operator
+		// re-reads.
+		phase := ""
+		if p.State == "IN_TRIP" {
+			phase, err = a.svc.loadTripPhase(ctx, tx, p.TripID)
+			if err != nil {
+				return err
+			}
+		}
+		from, refusal := poolVoidGate(p.State, phase)
+		if len(from) == 0 {
+			return pooling.NewError(pooling.CodeStateConflict, "%s", refusal)
 		}
 		members, err := a.svc.poolParticipants(ctx, tx, poolID)
 		if err != nil {
@@ -965,7 +1022,7 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 		// contract shares, and it is the one value that means "an operator stopped it".
 		// The operator's own words go to the audit row, verbatim, which is what the
 		// contract asks for and why a void with no reason is refused, not defaulted.
-		got, err := a.svc.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, "CANCELLED", adminID, reason)
+		got, err := a.svc.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, "CANCELLED", adminID, reason, from)
 		if err != nil {
 			return err
 		}
