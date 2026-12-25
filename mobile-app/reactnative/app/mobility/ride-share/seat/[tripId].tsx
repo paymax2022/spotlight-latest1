@@ -61,6 +61,26 @@ const STATE_COPY: Record<PoolState, { title: string; hint: string }> = {
   },
 };
 
+/**
+ * The states a seat may still be given up from, and what to say where it cannot.
+ *
+ * This mirrors the server's mandate rather than restyling it: `WithdrawFromPool` refuses anything
+ * outside OPEN and CONFIRMED ("a ride already on the road cannot be unpooled",
+ * pooling_service.go:3417), and the local mock this app's tests rehearse against answers the same
+ * 409 (pooling.mock.ts:387). Before rank 13 wrote IN_TRIP, the riding case could not arrive, so
+ * the screen could get away with a button that was merely disabled after the fact — settled or
+ * cancelled. Now a commuter in a moving car met a live "Leave this ride" that spent two taps and
+ * returned a refusal. An action the rail cannot honour is not offered, and the reason is said: a
+ * greyed button with no sentence is how a rider discovers a rule while standing at a pickup.
+ */
+const LEAVE_STATES: PoolState[] = ['OPEN', 'CONFIRMED'];
+
+const NO_LEAVE_COPY: Partial<Record<PoolState, string>> = {
+  IN_TRIP: "This ride is on the road, so the seat can't be given up from here any more. Tell the driver at the kerb, or contact support.",
+  SETTLED: "This ride has finished and the seat was settled with it, so there is nothing left to leave.",
+  CANCELLED: 'This shared ride was cancelled, so the seat is already released.',
+};
+
 export default function RideShareSeatScreen() {
   const params = useLocalSearchParams<{ tripId?: string; seatId?: string }>();
   const tripId = params.tripId;
@@ -211,13 +231,18 @@ export default function RideShareSeatScreen() {
 
         {leaveError ? <Text style={styles.error}>{leaveError}</Text> : null}
 
-        <PrimaryButton
-          label={leaveArmed ? 'Tap again to confirm you are leaving' : 'Leave this ride'}
-          onPress={onLeave}
-          variant={leaveArmed ? 'danger' : 'ghost'}
-          loading={withdraw.isPending}
-          disabled={pool.state === 'SETTLED' || pool.state === 'CANCELLED'}
-        />
+        {LEAVE_STATES.includes(pool.state) ? (
+          <PrimaryButton
+            label={leaveArmed ? 'Tap again to confirm you are leaving' : 'Leave this ride'}
+            onPress={onLeave}
+            variant={leaveArmed ? 'danger' : 'ghost'}
+            loading={withdraw.isPending}
+          />
+        ) : (
+          <Text style={styles.fine} testID="seat-leave-note">
+            {NO_LEAVE_COPY[pool.state] ?? 'This seat can no longer be changed from here.'}
+          </Text>
+        )}
         <PrimaryButton label="Done" onPress={toFeed} />
       </ScrollView>
     </SafeAreaView>

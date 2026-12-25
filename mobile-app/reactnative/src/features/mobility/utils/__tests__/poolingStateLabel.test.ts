@@ -118,3 +118,67 @@ test('no mobility screen prints a wire state token anywhere', () => {
   );
   assert.deepEqual(leaks, [], `these screens render a raw pool state: ${leaks.join(', ')}`);
 });
+
+// The leave affordance is rank 13's other half. Making the seat screen SAY IN_TRIP in words was
+// half of it; the screen also had a live "Leave this ride" in that state, because until the
+// handover rail wrote IN_TRIP the only states a commuter could meet were the ones the button was
+// already disabled for. A pool moves to IN_TRIP on the first verified handover, and
+// WithdrawFromPool refuses anything outside OPEN and CONFIRMED ("a ride already on the road cannot
+// be unpooled", pooling_service.go:3417 — the same 409 the local mock returns at
+// pooling.mock.ts:387). So a commuter in a moving car armed a withdrawal, tapped twice, and got a
+// refusal. The rule lives in the server; what is pinned here is that the screen never offers an
+// action the server cannot honour, and explains itself where it withholds one.
+test('the seat screen offers a withdrawal only from the states that accept one', () => {
+  const seat = code(SEAT);
+  const listed = seat.match(/const LEAVE_STATES: PoolState\[\] = \[([^\]]*)\]/);
+  assert.ok(listed, 'the seat screen no longer names the states a seat may be given up from');
+  const states = listed[1]
+    .split(',')
+    .map((x) => x.trim().replace(/['"]/g, ''))
+    .filter(Boolean);
+  assert.deepEqual(
+    [...states].sort(),
+    ['CONFIRMED', 'OPEN'],
+    `the app offers "leave" for ${states.join('/')}, but the server only withdraws from OPEN and CONFIRMED`,
+  );
+  for (const s of states) {
+    assert.ok(ALL.includes(s as PoolState), `LEAVE_STATES lists ${s}, which is not a pool state`);
+  }
+
+  // The button must be withheld, not merely greyed: `disabled` was the old shape, and a dimmed
+  // control that never says why is the same dead end with better manners.
+  assert.doesNotMatch(
+    seat,
+    /<PrimaryButton[^>]*label=\{leaveArmed[^}]*\}[^>]*disabled=\{pool\.state/,
+    'the leave button is disabled by state instead of being withheld with an explanation',
+  );
+
+  const from = seat.indexOf('const NO_LEAVE_COPY');
+  const to = seat.indexOf('export default function RideShareSeatScreen');
+  assert.ok(from >= 0 && to > from, 'the seat screen has no per-state reason for withholding the action');
+  const notes = seat.slice(from, to);
+  for (const s of ['IN_TRIP', 'SETTLED', 'CANCELLED']) {
+    assert.ok(notes.includes(`${s}:`), `${s} withholds the action with no sentence to read`);
+  }
+  // The sentences only — the object's KEYS are the wire tokens by design, so a guard over the whole
+  // block would fail on the spelling the code needs.
+  const inTrip = noteFor(notes, 'IN_TRIP');
+  for (const token of ['OPEN', 'CONFIRMED', 'IN_TRIP', 'SETTLED', 'CANCELLED']) {
+    assert.ok(!inTrip.includes(token), `the IN_TRIP note prints the wire token ${token}: ${inTrip}`);
+  }
+  assert.doesNotMatch(inTrip, /\byou\b/i, `the pool moves on the FIRST handover, so a later pickup may still be at the kerb: ${inTrip}`);
+  assert.match(inTrip, /ride|road/i, `IN_TRIP should name the ride, as the state label does: ${inTrip}`);
+  assert.match(inTrip, /driver|support/i, `a commuter who cannot leave needs somewhere to go: ${inTrip}`);
+  for (const s of ['SETTLED', 'CANCELLED']) {
+    assert.ok(noteFor(notes, s).length > 0, `${s} has an empty note`);
+  }
+});
+
+/** The string a NO_LEAVE_COPY line renders, quotes removed. */
+function noteFor(src: string, state: string): string {
+  const line = src.split('\n').find((l) => l.trim().startsWith(`${state}:`));
+  assert.ok(line, `${state} has no note line to read`);
+  const parts = Array.from(line.slice(line.indexOf(':') + 1).matchAll(/'([^']*)'|"([^"]*)"/g)).map((m) => m[1] ?? m[2]);
+  assert.ok(parts.length, `${state}'s note is not a plain sentence: ${line.trim()}`);
+  return parts.join(' ');
+}
