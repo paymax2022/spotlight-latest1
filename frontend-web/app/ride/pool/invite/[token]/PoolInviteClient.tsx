@@ -57,7 +57,7 @@ interface ResolvePayload {
   pool?: ResolvedPool | null;
 }
 
-type Status = 'loading' | 'found' | 'gone' | 'full' | 'closed' | 'error';
+type Status = 'loading' | 'found' | 'gone' | 'full' | 'closed' | 'broken' | 'error';
 
 /**
  * The states a pool can hold that the join rail refuses, in the words the app's own invite screen
@@ -96,7 +96,7 @@ const PLAY_STORE_URL = process.env.NEXT_PUBLIC_ANDROID_PLAY_STORE_URL || '';
  * different facts for the reader ("ask for a new link" vs "the link is broken"), and the
  * single-use rule means "expired or used" is the common case, not a typo.
  */
-export const STATUS_COPY: Record<'gone' | 'full' | 'error', { heading: string; body: string }> = {
+export const STATUS_COPY: Record<'gone' | 'full' | 'broken' | 'error', { heading: string; body: string }> = {
   gone: {
     heading: 'This invitation is gone',
     body: "It has expired, been used, or been withdrawn by the organiser. Ask them to send you a fresh link — invitation links are only shown once, when they are created.",
@@ -104,6 +104,10 @@ export const STATUS_COPY: Record<'gone' | 'full' | 'error', { heading: string; b
   full: {
     heading: 'Every seat on this ride is taken',
     body: 'The shared seats on this trip are all reserved. The organiser can still invite you to a later ride.',
+  },
+  broken: {
+    heading: 'This invitation link looks incomplete',
+    body: 'A messaging app may have cut the link short or added a character to its end, so nothing here matches an invitation. Ask the organiser to send it again — the link is only shown once, when they create it.',
   },
   error: {
     heading: 'Something went wrong',
@@ -157,7 +161,8 @@ function payloadOf(body: unknown): ResolvePayload | null {
 /**
  * HTTP status + body → which card to render. Pure, so the mapping is testable without a DOM.
  *
- *   410                    → 'gone'   (POOL_INVITE_INVALID: expired / used / withdrawn)
+ *   410                    → 'gone'   (POOL_INVITE_INVALID: expired / used / withdrawn, and also
+ *                                      what Go answers for a token it simply cannot find)
  *   409 POOL_FULL          → 'full'
  *   200 with a pool the join rail will refuse → 'closed' (the resolve checks the token, not the
  *                                      ride: CONFIRMED / IN_TRIP / SETTLED / CANCELLED all arrive
@@ -166,7 +171,8 @@ function payloadOf(body: unknown): ResolvePayload | null {
  *                                      answered 200 with seatsTaken === seatsTotal — the invite is
  *                                      still dead, and "all seats taken" is the true card)
  *   200 with an OPEN pool  → 'found'
- *   anything else (400/401/403/404/5xx, or a 200 that carries no pool) → 'error'
+ *   400 / 404              → 'broken' (the link itself never described an invitation)
+ *   anything else (401/403/429/5xx, or a 200 that carries no pool) → 'error'
  */
 export function mapResolveResponse(httpStatus: number, body: unknown): Status {
   if (httpStatus >= 200 && httpStatus < 300) {
@@ -184,6 +190,11 @@ export function mapResolveResponse(httpStatus: number, body: unknown): Status {
   }
   if (httpStatus === 410) return 'gone';
   if (httpStatus === 409 && codeOf(body) === 'POOL_FULL') return 'full';
+  // 400 is this gateway's own token-shape guard (the route's `/^[A-Za-z0-9_-]+$/`) and 404 means the
+  // request never reached a resolve handler. Both describe a mangled link rather than a ride that
+  // moved on, and neither is fixed by waiting — "try this link again in a moment" is the one
+  // instruction that cannot work for them, so they get the sentence that names what happened.
+  if (httpStatus === 400 || httpStatus === 404) return 'broken';
   return 'error';
 }
 
@@ -289,6 +300,16 @@ export default function PoolInviteClient({ token }: { token: string }) {
             </div>
             <h1 className="text-xl font-bold text-white mb-2">{STATUS_COPY.full.heading}</h1>
             <p className="text-gray-400 text-sm">{STATUS_COPY.full.body}</p>
+          </>
+        )}
+
+        {status === 'broken' && (
+          <>
+            <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-5">
+              <span className="text-4xl">🔗</span>
+            </div>
+            <h1 className="text-xl font-bold text-white mb-2">{STATUS_COPY.broken.heading}</h1>
+            <p className="text-gray-400 text-sm">{STATUS_COPY.broken.body}</p>
           </>
         )}
 

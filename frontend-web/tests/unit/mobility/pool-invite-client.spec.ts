@@ -46,12 +46,16 @@ describe('mapResolveResponse', () => {
     expect(mapResolveResponse(200, { pool: { ...OPEN_POOL, seatsTaken: 4 } })).toBe('full');
   });
 
-  it.each([[400], [401], [403], [404], [429], [500], [503], [504]])(
+  it.each([[401], [403], [429], [500], [503], [504]])(
     'degrades %i to the generic error card',
     (status) => {
       expect(mapResolveResponse(status, { error: 'nope' })).toBe('error');
     },
   );
+
+  it.each([[400], [404]])('reads %i as a mangled link, not as a transient failure', (status) => {
+    expect(mapResolveResponse(status, { error: 'nope' })).toBe('broken');
+  });
 
   it('treats an unparseable body and an empty 200 as errors, never as a rendered invitation', () => {
     expect(mapResolveResponse(200, null)).toBe('error');
@@ -113,9 +117,15 @@ describe('a resolved invitation to a ride that has moved on', () => {
     expect(closedReason('SETTLED')).not.toMatch(/refund/i);
   });
 
-  it('gives the three fixed cards their own headings, and loading none', () => {
-    const headings = [copyFor('gone'), copyFor('full'), copyFor('error'), copyFor('closed', 'IN_TRIP')];
-    expect(new Set(headings.map((h) => h?.heading)).size).toBe(4);
+  it('gives every card its own heading, and loading none', () => {
+    const headings = [
+      copyFor('gone'),
+      copyFor('full'),
+      copyFor('error'),
+      copyFor('broken'),
+      copyFor('closed', 'IN_TRIP'),
+    ];
+    expect(new Set(headings.map((h) => h?.heading)).size).toBe(5);
     expect(copyFor('loading')).toBeNull();
   });
 });
@@ -135,6 +145,22 @@ describe('STATUS_COPY', () => {
   it('separates a full pool from a gone invitation', () => {
     expect(STATUS_COPY.full.heading).not.toBe(STATUS_COPY.gone.heading);
     expect(`${STATUS_COPY.full.heading} ${STATUS_COPY.full.body}`).toMatch(/seat/i);
+  });
+
+  it('names a mangled link as a mangled link, and never as something worth retrying', () => {
+    // The common real case: a chat app trims the tail of a bare URL or attaches its punctuation, so
+    // the token that arrives was never issued. Go cannot tell that reader anything about the ride —
+    // it only knows the hash matched no row — so the honest sentence is about the link.
+    const copy = `${STATUS_COPY.broken.heading} ${STATUS_COPY.broken.body}`;
+    expect(copy).toMatch(/incomplete|cut the link|sent it again/i);
+    expect(copy).not.toMatch(/try this link again in a moment/i);
+    expect(copy).not.toMatch(/expired|been used|withdrawn/i);
+    expect(STATUS_COPY.broken.heading).not.toBe(STATUS_COPY.gone.heading);
+    expect(STATUS_COPY.broken.heading).not.toBe(STATUS_COPY.error.heading);
+  });
+
+  it('keeps the retry sentence on the card where waiting can help', () => {
+    expect(STATUS_COPY.error.body).toMatch(/again in a moment/i);
   });
 });
 
