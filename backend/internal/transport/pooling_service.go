@@ -956,7 +956,7 @@ type poolViewer struct {
 	// it, because identifying a passenger is what a void, a dispute or a PIN lock needs.
 	// Everyone else gets poolPublicName, and a caller always gets their own name back.
 	// Before this field existed the legal name went to every plane and the clamp lived
-	// only in the app (`poolingWire.ts:389-400`), which is a courtesy, not a boundary.
+	// only in the app (`poolingWire.ts:404-409`), which is a courtesy, not a boundary.
 	fullNames     bool
 	paymentMethod string
 }
@@ -981,7 +981,7 @@ func (m participantRow) view(v poolViewer, sh *pooling.Share) PoolParticipantVie
 		out.DisplayName = name
 		// From the projected name, not the raw row: initialsOf takes the first two
 		// fields, so a three-word legal name would otherwise ship "CO" beside the
-		// label "Chinedu W." and the app renders both (`poolingWire.ts:294-295`).
+		// label "Chinedu W." and the app renders both (`poolingWire.ts:293-294`).
 		out.Initials = initialsOf(name)
 	}
 	if v.identified || m.RiderID == v.userID {
@@ -1000,9 +1000,10 @@ func (m participantRow) view(v poolViewer, sh *pooling.Share) PoolParticipantVie
 }
 
 // poolPublicName is the server side of DRV-09: first word plus the last word's initial,
-// "Chinedu Obi Wang" → "Chinedu W.". It must stay byte-identical to `poolParticipantName`
-// in `mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:397-401`, because
-// the app clamps whatever it is given and an idempotent rule is what makes that safe. One
+// "Chinedu Obi Wang" → "Chinedu W.". It must agree with `poolParticipantName` in
+// `mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:405-408` on every non-empty
+// name, because the app clamps whatever it is given and an idempotent rule is what makes that
+// safe. One
 // word is returned whole, and nothing is invented for an empty name — the app's "Passenger"
 // fallback is a rendering choice, not a wire value.
 func poolPublicName(name string) string {

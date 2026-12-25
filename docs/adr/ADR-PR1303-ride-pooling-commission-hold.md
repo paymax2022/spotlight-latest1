@@ -86,11 +86,11 @@ direction of the error matters — a separate state column means the true number
 irrelevant to correctness.
 
 The two ladders do interact, and the mapping is part of the decision, reconciled against the merged
-code: a pool row is created by `PoolConsent` (`pooling_service.go:1565`, INSERT at `:1705`) and the only
+code: a pool row is created by `PoolConsent` (`pooling_service.go:1598`, INSERT at `:1705`) and the only
 trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1576-1579` answers
 `POOL_STATE_CONFLICT` for `completed`/`cancelled`/`no_show` — so consenting **before** a driver is
 assigned is allowed, not forbidden. `CONFIRMED` is written by the last-seat, owner-close and expiry
-edges (`pooling_service.go:3093`), `CANCELLED` by decline and void (`:3435`, `pool_settlement.go:473`),
+edges (`pooling_service.go:3126`), `CANCELLED` by decline and void (`:3435`, `pool_settlement.go:473`),
 `SETTLED` by `settlePoolMirror` (`pool_settlement.go:403`). `IN_TRIP` has no writer: it exists in the
 CHECK and is read by the settlement guard (`pool_settlement.go:532`), while `VerifyParticipantPin`
 (`pool_driver_service.go:432`) verifies the handover PIN through `checkPin` without touching the pool
@@ -300,7 +300,7 @@ CHECK is `capacity INTEGER NOT NULL DEFAULT 4 CHECK (capacity BETWEEN 1 AND 60)`
 (`20260623000000_transport_mobility.sql:81`) — so a single onboarding form can declare 60
 passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the transport readers are
 the admin display projection (`backend/internal/transport/admin.go:196-221`, column at `:198`) and the
-one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1429-1448`,
+one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1462-1481`,
 `SELECT capacity::int` at `:1435`, called once from `PoolConsent` at `:1628`).
 
 The design cites `admin.go:231` as a second writer ("also writes it from an admin form"). That

@@ -135,7 +135,7 @@ export default function DriverPoolScreen() {
   const seatsOffered = pool?.maxSeatsOffered ?? 0;
 
   // DRV-06: `contracts/transport.openapi.yaml:3128` promises PENDING rows, oldest first;
-  // `pooling_service.go:2894-2899` answers everyone but the primary. Only an unanswered
+  // `pooling_service.go:2927-2932` answers everyone but the primary. Only an unanswered
   // request has a decision to make, so the card is filtered and the rest is listed apart.
   const waiting = requests.filter((r) => r.state === 'PENDING');
   const answered = requests.filter((r) => r.state !== 'PENDING');
@@ -143,7 +143,7 @@ export default function DriverPoolScreen() {
   // Riders aboard the shared ride: the manifest minus the organiser's own row. A count, not a
   // subtraction of seats_taken, so it cannot disagree with what the driver can see below it.
   const aboard = rows.filter((r) => r.role !== 'primary' && r.state === 'APPROVED').length;
-  // DRV-21: decide is refused unless the pool is OPEN (`pooling_service.go:3096-3098` answers 409
+  // DRV-21: decide is refused unless the pool is OPEN (`pooling_service.go:3129-3131` answers 409
   // "its requests are already closed"). A CONFIRMED pool still lists who asked; what it must not do
   // is offer two buttons per row whose only possible answer is an error.
   const canDecide = pool?.state === 'OPEN';
@@ -492,7 +492,7 @@ export default function DriverPoolScreen() {
                             : 'Needs handover PIN'
                     }
                     // DRV-22: the organiser's row is created WITHOUT a handover PIN
-                    // (`pooling_service.go:1845-1852` — A's handover is `trips.trip_pin`, which the
+                    // (`pooling_service.go:1878-1885` — A's handover is `trips.trip_pin`, which the
                     // solo trip screen already checks), and no read ever sends a code for her seat.
                     // Opening the field here invited the driver to type the trip PIN into a rail that
                     // could never accept it, where every attempt counted: 5 wrong ones put that seat

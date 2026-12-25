@@ -123,7 +123,7 @@ type DriverAcceptSharingRequest struct {
 //     actually approachable, which is this statement, not A's consent (§64 notes it
 //     for the no-driver-assigned case). A driver who takes longer to answer than the
 //     window is long leaves a pool whose deadline expired while nobody could join it:
-//     the join CAS (`join_deadline_at > NOW()`, pooling_service.go:2529) refuses
+//     the join CAS (`join_deadline_at > NOW()`, pooling_service.go:2568) refuses
 //     every commuter, and the row still reads OPEN until the expiry sweep's grace has
 //     run (pool_settlement.go:477), so the driver is offered a shared ride that can
 //     never be shared. A deadline that has not yet passed is left exactly as it is —
@@ -482,7 +482,7 @@ func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantI
 		return nil, pooling.NewError(pooling.CodeStateConflict, "this commuter's seat is %s, so there is no handover to verify", m.State)
 	}
 	if m.Role == pooling.RolePrimary || derefStr(m.Pin) == "" {
-		// The organiser's row is written with NO pin (pooling_service.go:1845-1852 — "A's
+		// The organiser's row is written with NO pin (pooling_service.go:1878-1885 — "A's
 		// handover is the trip PIN"), so nothing on this rail can ever match it: checkPin
 		// treats an empty expected value as never-matching (pin_attempts.go:32-34, :70) and
 		// COUNTS the attempt. Answering through that path made the driver's own 5 correct

@@ -241,7 +241,7 @@ is that onboarding INSERT** (`onboarding.go:95-99`) — corrected 2026-12-21 per
 form also writes it" was false. `SetVehicleStatus` (`admin.go:223-242`) UPDATEs `status`,
 `inspection_status`, `insurance_status` and `updated_at` alone (`:231-236`). Its only readers are a display
 SELECT (`ListVehicles`, `admin.go:196-221`, `:198`) and the one-time soft ceiling taken at pool open
-(`poolVehicleCapacity`, `pooling_service.go:1429-1448`, `SELECT capacity::int` at `:1435`). So
+(`poolVehicleCapacity`, `pooling_service.go:1462-1481`, `SELECT capacity::int` at `:1435`). So
 `vehicles.capacity` is a **client-declared number with no server-side verification** — deriving a pool
 ceiling from it would let one onboarding form declare 60 passenger seats for a sedan. The rule WP-C
 implements:
@@ -580,7 +580,7 @@ caller's transaction either (`ledger/service.go:269`). The live booking path alr
 `mobility_service.go:166` calls `s.escrowCheckout` **before** `mobility_service.go:197` `s.db.Begin`,
 with `refundOnFailure` (`:184-189`) as compensation and the trip INSERT wrapped by it (`:213-214`).
 So the rule is: **one transaction for admission; compensation plus the exception queue across the
-money boundary** — which is what shipped. `poolTx` (`pooling_service.go:1314-1330`) takes
+money boundary** — which is what shipped. `poolTx` (`pooling_service.go:1347-1363`) takes
 `pg_advisory_xact_lock(hashtext(key))` at `:1320` before it reads anything, and `JoinPool` (`:2323`) does
 the seat CAS (`:2398-2406`), the `reserved_kobo` record (`writePoolReservation` `:2647-2656`), the PENDING
 participant row, the invite spend and both audit writes inside that one tx. Only the journal sits outside
@@ -778,7 +778,7 @@ after launch is a flag flip or a row update, not a migration.
    `AddVehicle` stores the client's `req.Capacity` verbatim (`onboarding.go:75-78`, only `<=0 → 4`),
    the column CHECK allows `1..60`, and no fare or dispatch code reads it: its only readers are the
    admin display SELECT (`admin.go:196-221`, `:198`) and the one-time seat ceiling taken when the pool
-   opens (`poolVehicleCapacity` `pooling_service.go:1429-1448`, called once from `PoolConsent` `:1628`) —
+   opens (`poolVehicleCapacity` `pooling_service.go:1462-1481`, called once from `PoolConsent` `:1628`) —
    there is **no** admin write path for it; `SetVehicleStatus` `:223-242` touches status, inspection and
    insurance alone (`:231-236`, WP-G D2). So the built rule is D-17's `min(server class default, capacity_raw)`, which
    makes a client value able to *lower* a ceiling but never raise one. What remains open is only the

@@ -272,7 +272,7 @@ export function mapNearby(raw: NearbyPool): NearbyPool {
  * the server addressed it to this rider.
  *
  * The row's money is authoritative, not stored: `participantRow.view` overwrites a contributing row's
- * initial/share/bonus/due with the recomputed manifest (`pooling_service.go:973-980`), so the figure
+ * initial/share/bonus/due with the recomputed manifest (`pooling_service.go:988-995`), so the figure
  * reflects every decision made since the join.
  */
 export function myPoolRow(pool: Pool | null | undefined, seatId?: string): PoolParticipant | null {
@@ -387,12 +387,19 @@ export function poolMoneyLabel(kobo: Kobo | null | undefined, naira: PoolMoneyFo
 }
 
 /**
- * DRV-09 (privacy rule: first name / initials only). The driver and roster projections carry
- * a legal full name — the server selects `COALESCE(NULLIF(up.full_name,''), up.display_name)`
- * (`pooling_service.go:308-311`) — so the row a component renders is clamped here, at the one
- * place every roster passes through. Same rule as `mobilityFormatters.maskName` ("Chinedu
- * O."), reimplemented rather than imported because of the runtime-import note above; an
- * absent name renders as the role word, never as an invented one.
+ * DRV-09 (privacy rule: first name / initials only). The boundary now lives on the server:
+ * `participantRow.view` runs the roster's legal name — selected as
+ * `COALESCE(NULLIF(up.full_name,''), up.display_name)` (`pooling_service.go:308-311`) —
+ * through `poolPublicName` for every viewer but the ops planes
+ * (`pooling_service.go:976-986`), so a proxy log or a modified client cannot read a
+ * stranger's surname. This clamp stays as the second rail for what predates that change or
+ * bypasses it: an older backend, a mock roster, a screen-reader cache. Because its input is
+ * the server's output, the two rules must agree on every non-empty name — `poolPublicName`
+ * is written as a fixed point of this function, so a re-render cannot degrade
+ * "Chinedu W." into "Chinedu.". The empty case is where they deliberately differ: the wire
+ * returns nothing, and only the label is invented here, as the role word — the same rule as
+ * `mobilityFormatters.maskName` ("Chinedu O."), reimplemented rather than imported because
+ * of the runtime-import note above; an absent name renders as that word, never as a surname.
  */
 export function poolParticipantName(raw?: string | null): string {
   const parts = (raw ?? '').trim().split(/\s+/).filter(Boolean);
@@ -440,7 +447,7 @@ export interface PoolEligibilityCopy {
 
 /**
  * DRV-10 / DRV-11 / DRV-18. `eligibility` has three states and the driver must be able to
- * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2662-2666`,
+ * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2695-2699`,
  * serialised away at `pool_handler.go:457`), readable and blocking, readable and clear.
  * The raw enum never reaches the screen; an unlisted reason gets prose and the server's
  * numbers, not the token.
