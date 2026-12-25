@@ -53,9 +53,11 @@ package transport
 // through WP-B's reserveCommission / releaseCommission. A money failure
 // COMPENSATES — the participant row is VOIDED and the seat returned, mirroring
 // refundOnFailure (mobility_service.go:184-189) — and a compensation that itself
-// fails leaves a trail: an ERROR log and a `pool.compensation_failed` row in
-// transport_audit_log for that pool. It is NOT a Needs-attention predicate of its
-// own, whatever this paragraph said before (see markPoolCompensationFailed below).
+// fails leaves a trail: an ERROR log, a `pool.compensation_failed` row in trip_events
+// for the pool's trip, and a same-named audit row in transport_audit_log — the last
+// of which is dropped when there is no actor to name, because its admin_id is NOT
+// NULL. It is NOT a Needs-attention predicate of its own, whatever this paragraph
+// said before (see markPoolCompensationFailed below for which shapes are covered).
 //
 // ELIGIBILITY. `poolEligibility` (pool_eligibility.go, WP-B deliverable 3) is the
 // ONLY place requiredKobo is derived. The brief predicted this symbol might not
@@ -2854,22 +2856,27 @@ func (s *Service) undoPoolHold(ctx context.Context, poolID string, hold poolHold
 	}
 }
 
-// markPoolCompensationFailed is the last-resort trail: an ERROR log, a trip_events row
-// (its actor_id is nullable, unlike transport_audit_log.admin_id) and a mode-event audit
-// row in transport_audit_log under entity_type 'trip_pool'.
+// markPoolCompensationFailed is the last-resort trail: an ERROR log, a trip_events row when the
+// pool has a trip (its actor_id is nullable), and a mode-event audit row in transport_audit_log
+// under entity_type 'trip_pool'. That last leg is best-effort twice over — writeAudit's error is
+// discarded, and transport_audit_log.admin_id is NOT NULL, so a caller with no actor to name
+// (pool_settlement.go's "expired pool has no driver recorded") gets the log and the event only.
 //
 // What it does NOT do is raise its own Needs-attention row, however the design reads.
 // The design spec says this marker "becomes the Operations → Needs attention item"
 // (docs/superpowers/specs/2026-12-21-ride-sharing-pooling-design.md:592) and the file
 // header used to agree; no disjunct of admin_pooling.go's poolExceptionSQL queries the
-// audit table, so the accurate statement of coverage is: once the pool reaches
-// SETTLED or CANCELLED with `reserved_kobo` still set, HOLD_WITHOUT_CAPTURE names it,
-// and before that the marker is reachable only from this pool's own audit card. The
-// uncovered shape is the one that motivated the promise — a wallet hold that outlives a
-// zeroed `reserved_kobo` while the pool is still live, which no pool predicate can see
-// because the pool row no longer claims the money. Making that visible needs its own
-// decision (an audit-table disjunct, and the question of when it is allowed to stop
-// firing), so it is filed rather than invented here.
+// audit table or the ledger, so the accurate statement of coverage is site by site. A failed
+// release in the expiry sweep leaves `reserved_kobo` set — that UPDATE is ordered after the
+// money and guarded on the amount read — so HOLD_WITHOUT_CAPTURE names it once the pool is
+// CANCELLED. cancelPoolTx reverses the hold inside its own transaction (reconcilePoolReservation),
+// so a failure rolls the zeroing back and nothing is left to see. What nothing sees is this
+// function's own caller after a ROLLED-BACK decide or withdraw: the pool row reverts to its
+// pre-transaction `reserved_kobo` while the hold account keeps the leg the dead transaction
+// posted, and while the pool stays OPEN or CONFIRMED no predicate compares those two numbers.
+// Making that visible is a decision, not a cleanup — the ledger-truth query needs a prefix index
+// the schema does not have, and the audit-marker query is blind to the case above — so it is
+// filed rather than invented here.
 func (s *Service) markPoolCompensationFailed(ctx context.Context, poolID, tripID, kind, actorID string, kobo, seq int64, undoErr, cause error) {
 	log.Printf("[transport] POOL_COMPENSATION_FAILED pool=%s trip=%s kind=%s kobo=%d seq=%d undo_err=%v cause=%v",
 		poolID, tripID, kind, kobo, seq, undoErr, cause)
