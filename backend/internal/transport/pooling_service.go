@@ -956,7 +956,7 @@ type poolViewer struct {
 	// it, because identifying a passenger is what a void, a dispute or a PIN lock needs.
 	// Everyone else gets poolPublicName, and a caller always gets their own name back.
 	// Before this field existed the legal name went to every plane and the clamp lived
-	// only in the app (`poolingWire.ts:404-409`), which is a courtesy, not a boundary.
+	// only in the app (`poolingWire.ts:436-441`), which is a courtesy, not a boundary.
 	fullNames     bool
 	paymentMethod string
 }
@@ -981,7 +981,7 @@ func (m participantRow) view(v poolViewer, sh *pooling.Share) PoolParticipantVie
 		out.DisplayName = name
 		// From the projected name, not the raw row: initialsOf takes the first two
 		// fields, so a three-word legal name would otherwise ship "CO" beside the
-		// label "Chinedu W." and the app renders both (`poolingWire.ts:293-294`).
+		// label "Chinedu W." and the app renders both (`poolingWire.ts:295-296`).
 		out.Initials = initialsOf(name)
 	}
 	if v.identified || m.RiderID == v.userID {
@@ -1001,7 +1001,7 @@ func (m participantRow) view(v poolViewer, sh *pooling.Share) PoolParticipantVie
 
 // poolPublicName is the server side of DRV-09: first word plus the last word's initial,
 // "Chinedu Obi Wang" → "Chinedu W.". It must agree with `poolParticipantName` in
-// `mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:405-408` on every non-empty
+// `mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:437-440` on every non-empty
 // name, because the app clamps whatever it is given and an idempotent rule is what makes that
 // safe. One
 // word is returned whole, and nothing is invented for an empty name — the app's "Passenger"
@@ -1201,6 +1201,20 @@ func memberOf(members []participantRow, riderID string) (participantRow, bool) {
 	return participantRow{}, false
 }
 
+// callerHostsPool reports whether the caller's own ACTIVE seat on this pool is the primary one —
+// that is, whether they are the person who opened the ride rather than a commuter who joined it.
+//
+// It asks about the CALLER's row instead of looking for any primary row on purpose. `containsRider`
+// already answers "does this rider have a live seat here", and the role on that same row is the
+// only fact that distinguishes host from passenger; scanning the roster for a `primary` row would
+// report true for every caller whenever anyone is hosting, which is the opposite question. An
+// inactive primary row (withdrawn, declined, voided) answers false, matching `memberOf`: a rider who
+// no longer holds the seat has no screen to be mis-routed to.
+func callerHostsPool(members []participantRow, callerID string) bool {
+	mine, ok := memberOf(members, callerID)
+	return ok && mine.Role == pooling.RolePrimary
+}
+
 // callerIsPoolDriver resolves trips.driver_id (a drivers.id) to the caller's
 // drivers row, so a driver who was swapped out mid-pool stops seeing the pool as
 // theirs and the driver who drove is the one the money settles to.
@@ -1219,9 +1233,12 @@ func (s *Service) callerIsPoolDriver(ctx context.Context, p *poolRow, callerID s
 	return true, nil
 }
 
-// poolNearbySQL is the discovery query, kept as a package-level constant so the
-// live-DB test can EXPLAIN the exact text production runs. `state = 'OPEN'` must
-// stay in this string: the GiST index trip_pools_open_geog_ix is PARTIAL on that
+// poolNearbySQL is the discovery query, kept as a package-level constant so a plan can be read
+// against the exact text production runs. That reading has happened, but by hand: the EXPLAIN
+// output quoted in design §3.1 came from a psql recipe over the seeded dev database, recorded in
+// the evidence ledger, and no Go test in this repository runs this string (measured 2026-12-25:
+// the only references to this constant are in this file). `state = 'OPEN'` must stay in this
+// string: the GiST index trip_pools_open_geog_ix is PARTIAL on that
 // predicate and the planner seq-scans without it (design §3.1).
 //
 // $1 lng, $2 lat, $3 limit, $4 radius metres.
@@ -1245,9 +1262,15 @@ const activePoolCount = 50
 //
 // `state='OPEN'` appears literally in the query text: the GiST index is partial
 // (trip_pools_open_geog_ix … WHERE state='OPEN') and without the predicate the
-// planner seq-scans the table (design §3.1, proven by
-// TestListNearbyPoolsUsesOpenGeoIndex's EXPLAIN). One helper owns it so no later
-// caller can accidentally widen the predicate away.
+// planner seq-scans the table. That plan was read, not assumed — design §3.1 records it
+// against 2,000 seeded pools (`Bitmap Index Scan on trip_pools_open_geog_ix` with the
+// predicate, `Seq Scan` without), and the evidence ledger keeps the recipe that produced
+// it. What was never true is that a Go test proves it: the comment here used to name
+// `TestListNearbyPoolsUsesOpenGeoIndex`, and no such test exists in this repository
+// (grep the name and the only hit is this comment). So the predicate is defended by this
+// sentence and by the shape of the constant, not by CI — one helper owns the text so no
+// later caller can accidentally widen the predicate away, and if the index claim is ever
+// wanted as a gate, the test has to be written, not cited.
 func (s *Service) ListNearbyPools(ctx context.Context, callerID string, lat, lng float64, radiusM, limit int) ([]map[string]any, error) {
 	fl := poolFlags()
 	if !fl.enabled || !fl.discovery {
@@ -1315,6 +1338,20 @@ func (s *Service) ListNearbyPools(ctx context.Context, callerID string, lat, lng
 		p := h.p
 		p.setPaymentMethod(rails[p.TripID])
 		members := byPool[p.ID]
+		// A rider's own ride is not a discovery hit, and the rows are already in hand to say so.
+		// `me.joined` is `containsRider`, which is true of the PRIMARY seat too, so before this
+		// guard the feed listed the host their own booking among "rides already booked by someone
+		// else" and sent them, on tap, to a commuter's screen: the handover PIN that screen is built
+		// around is never issued to a primary row (`ShareRide` INSERTs it without a `pin`, and D-8
+		// makes her trip PIN the handover), and its "Leave this ride" hits the refusal
+		// `WithdrawFromPool` reserves for the organiser ("you opened this pool — close it instead of
+		// withdrawing"). Skipping is the same shape as the unpriceable branch below — one row the
+		// caller cannot act on must not sit in the list telling them it can be acted on. The ride
+		// is not lost: `MyPoolSeats` returns it with role `primary`, and that is the read the app
+		// routes a host from.
+		if callerHostsPool(members, callerID) {
+			continue
+		}
 		_, q, err := s.poolQuote(p, members)
 		if err != nil {
 			// A pool that cannot be priced is skipped, not fatal: one bad row must

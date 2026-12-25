@@ -242,6 +242,16 @@ const activeSeat = (p: MockPool) =>
   p.participants.find((x) => x.displayName === 'You' && (x.state === 'PENDING' || x.state === 'APPROVED'));
 
 /**
+ * `callerHostsPool` (pooling_service.go): the caller's OWN live row is the primary one.
+ *
+ * No seeded fixture reaches this today — every 'You' row in this mock arrives through `mockJoin`, which
+ * writes a joiner — so the filter below is invisible to the current tests. It is here because the mock is
+ * what the journey tests rehearse against: a fixture that later gives the caller a ride of her own must
+ * not teach a screen that her own booking belongs in the feed of strangers' offers.
+ */
+const callerHosts = (p: MockPool) => activeSeat(p)?.role === 'primary';
+
+/**
  * GET /mobility/rides/{tripId}/pooling as a seat's owner: the pool, plus `handoverPin` only
  * while the caller holds a live seat. Declined, withdrawn and voided rows answer without it,
  * and so does the host's own row (her handover is the trip PIN).
@@ -303,7 +313,9 @@ export function mockNearby(): { pools: NearbyPool[] } {
   return {
     pools: clone(
       [...pools.values()]
-        .filter((p) => p.state === 'OPEN')
+        // The server drops a pool the caller opened from her own feed: `me.joined` below is the roster
+        // match, so without this a host is handed her own booking as somebody else's offer.
+        .filter((p) => p.state === 'OPEN' && !callerHosts(p))
         .map((p) => ({ ...p, me: { joined: Boolean(activeSeat(p)), eligible: p.id !== 'pool-3' } })),
     ),
   };

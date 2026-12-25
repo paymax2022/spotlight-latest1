@@ -14,9 +14,9 @@ import TripPinDisplay from '@/features/mobility/components/TripPinDisplay';
 import { errKind } from '@/features/mobility/utils/errKind';
 import { POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
 import { poolErrorMessage, toPoolError } from '@/features/mobility/api/pooling.api';
-import { myPoolRow, poolStateLabel } from '@/features/mobility/utils/poolingWire';
+import { myPoolRow, poolReaderHosts, poolStateLabel } from '@/features/mobility/utils/poolingWire';
 import { formatNaira } from '@/features/mobility/utils/mobilityFormatters';
-import { usePoolSeat, useWithdrawPool } from '@/features/mobility/hooks/usePooling';
+import { useMyPoolSeats, usePoolSeat, useWithdrawPool } from '@/features/mobility/hooks/usePooling';
 import type { PoolState } from '@/features/mobility/types/pooling';
 
 /**
@@ -33,6 +33,11 @@ import type { PoolState } from '@/features/mobility/types/pooling';
  * authorised for: the pool's state, and `handoverPin`, which the server scopes to the seat's
  * owner only. Nothing here derives a figure: no arithmetic on money, no invented ETA, and the
  * roster is not repeated (the offer screen already showed who was aboard).
+ *
+ * The same URL also answers for the organiser, because the read is authorised for the rider on the
+ * trip — so the screen branches (see `HOST_COPY` and the `hosts` guard below) instead of showing a
+ * host a passenger's handover code, a passenger's "waiting for the host" sentence, and a leave action
+ * the server refuses her in every state.
  */
 const STATE_COPY: Record<PoolState, { title: string; hint: string }> = {
   OPEN: {
@@ -66,8 +71,8 @@ const STATE_COPY: Record<PoolState, { title: string; hint: string }> = {
  *
  * This mirrors the server's mandate rather than restyling it: `WithdrawFromPool` refuses anything
  * outside OPEN and CONFIRMED ("a ride already on the road cannot be unpooled",
- * pooling_service.go:3417), and the local mock this app's tests rehearse against answers the same
- * 409 (pooling.mock.ts:387). Before rank 13 wrote IN_TRIP, the riding case could not arrive, so
+ * pooling_service.go:3454), and the local mock this app's tests rehearse against answers the same
+ * 409 (pooling.mock.ts:399). Before rank 13 wrote IN_TRIP, the riding case could not arrive, so
  * the screen could get away with a button that was merely disabled after the fact — settled or
  * cancelled. Now a commuter in a moving car met a live "Leave this ride" that spent two taps and
  * returned a refusal. An action the rail cannot honour is not offered, and the reason is said: a
@@ -81,10 +86,35 @@ const NO_LEAVE_COPY: Partial<Record<PoolState, string>> = {
   CANCELLED: 'This shared ride was cancelled, so the seat is already released.',
 };
 
+/**
+ * What the same read says when the reader is the person who OPENED the ride.
+ *
+ * One string per state, not a `{title, hint}` pair: `poolingStateLabel.test.ts` locates the commuter
+ * map by the text `IN_TRIP: {`, and a second nested map placed in front of it would move that anchor
+ * while looking like an innocent copy change. Plain values cannot match the anchor, so both maps can
+ * live in this file.
+ *
+ * The sentences exist because the commuter copy is not merely wrong for a host, it is wrong in the
+ * direction that strands her: "Waiting for the host to admit you" describes a decision she is on the
+ * other side of, and the PIN block below tells her to wait for a code the server will never mint.
+ */
+const HOST_COPY: Record<PoolState, string> = {
+  OPEN: 'You opened this ride, so the next move is yours. Requests are waiting on your answer, not the other way round.',
+  CONFIRMED: 'Everyone with a seat has been admitted and the driver said yes. Nothing is needed from you until the ride starts.',
+  IN_TRIP: 'This ride is on the road. Each passenger gives the driver their own seat code; you give the trip PIN.',
+  SETTLED: 'This ride has finished, and every seat settled with it.',
+  CANCELLED: 'This shared ride was called off. Nobody was charged for a seat.',
+};
+
 export default function RideShareSeatScreen() {
   const params = useLocalSearchParams<{ tripId?: string; seatId?: string }>();
   const tripId = params.tripId;
   const seat = usePoolSeat(tripId, { poll: true });
+  // `poll: false`, because this screen's own read is the one that has to stay fresh. It is the second
+  // way to learn that the reader opened this ride — the only projection keyed by the CALLER rather
+  // than by the pool — and it shares the feed's cached query, so arriving from the feed costs no
+  // request at all.
+  const mySeats = useMyPoolSeats({ poll: false });
   const pool = seat.data?.pooling ?? null;
   const handoverPin = seat.data?.handoverPin ?? '';
   const withdraw = useWithdrawPool(pool?.id, tripId);
@@ -163,6 +193,68 @@ export default function RideShareSeatScreen() {
   // `pools/mine`). Their `paymentMethod` is the whole pool's rail and their `dueKobo` is the live
   // manifest figure — so this is the one place the seat screen may show a number.
   const mine = myPoolRow(pool, params.seatId);
+
+  // A rider who OPENED this ride can still land here: a stale feed card, a notification, a link. She is
+  // then not a commuter whose code is late — she is a host with no code to wait for. `poolReaderHosts`
+  // is the only honest way to tell, because no fact about the pool separates the two: every roster has
+  // exactly one `primary` row, so the question has to be asked about this caller's own seat.
+  const hosts = poolReaderHosts({ mineRole: mine?.role, seats: mySeats.data?.seats, tripId });
+
+  if (hosts) {
+    const hostDeadline = pool.joinDeadlineAt
+      ? new Date(pool.joinDeadlineAt).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })
+      : null;
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader title="Your shared ride" onBack={toFeed} />
+        <ScrollView contentContainerStyle={styles.body}>
+          <View style={styles.statusCard} testID="seat-host-status">
+            <Text style={styles.statusTitle}>You are hosting this ride</Text>
+            <Text style={styles.statusBody}>{HOST_COPY[pool.state] ?? HOST_COPY.OPEN}</Text>
+          </View>
+
+          {/* The commuter's block below promises a code "as soon as the server records your seat". For
+              a host that is a promise the server keeps by never answering it: her participant row is
+              written without a PIN, because her handover IS the trip PIN. So this says which code she
+              uses and where it lives, and links to the screen that shows it. */}
+          <View style={styles.statusCard} testID="seat-host-pin">
+            <Text style={styles.statusTitle}>Your handover code is your trip PIN</Text>
+            <Text style={styles.statusBody}>
+              Passengers each get a seat code of their own. You do not need one — the driver checks you
+              with the same code you use to start this ride.
+            </Text>
+          </View>
+
+          <View style={styles.card}>
+            <Row label="Ride" value={`${pool.seatsTaken} of ${pool.seatsTotal} seats taken`} />
+            {hostDeadline && pool.state === 'OPEN' ? <Row label="Joins close" value={hostDeadline} /> : null}
+            <Row label="Pool reference" value={pool.id} mono />
+          </View>
+
+          <Text style={styles.fine}>
+            There is no seat for you to give up on a ride you opened, so this screen has no leave
+            button. Closing the ride releases every passenger and is on the next screen.
+          </Text>
+
+          {tripId ? (
+            <PrimaryButton
+              label="Manage who's riding"
+              onPress={() => router.push({ pathname: '/mobility/trip/[id]/share', params: { id: tripId } })}
+            />
+          ) : null}
+          {tripId ? (
+            <PrimaryButton
+              label="Show my trip PIN"
+              variant="ghost"
+              onPress={() => router.push({ pathname: '/mobility/trip/[id]/pin', params: { id: tripId } })}
+            />
+          ) : null}
+          <PrimaryButton label="Done" onPress={toFeed} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   const paysCash = String(mine?.paymentMethod ?? '') === 'cash';
 
   const deadline = pool.joinDeadlineAt

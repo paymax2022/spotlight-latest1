@@ -19,8 +19,10 @@ import type {
   PoolMoneySummary,
   PoolParticipant,
   PoolQuote,
+  PoolSeatEntry,
   PoolShareRow,
   PoolState,
+  ParticipantRole,
 } from '../types/pooling';
 
 /**
@@ -200,9 +202,9 @@ export function poolErrorMessage(err: unknown): string {
  * is not: the caller is answering for somebody else. Three refusals land there.
  *
  *   POOL_CONSENT_REQUIRED — the ceiling that was exceeded belongs to the joiner, written at
- *   join from the preview they were shown (`pooling_service.go:3193-3197`).
+ *   join from the preview they were shown (`pooling_service.go:3230-3234`).
  *   POOL_COMMISSION_UNFUNDED / POOL_ELIGIBILITY_UNKNOWN — the hold moves against the DRIVER's
- *   wallet (`pooling_service.go:2744-2748`), so an organiser who is told "top up, then accept"
+ *   wallet (`pooling_service.go:2781-2785`), so an organiser who is told "top up, then accept"
  *   is being sent to a balance they do not own. It also must not name the driver's balance:
  *   a rider has no business learning it, so the copy says the fee is not covered and stops.
  *   POOL_NOT_AUTHORIZED — "you are not a passenger" is wrong for a driver, and for an organiser
@@ -313,6 +315,36 @@ export function mapNearby(raw: NearbyPool): NearbyPool {
 export function myPoolRow(pool: Pool | null | undefined, seatId?: string): PoolParticipant | null {
   if (!pool || !seatId) return null;
   return (pool.quote?.participants ?? []).find((r) => r.id === seatId) ?? null;
+}
+
+/**
+ * Whether the reader is the person who OPENED this pool, from the wire facts that can say so.
+ *
+ * The seat screen needs this because it is the commuter's screen: its whole purpose is a handover
+ * code the organiser is never issued (`ShareRide` writes her roster row without a `pin`; her handover
+ * is the trip PIN — design D-8), and its "Leave this ride" answers the refusal `WithdrawFromPool`
+ * reserves for the organiser. Showing either to a host is not a cosmetic slip; it is a screen that
+ * promises a code that will never arrive and an exit the server always refuses.
+ *
+ * It asks about the CALLER's row rather than about the roster on purpose. `quote.participants` carries
+ * a `primary` row for whoever is hosting, which is true of every caller who can see the manifest, so
+ * "is anyone hosting" is the wrong question and always answers yes.
+ *
+ * Two sources, because the screen can be addressed two ways. `mineRole` is the role of the caller's
+ * own row on THIS read, available when the join or the feed handed us the participant id the server
+ * gave them. `seats` is `GET /mobility/pools/mine` — the one projection keyed by the caller instead of
+ * by the pool — so it still answers for a deep link that carries no `seatId`. With neither, this says
+ * false: no evidence of hosting, and the seat screen stays the seat screen.
+ */
+export function poolReaderHosts(input: {
+  mineRole?: ParticipantRole | null;
+  seats?: readonly PoolSeatEntry[] | null;
+  tripId?: string | null;
+}): boolean {
+  if (input.mineRole === 'primary') return true;
+  const { seats, tripId } = input;
+  if (!tripId || !seats) return false;
+  return seats.some((entry) => entry?.pool?.tripId === tripId && entry?.seat?.role === 'primary');
 }
 
 /**
@@ -615,7 +647,7 @@ export interface PoolEligibilityCopy {
 
 /**
  * DRV-10 / DRV-11 / DRV-18. `eligibility` has three states and the driver must be able to
- * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2842-2844`,
+ * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2879-2881`,
  * serialised away at `pool_handler.go:457`), readable and blocking, readable and clear.
  * The raw enum never reaches the screen; an unlisted reason gets prose and the server's
  * numbers, not the token.

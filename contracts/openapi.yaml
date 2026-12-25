@@ -20159,7 +20159,9 @@ paths:
       summary: Nearby OPEN pools for discovery (approximate area only)
       description: >
         PostGIS radius + KNN over the partial GiST index; the `state='OPEN'` predicate is part of the
-        query text, without it the plan seq-scans and closed pools leak into the feed.
+        query text, without it the plan seq-scans and closed pools leak into the feed. Never a pool the
+        caller opened: `me.joined` matches the organiser's own seat too, and her surface is
+        `/mobility/pools/mine`, whose `seat.role` is what routes her to the request queue.
       tags: [Mobility Pooling]
       security: [{ bearerAuth: [] }]
       parameters:
