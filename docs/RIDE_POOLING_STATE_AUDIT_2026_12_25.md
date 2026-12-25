@@ -133,11 +133,17 @@ remains. Nothing between 1 and 28 was renumbered.
 ## Gates executed on the third pass
 
 Every one of these was run on a committed tree, not a working copy, and each is reported as it came
-out: first on `3ebc0b819`, then re-run end to end on `0e5084127`, the head this branch pushes. The
-second pass over them changed no number except the contract's operation count (2376 → **2377**,
-because `contract:check` counts documented operations and `3ebc0b819` corrected a description). The
-only commit after that pair is this file's own text, so no gate has ever been quoted against an
-unmeasured tree.
+out: first on `3ebc0b819`, then re-run end to end on `0e5084127`. The second pass over them changed
+no number except the contract's operation count (2376 → **2377**, because `contract:check` counts
+documented operations and `3ebc0b819` corrected a description). The two commits after that pair
+(`8d0c39951`, `794e48c47`) changed only this file's text, which is why no gate was ever quoted
+against an unmeasured tree. The head this branch now pushes is `fdfc213fc`, which adds two live-DB
+tests and no production code; the Go rows were run again on it rather than inherited — `go build
+./...` and `go vet ./internal/transport/` clean, `gofmt -l` empty, `go test ./internal/transport/...
+./internal/handlers/... -count=1` → ok (`transport` 4.8s, `paystackcheckout` 2.3s, `pooling` 6.1s,
+`handlers` 14.6s), `-run Pool` → **37 PASS / 24 SKIP**, `-run 'Pool|Pin'` → **39 PASS / 42 top-level
+SKIP + 37 subtest SKIP**. Nothing after `0e5084127` touches JavaScript, so the console, web and
+mobile rows below still belong to the tree they were measured on and are labelled as such.
 
 - `go build ./...`, `go vet ./internal/transport/ ./internal/handlers/ ./internal/app/`,
   `go test ./internal/transport/ ./internal/handlers/ ./internal/app/` → all clean. `gofmt -l` on
@@ -176,8 +182,15 @@ unmeasured tree.
   cannot.
 - Everything needing `TEST_DATABASE_URL` skipped, as recorded above, and `docker ps` on this
   machine hangs rather than listing containers, so the local Postgres on port 54322 could not be
-  inspected either — the port is open, nothing on it answers a `pg_isready`-style probe, and the
-  migration against the shared `supabase_db_spotlight` remains out of bounds by instruction.
+  inspected either — the port is open (`com.docker.backend` owns it and a TCP connect to it
+  succeeds), nothing on it answers a handshake: `psql` times out against both `127.0.0.1` and `::1`
+  with a 5-second connect timeout, and `docker info` hangs exactly as `docker ps` does, which is
+  the signature of a stale port forward with no server behind it. `psql` is installed, so the
+  failure is not a missing client. The migration against the shared `supabase_db_spotlight` remains
+  out of bounds by instruction, so this is reported as a gap rather than repaired: no executed
+  database walk of the money paths has happened on this machine, and every claim in this document
+  about behaviour inside a transaction is reasoning from the SQL plus unit tests over a fake
+  executor.
 
 
 
@@ -231,7 +244,7 @@ than recomputed. Three injected, three caught, tree verified clean afterwards.
   cancelled a ride through its own handler with a pool attached.
 - The end-to-end authenticated walk (invite → join → handover → settle → void) has not been performed on a deployed plane, because no deployed plane carries this code. The URLs and routes were verified against Go source, pinned by tests, and probed read-only on staging.
 - One auditor claimed a pool capture writes `paid_at`. **NOT VERIFIED as stated, and the wording is wrong rather than the instinct.** `captureCommission` (`pool_commission_hold.go:201`, called at `pool_settlement.go:733-737`) writes a ledger journal pair, not a participant column; `paid_at` is set by two receipt UPDATEs — `poolReceiptSQL` (`:131`) and `poolCashReceiptSQL` (`:137`), reached from `recordPoolReceipt` (`:402`) and `recordPoolCashReceipt` (`:414`). The audit file was not re-opened for its locator, so it is neither carried above nor filed as disproved.
-- The Go pooling coverage numbers, **re-measured on `3ebc0b819`** with no `TEST_DATABASE_URL` (so every live-DB suite skips) and re-run with `-count=1`: `-run Pool` over `./internal/transport/ ./internal/handlers/` → **37 top-level PASS, 23 top-level SKIP, 0 FAIL**; `-run 'Pool|Pin'` over the same two packages → **39 top-level PASS, 40 top-level SKIP, plus the same 37 subtest SKIPs inside `TestPinTablesPostgRESTLockdown_Integration`, 0 FAIL** — and both packages still report `ok`. Read that as: 40 of 79 top-level pooling/PIN tests, and all 37 subtests of the PostgREST lockdown table, never executed here. They need a database this machine is not permitted to migrate against (the shared local `supabase_db_spotlight`), which is the same reason rank 4's wallet-half is reasoned from the key shapes rather than walked. The figures this bullet carried before (`-run Pool` 31/12, `-run 'Pool|Pin'` 33/29) were measured before the close, dead-ride and PIN-disclosure tests landed, so a count that moves with the branch is recorded as a count of a commit, not of the module.
+- The Go pooling coverage numbers, **re-measured on `3ebc0b819`** with no `TEST_DATABASE_URL` (so every live-DB suite skips) and re-run with `-count=1` on `3ebc0b819`, then again on the pushed head `fdfc213fc` after two more live-DB tests were added: `-run Pool` over `./internal/transport/ ./internal/handlers/` → **37 top-level PASS, 23 → 24 top-level SKIP, 0 FAIL**; `-run 'Pool|Pin'` over the same two packages → **39 top-level PASS, 40 → 42 top-level SKIP, plus the same 37 subtest SKIPs inside `TestPinTablesPostgRESTLockdown_Integration`, 0 FAIL** — and both packages still report `ok`. Read that as: 42 of 81 top-level pooling/PIN tests, and all 37 subtests of the PostgREST lockdown table, never executed here. They need a database this machine is not permitted to migrate against (the shared local `supabase_db_spotlight`), which is the same reason rank 4's wallet-half is reasoned from the key shapes rather than walked. The figures this bullet carried before (`-run Pool` 31/12, `-run 'Pool|Pin'` 33/29) were measured before the close, dead-ride and PIN-disclosure tests landed, so a count that moves with the branch is recorded as a count of a commit, not of the module.
 - Numbers from the consolidated index that this pass **did not adopt**, so nobody re-imports them from `/tmp`: "20 of the 94 pooling tests skip", "TestPinTablesPostgRESTLockdown_Integration contributes 45 of the offline skips" (measured: 37), "56/56 suites" (measured grouping: 53 admin vitest + 8 gate + 197 mobile + 33 web), and "no test has ever driven a pooling HTTP handler" (`pool_handler_test.go:232,257,287,302,329,346,352` call `r.ServeHTTP`; the accurate claim is that those handlers are exercised offline, never against a database).
 - Scope of that reconciliation, stated plainly: the second pass re-checked the index's own flagged weaknesses and every claim this file quotes (its rows 15, 24, 26, 27, 28, 42, 91), and read the six defects and the one fix it added against source. It did **not** independently re-verify all 106 index rows, so the rows still marked OPEN carry the first pass's evidence, not this pass's.
 - No design source was available to cross-check the new screens against: no Figma tool is connected in this session, so "matches the module's design intent" is unverified.
