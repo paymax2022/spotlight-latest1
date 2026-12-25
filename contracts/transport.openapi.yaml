@@ -531,7 +531,7 @@ components:
         id: { type: string, format: uuid }
         tripId: { type: string, format: uuid }
         state: { $ref: '#/components/schemas/PoolState' }
-        closeReason: { $ref: '#/components/schemas/PoolCloseReason', nullable: true }
+        closeReason: { $ref: '#/components/schemas/PoolCloseReason', nullable: true, description: 'Which exit wrote the row. LAST_SEAT = the last active seat left (a withdraw, or a close that found the pool empty); OWNER_CLOSED = the organiser closed it; ALL_DECLINED = every offered driver declined; EXPIRED = the settlement sweep; CANCELLED = an admin void. DRIVER_REPLACED is reserved: no code writes it and no pooled-driver replacement path exists, so the admin overview arm that counts it can only fire on rows written by hand (audit rank 19).' }
         seatsTotal: { type: integer, description: 'Passenger seats including A: capacity - (capacityIncludesDriver ? 1 : 0)' }
         seatsTaken: { type: integer, description: 'RESERVED active seats — PENDING plus APPROVED, NOT approved members only. The admission CAS is `state = OPEN AND seats_taken < seats_total`, run by the join, so an unanswered request holds its seat until it is decided, declined or voided; counting approvals only would let an unbounded queue form under a full pool. Never below 1 (`trip_pools_seats_taken_ck`) — the organiser''s own seat is counted from creation.' }
         capacityRaw: { type: integer, description: 'vehicles.capacity as stored, kept because its meaning is unsigned-off (D-9)' }

@@ -18,7 +18,7 @@
 
 export type PoolState = 'OPEN' | 'CONFIRMED' | 'IN_TRIP' | 'SETTLED' | 'CANCELLED';
 
-/** `trip_pools.close_reason` — the six values the CHECK allows. */
+/** `trip_pools.close_reason` — the six values the CHECK allows. Five have writers (LAST_SEAT on the last seat leaving, OWNER_CLOSED on an organiser close, ALL_DECLINED, EXPIRED from the sweep, CANCELLED from an admin void); DRIVER_REPLACED is reserved with none, so the console can only ever show it on a hand-written row (audit rank 19). */
 export type PoolCloseReason =
   | 'LAST_SEAT'
   | 'OWNER_CLOSED'
