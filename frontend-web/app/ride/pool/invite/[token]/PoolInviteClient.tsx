@@ -57,7 +57,30 @@ interface ResolvePayload {
   pool?: ResolvedPool | null;
 }
 
-type Status = 'loading' | 'found' | 'gone' | 'full' | 'error';
+type Status = 'loading' | 'found' | 'gone' | 'full' | 'closed' | 'error';
+
+/**
+ * The states a pool can hold that the join rail refuses, in the words the app's own invite screen
+ * uses (mobile-app/reactnative/app/mobility/ride-share/invite/[token].tsx, `label`).
+ *
+ * This card exists because `ResolvePoolInvite` checks the TOKEN and not the POOL: it refuses on the
+ * invitation's own status and expiry (pooling_service.go:2254), then loads the pool and returns it
+ * with no state guard (:2262). A valid, unexpired invitation to a ride that has already been
+ * confirmed, boarded, finished or called off still answers 200 with the pool in it. The join and
+ * preview rails then refuse the reader — `joinable` for anything but OPEN, and preview as a 404 —
+ * so a page that rendered every 200 as an invitation they could still take was promising a
+ * sequence of taps that ends in a refusal. Rank 13 made that reachable for IN_TRIP too; before the
+ * handover edge wrote it, only the other three states arrived here.
+ *
+ * The token is never printed. An unrecognised state says the general sentence instead, so a sixth
+ * state on the wire cannot turn this card into a constant.
+ */
+const RIDE_STATE_WORDS: Record<string, string> = {
+  CONFIRMED: 'the organiser has confirmed the ride',
+  IN_TRIP: 'the ride is already under way',
+  SETTLED: 'the ride has finished',
+  CANCELLED: 'the ride was cancelled',
+};
 
 // Genuinely unset until the app is actually published — same two variables
 // app/vote-link/[token]/VoteLinkClient.tsx reads. Rendered only when present,
@@ -88,6 +111,35 @@ export const STATUS_COPY: Record<'gone' | 'full' | 'error', { heading: string; b
   },
 };
 
+/** The heading of the "you missed this one" card; its body depends on where the ride got to. */
+export const CLOSED_HEADING = 'This ride is no longer open for joining';
+
+/**
+ * Why the ride cannot be joined, in words that do not name a database field, plus the one fact a
+ * reader standing at this card needs: nothing was taken from them.
+ */
+export function closedReason(state?: string | null): string {
+  const words = state ? RIDE_STATE_WORDS[state] : undefined;
+  if (!words) {
+    return 'The organiser has moved this ride past the point where seats can be added. Nothing was charged to you, and a new invitation will arrive with a new ride.';
+  }
+  return `Your invitation is real, but ${words}. Nothing was charged to you — ask the organiser to send a fresh link for a later ride.`;
+}
+
+/**
+ * The card for one status. `closed` is the only one whose sentence varies, so it is composed here
+ * rather than stored in the table: keeping the two in one function is what lets a test prove no
+ * state name reaches the page.
+ */
+export function copyFor(
+  status: Status,
+  state?: string | null,
+): { heading: string; body: string } | null {
+  if (status === 'loading' || status === 'found') return null;
+  if (status === 'closed') return { heading: CLOSED_HEADING, body: closedReason(state) };
+  return STATUS_COPY[status];
+}
+
 /** Go's error body is `{ code, error }`; the BFF's own guards are `{ success, error, code }`. */
 function codeOf(body: unknown): string | undefined {
   if (!body || typeof body !== 'object') return undefined;
@@ -107,16 +159,23 @@ function payloadOf(body: unknown): ResolvePayload | null {
  *
  *   410                    → 'gone'   (POOL_INVITE_INVALID: expired / used / withdrawn)
  *   409 POOL_FULL          → 'full'
+ *   200 with a pool the join rail will refuse → 'closed' (the resolve checks the token, not the
+ *                                      ride: CONFIRMED / IN_TRIP / SETTLED / CANCELLED all arrive
+ *                                      here, and `joinable` answers 409 to every one of them)
  *   200 with no seats left → 'full'   (resolve does not re-check seats, so a seat-full pool is
  *                                      answered 200 with seatsTaken === seatsTotal — the invite is
  *                                      still dead, and "all seats taken" is the true card)
- *   200 with a pool        → 'found'
+ *   200 with an OPEN pool  → 'found'
  *   anything else (400/401/403/404/5xx, or a 200 that carries no pool) → 'error'
  */
 export function mapResolveResponse(httpStatus: number, body: unknown): Status {
   if (httpStatus >= 200 && httpStatus < 300) {
     const pool = payloadOf(body)?.pool;
     if (!pool || typeof pool !== 'object') return 'error';
+    // The ride's own state outranks the seat count: a confirmed pool with three seats left is
+    // closed to a newcomer just as surely as a full one, and saying "every seat is taken" would be
+    // the wrong explanation for why their tap will fail.
+    if (typeof pool.state === 'string' && pool.state !== 'OPEN' && pool.state !== '') return 'closed';
     const { seatsTotal, seatsTaken } = pool;
     if (typeof seatsTotal === 'number' && typeof seatsTaken === 'number' && seatsTotal > 0 && seatsTaken >= seatsTotal) {
       return 'full';
@@ -173,7 +232,7 @@ export default function PoolInviteClient({ token }: { token: string }) {
         }
         if (cancelled) return;
         const next = mapResolveResponse(res.status, body);
-        setPool(next === 'found' ? (payloadOf(body)?.pool ?? null) : null);
+        setPool(next === 'found' || next === 'closed' ? (payloadOf(body)?.pool ?? null) : null);
         setStatus(next);
       } catch {
         if (!cancelled) setStatus('error');
@@ -230,6 +289,16 @@ export default function PoolInviteClient({ token }: { token: string }) {
             </div>
             <h1 className="text-xl font-bold text-white mb-2">{STATUS_COPY.full.heading}</h1>
             <p className="text-gray-400 text-sm">{STATUS_COPY.full.body}</p>
+          </>
+        )}
+
+        {status === 'closed' && (
+          <>
+            <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-5">
+              <span className="text-4xl">🚦</span>
+            </div>
+            <h1 className="text-xl font-bold text-white mb-2">{CLOSED_HEADING}</h1>
+            <p className="text-gray-400 text-sm">{closedReason(pool?.state)}</p>
           </>
         )}
 

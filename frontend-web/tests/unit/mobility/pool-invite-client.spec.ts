@@ -10,9 +10,11 @@ import { describe, it, expect } from 'vitest';
  */
 
 import {
+  copyFor,
   mapResolveResponse,
   nextSeatKobo,
   STATUS_COPY,
+  closedReason,
 } from '../../../app/ride/pool/invite/[token]/PoolInviteClient';
 
 const OPEN_POOL = { id: 'p1', seatsTotal: 4, seatsTaken: 2, quote: { joinerDueKobo: [50000, 40000] } };
@@ -55,6 +57,66 @@ describe('mapResolveResponse', () => {
     expect(mapResolveResponse(200, null)).toBe('error');
     expect(mapResolveResponse(200, {})).toBe('error');
     expect(mapResolveResponse(200, { pool: null })).toBe('error');
+  });
+});
+
+describe('a resolved invitation to a ride that has moved on', () => {
+  // Resolve authorises the TOKEN, not the ride: every state below arrives as a 200 with the pool
+  // inside it, and every one of them is refused by the join rail (pooling_service.go:263-266) and
+  // by the preview rail as a 404 (:2388-2391). Before this card existed, the page rendered all of
+  // them as an invitation the reader could still take.
+  it.each([
+    ['CONFIRMED', 'confirmed'],
+    ['IN_TRIP', 'under way'],
+    ['SETTLED', 'finished'],
+    ['CANCELLED', 'cancelled'],
+  ])('a 200 pool in %s is not offered as a joinable ride', (state, word) => {
+    expect(mapResolveResponse(200, { pool: { ...OPEN_POOL, state } })).toBe('closed');
+    expect(closedReason(state)).toMatch(new RegExp(word, 'i'));
+  });
+
+  it('says the seats are gone rather than full, even when the count still has room', () => {
+    // The wrong explanation is the one an operator… a reader cannot act on: "every seat is taken"
+    // invites them to wait for a cancellation that will never reopen the pool.
+    const body = { pool: { ...OPEN_POOL, state: 'CONFIRMED' } };
+    expect(mapResolveResponse(200, body)).toBe('closed');
+    expect(copyFor('closed', 'CONFIRMED')?.heading).not.toBe(STATUS_COPY.full.heading);
+  });
+
+  it('keeps an OPEN pool with seats left on the invitation card', () => {
+    expect(mapResolveResponse(200, { pool: { ...OPEN_POOL, state: 'OPEN' } })).toBe('found');
+    expect(copyFor('found', 'OPEN')).toBeNull();
+  });
+
+  it('treats a pool the payload never states as an invitation, not as a refusal', () => {
+    // `state` is optional on the wire type. Inventing a "this ride is over" card from a missing
+    // field would be worse than the bug this fixes.
+    expect(mapResolveResponse(200, { pool: OPEN_POOL })).toBe('found');
+  });
+
+  it.each([['IN_TRIP'], ['SETTLED'], ['CANCELLED'], ['CONFIRMED'], ['REASSIGNED_BY_SOMEONE_ELSE'], ['']])(
+    'never prints the state %s, and never prints nothing either',
+    (state) => {
+      const copy = copyFor('closed', state);
+      expect(copy).not.toBeNull();
+      const rendered = `${copy?.heading} ${copy?.body}`;
+      expect(rendered).not.toMatch(/IN_TRIP|SETTLED|CANCELLED|CONFIRMED|REASSIGNED/);
+      expect(rendered).not.toMatch(/_/);
+      expect(rendered).toMatch(/nothing was charged/i);
+    },
+  );
+
+  it('points a reader whose ride is settled at a new link, not at a refund', () => {
+    // Nothing on this page takes or returns money; the honest fact is that this reader was never
+    // charged, because a join never happened.
+    expect(closedReason('SETTLED')).toMatch(/fresh link|new ride/i);
+    expect(closedReason('SETTLED')).not.toMatch(/refund/i);
+  });
+
+  it('gives the three fixed cards their own headings, and loading none', () => {
+    const headings = [copyFor('gone'), copyFor('full'), copyFor('error'), copyFor('closed', 'IN_TRIP')];
+    expect(new Set(headings.map((h) => h?.heading)).size).toBe(4);
+    expect(copyFor('loading')).toBeNull();
   });
 });
 
