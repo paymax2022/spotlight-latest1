@@ -378,6 +378,15 @@ jobs:
         # and sub-second across all 760 files; names the file, function and
         # parameter when a file is wrong.
         run: python3 scripts/ci/check-sql-param-order.py supabase/migrations
+      # The pooling module publishes its API in three places that nothing compared: the Go
+      # router, contracts/transport.openapi.yaml, and the hand-aggregated contracts/openapi.yaml.
+      # Rank 43-44 of docs/RIDE_POOLING_STATE_AUDIT_2026_12_25.md measured the result — 16 of 22
+      # operations disagreeing with each other, two wired rails missing from the published
+      # umbrella, and refusals on the wire (the flag-off 403, the shape 400s, the invite 201)
+      # that no spec declared. `contract:check` parses every file and cannot see a contradiction
+      # between two valid ones, so all of that was green. Sub-second; needs no DATABASE_URL.
+      - name: Check the pooling contracts agree with the Go route table
+        run: python3 scripts/ci/check-contract-pooling-sync.py
       # Pins the module router's glob semantics, its fail-open behaviour, and its
       # rejection of brace patterns. Sub-second, so it shares this runner.
       - name: Test the module router

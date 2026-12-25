@@ -194,6 +194,10 @@ func TestPoolRoutesRefuseWhilePoolingIsOff(t *testing.T) {
 	mob.POST("/pools/:id/invites", h.PoolCreateInvite)
 	mob.DELETE("/pools/:id/invites/:inviteId", h.PoolRevokeInvite)
 	mob.GET("/pool-invites/:token", h.PoolResolveInvite)
+	// The web landing page mounts the same handler on the unauthenticated group (ride_pooling_routes.go:114).
+	mobPublic := r.Group("/api/finance/mobility/public")
+	mobPublic.GET("/pool-invites/:token", h.PoolResolveInvite)
+	mob.GET("/pools/mine", h.MyPoolSeats)
 	mob.GET("/pools/:id/requests", h.PoolRequests)
 	mob.POST("/pools/:id/requests/:participantId/decide", h.PoolDecide)
 	mob.POST("/pools/:id/withdraw", h.PoolWithdraw)
@@ -216,6 +220,8 @@ func TestPoolRoutesRefuseWhilePoolingIsOff(t *testing.T) {
 		{http.MethodPost, "/api/finance/mobility/pools/p-1/invites"},
 		{http.MethodDelete, "/api/finance/mobility/pools/p-1/invites/i-1"},
 		{http.MethodGet, "/api/finance/mobility/pool-invites/tok"},
+		{http.MethodGet, "/api/finance/mobility/public/pool-invites/tok"},
+		{http.MethodGet, "/api/finance/mobility/pools/mine"},
 		{http.MethodGet, "/api/finance/mobility/pools/p-1/requests"},
 		{http.MethodPost, "/api/finance/mobility/pools/p-1/requests/m-1/decide"},
 		{http.MethodPost, "/api/finance/mobility/pools/p-1/withdraw"},

@@ -2978,6 +2978,7 @@ paths:
                 expected_version: { type: integer, format: int64 }
       responses:
         '200': { description: '{ pool: Pool, quote: PoolQuote }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' } } } } } }
+        '400': { description: 'Request shape, refused in the handler before the service is called: poolBindingErr (pool_handler.go:71-73) is the 400 for a body that does not parse. Distinct from the 422s, which are pooling-law refusals on a well-formed request (pool_handler.go:120)' }
         '401': { description: Not authenticated }
         '403': { description: 'Caller is not A (POOL_NOT_AUTHORIZED)' }
         '409': { description: 'Pool already exists / trip moved (POOL_STATE_CONFLICT)' }
@@ -3020,6 +3021,7 @@ paths:
                           properties:
                             joined: { type: boolean }
                             eligible: { type: boolean, description: 'seatsTaken below seatsTotal at read time' }
+        '400': { description: 'lat or lng absent or non-numeric, refused in the handler at pool_handler.go:161 before the discovery dials are consulted. The 403 below is the dial, this is the coordinate' }
         '401': { description: Not authenticated }
         '403': { description: Feature disabled }
   /mobility/pools/mine:
@@ -3084,7 +3086,9 @@ paths:
         - { name: dropoffLng, in: query, required: true, schema: { type: number, format: double } }
       responses:
         '200': { description: PoolQuote projected for the caller, content: { application/json: { schema: { $ref: '#/components/schemas/PoolQuote' } } } }
+        '400': { description: 'One of pickupLat, pickupLng, dropoffLat, dropoffLng is missing or not a number - poolStops writes this itself (pool_handler.go:542-556) rather than reading an absent coordinate as 0, because lat 0 is in the ocean and a quote from a stop nobody sent is worse than no quote' }
         '401': { description: Not authenticated }
+        '403': { description: 'Feature-off refusal, not an authorisation one: `poolFeatureEnabled()` answers `ride pooling is not enabled in this environment` (pooling_service.go:1457-1461) and pooling/errors.go:54-55 makes it a 403. It runs before the pool row is read, so a valid id gets it too, and poolFlags() returns the zero value when unset (pooling_service.go:121-126) - a deployment that never set FEATURE_RIDE_POOLING_ENABLED answers this on every rail. Executed in pool_handler_test.go:180-243. The preview is the first call a joiner makes, so on a flag-off deployment the sheet it opens can only ever show this' }
         '404': { description: Pool not found or no longer OPEN }
         '422': { description: 'Reversed / zero-length / outside-route / detour breach (POOL_ROUTE_INFEASIBLE)' }
   /mobility/pools/{id}/join:
@@ -3150,8 +3154,11 @@ paths:
           headers:
             Cache-Control: { schema: { type: string }, description: 'no-store' }
           content: { application/json: { schema: { type: object, properties: { participant: { $ref: '#/components/schemas/PoolParticipant' }, pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' }, handoverPin: { type: string } } } } }
+        '400': { description: 'Body did not parse, or it parses without the stops the seat is priced between - `pickup is required` / `dest is required` (pool_handler.go:229, :233, :237). The 422 block below is for a well-formed join the pool law refuses; this is a request that never asked anything of a pool' }
         '401': { description: Not authenticated }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — a cash-pool hold could not be funded on the settlement tx; the compensation in step 2 voids the participant row and returns the seat, so the rider is charged nothing' }
+        '403': { description: 'Feature-off refusal, not an authorisation one: `poolFeatureEnabled()` answers `ride pooling is not enabled in this environment` (pooling_service.go:1457-1461) and pooling/errors.go:54-55 makes it a 403. It runs before the pool row is read, so a valid id gets it too, and poolFlags() returns the zero value when unset (pooling_service.go:121-126) - a deployment that never set FEATURE_RIDE_POOLING_ENABLED answers this on every rail. Executed in pool_handler_test.go:180-243. Join is the rail a commuter actually uses, so the rollback state had no documented answer on it' }
+        '404': { description: '`no pool with that id` - a malformed or unknown pool id, refused by the id-shape guard at pooling_service.go:353-355 before the advisory lock (CodeNotFound -> pooling/errors.go:52-53). A shared link to a pool that was never created answers 404, not the 410 a withdrawn invitation answers' }
         '409': { description: 'POOL_FULL (retryable, someone else took the last seat) / POOL_STALE_VERSION / POOL_EXPIRED' }
         '410': { description: 'Invite token valid but pool closed' }
         '422': { description: 'POOL_ROUTE_INFEASIBLE / POOL_ELIGIBILITY_UNKNOWN / POOL_PAYMENT_METHOD_UNSUPPORTED' }
@@ -3176,7 +3183,7 @@ paths:
                 note: { type: string, maxLength: 140, description: 'Shown to the invitee on the accept screen only' }
                 ttl_seconds: { type: integer, minimum: 60, maximum: 3600, description: 'Defaults to the pool''s remaining join window' }
       responses:
-        '200': { description: PoolInvite (with the one-time `url`), content: { application/json: { schema: { $ref: '#/components/schemas/PoolInvite' } } } }
+        '201': { description: PoolInvite (with the one-time `url`) - the handler answers StatusCreated (pool_handler.go:282), content: { application/json: { schema: { $ref: '#/components/schemas/PoolInvite' } } } }
         '401': { description: Not authenticated }
         '403': { description: 'Caller is not A (POOL_NOT_AUTHORIZED)' }
         '409': { description: 'Pool not OPEN (POOL_STATE_CONFLICT)' }
@@ -3213,6 +3220,7 @@ paths:
       responses:
         '200': { description: '{ pool: Pool(projection), invite: PoolInvite }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, invite: { $ref: '#/components/schemas/PoolInvite' } } } } } }
         '401': { description: Not authenticated }
+        '403': { description: 'Feature-off refusal, not an authorisation one: `poolFeatureEnabled()` answers `ride pooling is not enabled in this environment` (pooling_service.go:1457-1461) and pooling/errors.go:54-55 makes it a 403. It runs before the pool row is read, so a valid id gets it too, and poolFlags() returns the zero value when unset (pooling_service.go:121-126) - a deployment that never set FEATURE_RIDE_POOLING_ENABLED answers this on every rail. Executed in pool_handler_test.go:180-243, and it answers before the token is looked up - so with the flag off a live invitation reads as down, never as the 410 `that invitation is gone` (pooling_service.go:2236)' }
         '410': { description: 'POOL_INVITE_INVALID (expired, revoked, or already accepted by another account)' }
   /mobility/public/pool-invites/{token}:
     get:
@@ -3231,6 +3239,7 @@ paths:
       parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: '{ pool: Pool(projection, unidentified), invite: PoolInvite }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, invite: { $ref: '#/components/schemas/PoolInvite' } } } } } }
+        '403': { description: 'Feature-off refusal, not an authorisation one: `poolFeatureEnabled()` answers `ride pooling is not enabled in this environment` (pooling_service.go:1457-1461) and pooling/errors.go:54-55 makes it a 403. It runs before the pool row is read, so a valid id gets it too, and poolFlags() returns the zero value when unset (pooling_service.go:121-126) - a deployment that never set FEATURE_RIDE_POOLING_ENABLED answers this on every rail. Executed in pool_handler_test.go:180-243. Same handler, same order: the flag answers before the token shape guard, so the web landing page must render a down rail differently from an expired link' }
         '409': { description: 'POOL_FULL / POOL_STATE_CONFLICT (the pool closed while the link was in transit)' }
         '410': { description: 'POOL_INVITE_INVALID (expired, revoked, or already accepted by another account)' }
   /mobility/pools/{id}/requests:
@@ -3281,6 +3290,7 @@ paths:
                 reason: { type: string, description: 'Optional, driver-visible; never shown to the declined rider verbatim' }
       responses:
         '200': { description: '{ participant, pool, quote, eligibility }', content: { application/json: { schema: { type: object, properties: { participant: { $ref: '#/components/schemas/PoolParticipant' }, pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' }, eligibility: { $ref: '#/components/schemas/PoolEligibility' } } } } } }
+        '400': { description: 'Body did not parse, or `decision` is neither `approved` nor `declined` (pool_handler.go:345, :350). An empty decision is a 400 here, not a silent decline' }
         '401': { description: Not authenticated }
         '403': { description: Caller may not decide for this pool }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — cash rail only, where approval must move `max(0, commission − reserved_kobo)` into the hold and the driver''s wallet cannot cover it. Refused before the seat or the decision is written; wallet/escrow pools never answer 402 here because `eligibility.holdRequired` is false (D-16)' }
@@ -3365,6 +3375,7 @@ paths:
                 pin: { type: string, description: 'Same field the solo verify-pin binds (`VerifyPinRequest.Pin`, `transport/model.go:343-346`); never returned by any read endpoint' }
       responses:
         '200': { description: '{ verified: true, participant }', content: { application/json: { schema: { type: object, properties: { verified: { type: boolean }, participant: { $ref: '#/components/schemas/PoolParticipant' } } } } } }
+        '400': { description: 'Request shape, refused in the handler before the service is called: poolBindingErr (pool_handler.go:71-73) is the 400 for a body that does not parse. Distinct from the 422s, which are pooling-law refusals on a well-formed request (pool_handler.go:431). A malformed PIN shape is a request bug; a wrong PIN is the 422 PIN_MISMATCH below' }
         '401': { description: Not authenticated }
         '403': { description: Caller is not the assigned driver }
         '404': { description: 'Participant is not a member of this trip''s pool' }
@@ -3404,6 +3415,7 @@ paths:
                 max_detour_s: { type: integer, minimum: 0, maximum: 3600 }
       responses:
         '200': { description: '{ pool, eligibility, driverVisible: true }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, eligibility: { $ref: '#/components/schemas/PoolEligibility' } } } } } }
+        '400': { description: '`seats_offered must be between 1 and 60` - a body that failed to parse is the same 400 shape (pool_handler.go:457-461). The 422 below is POOL_ROUTE_INFEASIBLE, a different refusal a driver can act on differently' }
         '401': { description: Not authenticated }
         '403': { description: Caller is not the assigned / offering driver }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — the atomic reservation at acceptance could not be funded from the driver''s wallet (cash rail). Solo trip stays intact, nothing reserved; retryable after a top-up' }
@@ -3491,6 +3503,7 @@ paths:
                             settlementSummary: { $ref: '#/components/schemas/PoolSettlementSummary' }
                             exceptionCount: { type: integer, nullable: true, description: 'null ≠ 0' }
                   nextCursor: { type: string, nullable: true, description: 'null when the last page has been returned' }
+        '400': { description: '`exceptionOnly must be true or false` (admin_pooling_handler.go:38). A query the console cannot build is a client bug, not a pool state' }
         '403': { description: Missing mobility.pooling.view }
   /admin/transport/pools/{id}:
     get:
@@ -3530,5 +3543,6 @@ paths:
                 reason: { type: string, minLength: 3, maxLength: 500, description: 'Written verbatim into the audit event; a void with no reason is refused rather than defaulted' }
       responses:
         '200': { description: '{ pool, releasedKobo }' }
+        '400': { description: '`a void needs a reason of at least 3 characters` (admin_pooling_handler.go:88). Guarded in the handler, ahead of the gate, because an operator must not be asked to justify a void twice' }
         '403': { description: Missing mobility.pooling.manage }
         '409': { description: 'Void refused by the state gate (backend `poolVoidGate`, plus the trip read mapped inside `VoidPool`): SETTLED — a settled commission is refunded through the existing refund rail, not void; CANCELLED — already voided, so this attempt is a replay; IN_TRIP whose trip is live, on safety hold, completed, or COULD NOT BE READ (nothing is voided — read the ride elsewhere); or a state the gate has never been told about, which is the only refusal that prints the state token. A riding pool of a cancelled or no-show trip IS voidable, and releasing its holds is the exit POOL_TRIP_NOT_RIDDEN names. Every one of these shares the body `{code:"POOL_STATE_CONFLICT",error:"<the sentence>"}`, so a client distinguishes them only by reading prose — see the machine-field request this gap keeps open' }

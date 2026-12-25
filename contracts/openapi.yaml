@@ -20132,6 +20132,8 @@ paths:
                 expected_version: { type: integer, format: int64 }
       responses:
         '200': { description: 'Pool opened, with its quote' }
+        '400': { description: 'Body did not parse' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not the trip owner }
         '409': { description: 'Pool already exists / trip phase moved' }
         '422': { description: 'Rail cannot be re-based / share below the fare floor' }
@@ -20148,6 +20150,7 @@ paths:
         - { $ref: '#/components/parameters/IdempotencyKey' }
       responses:
         '200': { description: 'Share projection' }
+        '401': { description: 'Authentication required' }
         '403': { description: 'POOL_CONSENT_REQUIRED — A has not consented to sharing' }
 
   /mobility/pools/nearby:
@@ -20166,8 +20169,31 @@ paths:
         - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 50 } }
       responses:
         '200': { description: 'Nearby OPEN pools, each with its own quote for the caller' }
+        '400': { description: 'lat or lng missing or non-numeric' }
         '401': { description: Authentication required }
         '403': { description: Feature disabled }
+
+  /mobility/pools/mine:
+    get:
+      operationId: listMyPoolSeats
+      summary: The caller's own live seats - the recovery read for a commuter
+      description: >
+        `nearby` cannot serve this case: its SQL keeps `state='OPEN' AND seats_taken < seats_total`,
+        so the moment a host admits a joiner, closes the pool, or the driver starts the ride, the
+        caller's own seat vanishes from the only list the feed had. This scans the index-backed
+        `trip_pool_participants_rider_ix` over PENDING/APPROVED seats on OPEN/CONFIRMED/IN_TRIP
+        pools, newest first. Gated on the feature flag alone, never on the discovery dial - turning
+        off show me strangers' rides must not strand someone who holds a seat and needs the
+        handover code at the kerb. Carries no quote and therefore never a `handoverPin`; the rider's
+        own code comes from `GET /mobility/rides/{id}/pooling`.
+      tags: [Mobility Pooling]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 10, maximum: 50 } }
+      responses:
+        '200': { description: '{ seats: [ ... ] } - an empty array is the honest answer for a rider with no seat, not an error' }
+        '401': { description: Authentication required }
+        '403': { description: 'Feature disabled — the rail is down, not the rider seat list' }
 
   /mobility/pools/{id}/preview:
     get:
@@ -20184,6 +20210,9 @@ paths:
         - { name: dropoffLng, in: query, required: true, schema: { type: number, format: double } }
       responses:
         '200': { description: 'initialKobo, bonusKobo, dueKobo, soloReferenceKobo, checksum' }
+        '400': { description: 'A stop coordinate is missing or not a number' }
+        '401': { description: 'Authentication required' }
+        '403': { description: 'Feature disabled - the rail is down, not the price' }
         '404': { description: Pool not found or no longer OPEN }
         '422': { description: 'Route infeasible / detour limit breached' }
 
@@ -20220,10 +20249,15 @@ paths:
                 invite_token: { type: string }
       responses:
         '200': { description: 'Seat held; participant, pool and quote returned' }
+        '400': { description: 'Body did not parse, or pickup/dest absent - refused in the handler before any pool is read' }
+        '401': { description: 'Authentication required' }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — cash-pool hold unfundable on the settlement tx; compensation voids the participant row and returns the seat' }
+        '403': { description: 'Feature disabled: `ride pooling is not enabled in this environment`, answered before the pool row is read' }
+        '404': { description: 'POOL_NOT_FOUND - no pool with that id, refused before the advisory lock' }
         '409': { description: 'POOL_FULL (retryable) / POOL_STALE_VERSION / POOL_EXPIRED' }
         '410': { description: Invite valid but pool closed }
         '422': { description: 'Route infeasible / eligibility unknown / rail unsupported' }
+        '429': { description: 'Rate limited' }
 
   /mobility/pools/{id}/invites:
     post:
@@ -20244,7 +20278,8 @@ paths:
                 note: { type: string, maxLength: 140 }
                 ttl_seconds: { type: integer, minimum: 60, maximum: 3600 }
       responses:
-        '200': { description: 'Invite with its one-time URL' }
+        '201': { description: 'Invite with its one-time URL, as the server answers it' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not A }
         '409': { description: Pool not OPEN }
 
@@ -20259,7 +20294,30 @@ paths:
       responses:
         '200': { description: 'Pool projection + invite state' }
         '401': { description: Authentication required }
+        '403': { description: 'Feature disabled - answered before the token is looked up, so a live invitation reads as a down rail rather than the 410' }
         '410': { description: 'Expired, revoked, or already accepted by another account' }
+
+  /mobility/public/pool-invites/{token}:
+    get:
+      operationId: resolvePoolInvitePublic
+      summary: Resolve an invite token with NO session (the web landing page)
+      description: >
+        The same resolve as `/mobility/pool-invites/{token}`, mounted on the unauthenticated public
+        group beside `/mobility/public/track/{token}`, because an invitation is opened by a commuter
+        who may not have an account: on the authenticated rail alone they met 401 on a link that
+        promised them a seat. The token is the credential (32 bytes, single use, stored only as
+        SHA-256, TTL-clamped to the pool join window) and an empty caller resolves as
+        `identified: false`, so the payload is a strict subset of the signed-in resolve. `no-store`:
+        the URL is pasted into chat apps and a cached resolve would outlive the seat.
+      tags: [Mobility Pooling]
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Pool projection (unidentified) plus the invite state' }
+        '403': { description: 'Feature disabled — answered before the token is looked up' }
+        '409': { description: 'POOL_FULL / POOL_STATE_CONFLICT - the pool closed while the link was in transit' }
+        '410': { description: 'POOL_INVITE_INVALID - expired, revoked, or already accepted by another account' }
 
   /mobility/pools/{id}/invites/{inviteId}:
     delete:
@@ -20276,7 +20334,9 @@ paths:
         - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'Invite status REVOKED' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not A }
+        '404': { description: 'POOL_NOT_FOUND - no such invite on this pool' }
         '409': { description: Invite already ACCEPTED or REVOKED }
 
   /mobility/pools/{id}/requests:
@@ -20289,6 +20349,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'PENDING participants, oldest first' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is neither the assigned driver nor A }
 
   /mobility/pools/{id}/requests/{participantId}/decide:
@@ -20319,6 +20380,8 @@ paths:
                 reason: { type: string }
       responses:
         '200': { description: 'Decision recorded; manifest, quote and eligibility returned' }
+        '400': { description: 'Body did not parse, or decision is neither approved nor declined' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller may not decide for this pool }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — cash rail only, approval cannot move the hold delta; nothing written, retryable after a top-up (wallet/escrow pools never answer 402 here)' }
         '409': { description: 'POOL_STALE_VERSION / POOL_FULL / POOL_STATE_CONFLICT' }
@@ -20347,6 +20410,7 @@ paths:
                 reason: { type: string }
       responses:
         '200': { description: 'Pool, revised quote and releasedKobo' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not a member }
         '409': { description: Trip already started }
 
@@ -20369,6 +20433,7 @@ paths:
                 close_reason: { type: string, enum: [OWNER_CLOSED, LAST_SEAT] }
       responses:
         '200': { description: 'Pool CONFIRMED with locked totals' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not A }
         '409': { description: 'POOL_STALE_VERSION / already CONFIRMED or later' }
 
@@ -20393,6 +20458,8 @@ paths:
                 max_detour_s: { type: integer, minimum: 0, maximum: 3600 }
       responses:
         '200': { description: 'Pool consented and reservation recorded' }
+        '400': { description: 'seats_offered outside 1-60, or a body that did not parse' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not the assigned driver }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — reservation at acceptance unfundable from the driver wallet (cash rail); solo trip intact, nothing reserved' }
         '409': { description: 'Trip phase moved' }
@@ -20415,7 +20482,9 @@ paths:
               properties: { reason: { type: string } }
       responses:
         '200': { description: 'Pool CANCELLED with close_reason ALL_DECLINED' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not the assigned driver }
+        '409': { description: 'POOL_STATE_CONFLICT - the pool is IN_TRIP or SETTLED, so there is nothing left to decline' }
 
   /driver/trips/{id}/pooling/participants/{participantId}/verify-pin:
     post:
@@ -20432,8 +20501,11 @@ paths:
         - { name: participantId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'Verified' }
+        '400': { description: 'Body did not parse' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not the assigned driver }
         '404': { description: Participant is not in this trip's pool }
+        '409': { description: 'POOL_STATE_CONFLICT - the seat is not APPROVED, or it is the organiser row, which carries no handover PIN' }
         '422': { description: 'PIN_MISMATCH' }
         '429': { description: 'PIN_LOCKED — cooldown' }
         '423': { description: 'PIN_LOCKED — until support clears' }
@@ -20448,6 +20520,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'Pool, quote, participants, eligibility' }
+        '401': { description: 'Authentication required' }
         '403': { description: Caller is not the assigned driver }
 
   /admin/transport/pools:
@@ -20464,6 +20537,7 @@ paths:
         - { name: cursor, in: query, schema: { type: string, nullable: true } }
       responses:
         '200': { description: 'Pools with settlement summaries; paging is cursor-based, nextCursor null ends the page. Param casing is camelCase to match contracts/transport.openapi.yaml — an earlier mirror here said trip_id/exception_only, which a client would send and Go would ignore.' }
+        '400': { description: 'exceptionOnly is not a boolean' }
         '403': { description: 'Missing mobility.pooling.view' }
 
   /admin/transport/pools/{id}:
@@ -20498,5 +20572,6 @@ paths:
               properties: { reason: { type: string, minLength: 3, maxLength: 500 } }
       responses:
         '200': { description: 'Pool voided, holds released' }
+        '400': { description: 'The void reason is shorter than three characters' }
         '403': { description: 'Missing mobility.pooling.manage' }
         '409': { description: 'Void refused by the state gate: SETTLED (use the refund rail), CANCELLED (already voided — this attempt is a replay), a riding pool whose trip is live, held, completed, or could not be read, or a state the gate does not know (the only refusal naming it); a riding pool of a cancelled or no-show trip is voidable' }
