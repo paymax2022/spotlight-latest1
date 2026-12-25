@@ -314,6 +314,21 @@ func TestLiveDB_PoolCompletion_CashRailCapturesOnceAndSettles(t *testing.T) {
 	if sum.OutstandingKobo == nil || *sum.OutstandingKobo != 0 {
 		t.Errorf("admin outstandingKobo = %v, want 0 (locked − captured)", sum.OutstandingKobo)
 	}
+	// The capture read is pinned at EXACTLY the lock, not merely "at least" it. A capture
+	// posts a DEBIT/CREDIT pair under one reference, so poolCapturedKobo filters
+	// e.type='DEBIT'; drop that filter and this pool reads 2 × locked while every verdict
+	// above still passes — outstanding clamps the negative to 0 and SETTLED only asks
+	// captured ≥ locked, which is also how a pool that captured half would be reported as
+	// finished. The pair is 2 ledger rows for qv.CommissionKobo kobo total (B2), so this
+	// comparison is the only place that distinguishes the sum from the doubling.
+	caps, capsOK := admin.poolCapturedKobo(ctx, svc.db, []poolCaptureRef{{poolID: f.poolID, tripID: f.tripID}})
+	if !capsOK {
+		t.Fatalf("poolCapturedKobo read failed — the admin money rail cannot be judged")
+	}
+	if got := caps[f.poolID]; got != qv.CommissionKobo {
+		t.Errorf("captured read = %d kobo, want exactly the locked commission %d — a doubled or halved "+
+			"figure here makes PARTIAL indistinguishable from SETTLED", got, qv.CommissionKobo)
+	}
 	if sum.SettledCount == nil || *sum.SettledCount != 2 {
 		t.Errorf("admin settledCount = %v, want 2 receipts", sum.SettledCount)
 	}
