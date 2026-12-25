@@ -71,6 +71,16 @@ export class PoolAdminError extends Error {
  * shared code (`POOL_STATE_CONFLICT`), and only the message separates them. So the 409
  * branch reads the message, and `knownState` — the state the page last READ from the
  * server — is a fallback, never the first authority.
+ *
+ * Reading prose is a courtesy the backend has not agreed to, and it has already changed the
+ * wording once: when the void learned to look at the trip behind an IN_TRIP pool, the sentence
+ * `this pool is IN_TRIP and cannot be voided` went away and two phase-shaped ones took its
+ * place. Both spellings are recognised below — an older build on another environment still
+ * sends the first — and an unrecognised one degrades to `knownState`, then to
+ * `pool-state-unknown`, which tells the operator the truth (the console could not classify it)
+ * rather than guessing a terminal state. The permanent fix is a machine field on the error
+ * payload, which is rank 24 of the 2026-12-25 audit and an open owner decision; this function is
+ * the seam that wants it.
  */
 export function poolFailureKind(e: unknown, knownState?: string | null): PoolFailureKind {
   if (!(e instanceof PoolAdminError)) return 'unknown';
@@ -90,13 +100,28 @@ export function poolFailureKind(e: unknown, knownState?: string | null): PoolFai
   return 'unknown';
 }
 
-/** `this pool is IN_TRIP and cannot be voided` — the state the server names, if any. */
-const POOL_STATE_IN_MESSAGE = /this pool is\s+"?([A-Za-z_]+)"?/i;
+/**
+ * `this pool is IN_TRIP and cannot be voided` — the state the server names, if any.
+ *
+ * Upper-case and word-shaped on purpose: the token is a wire value, and the looser form used to
+ * capture the ordinary English of `this pool is no longer in a state this action can close`,
+ * naming the state "NO". A message that names no token falls through to `knownState`.
+ */
+const POOL_STATE_IN_MESSAGE = /this pool is\s+"?([A-Z][A-Z_]+)"?/;
+
+/** Phrases the void gate writes when the pool's state is not the whole answer. */
+const RIDE_STILL_LIVE = /on the road|not the way out/;
+const RIDE_AWAITING_SETTLEMENT = /settles with it|reconciliation sweep/;
 
 export function stateConflictKind(message: string, knownState?: string | null): PoolFailureKind {
   const m = (message ?? '').toLowerCase();
   if (m.includes('already voided') || m.includes('was already') || /\bcancelled\b/.test(m)) return 'pool-cancelled';
   if (m.includes('settled')) return 'pool-settled';
+  // Two IN_TRIP refusals, because the gate asks a second question now. A ride under way is a stale
+  // read to refresh; a finished trip whose pool never moved is the reconciler's, and telling the
+  // operator to "wait for the ride" would be the one instruction that cannot resolve it.
+  if (RIDE_AWAITING_SETTLEMENT.test(m)) return 'pool-settling';
+  if (RIDE_STILL_LIVE.test(m)) return 'pool-in-trip';
   const named = POOL_STATE_IN_MESSAGE.exec(message ?? '')?.[1]?.toUpperCase();
   const state = named ?? (knownState ?? '').toUpperCase();
   if (state === 'CANCELLED') return 'pool-cancelled';

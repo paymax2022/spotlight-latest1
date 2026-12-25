@@ -294,7 +294,13 @@ const poolExceptionRowsSQL = `
 		SELECT q.id::text, 'POOL_JOINER_WITHOUT_ESCROW', 'critical',
 		       'this seat was approved for ' || m.due_kobo || ' kobo and no settlement row named ' ||
 		       'pool:' || q.id || ':p:' || m.id || ' was ever opened, so nothing is reserved to ' ||
-		       'collect at completion: the ride can only be ended by voiding the pool',
+		       'collect at completion: ' ||
+		       CASE WHEN q.state = 'CONFIRMED'
+		            THEN 'a void from this console is the only exit, and it returns every hold'
+		            ELSE 'this pool is already riding, and a void does not stop a ride that was never '
+		                 || 'called off — finishing it needs the escrow rail WP-C was '
+		                 || 'meant to ship, or the refund rail after completion'
+		       END,
 		       m.due_kobo, m.id::text, COALESCE(m.decided_at, m.joined_at)
 		  FROM public.trip_pool_participants m
 		  JOIN public.trip_pools q ON q.id = m.pool_id
@@ -920,7 +926,23 @@ func poolVoidGate(state, tripPhase string) (fromStates []string, refusal string)
 		if poolTripIsDead(tripPhase) {
 			return poolDeadRideStates, ""
 		}
-		return nil, "this ride is on the road, so a void is not the way out — the pool settles when the trip completes"
+		// The ride went ahead. Say which half of "wait" the operator is in, because the two need
+		// different patience: a ride still under way settles when it finishes, and a finished trip
+		// whose pool is still riding means the settlement step has not landed. The second is the
+		// shape POOL_JOINER_WITHOUT_ESCROW raises (see poolExceptionRowsSQL), and it is why this
+		// branch stays a refusal even though the console's own sentence for it names a void: on
+		// any rail that is not cash, the escrow row a completion needs was never shipped (WP-C),
+		// so the sweep retries forever — and widening the void to cover it would let an operator
+		// cancel a commission the ride has already earned, seconds before the sweep captures it.
+		// That decision belongs to the money owner, not to this gate.
+		switch tripPhase {
+		case string(PhaseCompleted):
+			return nil, "the trip has finished, so this pool settles with it — a void would take back money the ride earned, and the reconciliation sweep owns this step"
+		case "":
+			return nil, "the ride behind this pool could not be read, so nothing is being voided"
+		default:
+			return nil, "this ride is still on the road, so a void is not the way out — the pool settles when the trip completes"
+		}
 	case "SETTLED":
 		return nil, "this pool is settled — a captured commission goes back through the refund rail, not a void"
 	case "CANCELLED":

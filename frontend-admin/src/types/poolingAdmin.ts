@@ -455,7 +455,7 @@ export const POOL_EXCEPTION_ROWS: Record<string, { label: string; severity: 'cri
   POOL_JOINER_WITHOUT_ESCROW: {
     label: 'Seat with no escrow',
     severity: 'critical',
-    why: 'The ride went ahead and this commuter’s seat was approved, but no settlement row was ever opened under `pool:<pool>:p:<participant>`, which is the reference the pool sweeper looks up before it can take anybody’s fare. Nothing reserves money when a stranger joins on the wallet or card rail, so completion refuses with "money was never reserved for it" and the pool retries that refusal every tick — the ride cannot be finished by any action the console offers. Voiding is the only exit that returns the driver’s commission hold; it does not collect the fare, because there is nothing escrowed to collect.',
+    why: 'The ride went ahead and this commuter’s seat was approved, but no settlement row was ever opened under `pool:<pool>:p:<participant>`, which is the reference the pool sweeper looks up before it can take anybody’s fare. Nothing reserves money when a stranger joins on the wallet or card rail, so completion refuses with "money was never reserved for it" and the pool retries that refusal every tick. What ends it depends on whether anybody boarded: while the pool is CONFIRMED a void is the only exit, and it returns the driver’s commission hold — it does not collect the fare, because there is nothing escrowed to collect. Once the pool is riding, the void rail refuses it (the trip is not dead), so this shape has no console exit at all: it needs the escrow rail WP-C was meant to ship, or a refund after completion.',
   },
 };
 
@@ -477,14 +477,19 @@ export function exceptionSeverity(e: PoolException): 'critical' | 'warn' {
  *
  * ONE copy table for both pooling screens (the list's read failures and the void dialog),
  * because the same 409 used to print "This pool is already SETTLED" whatever the state was.
- * The backend answers 409 / `POOL_STATE_CONFLICT` for THREE different states with three
- * different messages (backend/internal/transport/admin_pooling.go, `VoidPool`):
- *   SETTLED   — "this pool is settled — a captured commission goes back through the refund rail, not a void"
- *   CANCELLED — "this pool was already voided"
- *   other     — "this pool is %s and cannot be voided"   (in practice IN_TRIP)
- * They need three answers: the first two are terminal for a void, the third only means
- * the operator is looking at a stale read. `retry` says which: `never` removes the affordance,
- * `after-refresh` keeps it and tells them to re-read first.
+ * The backend answers 409 / `POOL_STATE_CONFLICT` with messages that name the POOL'S state and,
+ * for a riding pool, the state of the TRIP behind it (backend/internal/transport/admin_pooling.go,
+ * `poolVoidGate`):
+ *   SETTLED           — "this pool is settled — a captured commission goes back through the refund rail, not a void"
+ *   CANCELLED         — "this pool was already voided"
+ *   IN_TRIP, live     — "this ride is still on the road, so a void is not the way out — the pool settles when the trip completes"
+ *   IN_TRIP, finished — "the trip has finished, so this pool settles with it — … the reconciliation sweep owns this step"
+ *   IN_TRIP, called off — no refusal: the void IS the exit, and it runs (rank 40)
+ *   an older build    — "this pool is %s and cannot be voided"
+ * Four answers then, not three. The first two are terminal for a void. A live ride means the
+ * operator is looking at a stale read. A finished trip whose pool is still riding is neither:
+ * waiting will not resolve it, so it gets its own kind and its own instruction. `retry` says
+ * which: `never` removes the affordance, `after-refresh` keeps it and tells them to re-read first.
  *
  * The classifier that picks a kind lives in `src/services/poolingAdminService.ts`
  * (`poolFailureKind`) because it needs the error class this file must not import.
@@ -493,6 +498,7 @@ export type PoolFailureKind =
   | 'pool-settled'
   | 'pool-cancelled'
   | 'pool-in-trip'
+  | 'pool-settling'
   | 'pool-state-unknown'
   | 'flag-off'
   | 'forbidden'
@@ -544,8 +550,19 @@ export const POOL_FAILURE_COPY: Record<PoolFailureKind, PoolFailureCopy> = {
   },
   'pool-in-trip': {
     title: 'This pool is already on the road — a void does not stop a ride',
-    body: 'A void closes a pool BEFORE the ride ends (OPEN or CONFIRMED). Once the pool is IN_TRIP the state machine owns the exit: it settles when the trip completes, so there is nothing to void yet and no second void to try. Reload the pool — if the ride has finished it is SETTLED and belongs to the refund rail, and if it is still running the trip is what needs attention.',
+    body: 'A void ends a pool BEFORE the ride runs, or AFTER it was called off. While the trip is live the state machine owns the exit, so there is nothing to void yet and no second void to try — reload the pool and follow the ride on dispatch. If the trip has since been cancelled or marked a no-show, this dialog is the answer and the void will go through once you reload; if the trip completed, the pool settles with it and the refund rail owns anything after that.',
     action: { href: '/admin/mobility/dispatch', label: 'Follow the trip on dispatch' },
+    retry: 'after-refresh',
+  },
+  // The void refused an IN_TRIP pool whose TRIP is already 'completed'. Nothing here is stale and
+  // nothing here is finished: the settlement step is the one that has not landed, and a void would
+  // take back a commission the ride has earned. The operator's job is to read the exception queue,
+  // not to retry the same dialog — POOL_JOINER_WITHOUT_ESCROW is the shape with no automatic exit
+  // at all, and the sweep's retry is the only thing that moves money otherwise.
+  'pool-settling': {
+    title: 'The trip finished; this pool settles with it, not with a void',
+    body: 'The ride is over, so the settlement rail owns this pool: it captures the commission and returns any leftover hold when the sweep next runs. A void would pull back money the ride has already earned, so the service refused it and nothing was changed. Reload the pool; if it is still IN_TRIP after the next sweep tick, read its exceptions — a seat approved with no escrow row behind it has no automatic exit and needs the refund rail or the escrow rail, not this dialog.',
+    action: { href: '/admin/transport/pools', label: 'Reload the pool list' },
     retry: 'after-refresh',
   },
   'pool-state-unknown': {

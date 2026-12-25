@@ -153,7 +153,7 @@ describe('refusal copy table (A-4, A-14)', () => {
 
   it('has an entry for every kind the classifier can return, with a next step', () => {
     const classifiable: PoolFailureKind[] = [
-      'pool-settled', 'pool-cancelled', 'pool-in-trip', 'pool-state-unknown', 'flag-off',
+      'pool-settled', 'pool-cancelled', 'pool-in-trip', 'pool-settling', 'pool-state-unknown', 'flag-off',
       'forbidden', 'no-session', 'not-found', 'bad-request', 'stale-version', 'unreachable', 'unknown',
     ];
     expect(kinds.slice().sort()).toEqual(classifiable.slice().sort());
@@ -168,18 +168,24 @@ describe('refusal copy table (A-4, A-14)', () => {
     }
   });
 
-  it('separates the three 409 states by their own sentences', () => {
-    const { 'pool-settled': s, 'pool-cancelled': c, 'pool-in-trip': t } = POOL_FAILURE_COPY;
+  it('separates the 409 states by their own sentences', () => {
+    const { 'pool-settled': s, 'pool-cancelled': c, 'pool-in-trip': t, 'pool-settling': g } = POOL_FAILURE_COPY;
     expect(s.retry).toBe('never');
     expect(c.retry).toBe('never');
     expect(t.retry).toBe('after-refresh');
+    expect(g.retry).toBe('after-refresh');
     expect(s.title).toMatch(/SETTLED/);
     expect(c.title).toMatch(/already voided/i);
     expect(t.title).toMatch(/on the road/i);
+    // A live ride and a finished-but-unsettled one must not share a sentence: one is patience, the
+    // other is a stuck settlement, and the operator who is told to "wait for the ride" never learns.
+    expect(t.title).not.toBe(g.title);
+    expect(g.title).toMatch(/settles with it/i);
     // Only SETTLED is pointed at the refund rail.
     expect(s.action?.href).toBe('/admin/finance/disputes');
     expect(c.action?.href).not.toBe('/admin/finance/disputes');
     expect(t.action?.href).toBe('/admin/mobility/dispatch');
+    expect(g.action?.href).not.toBe('/admin/finance/disputes');
   });
 
   it('fills {perm} with the slug the call needed, and says so when it cannot name one', () => {

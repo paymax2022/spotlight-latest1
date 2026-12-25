@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   listPools, listPoolsPage, getPool, voidPool, voidReasonError, getTransportAudit,
@@ -46,10 +48,18 @@ function pages(...bodies: unknown[]) {
   return urls;
 }
 
-/** The three refusals `VoidPool` answers with 409 / POOL_STATE_CONFLICT, verbatim from Go. */
+/**
+ * The refusals `VoidPool` answers with 409 / POOL_STATE_CONFLICT, verbatim from Go
+ * (`poolVoidGate` in backend/internal/transport/admin_pooling.go), plus the sentence an older
+ * build still sends. These strings are the classifier's input, so they are copied rather than
+ * paraphrased — and the reason `poolFailureKind` also accepts `knownState`: a reworded refusal
+ * must degrade to an honest "could not classify", never to a guessed terminal state.
+ */
 const SETTLED_MSG = 'this pool is settled — a captured commission goes back through the refund rail, not a void';
 const VOIDED_MSG = 'this pool was already voided';
-const IN_TRIP_MSG = 'this pool is IN_TRIP and cannot be voided';
+const IN_TRIP_MSG = 'this ride is still on the road, so a void is not the way out — the pool settles when the trip completes';
+const SETTLING_MSG = 'the trip has finished, so this pool settles with it — a void would take back money the ride earned, and the reconciliation sweep owns this step';
+const OLD_IN_TRIP_MSG = 'this pool is IN_TRIP and cannot be voided';
 
 function conflict(message: string) {
   return new PoolAdminError(`${message} [POOL_STATE_CONFLICT]`, 409, 'POOL_STATE_CONFLICT');
@@ -232,6 +242,44 @@ describe('poolingAdminService', () => {
       // With nothing named in the message, the last-read state is the fallback.
       expect(stateConflictKind('that cannot be done here', 'IN_TRIP')).toBe('pool-in-trip');
       expect(stateConflictKind('that cannot be done here')).toBe('pool-state-unknown');
+    });
+
+    it('classifies the void gate’s phase-shaped refusals, and degrades honestly when wording moves', () => {
+      expect(stateConflictKind(IN_TRIP_MSG)).toBe('pool-in-trip');
+      expect(stateConflictKind(SETTLING_MSG)).toBe('pool-settling');
+      // The sentence this table was written against, which an older deployment still sends.
+      expect(stateConflictKind(OLD_IN_TRIP_MSG)).toBe('pool-in-trip');
+      expect(stateConflictKind(OLD_IN_TRIP_MSG, 'OPEN')).toBe('pool-in-trip');
+      // cancelPoolTx's lost-row answer names no state at all. The loose regex used to capture the
+      // word "no" from it and call that a state; now it falls through to the read, and when the
+      // read is not one of the three, the honest answer is "could not classify".
+      const lost = 'this pool is no longer in a state this action can close — it moved on while you were deciding';
+      expect(stateConflictKind(lost, 'OPEN')).toBe('pool-state-unknown');
+      expect(stateConflictKind(lost)).toBe('pool-state-unknown');
+      // A named phase outranks a stale SETTLED read: the operator must not be sent to the refund rail.
+      expect(stateConflictKind(SETTLING_MSG, 'SETTLED')).toBe('pool-settling');
+    });
+
+    it('keeps the classifier’s strings honest about where they came from', () => {
+      // Prose is the wire format here only until rank 24 gives the payload a machine field, so a
+      // reworded Go sentence has to fail a test instead of silently downgrading an operator's
+      // advice to `pool-state-unknown`. These four strings are copied, and this is the pin.
+      const go = readFileSync(
+        fileURLToPath(new URL('../../../backend/internal/transport/admin_pooling.go', import.meta.url)),
+        'utf8',
+      );
+      for (const msg of [SETTLED_MSG, VOIDED_MSG, IN_TRIP_MSG, SETTLING_MSG]) {
+        expect(go, `admin_pooling.go no longer says: ${msg}`).toContain(msg);
+      }
+    });
+
+    it('a finished trip with a still-riding pool gets its own sentence, not the refund rail', () => {
+      const c = poolFailureCopy(conflict(SETTLING_MSG), 'IN_TRIP', POOL_PERMS.manage);
+      expect(c.kind).toBe('pool-settling');
+      expect(c.retry).toBe('after-refresh');
+      expect(c.action?.href).not.toBe('/admin/finance/disputes');
+      expect(/settlement rail|sweep/i.test(c.body)).toBe(true);
+      expect(isVoidDeadEnd(conflict(SETTLING_MSG))).toBe(false);
     });
 
     it('the settled copy sends the operator to the refund rail and offers no retry', () => {
