@@ -512,7 +512,7 @@ func (l poolLeg) ReceiptRef() string { return l.Reference }
 // the hold has just become revenue, and on the escrow rail the pledge has just been carved
 // out of the escrowed gross (D-15/D-16). Both are exactly what admin Needs
 // attention kind HOLD_WITHOUT_CAPTURE reports — its predicate is
-// `state IN ('SETTLED','CANCELLED') AND reserved_kobo > 0` (admin_pooling.go:172) —
+// `state IN ('SETTLED','CANCELLED') AND reserved_kobo > 0` (admin_pooling.go:173) —
 // so leaving the column set turns every healthy settled pool into a critical
 // exception — a false alarm this file's own completion test caught on staging.
 // The ledger keeps the traceability D-5 asks for: hold:/release:/commission: keys
@@ -829,7 +829,7 @@ func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string
 		return fmt.Errorf("%w: pool %s is on trip %s, which is %q", ErrPoolTripNotRidden, poolID, m.TripID, m.TripPhase)
 	}
 	// … and the POOL has to still be this rail's. The sweep's own SQL excludes CANCELLED
-	// (reconcileStrandedPoolSettlements:713, SettlePooledTrip:895), so this only fires on the
+	// (reconcileStrandedPoolSettlements:757, SettlePooledTrip:978), so this only fires on the
 	// interleaving that SQL cannot see: the row was live when it was listed and an operator voided
 	// it before the work ran. Refusing here, rather than at the mirror, is the point — the capture
 	// journal below and the receipts after it are the money the void already reconciled.

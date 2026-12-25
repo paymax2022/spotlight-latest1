@@ -280,16 +280,16 @@ const poolExceptionRowsSQL = `
 		-- The other way a live pool can never settle: the ride happened, and the money for
 		-- a stranger's seat was never reserved. settlePool resolves each contributing
 		-- participant's escrow BY REFERENCE — pool:<pool>:p:<participant>
-		-- (pool_settlement.go:60), looked up in findPoolSettlement at :920 against
+		-- (pool_settlement.go:60), looked up in findPoolSettlement at :1003 against
 		-- public.settlements, status 'escrowed' or 'settled'. No production code inserts a
-		-- row under that reference: pool_settlement.go:835 calls it "the pool-namespaced
+		-- row under that reference: pool_settlement.go:899-900 calls it "the pool-namespaced
 		-- escrow WP-C opened at approval", and WP-C never shipped; the journal comment
 		-- at poolJournalSQL below admits the namespace "is empty today". So on any
 		-- rail that is not cash, the lookup misses, findPoolSettlement's primary-rider
 		-- fallback at :935 cannot help a joiner, and settlePool returns "money was never
-		-- reserved for it" (:846) — the pool keeps its state, the sweep retries forever,
+		-- reserved for it" (:911) — the pool keeps its state, the sweep retries forever,
 		-- and the only trace is a log line. cashFunded() (== payment_method = 'cash',
-		-- :116) takes the receipt branch at :812 instead and needs no settlement row, so a
+		-- :116) takes the receipt branch at :881 instead and needs no settlement row, so a
 		-- cash seat is not an exception; dead rides are POOL_TRIP_NOT_RIDDEN above, and are
 		-- excluded here so one pool is never two lines of work for the same ride.
 		SELECT q.id::text, 'POOL_JOINER_WITHOUT_ESCROW', 'critical',
@@ -930,7 +930,7 @@ var errPoolTripUnreadable = errors.New("transport: pooling: the ride behind this
 // operator reads instead. An empty fromStates means "refuse with refusal".
 //
 // tripPhase is only consulted for IN_TRIP, and it is the SAME predicate settlement uses to
-// refuse (poolTripIsDead, pool_settlement.go:400) rather than a second list of phases invented
+// refuse (poolTripIsDead, pool_settlement.go:438) rather than a second list of phases invented
 // here: the void is admissible for a riding pool exactly when the money rail has already decided
 // the ride will never settle. A pool in any state this function has not been told about is
 // refused rather than guessed at, because a void moves money.
@@ -1005,7 +1005,7 @@ func (s *Service) loadTripPhase(ctx context.Context, ex poolExecutor, tripID str
 // two cases need opposite answers. A riding pool has commuters in the car: nothing here may
 // dismantle the ride they are on, and the pool settles on its own when the trip completes.
 // A pool whose trip is cancelled or no_show can never complete, so settlement refuses it
-// forever (poolTripIsDead → ErrPoolTripNotRidden, pool_settlement.go:400 and :755) and the
+// forever (poolTripIsDead → ErrPoolTripNotRidden, pool_settlement.go:438 and :829) and the
 // hold stays parked — which is the exact row this console already raises as the critical
 // exception POOL_TRIP_NOT_RIDDEN and the exact advice it prints under it: "void the pool to
 // return the holds" is what admin_pooling.go's own exception sentence says (see

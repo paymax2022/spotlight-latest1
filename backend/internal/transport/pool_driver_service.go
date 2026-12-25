@@ -125,7 +125,7 @@ type DriverAcceptSharingRequest struct {
 //     window is long leaves a pool whose deadline expired while nobody could join it:
 //     the join CAS (`join_deadline_at > NOW()`, pooling_service.go:2569) refuses
 //     every commuter, and the row still reads OPEN until the expiry sweep's grace has
-//     run (pool_settlement.go:548-561), so the driver is offered a shared ride that can
+//     run (pool_settlement.go:554-563), so the driver is offered a shared ride that can
 //     never be shared. A deadline that has not yet passed is left exactly as it is —
 //     a rider who read "joins close 19:40" must not find a later one.
 //  4. wins the transition with ONE guarded UPDATE, so two taps accept once and a
@@ -498,9 +498,10 @@ func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantI
 	// D-3's IN_TRIP edge, which this rail is the only place in the backend that can lawfully
 	// drive: `pooling_service.go:23` defines the state as "the first participant's handover PIN
 	// verified". Until now nothing wrote it, so every branch keyed on it was decoration — the
-	// admin void's refusal (admin_pooling.go:900-909), the sweep leaving a riding pool alone,
-	// the attention volumes (admin_overview.go:361), and the rider's own "the ride is already
-	// under way" / "You are on board" copy. See rank 13.
+	// admin void's IN_TRIP branch (admin_pooling.go:941-961), the sweep leaving a riding pool
+	// alone, the attention volumes (the exception SQL reads IN_TRIP at admin_pooling.go:185, :195
+	// and :277 — `admin_overview.go` is a different package and holds no pooling logic at all),
+	// and the rider's own "the ride is already under way" / "You are on board" copy. See rank 13.
 	if err := s.markPoolInTrip(ctx, p, m.ID, callerID); err != nil {
 		return nil, err
 	}
