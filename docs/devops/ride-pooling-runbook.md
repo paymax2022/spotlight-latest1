@@ -168,7 +168,7 @@ The eligibility payload's `mode` field is what you read on the client side:
 
 ## 4. Exception catalogue
 
-Six states mean "a pool is wrong". The admin list carries an `exceptionOnly=true` filter
+Six states mean "a pool is wrong", and the console now names six kinds per pool (`PoolException.kind.enum`: `POOL_OPEN_PAST_JOIN_DEADLINE`, `HOLD_WITHOUT_CAPTURE`, `POOL_ARITHMETIC_MISMATCH`, `STRANDED_ESCROW`, `POOL_TRIP_NOT_RIDDEN`, `POOL_JOINER_WITHOUT_ESCROW`) — §4.3 splits across `STRANDED_ESCROW` and the newest of them, `POOL_JOINER_WITHOUT_ESCROW`, because they are the same missing row seen from either side of the pool's life. The admin list carries an `exceptionOnly=true` filter
 (`contracts/transport.openapi.yaml:3463`, described as "Holds that do not reconcile against
 `ledger_entries` — the Needs-attention rows"), and `GET /api/finance/admin/transport/pools/{id}`
 returns `PoolAdminDetail`: `{pool, quote, participants, invites, settlementSummary, journalEntries,
@@ -268,6 +268,50 @@ idempotency_key, funding_source)` (read from `information_schema.columns` on the
 schema). A billable, approved commuter with no settlement row was never charged, or was
 charged and unrecorded — both are revenue and rider-trust incidents. Escalate; do not
 manufacture the settlement row.
+
+**This section has two halves, and only one of them was in the console until now.** The query above
+selects `p.state IN ('SETTLED','CANCELLED')`: a pool that ended, which is what `STRANDED_ESCROW` names.
+The other half is a pool that *cannot* end. On the wallet rail a joiner's seat is approved with no
+escrow row ever opened — `poolSettlementReference` has no production INSERT caller — so `settlePool`
+refuses with "money was never reserved for it" (`backend/internal/transport/pool_settlement.go:846`),
+`CompleteTrip` fails, and the reconciler retries every tick and logs (`:734-745`). The pool stays
+`CONFIRMED`, so nothing keyed on a closed pool surfaced it: until `1ca87af2b` this state reported as
+healthy.
+
+```sql
+-- The live-pool half: CONFIRMED/IN_TRIP, a ride that was actually taken, a non-cash rail,
+-- an approved unpaid joiner, and no escrow row under the reference settlement looks for.
+SELECT q.id AS pool_id, q.state AS pool_state, t.id AS trip_id, t.phase, t.payment_method,
+       m.id AS participant_id, m.rider_id, m.due_kobo, m.decided_at
+FROM   trip_pools q
+JOIN   trips t ON t.id = q.trip_id
+JOIN   trip_pool_participants m ON m.pool_id = q.id
+WHERE  q.state IN ('CONFIRMED','IN_TRIP')
+  AND  t.phase NOT IN ('cancelled','no_show')
+  AND  t.payment_method <> 'cash'
+  AND  m.role = 'joiner' AND m.state = 'APPROVED' AND m.paid_at IS NULL
+  AND  NOT EXISTS (SELECT 1 FROM settlements se
+                   WHERE se.reference = 'pool:' || q.id::text || ':p:' || m.id::text)
+ORDER  BY m.decided_at;
+```
+
+That is the console's sixth kind verbatim — `POOL_JOINER_WITHOUT_ESCROW` on the detail endpoint,
+`pooling-escrow-gap` in Needs attention, critical — so an operator with a reachable console reads it
+there and runs this only to confirm, or to work a pooled-down backend. Both directions of it were
+executed: against a scratch cluster holding a mirror schema, this exact text returned the one seeded
+pool with an approved unpaid joiner and no `pool:…:p:…` row, and returned **0 rows** once that
+settlement row was inserted, so the query discriminates rather than fires on everything. Cash is excluded on purpose: a
+cash seat is settled by a receipt (`pool_settlement.go:812`, `cashFunded()` at `:116`) and opens no
+settlement row by design, so a predicate without that clause floods the queue with working pools. Dead
+rides are excluded because they belong to `pooling-dead-ride`, not here.
+
+What to do with a row: **void the pool** (§5). Say so in the ticket, because a critical severity makes
+it look collectable and it is not — voiding releases the driver's commission hold, refunds nothing that
+was never taken, and the commuter's `due_kobo` is simply never collected. Do not manufacture the
+settlement row here either: an `INSERT` into `settlements` under that reference would make
+`findPoolSettlement` match a row whose money never moved, which turns a visible dead end into a ledger
+lie. The defect is WP-C (per-seat escrow at approval), rank 5 of
+`docs/RIDE_POOLING_STATE_AUDIT_2026_12_25.md`; this queue exists to count how many rides are waiting on it.
 
 ### 4.4 Stranded escrow rider leg (the silent one)
 
