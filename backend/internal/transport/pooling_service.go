@@ -1487,12 +1487,12 @@ func (s *Service) poolTx(ctx context.Context, lockKey string, fn func(tx pgx.Tx)
 
 // poolAudit records one pooling mutation in transport_audit_log. Its admin_id is
 // `UUID NOT NULL` with no foreign key (20260623000000_transport_mobility.sql:235-245,
-// constraints verified live), so the actor must parse as a uuid; a system actor
-// ("system") is skipped rather than aborting a mutation whose money has already
-// moved, because the trip_events row is that record.
+// constraints verified live), so the actor must parse as a uuid — and one that does not is
+// a hard error, not a skipped row, because `poolTx` commits on a nil callback error, which
+// would move money with nothing to trace it back to (audit rank 8, A-6).
 func poolAudit(ctx context.Context, ex auditExecer, actorID, action, entityID string, oldVal, newVal any, reason string) error {
 	if _, err := uuid.Parse(actorID); err != nil {
-		return nil
+		return fmt.Errorf("transport: pooling: audit %s: actor %q is not a uuid, so the mutation would commit unattributed: %w", action, actorID, err)
 	}
 	return writeAudit(ctx, ex, actorID, action, "trip_pool", entityID, oldVal, newVal, reason)
 }
