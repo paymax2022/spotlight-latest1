@@ -34,9 +34,10 @@ A third pass then closed what the first two had only written down, and each of i
 named where it lands below: `32216f915` (close honours the seats it promised, and settlement
 refuses a ride nobody rode), `ff6235467` (the console labels the new exception), `6ac285786`
 (the commuter finally learns their own handover code), `3ebc0b819` (comments and contract
-prose that described guards which did not exist). That pass also turned up three claims in
-*this file* that had outgrown their evidence — the coverage bullet about a cancelled ride never
-being tested, the count of kinds the exception register emits, and the `seatsTaken` wording it
+prose that described guards which did not exist), `0e5084127` (this file's own rank-30 claim,
+checked against the release paths and found wrong in both halves). That pass also turned up three
+claims in *this file* that had outgrown their evidence — the coverage bullet about a cancelled ride
+never being tested, the count of kinds the exception register emits, and the `seatsTaken` wording it
 had quoted as divergent — all corrected here rather than left as a record of an older reading.
 
 ## Verdict
@@ -131,8 +132,10 @@ remains. Nothing between 1 and 28 was renumbered.
 
 ## Gates executed on the third pass
 
-Every one of these was run on the committed tree (`3ebc0b819`), not on a working copy, and each is
-reported as it came out.
+Every one of these was run on a committed tree, not a working copy, and each is reported as it came
+out: first on `3ebc0b819`, then re-run end to end on `0e5084127`, the head this branch pushes. The
+second pass over them changed no number except the contract's operation count (2376 → **2377**,
+because `contract:check` counts documented operations and `3ebc0b819` corrected a description).
 
 - `go build ./...`, `go vet ./internal/transport/ ./internal/handlers/ ./internal/app/`,
   `go test ./internal/transport/ ./internal/handlers/ ./internal/app/` → all clean. `gofmt -l` on
@@ -145,7 +148,8 @@ reported as it came out.
   `PoolException.kind.enum` has the five kinds, `Pool.seatsTaken` parses with its backticked CAS
   and doubled apostrophe. The parse is the point: two of the three rewrites in this file's history
   sat inside a single-quoted YAML scalar, which is where a description quietly becomes a syntax
-  error.
+  error. `npm run contract:check` in `frontend-web` → ✓ 46 contract files valid, 2377 documented
+  operations; `npx vitest run pool-invite` → 33 passed (route 12 + client 21).
 - `frontend-admin`: `npx vitest run src/types/poolingAdmin.drift.test.ts src/types/poolingAdmin.test.ts`
   → 23/23. Full suite → **533 passed, 3 failed (40 files, 1 failing)**, and the failing file is
   `src/services/tradingAdminRoutesSync.test.ts`, which is **pre-existing on `origin/main`**: its
@@ -205,7 +209,7 @@ than recomputed. Three injected, three caught, tree verified clean afterwards.
 
 
 
-- The pooling void dialog ships as two files, and only one of them runs on this machine. `app/admin/transport/pools/VoidPoolDialog.gate.test.ts` — 8 tests, node environment, asserts the copy and the state transitions — **passes 8/8 here**. `VoidPoolDialog.test.tsx`, the jsdom render test, never starts: vitest reports `Failed to start forks worker`, caused by `TypeError: Cannot read properties of undefined (reading 'bind')` at `undici/lib/interceptor/decompress.js:78` — undici 8.12.3 needs Node ≥ 22.15 and v22.14.0 is installed. So the DOM-level assertions are **unverified, not passing**, and a report that quotes "VoidPoolDialog: 8 passed" without saying which file it means is misleading; that is exactly the mistake this bullet used to make in the other direction by naming only the .tsx. A control file the pooling work never touched fails identically, which is why this is treated as an environment limit rather than a defect. Note where that undici comes from: `frontend-admin/node_modules` on this branch is symlinked to the stale sibling worktree `.worktrees/trading-reconcile`, so a dependency that worktree chose is what gates this one.
+- The pooling void dialog ships as two files, and only one of them runs on this machine. `app/admin/transport/pools/VoidPoolDialog.gate.test.ts` — 8 tests, node environment, asserts the copy and the state transitions — **passes 8/8 here**. `VoidPoolDialog.test.tsx`, the jsdom render test, never starts: vitest reports `Failed to start forks worker`, caused by `TypeError: Cannot read properties of undefined (reading 'bind')` at `undici/lib/interceptor/decompress.js:78` — undici 8.12.3 needs Node ≥ 22.15 and v22.14.0 is installed. So the DOM-level assertions are **unverified, not passing**, and a report that quotes "VoidPoolDialog: 8 passed" without saying which file it means is misleading; that is exactly the mistake this bullet used to make in the other direction by naming only the .tsx. A control file the pooling work never touched fails identically, and so does every other jsdom file in the package — 78 distinct `.test.tsx` files across the whole suite — which is why this is treated as an environment limit rather than a defect. Note where that undici comes from: `frontend-admin/node_modules` on this branch is symlinked to the stale sibling worktree `.worktrees/trading-reconcile`, so a dependency that worktree chose is what gates this one.
 - GitHub Actions on this account is billing-locked — the run this branch's push fired reports `verify: steps=0` — so no gate above was executed by CI, and none will be until the lock is lifted.
 - There is no Go test exercising `poolExceptionRowsSQL` severities; only the admin vitest drift guard pins them, so a Go-side severity change surfaces in the admin gate rather than in `go test`.
 - **A bullet this file used to carry is now false, and correcting it is the honest part of the
