@@ -153,7 +153,8 @@ describe('refusal copy table (A-4, A-14)', () => {
 
   it('has an entry for every kind the classifier can return, with a next step', () => {
     const classifiable: PoolFailureKind[] = [
-      'pool-settled', 'pool-cancelled', 'pool-in-trip', 'pool-settling', 'pool-state-unknown', 'flag-off',
+      'pool-settled', 'pool-cancelled', 'pool-in-trip', 'pool-settling', 'pool-trip-unreadable',
+      'pool-state-unknown', 'flag-off',
       'forbidden', 'no-session', 'not-found', 'bad-request', 'stale-version', 'unreachable', 'unknown',
     ];
     expect(kinds.slice().sort()).toEqual(classifiable.slice().sort());
@@ -164,8 +165,32 @@ describe('refusal copy table (A-4, A-14)', () => {
       expect(['never', 'after-refresh', 'yes'], `${k} retry`).toContain(c.retry);
       // Every exception-related sentence says nothing was changed, because a refusal IS a
       // no-op only if the backend said so; the unreachable one must not claim it.
-      if (k.startsWith('pool-')) expect(c.body, k).toMatch(/Nothing was changed|nothing to void|already/i);
+      if (k.startsWith('pool-')) {
+        expect(c.body, k).toMatch(/Nothing was changed|nothing was voided|nothing to void|already/i);
+      }
     }
+  });
+
+  it('ships no developer scratch path in operator-visible copy', () => {
+    // Two bodies used to print /tmp/ride/requests/*.md — a file that exists on one laptop, on a
+    // screen an on-call operator is reading at 3am. The engineering notes belong in comments.
+    for (const k of kinds) {
+      const c = POOL_FAILURE_COPY[k];
+      const visible = `${c.title} ${c.body} ${c.action?.label ?? ''}`;
+      expect(visible, k).not.toMatch(/\/tmp\/|\.md\b|fragment/i);
+    }
+  });
+
+  it('never promises a blind retry of an answer it cannot read', () => {
+    // `unknown` is where a 500 on the void rail lands, and a 500 there does not prove the money
+    // did not move (the handler re-reads the pool after its transaction). Same rule as
+    // `unreachable`: reload first.
+    expect(POOL_FAILURE_COPY.unknown.retry).toBe('after-refresh');
+    expect(POOL_FAILURE_COPY.unreachable.retry).toBe('after-refresh');
+    expect(POOL_FAILURE_COPY['pool-trip-unreadable'].retry).toBe('after-refresh');
+    // Only the two terminal pool states may delete the affordance.
+    const deadEnds = kinds.filter((k) => POOL_FAILURE_COPY[k].retry === 'never');
+    expect(deadEnds.sort()).toEqual(['flag-off', 'pool-cancelled', 'pool-settled']);
   });
 
   it('separates the 409 states by their own sentences', () => {

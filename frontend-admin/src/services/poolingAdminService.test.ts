@@ -60,6 +60,7 @@ const VOIDED_MSG = 'this pool was already voided';
 const IN_TRIP_MSG = 'this ride is still on the road, so a void is not the way out — the pool settles when the trip completes';
 const SETTLING_MSG = 'the trip has finished, so this pool settles with it — a void would take back money the ride earned, and the reconciliation sweep owns this step';
 const OLD_IN_TRIP_MSG = 'this pool is IN_TRIP and cannot be voided';
+const UNREADABLE_MSG = 'the ride behind this pool could not be read, so nothing is being voided';
 
 function conflict(message: string) {
   return new PoolAdminError(`${message} [POOL_STATE_CONFLICT]`, 409, 'POOL_STATE_CONFLICT');
@@ -244,6 +245,41 @@ describe('poolingAdminService', () => {
       expect(stateConflictKind('that cannot be done here')).toBe('pool-state-unknown');
     });
 
+    it('names the unreadable ride rather than falling through to the state it read', () => {
+      expect(stateConflictKind(UNREADABLE_MSG)).toBe('pool-trip-unreadable');
+      // The precedence that is the whole point: this sentence asserts nothing about the pool, so
+      // letting `knownState` answer would classify it as the live-ride card and tell the operator
+      // to wait for a ride the service could not see at all.
+      expect(stateConflictKind(UNREADABLE_MSG, 'IN_TRIP')).toBe('pool-trip-unreadable');
+      expect(stateConflictKind(UNREADABLE_MSG, 'OPEN')).toBe('pool-trip-unreadable');
+      // VoidPool maps a failed trip read onto this sentence (admin_pooling.go), so the branch is
+      // wired rather than speculative; the gate's empty-phase case writes the same constant.
+      const go = readFileSync(
+        fileURLToPath(new URL('../../../backend/internal/transport/admin_pooling.go', import.meta.url)),
+        'utf8',
+      );
+      expect(go).toContain('const poolUnreadableRideRefusal');
+      expect(go).toContain('errors.Is(err, errPoolTripUnreadable)');
+    });
+
+    it('keys a terminal state on the pool, not on the word appearing anywhere', () => {
+      // Both substring tests used to be `includes`/`\bcancelled\b`, which read prose about the RIDE
+      // as a fact about the POOL. Each of these used to classify as a terminal refusal, and a
+      // terminal refusal deletes the button: the operator is left with no rail at all.
+      expect(stateConflictKind('this pool has not settled yet — the sweep will reach it', 'IN_TRIP')).toBe(
+        'pool-in-trip',
+      );
+      expect(stateConflictKind('the ride was cancelled before anybody boarded', 'IN_TRIP')).toBe(
+        'pool-in-trip',
+      );
+      expect(stateConflictKind('nothing has been settled or cancelled here', 'OPEN')).toBe(
+        'pool-state-unknown',
+      );
+      // The pool's own terminal states still classify, in both spellings the wire has ever used.
+      expect(stateConflictKind('Pool already SETTLED')).toBe('pool-settled');
+      expect(stateConflictKind('Pool already CANCELLED')).toBe('pool-cancelled');
+    });
+
     it('classifies the void gate’s phase-shaped refusals, and degrades honestly when wording moves', () => {
       expect(stateConflictKind(IN_TRIP_MSG)).toBe('pool-in-trip');
       expect(stateConflictKind(SETTLING_MSG)).toBe('pool-settling');
@@ -268,7 +304,7 @@ describe('poolingAdminService', () => {
         fileURLToPath(new URL('../../../backend/internal/transport/admin_pooling.go', import.meta.url)),
         'utf8',
       );
-      for (const msg of [SETTLED_MSG, VOIDED_MSG, IN_TRIP_MSG, SETTLING_MSG]) {
+      for (const msg of [SETTLED_MSG, VOIDED_MSG, IN_TRIP_MSG, SETTLING_MSG, UNREADABLE_MSG]) {
         expect(go, `admin_pooling.go no longer says: ${msg}`).toContain(msg);
       }
     });

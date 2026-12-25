@@ -427,7 +427,7 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
         {(detail.journalEntries ?? []).length === 0 ? (
           <StateNote kind="empty">
             {detail.journalEntries === undefined
-              ? 'This endpoint does not return journalEntries yet — the fragment names the field but defines no schema (see /tmp/ride/requests/wpF-journal-entries.md). Nothing is invented here.'
+              ? 'This endpoint does not return journalEntries yet — the request names the field but defines no schema, so nothing is invented here and this card stays empty.'
               : 'The API returned no journal entries for this pool.'}
           </StateNote>
         ) : (

@@ -499,6 +499,7 @@ export type PoolFailureKind =
   | 'pool-cancelled'
   | 'pool-in-trip'
   | 'pool-settling'
+  | 'pool-trip-unreadable'
   | 'pool-state-unknown'
   | 'flag-off'
   | 'forbidden'
@@ -538,7 +539,11 @@ export function fillPermPlaceholders(copy: PoolFailureCopy, perm: string | null)
 export const POOL_FAILURE_COPY: Record<PoolFailureKind, PoolFailureCopy> = {
   'pool-settled': {
     title: 'This pool is already SETTLED — void is not the way out',
-    body: 'The commission was already captured, so it is revenue and a void cannot undo it. Nothing was changed. A settled commission is refunded through the existing refund rail, not void. (The refund rail the contract points at is not named in the fragment, and nothing on it has been proved pool-aware — see /tmp/ride/requests/wpF-void-409.md.)',
+    // `settlement.Refund(ctx, settlementID, reason)` (backend/internal/finance/settlement/service.go:532)
+    // takes no amount, which is the whole reason this is an escalation and not a click: the rail unwinds
+    // an escrow, it cannot return one commuter's share. The pool-awareness of that rail is WP-F's open
+    // question and is stated as a limit rather than as a scratch file an operator cannot open.
+    body: 'The commission was already captured, so it is revenue and a void cannot undo it. Nothing was changed by this attempt. A settled commission goes back through the refund rail, not a void — and that rail unwinds a whole settlement rather than one seat, so it needs the money owner to decide. Open it with this pool\'s settlement reference; do not void and recreate.',
     action: { href: '/admin/finance/disputes', label: 'Open the refund rail' },
     retry: 'never',
   },
@@ -563,6 +568,18 @@ export const POOL_FAILURE_COPY: Record<PoolFailureKind, PoolFailureCopy> = {
     title: 'The trip finished; this pool settles with it, not with a void',
     body: 'The ride is over, so the settlement rail owns this pool: it captures the commission and returns any leftover hold when the sweep next runs. A void would pull back money the ride has already earned, so the service refused it and nothing was changed. Reload the pool; if it is still IN_TRIP after the next sweep tick, read its exceptions — a seat approved with no escrow row behind it has no automatic exit and needs the refund rail or the escrow rail, not this dialog.',
     action: { href: '/admin/transport/pools', label: 'Reload the pool list' },
+    retry: 'after-refresh',
+  },
+  // The void asked the ride whether it was over and the read failed. Distinct from `pool-in-trip`
+  // in the only way an operator cares about: `pool-in-trip` is patience (the ride is running and
+  // will settle), this one is not — waiting does not repair a broken read, and the console must not
+  // send someone to dispatch with "wait for the ride" when the truth is "we cannot see the ride".
+  // backend/internal/transport/admin_pooling.go writes it from two places now: the gate's empty-phase
+  // case, and VoidPool mapping a failed loadTripPhase onto the same constant.
+  'pool-trip-unreadable': {
+    title: 'The ride behind this pool could not be read',
+    body: 'This pool says commuters are on their way, and voiding a riding pool first has to prove the ride is over — so the service refused rather than guess, and nothing was voided. Retrying this dialog cannot help, because the read is the problem: open the trip on dispatch and read it there. If the trip turns out to be cancelled or a no-show, reload this pool and the void goes through.',
+    action: { href: '/admin/mobility/dispatch', label: 'Read the trip on dispatch' },
     retry: 'after-refresh',
   },
   'pool-state-unknown': {
@@ -606,10 +623,17 @@ export const POOL_FAILURE_COPY: Record<PoolFailureKind, PoolFailureCopy> = {
     body: 'The request never got an answer, so the effect is unknown rather than absent. Reload the pool before trying any mutation again; the void is keyed by an idempotency header, but nothing here promises the backend deduped it.',
     retry: 'after-refresh',
   },
+  // `retry: 'after-refresh'`, not 'yes'. A 500 on this rail does NOT prove nothing happened:
+  // VoidPool releases the holds inside one transaction and then re-reads the pool to build the
+  // response (admin_pooling.go, after poolTx returns), so a read that fails after the commit answers
+  // with a generic 500 while the void has already landed. A plain "try again" label is how a
+  // double release gets looked for in the wrong place; the Go side does not dedupe the
+  // Idempotency-Key (it records it), so the reload IS the check.
   unknown: {
     title: 'The request was refused',
-    body: 'The service answered with a failure this console has no specific wording for, so the raw answer is printed below rather than a guess. Nothing is assumed to have changed.',
-    retry: 'yes',
+    body: 'The service answered with a failure this console has no specific wording for, so the raw answer is printed below rather than a guess. Do not assume nothing happened and do not assume it did: reload this pool and read its state and hold trail before sending anything again.',
+    action: { href: '/admin/transport/pools', label: 'Reload the pool list' },
+    retry: 'after-refresh',
   },
 };
 

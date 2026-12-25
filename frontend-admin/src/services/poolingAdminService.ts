@@ -14,9 +14,12 @@
  * /api/admin-proxy → ADMIN_API_BASE_URL) so the admin key never reaches the browser.
  * `credentials: 'include'` carries the HttpOnly session cookie to the proxy; the proxy
  * forwards `Idempotency-Key` on its allowlist. Be precise about what that buys: Go records
- * the key in the pool's audit row (`admin_pooling.go:930`) and does not dedupe on it, so a
- * replay is refused by the state CAS with POOL_STATE_CONFLICT ("this pool was already
- * voided"), not by the key. A-5 asks Go to enforce the key it is being sent.
+ * the key in the pool's audit row (`admin_pooling.go`, the `poolAudit` write that closes VoidPool)
+ * and does not dedupe on it, so a replay is refused by the void gate reading the pool's own
+ * CANCELLED state — POOL_STATE_CONFLICT, "this pool was already voided" — and never by the key.
+ * The CAS underneath answers a lost race with a different sentence ("this pool is no longer in a
+ * state this action can close"), which is why the classifier must not read every 409 as a replay.
+ * A-5 asks Go to enforce the key it is being sent.
  *
  * AUTHZ IS THE BACKEND'S. `mobility.pooling.view` / `mobility.pooling.manage` are
  * enforced in Go (backend/internal/finance/../transport admin handlers, seeded by
@@ -74,11 +77,15 @@ export class PoolAdminError extends Error {
  *
  * Reading prose is a courtesy the backend has not agreed to, and it has already changed the
  * wording once: when the void learned to look at the trip behind an IN_TRIP pool, the sentence
- * `this pool is IN_TRIP and cannot be voided` went away and two phase-shaped ones took its
- * place. Both spellings are recognised below — an older build on another environment still
- * sends the first — and an unrecognised one degrades to `knownState`, then to
- * `pool-state-unknown`, which tells the operator the truth (the console could not classify it)
- * rather than guessing a terminal state. The permanent fix is a machine field on the error
+ * `this pool is IN_TRIP and cannot be voided` went away and three phase-shaped ones took its
+ * place — still on the road, the trip has finished, and the ride could not be read
+ * (`admin_pooling.go`: `poolVoidGate`, plus the loadTripPhase mapping in `VoidPool`). All four
+ * spellings are recognised below, because an older build on another environment still sends the
+ * first. An unrecognised message degrades to `knownState`, then to `pool-state-unknown`, which
+ * tells the operator the truth (the console could not classify it) rather than guessing a terminal
+ * state. `poolingAdminService.test.ts` copies each Go sentence verbatim and reads admin_pooling.go
+ * to prove the copies are still what the service writes, so a rewording fails a test instead of
+ * quietly downgrading an operator's advice. The permanent fix is a machine field on the error
  * payload, which is rank 24 of the 2026-12-25 audit and an open owner decision; this function is
  * the seam that wants it.
  */
@@ -112,11 +119,24 @@ const POOL_STATE_IN_MESSAGE = /this pool is\s+"?([A-Z][A-Z_]+)"?/;
 /** Phrases the void gate writes when the pool's state is not the whole answer. */
 const RIDE_STILL_LIVE = /on the road|not the way out/;
 const RIDE_AWAITING_SETTLEMENT = /settles with it|reconciliation sweep/;
+// The ride read failed. First among the phase tests, because this is the one refusal that says
+// nothing about the pool's state: every other branch here asserts something the read could not
+// establish, and the `knownState` fallback would then answer IN_TRIP — the console's "wait for
+// the ride" card, which is the one instruction that cannot resolve a broken read.
+const RIDE_UNREADABLE = /could not be read/;
+// Terminal states are keyed on the POOL, not on the words alone. A bare `includes('settled')` reads
+// "the pool has not settled yet" — a waiting case — as the terminal one, and `retry: 'never'` then
+// deletes the only button the operator has. `\bcancelled\b` fails from the other side: it fires on
+// prose about the RIDE being cancelled, which since 1d50966b6 is the case the void is supposed to
+// ACCEPT, so a cancelled ride must never infer a voided pool. Both tests require the subject.
+const POOL_IS_SETTLED = /\bpool(?: is| was| has)?(?: already)? settled\b/;
+const POOL_IS_CANCELLED = /already voided|\bpool(?: is| was)?(?: already)? cancelled\b|\bpool was already\b/;
 
 export function stateConflictKind(message: string, knownState?: string | null): PoolFailureKind {
   const m = (message ?? '').toLowerCase();
-  if (m.includes('already voided') || m.includes('was already') || /\bcancelled\b/.test(m)) return 'pool-cancelled';
-  if (m.includes('settled')) return 'pool-settled';
+  if (RIDE_UNREADABLE.test(m)) return 'pool-trip-unreadable';
+  if (POOL_IS_CANCELLED.test(m)) return 'pool-cancelled';
+  if (POOL_IS_SETTLED.test(m)) return 'pool-settled';
   // Two IN_TRIP refusals, because the gate asks a second question now. A ride under way is a stale
   // read to refresh; a finished trip whose pool never moved is the reconciler's, and telling the
   // operator to "wait for the ride" would be the one instruction that cannot resolve it.

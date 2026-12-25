@@ -16,16 +16,27 @@
  * every hold/release journal line and every settlement reference stays in the ledger.
  * An operator who thinks voiding erases the money trail will make the wrong call.
  *
- * THE 409 IS AN INSTRUCTION, NOT A FAILURE — AND IT IS THREE INSTRUCTIONS. The void answers
- * 409 / POOL_STATE_CONFLICT for three different states with three different messages
- * (backend/internal/transport/admin_pooling.go, `VoidPool`): SETTLED ("…goes back through the
- * refund rail…"), already-CANCELLED ("this pool was already voided"), and anything else the
- * ladder has left, in practice IN_TRIP ("this pool is IN_TRIP and cannot be voided"). One
- * banner for all three told operators their pool was settled when it was mid-ride. So the
- * copy comes from `poolFailureCopy` (src/services/poolingAdminService.ts over
+ * THE 409 IS AN INSTRUCTION, NOT A FAILURE — AND IT IS FIVE INSTRUCTIONS. One code
+ * (POOL_STATE_CONFLICT) carries five live sentences from `poolVoidGate` in
+ * backend/internal/transport/admin_pooling.go, plus a sixth from the trip read failing inside
+ * `VoidPool`, and each wants a different thing from the operator:
+ *   1. SETTLED — refund rail, not a void. Nothing further here.
+ *   2. already CANCELLED — this attempt is a replay; read who voided it and why.
+ *   3. IN_TRIP, ride live — patience; reload and follow the trip on dispatch.
+ *   4. IN_TRIP, trip completed — NOT patience: the settlement step has not landed, so read the
+ *      exceptions. Telling this operator to "wait for the ride" is the harm this split exists
+ *      to prevent, and rank 13 made the case reachable by writing IN_TRIP at handover.
+ *   5. an unknown pool state — the gate prints the token on purpose; report it.
+ *   6. the ride could not be read — a broken read is a bug report, not a pool to retry.
+ * (The retired `this pool is IN_TRIP and cannot be voided`, which a build on another
+ * environment still sends, classifies as 3.)
+ *
+ * One banner for the first three used to tell operators their pool was settled when it was
+ * mid-ride. So the copy comes from `poolFailureCopy` (src/services/poolingAdminService.ts over
  * POOL_FAILURE_COPY in src/types/poolingAdmin.ts), keyed on the code and the server's own
- * sentence, and only the two TERMINAL refusals remove the retry affordance. An IN_TRIP pool
- * can still change state, so the button stays and the sentence says to re-read it.
+ * sentence, and only the two TERMINAL refusals remove the retry affordance. Everything else —
+ * a live ride, a stuck settlement, an unreadable trip, a stale version, a 500 whose outcome is
+ * unknown — keeps the button and says what to re-read first.
  */
 import { useState } from 'react';
 import Link from 'next/link';
@@ -196,7 +207,15 @@ export function VoidPoolDialog({
           ) : null}
 
           {failure ? (
-            <div style={{ border: `1px solid ${colors.danger}`, borderRadius: '.5rem', padding: '.7rem .8rem', marginBottom: '.9rem', background: 'rgba(217,72,15,.06)' }}>
+            // role="alert": a refused void leaves the dialog open with focus where it was, so
+            // without a live region a screen-reader operator hears nothing at all and only learns
+            // the money did not move by hunting for the reason in the text below the fold. The rest
+            // of this console already treats that as the rule — app/admin/fx/_ui.tsx:66 spells out
+            // that role="alert" is what separates "the console said why" from "the console went
+            // quiet", and the open-mic and property-role screens follow it.
+            <div
+              role="alert"
+              style={{ border: `1px solid ${colors.danger}`, borderRadius: '.5rem', padding: '.7rem .8rem', marginBottom: '.9rem', background: 'rgba(217,72,15,.06)' }}>
               <div style={{ fontWeight: 700, fontSize: '.9rem', color: colors.danger, marginBottom: 3 }}>{failure.title}</div>
               <div style={{ fontSize: '.82rem', color: colors.text }}>
                 {failure.body}{' '}
