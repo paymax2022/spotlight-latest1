@@ -63,6 +63,10 @@ that clamp and were never re-derived, and the worst is 180 lines out —
 at `:2734`, where the function opens at `pooling_service.go:2914`. A few are deliberately historical,
 quoting a coordinate as it stood in the commit being discussed. Which of the 36 is which gets settled
 line by line in the commit immediately after this one, which fixes every one that names live code.
+It did, and the same rule then had to be applied a second time: pass seven rewrote 60 tokens across
+those 18 files, and pass eight went after the citations that name the *other* files this branch moved —
+which a filter keyed on one filename cannot see — including three runbook claims that were simply false.
+Both are measured in the gates section below rather than asserted here.
 
 Raw working notes for this audit lived in `/tmp/ride/audit/` and are temporary; this file is
 the record. `ids` below are the auditors' own labels.
@@ -177,7 +181,7 @@ reason its obvious fix is wrong. Half a row's remainder is a decision rather tha
 | 26 | N4 / N5 | admin | Cheaper operator wins than the projections above; an earlier draft said a stranded pool has "no owning surface", which the tree now contradicts | PARTLY — the surface exists on this branch: `frontend-admin/app/admin/transport/pools/page.tsx:58` (`exceptionOnly`), the detail route beside it, `VoidPoolDialog.tsx`, five operator queues (`handlers/admin_overview.go:306,311,320,360,365`) with client labels for all kinds (`src/types/poolingAdmin.ts:242,252`), and the two spec invariants are DDL-enforced (`20273000000000_transport_trip_pooling.sql:58` seats CK, `:105` one pool per trip). What remains unproven is whether a *deployed* console carries it, since staging runs `291f9798f` | previously cited `/tmp/ride/audit/1b…`, a report this doc declares temporary; re-verified in-repo on `7ac6eedd8` |
 | 27 | F-6 | env/ops | Staging has no QA pool with a free seat, so the join journey cannot be re-walked without seeding one | OPEN (ops) | `7-live-state` census |
 | 28 | (PIN codes) | contract | `PIN_MISMATCH` / `PIN_LOCKED` are on the wire but were outside the contract's 12-member `PoolErrorCode`; `INVALID_PIN` was a mobile-only fiction | FIXED `bdfca6f7e` (client) / FIXED in prose (contract) — rather than minting pool codes for a PIN refusal, `contracts/transport.openapi.yaml:367-368` now states that handover PIN refusals reuse the live `PIN_MISMATCH`/`PIN_LOCKED` shape, and the verify-pin operation declares them per status (`:3334`, `:3364-3367`: 409 / 422 / 429 / 423). Residual: `PoolingError` (`:373`) types `code` as `PoolErrorCode` with no content schema on those statuses, and the client test hardcodes the pair (`poolingWireCodes.test.ts:56-66`), so deleting the contract lines would not fail it | `backend/internal/transport/model.go:72`, `pin_attempts.go:29`; offline guards `poolingWireCodes.test.ts:56-82`, `pool_eligibility_test.go:463-469` |
-| 29 | (a kind no code emits) | backend | Two comments sent an on-call reader to a Needs-attention kind that does not exist: `POOL_SETTLED_WITH_RESERVATION (admin_pooling.go:165)` (on `settlePoolMirror`, `pool_settlement.go:475`) and the same name in a test comment (`pool_completion_live_db_test.go:200`). The register then emitted four kinds — `POOL_OPEN_PAST_JOIN_DEADLINE` (warn + critical), `HOLD_WITHOUT_CAPTURE`, `POOL_ARITHMETIC_MISMATCH`, `STRANDED_ESCROW` (`admin_pooling.go:183-231` at that time) — and `:165` is above the block that emits anything. A debugging path that starts by grepping for a phantom kind loses time at the worst moment. | FIXED `3ebc0b819` — both comments name `HOLD_WITHOUT_CAPTURE` with its predicate, and the register now emits **five** kinds across `:191-262`, the fifth being `POOL_TRIP_NOT_RIDDEN`. Two further phantom claims went the same way in the same commit: the file header and `markPoolCompensationFailed` said the admin exception predicate counts a `pool.compensation_failed` marker, which no disjunct does (see rank 30), and `admin_pooling.go:845-857` / `pooling_service.go:2452` were cited for text that sits at `admin_pooling.go:858-881` (`VoidPool`'s rollback note) and `pooling_service.go:2299-2303` (`previewOf`) — those locators are anchored by symbol now, because a line number in prose is a decay product | a repo-wide grep (excluding `node_modules`/`.git`) for the string returns only this file |
+| 29 | (a kind no code emits) | backend | Two comments sent an on-call reader to a Needs-attention kind that does not exist: `POOL_SETTLED_WITH_RESERVATION (admin_pooling.go:165)` (on `settlePoolMirror`, `pool_settlement.go:475`) and the same name in a test comment (`pool_completion_live_db_test.go:200`). The register then emitted four kinds — `POOL_OPEN_PAST_JOIN_DEADLINE` (warn + critical), `HOLD_WITHOUT_CAPTURE`, `POOL_ARITHMETIC_MISMATCH`, `STRANDED_ESCROW` (`admin_pooling.go:183-231` at that time) — and `:165` is above the block that emits anything. A debugging path that starts by grepping for a phantom kind loses time at the worst moment. | FIXED `3ebc0b819` — both comments name `HOLD_WITHOUT_CAPTURE` with its predicate, and the register now emits **five** kinds across `:191-262`, the fifth being `POOL_TRIP_NOT_RIDDEN`. Two further phantom claims went the same way in the same commit: the file header and `markPoolCompensationFailed` said the admin exception predicate counts a `pool.compensation_failed` marker, which no disjunct does (see rank 30), and `admin_pooling.go:845-857` / `pooling_service.go:2452` were cited for text that sits at `admin_pooling.go:875-881` (`VoidPool`'s rollback note) and `pooling_service.go:2299-2303` (`previewOf`) — those locators are anchored by symbol now, because a line number in prose is a decay product | a repo-wide grep (excluding `node_modules`/`.git`) for the string returns only this file |
 | 30 | (a marker nothing queries) | backend | The compensation trail promises a queue it never joined. When `undoPoolHold` cannot release a commission hold (`pooling_service.go:2882`) or the sweep's release fails (`pool_settlement.go:641`, `:651`, `:665`), `markPoolCompensationFailed` (`pooling_service.go:2914`) writes an ERROR log, a `trip_events` row and a `transport_audit_log` row under `entity_type='trip_pool'`, and both it and the file header said "the admin exception predicate counts these" / "so it surfaces in Operations → Needs attention". No disjunct of `poolExceptionSQL` reads `transport_audit_log` (a repo-wide grep for `compensation_failed` finds only the producer and the design spec). What *is* covered, site by site: the sweep's failed release (`pool_settlement.go:651`) leaves `reserved_kobo` set, because the zeroing UPDATE at `:661-663` is ordered after the release and guarded on the amount read, so `HOLD_WITHOUT_CAPTURE` names it once the pool is CANCELLED. `cancelPoolTx` moves the money inside its own transaction (`reconcilePoolReservation`, `pooling_service.go:3802`), so a failure rolls the zeroing back and no divergence is left. What is **not** covered is the `undoPoolHold` case (`pooling_service.go:2672`, `:3307`): the failed transaction reverts `reserved_kobo` to its pre-tx value while the ledger keeps the extra hold leg, and while the pool is still OPEN/CONFIRMED no disjunct compares those two numbers — the only way to it is an operator who already knows the pool id and opens its audit card. The design spec (`docs/superpowers/specs/2026-12-21-ride-sharing-pooling-design.md:592`) says the marker "becomes the Operations → Needs attention item", so this is a spec promise with no implementation behind it. Confirmed on `7ac6eedd8`: no disjunct of `poolExceptionSQL` (`admin_pooling.go:170-187`) reads `transport_audit_log` at all — it is five conditions over `q.state`, `reserved_kobo`, totals, `receipt_ref` and `trips.phase`. Worse, the marker itself is the unreliable half: `recordModeEvent` routes through `writeAudit` (`backend/internal/transport/service.go:686-699`), which binds the actor to `admin_id`, and that column is `UUID NOT NULL` (`20260623000000_transport_mobility.sql:237`) — so the one call that passes an empty actor, `pool_settlement.go:641` (an expired cash pool with no driver recorded), loses its audit row and keeps only the log line and the `trip_events` row, whose `actor_id` is nullable. | OPEN (code) — deliberately not answered here. A release *does* leave a clearing signal in the same table (`pool.commission_released`, `pool_commission_hold.go:291`; `pool.commission_captured`, `:243`), so a sixth kind is writable; what stops it from being a cleanup is cost and coverage. The honest predicate is ledger truth — a pool whose hold legs exceed its `reserved_kobo` — and `poolCommissionHeldKobo` (`pool_commission_hold.go:311-323`) computes it as one SUM over **three** idempotency-key prefixes — `hold:pool:<id>:%`, `release:pool:<id>:%`, `commission:pool:<id>:%` — against one global hold account, and refuses a non-UUID pool id first (`:312-314`), while `ledger_entries` carries plain btree text indexes (`20260613030000_ledger_entries.sql:30-39`), no `text_pattern_ops`. In a detail query that is tolerable; in the list FILTER, which runs per pool on a page the console polls, it is a cost nobody has agreed to. The marker-keyed alternative is cheap (`transport_audit_entity_idx`) but inherits the no-actor hole above | locators above |
 | 31 | (a closed pool keeps its seat count) | backend | `cancelPoolTx`'s guarded UPDATE sets state, close_reason, the three totals and `reserved_kobo`, and never touches `seats_taken` (`pooling_service.go:3757-3762`), so a CANCELLED pool reports the count it died with while every joiner row on it has just become VOIDED. Nothing money-facing depends on it — the CHECK only demands `1 ≤ seats_taken ≤ seats_total`, and the organiser's seat is what keeps the floor honest — but any client that renders "2 of 3 seats taken" on a dead pool contradicts the roster two lines below it. `pool_close_live_db_test.go:356-359` observes it and logs it rather than asserting it, so it is a recorded divergence and not a passing expectation. | OPEN (code, display) — and the fix is not "set it to zero": `trip_pools_seats_taken_ck` (`20273000000000_transport_trip_pooling.sql:59`) forbids 0, which is why the three sites that *do* decrement clamp instead (`pooling_service.go:3268`, `:3482`, `:3689` all use `GREATEST(1, seats_taken - n)`, with the reason written out at `:3478` and `:3684`). `cancelPoolTx` has no decrement to clamp, so the honest options are the same clamp in its UPDATE or projecting the count from live roster rows in the view | locators above |
 | 32 | (close vs the contract) | backend + contract | The two documents disagreed about what an early close does to seats that were already approved: the contract described `close` as ending the pool, the code had `close` run `cancelPoolTx` on **both** outcomes, so a commuter whose seat had been approved was silently voided by A tapping "stop new joins". | FIXED `32216f915` — close now branches on whether an approved joiner is aboard: `confirmPoolTx` honours the promised seats, `cancelPoolTx` is the nobody-aboard case, non-OPEN or a caller-supplied `LAST_SEAT` is `POOL_STATE_CONFLICT`, and only A may close. Pinned by `pool_close_live_db_test.go` (four cases, skips without a database) and reflected in the contract's close summary ("existing seats and holds are honoured") | `pooling_service.go:3535-3594`, `pool_close_live_db_test.go` |
@@ -277,6 +281,98 @@ run pooling` → **4 files / 53 pass**, unchanged rather than inherited since th
 checks moved. Every changed line in `mobile-app/` is inside a `//` or `{/* */}` comment or a JSDoc block,
 and the seven Go lines are all inside comments, which is what lets these numbers be compared to the ones
 they replace.
+
+An eighth pass followed the same logic into the files pass seven had not opened. Its scope was a
+filename — everything quoting `pooling_service.go` — and decay is not scoped by filename: every file
+this branch has commits in since 2026-12-21 can move a coordinate the prose quotes, and the four doc
+surfaces quote ten more of them (`transport/service.go`, `transport/dispatch.go`,
+`transport/admin_pooling.go`, `transport/model.go`, `finance/ledger/service.go`,
+`finance/settlement/service.go`, `internal/config/config.go`, the released migration, the contract,
+and `pin_tables_postgrest_lockdown_live_db_test.go`). Sweeping them (`/tmp/ride/pass9.py` under
+`python3 -I`, because it parses files no gate in the repo owns) counts **499 `file:line` tokens** on
+that surface, **345** of them into a file the pooling work moved, so 345 suspects and no offset that
+fits any of them. **108 tokens rewritten across 10 files** — 115 went in, and the difference is
+three runbook sections rewritten as prose rather than re-pointed, which is the only place the pass
+added a line. Six of the ten files are outside `docs/`: two Go comment lines, two JSDoc lines in
+`poolingAdminService.ts`, two `{/* */}` lines in `app/mobility/driver/pool/[id].tsx`, one test comment,
+four contract description strings. No executable line changed anywhere, which is again what lets the
+gate numbers below be compared to the ones they replace rather than having to be argued fresh.
+
+Two of the corrections are worth naming because a sweep cannot see either failure mode. The contract's
+`VerifyPinRequest.Pin` cite said `handler.go:322-327`; at HEAD the struct lives in
+`transport/model.go:343-346`, and the resolver in the sweep matched `handler.go:322-327` against
+`transport/hail/handler.go`, which is 79 lines long — a citation can be reported as the best available
+match while pointing past the end of the file it names, so the ranking heuristic has to be treated as a candidate list and
+never as an answer. And `transport/dispatch.go:152-154` was not wrong so much as uselessly narrow:
+the prose describes `DriverAccept` re-checking the cash fee, which is the whole `isCashPayment` block
+at `:158-179`, so the cite was widened rather than moved. Also moved: `service.go:509`→`:524` (`:509`
+is inside `settleTrip`'s doc comment; the escrow sweep is the `reference LIKE $1` select at `:524`),
+`stuckTripSelect` `service.go:699-708`→`:715-724` (`:699-708` is the comment *above* the const), the
+seat freeze two files still called `pool_driver_service.go:195-200`→`:214-226` (`:195-200` is the
+already-accepted early return), `admin_pooling.go:903`→`:930` for the `idempotency_key` the void
+records, migration `:74`/`:93-97`→`:78`/`:100-101` for `commission_locked_kobo` and
+`trip_pools_net_ck`, `pool_settlement.go`'s `(service.go:854)`→`:870`, and the ADR's re-run of design
+§D-3's branch census: `service.go` `:703,:947`→`:719,:988` and `pooling_service.go` `:1576`→`:1732`.
+Checked and left alone because they are exact: `config.go:1197` for the shadow default, and
+`settlement/service.go:355-356` for `Settle`'s own `SELECT … FOR UPDATE`, in all three files that
+quote it.
+
+That is the citation half, and it is the cheap half. Three things in the runbook were **false**, not
+stale, and they are why this pass was worth its lines:
+
+1. **§4.5 told an operator `seats_taken` counts approved participants.** It counts *reserved* rows —
+   `PENDING` plus `APPROVED` — which is what `3ebc0b819` made the contract say at
+   `contracts/transport.openapi.yaml:529`, what the admission CAS does by incrementing once per
+   reserved seat (`pooling_service.go:2562-2570`), and what `confirmPoolTx:3684-3686` states in the
+   code: a `PENDING` request is precisely what the number is holding. `trip_pools_seats_taken_ck`
+   (`migration:57-59`) is the reason the three release sites (`:3268`, `:3482`, `:3689`) all write
+   `GREATEST(1, seats_taken - n)`, and `cancelPoolTx` (`:3757-3762`) writes no `seats_taken` at all,
+   which is why the drift query now carries a `reserved_rows` column and a `HAVING p.state = 'OPEN'`
+   instead of inviting someone to "repair" a frozen CANCELLED pool. Read under the old text, an OPEN
+   pool looks like it has a seat the server will refuse to sell; read too low, two riders get one
+   seat.
+2. **§6's intro, §6 step 4 and §7 all said the pooling sweep dies with the flag** — "steps 3–5 depend
+   on the reconcile job that WP-D has not shipped, so until it exists **rollback does not release
+   outstanding holds**". The job shipped, and then `32216f915` moved its dial: `runPools`
+   (`transport/service.go:832-860`) runs `ExpireStalePools` then `ReconcileStrandedPoolSettlements`
+   inside the existing ride-reconciler goroutine (`:802-899`, beside `ReconcileParcelInsurance` at
+   `:822`), `SetPoolSweepCadence` (`pool_settlement.go:1003`) is called from
+   `ride_pooling_routes.go:76-79` **above** the `FEATURE_RIDE_POOLING_ENABLED` return at `:80-82`, and
+   `poolSweepEnabled()` (`pool_settlement.go:1015-1021`) consults the cadence and never the flag. A
+   rolled-back instance therefore keeps expiring and keeps draining; the nil-channel branch
+   (`service.go:865-878`) is for a process whose wiring never reached the call, and a database with no
+   pooling schema retires the tick at `:839-841` rather than logging 42P01 forever. The runbook now
+   says that, and the three paragraphs that argued the opposite are gone — a rollback section is read
+   by someone deciding whether to press the button, and it was telling them the exits close.
+3. **§8 item 4 claimed the console proxy forwards pooling paths without filtering them.**
+   `frontend-admin/app/api/admin-proxy/[...path]/route.ts` matches them (`:48`), refuses them with
+   503 `FEATURE_DISABLED` before the session check and before any key is attached (`:50-51`,
+   `:75-84`), then — and only then — builds the target from whatever path was spelled (`:102`) and
+   attaches `x-admin-api-key` (`:106`). The claim inverted the one part of the rail that is
+   deliberately a *server-side* copy of the Go gate.
+
+Gates re-run on this tree rather than inherited: `gofmt -l` on the touched Go files → empty, `go build
+./...` and `go vet ./internal/...` → clean, `go test ./internal/transport/... ./internal/handlers/...
+./internal/app/... -count=1` → ok, `-run 'Pool|Pin'` over `./internal/transport ./internal/handlers` →
+**42 top-level PASS / 42 SKIP / 0 FAIL, 12 subtest PASS / 37 SKIP / 0 FAIL**, widened to
+`./internal/transport/...` → 41/36 top-level and 23 subtest PASS — identical in shape to the seventh
+pass, as expected when no executable line moved. `mobile-app/reactnative`: `npm run test:mobility` →
+**212 / 212 pass / 0 fail**, `npm run typecheck` → clean. `frontend-web`: `npx vitest run pool` → **2
+files / 33 pass**, `npm run contract:check` → **46 contract files valid, 2377 documented operations**
+— unchanged, and that is the check that matters here, because four of the contract's *description
+scalars* were edited and two of them sit inside single-quoted YAML. `frontend-admin`: `npx vitest run
+pooling` → **4 files / 53 pass**, `npx tsc --noEmit` → clean.
+
+One lane number improved by being re-measured at the right path. `gates.sh` had been running
+`npx vitest run src/app/admin/transport/pools/`, which matches nothing in this package — the pooling
+screens live at `app/admin/transport/pools/`, not under `src/` — so the lane was reporting
+"No test files found, exiting with code 1" while the PR body described it as passing. Corrected, it
+gives `VoidPoolDialog.gate.test.ts` **8 passed**, and the run still exits 1 on a single unhandled
+error: a worker will not boot for `VoidPoolDialog.test.tsx`, which is `4bc9911be`'s jsdom finding
+again and was re-verified rather than assumed — the chain is still
+`frontend-admin/node_modules -> ../../admin-stale-tests/frontend-admin/node_modules`, realpath still
+`/Users/paymax/Documents/spotlight/main/.worktrees/trading-reconcile/frontend-admin/node_modules`,
+`undici` still 8.12.3 against `node` v22.14.0.
 
 - `go build ./...`, `go vet ./internal/transport/ ./internal/handlers/ ./internal/app/`,
   `go test ./internal/transport/ ./internal/handlers/ ./internal/app/` → all clean. `gofmt -l` on

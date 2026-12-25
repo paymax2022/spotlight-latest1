@@ -970,7 +970,7 @@ func (s *Service) ReconcileStrandedPoolSettlements(ctx context.Context, grace ti
 // thing to crash, restart and audit.
 //
 // Calling SetPoolSweepCadence IS the opt-in, and the reconciler reads it before
-// it starts (service.go:854), so wiring must speak up first.
+// it starts (service.go:870), so wiring must speak up first.
 //
 // The opt-in is deliberately NOT the feature flag. A deployment that rolls
 // pooling back sets FEATURE_RIDE_POOLING_ENABLED=false, and the pools that

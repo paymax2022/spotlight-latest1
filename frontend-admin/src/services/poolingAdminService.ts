@@ -14,7 +14,7 @@
  * /api/admin-proxy → ADMIN_API_BASE_URL) so the admin key never reaches the browser.
  * `credentials: 'include'` carries the HttpOnly session cookie to the proxy; the proxy
  * forwards `Idempotency-Key` on its allowlist. Be precise about what that buys: Go records
- * the key in the pool's audit row (`admin_pooling.go:903`) and does not dedupe on it, so a
+ * the key in the pool's audit row (`admin_pooling.go:930`) and does not dedupe on it, so a
  * replay is refused by the state CAS with POOL_STATE_CONFLICT ("this pool was already
  * voided"), not by the key. A-5 asks Go to enforce the key it is being sent.
  *
@@ -319,7 +319,7 @@ export function voidReasonError(reason: string): string | null {
  *   • body `reason`, 3-500 chars, required (void requestBody schema) — no silent default text.
  *   • header `Idempotency-Key` — derived from the operation identity (pool + the
  *     state_version the operator was looking at), so the audit row names the attempt this
- *     click belongs to. Go stores it (`admin_pooling.go:903`) and does not dedupe on it:
+ *     click belongs to. Go stores it (`admin_pooling.go:930`) and does not dedupe on it:
  *     the protection against a double void is the state CAS, not this header.
  *
  * A 409 is NOT one answer. The handler refuses a void on a SETTLED pool, on an

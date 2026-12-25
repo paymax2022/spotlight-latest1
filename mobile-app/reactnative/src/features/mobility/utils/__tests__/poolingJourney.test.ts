@@ -177,7 +177,7 @@ test('a request the server can only refuse is not offered as a button', () => {
 
 test('accepting sharing can be undone from the app', () => {
   const c = code(DRIVE);
-  // DriverDeclineSharing accepts OPEN **or CONFIRMED** (pool_driver_service.go:382-384) — it is the
+  // DriverDeclineSharing accepts OPEN **or CONFIRMED** (pool_driver_service.go:398-400) — it is the
   // supported reversal of an acceptance, and releasing the commission hold is how a rider who is
   // already aboard learns the shared ride is off. The screen only offered decline BEFORE consent,
   // so the one driver who most needed the button had none.

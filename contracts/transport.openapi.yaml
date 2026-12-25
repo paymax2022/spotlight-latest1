@@ -434,7 +434,7 @@ components:
         DERIVED, never stored — the admin list's settlement column. Every field is nullable and
         null renders as "—" in the console: **UNKNOWN is not zero**, which is why no field here
         carries a default. Reconciles `trip_pools.commission_locked_kobo` (migration
-        `20273000000000_transport_trip_pooling.sql:74`, whose table CHECK at `:93-97` ties
+        `20273000000000_transport_trip_pooling.sql:78`, whose table CHECK at `:100-101` ties
         `net_kobo = gross_kobo - commission_locked_kobo`) against the pool's `ledger_entries`.
         Added 2026-12-21 to close WP-F's "settlementSummary undefined" gap: the prose promised it,
         the schema did not declare it, so a generated client had nothing to bind.
@@ -3355,7 +3355,7 @@ paths:
               type: object
               required: [pin]
               properties:
-                pin: { type: string, description: 'Same field the solo verify-pin binds (`VerifyPinRequest.Pin`, `handler.go:322-327`); never returned by any read endpoint' }
+                pin: { type: string, description: 'Same field the solo verify-pin binds (`VerifyPinRequest.Pin`, `transport/model.go:343-346`); never returned by any read endpoint' }
       responses:
         '200': { description: '{ verified: true, participant }', content: { application/json: { schema: { type: object, properties: { verified: { type: boolean }, participant: { $ref: '#/components/schemas/PoolParticipant' } } } } } }
         '401': { description: Not authenticated }
@@ -3372,7 +3372,7 @@ paths:
       description: >
         Money mutation by design: accepting without reserving is what the brief forbids (§65).
         Re-checks eligibility defense-in-depth the way `DriverAccept` already re-checks the cash fee
-        (`dispatch.go:152-154`), then performs the conditional UPDATE + ledger hold in one tx.
+        (`transport/dispatch.go:158-179`), then performs the conditional UPDATE + ledger hold in one tx.
         Refusal leaves the solo trip intact (see decline-sharing).
 
         The join window: a pool whose `joinDeadlineAt` is still NULL gets one here, because consent
@@ -3407,7 +3407,7 @@ paths:
       tags: [mobility-driver]
       summary: Driver declines sharing — the solo trip and its original assignment stay intact
       description: >
-        Available while the pool is OPEN **or CONFIRMED** (`pool_driver_service.go:382-384`), which is
+        Available while the pool is OPEN **or CONFIRMED** (`pool_driver_service.go:398-400`), which is
         how a driver reverses an acceptance: declining after the last seat was admitted cancels the
         pool through the same exit edge close/withdraw/expire use, so everyone aboard is VOIDED,
         unanswered requests are DECLINED, invites EXPIRED and the commission hold released under one

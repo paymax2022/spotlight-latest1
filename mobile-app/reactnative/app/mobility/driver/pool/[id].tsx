@@ -331,7 +331,7 @@ export default function DriverPoolScreen() {
             ) : null}
           </View>
 
-          {/* DRV-12: accepting needs an OPEN pool (`pool_driver_service.go:182-184` answers
+          {/* DRV-12: accepting needs an OPEN pool (`pool_driver_service.go:193-195` answers
               409 otherwise), so the buttons appear only when they can work. */}
           {!pool.driverConsentedAt && pool.state === 'OPEN' ? (
             <View style={styles.actions}>
@@ -352,7 +352,7 @@ export default function DriverPoolScreen() {
           ) : null}
 
           {/* DRV-20: saying yes used to be the last decision this screen offered. Declining is not
-              only a pre-accept answer — `pool_driver_service.go:382-384` takes it while the pool is
+              only a pre-accept answer — `pool_driver_service.go:398-400` takes it while the pool is
               OPEN **or CONFIRMED** — so a driver who accepted and then found they could not carry
               passengers (or whose wallet could not fund the next hold) had no exit here at all and
               had to cancel the whole trip to stop sharing. This is the reversal, priced honestly:

@@ -227,7 +227,7 @@ func TestRidePoolingPublicInviteResolveIsMountedWithoutAuth(t *testing.T) {
 // With FEATURE_RIDE_POOLING_ENABLED off, every pooling path 404s, so nothing a rider, a
 // driver or an operator can call will close an OPEN pool or re-drive a stranded settlement.
 // The expiry and settlement sweeps are the only exit that still exists, which is what
-// admin_pooling.go:845-857 says the runbook relies on. The wiring used to publish the sweep
+// admin_pooling.go:875-881 says the runbook relies on. The wiring used to publish the sweep
 // cadence BELOW the flag check, so turning the feature off also stopped the sweeper, and the
 // money in every pool that already existed simply stayed there — no route, no sweep, no
 // visible failure.
