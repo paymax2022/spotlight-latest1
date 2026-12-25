@@ -22,14 +22,30 @@ import { useTrip, useDriverTrip } from '@/features/mobility/hooks/useMobility';
 import { useTripRealtime } from '@/features/mobility/hooks/useTripRealtime';
 import { driverSos } from '@/features/mobility/api/mobility.api';
 import { toMobilityError, formatNairaWhole } from '@/features/mobility/utils/mobilityFormatters';
+import { poolErrorMessage } from '@/features/mobility/api/pooling.api';
+import { usePool } from '@/features/mobility/hooks/usePooling';
+import { POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
 import type { TripPhase } from '@/features/mobility/types/mobility.types';
 
 // The driver-side trip advances locally as the driver taps each action.
 type DriverPhase = 'driver_assigned' | 'driver_arriving' | 'pin_verified' | 'in_progress' | 'completed';
 
 export default function DriverTripScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `poolId` is not on the driver request feed yet (needs backend), so the pool is read by
+  // trip id; a caller that does have the id passes it and the link uses it directly. Same
+  // shape as the rider trip screen's `?poolId=`.
+  const { id, poolId } = useLocalSearchParams<{ id: string; poolId?: string }>();
+  const poolIdFromParams = typeof poolId === 'string' && poolId ? poolId : null;
   const trip = useTrip(id);
+  // DRV-01: this is the driver's reachable screen (`driver/requests.tsx` pushes here), and
+  // `GET /mobility/rides/{tripId}/pooling` authorises the assigned driver
+  // (`pooling_service.go:1088 callerIsPoolDriver`), so the pool id the pooling screen needs —
+  // which nothing else on the driver side carries — comes from here. A solo trip answers
+  // `pooling: null`, the query is flag-gated inside `usePool`, and this card simply is not
+  // rendered for it.
+  const pool = usePool(id, { poll: true });
+  const shared = pool.data ?? null;
+  const tripPoolId = poolIdFromParams ?? shared?.id ?? null;
   const { arrive, verifyPin, start, complete } = useDriverTrip();
 
   const [phase, setPhase] = useState<DriverPhase>('driver_assigned');
@@ -139,13 +155,37 @@ export default function DriverTripScreen() {
           <Text style={styles.fareMeta}>{t.pricingMode === 'offer' ? 'Negotiated offer' : 'Instant fare'} · {t.paymentMethod}</Text>
         </View>
 
+        {POOLING_ENABLED && tripPoolId ? (
+          <View style={[styles.card, shadow1]}>
+            <Text style={styles.pinTitle}>
+              {shared?.driverConsentedAt ? 'Shared ride you accepted' : 'Shared ride offered on this trip'}
+            </Text>
+            {shared ? (
+              <Text style={styles.pinSub}>
+                {shared.seatsTaken} of {shared.seatsTotal} seats taken · {shared.maxSeatsOffered} still open ·{' '}
+                {shared.state.toLowerCase()}
+                {shared.originArea ? ` · from ${shared.originArea}` : ''}
+              </Text>
+            ) : (
+              <Text style={styles.pinSub}>Shared-ride details could not be read for this trip.</Text>
+            )}
+            <PrimaryButton label="Open the shared ride" onPress={() => router.push(`/mobility/driver/pool/${tripPoolId}`)} />
+          </View>
+        ) : POOLING_ENABLED && pool.isError ? (
+          // An unreadable pooling rail must not read as "this trip is solo".
+          <View style={[styles.card, shadow1]}>
+            <Text style={styles.pinSub}>{poolErrorMessage(pool.error)}</Text>
+            <PrimaryButton label="Retry shared-ride check" variant="ghost" onPress={() => pool.refetch()} loading={pool.isFetching} />
+          </View>
+        ) : null}
+
         {/* Verify PIN step */}
         {phase === 'driver_arriving' && (
           <View style={[styles.card, shadow1]}>
             <Text style={styles.pinTitle}>Verify rider's trip PIN</Text>
             <Text style={styles.pinSub}>Ask the rider for their 4-digit PIN before starting.</Text>
             <View style={styles.pinWrap}>
-              <TripPinInput value={pin} onChange={(v) => { setPin(v); setPinError(null); }} error={pinError ?? undefined} autoFocus />
+              <TripPinInput value={pin} onChange={(v) => { setPin(v); setPinError(null); }} error={pinError ?? undefined} autoFocus mode="verify" />
             </View>
           </View>
         )}

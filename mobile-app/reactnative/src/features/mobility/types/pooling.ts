@@ -70,6 +70,19 @@ export interface PoolError extends Error {
   status?: number;
   /** Sent with POOL_STALE_VERSION / POOL_FULL so the caller refetches. */
   currentVersion?: number;
+  /**
+   * 429 PIN_LOCKED only: seconds until the cooldown releases the field
+   * (`pin_attempts.go:66,116` puts `retry_after_s` in the body, and `model.go:96-105`
+   * merges `Details` into it, so it is on the wire — the client just never read it).
+   * `undefined` means the server did not say, which renders as "until the cooldown
+   * ends", never as a made-up countdown.
+   */
+  retryAfterS?: number;
+  /**
+   * 422 PIN_MISMATCH only: `attempts_before_cooldown` (`pin_attempts.go:116`).
+   * Counts attempts, never digits.
+   */
+  attemptsBeforeCooldown?: number;
 }
 
 // ─── Response shapes (camelCase, exactly as the backend serialises) ───────────
@@ -93,9 +106,16 @@ export interface PoolParticipant {
   decision?: 'approved' | 'declined' | null;
   decidedBy?: 'driver' | 'system' | 'rider' | null;
   decidedAt?: string | null;
-  pickupM: number;
-  dropoffM: number;
-  travelledM: number;
+  /**
+   * Metres along the route this commuter joins and leaves — the same numbers the detour
+   * check runs on (`pooling_service.go:337-340`), and the only honest source of stop
+   * order, because the manifest itself arrives in decision order (`participantOrder`,
+   * `:323`). Nullable like the server's `*int64` with `omitempty` (`:830-831`): a joiner
+   * whose stops were never projected reports nothing, and the UI must not invent a leg.
+   */
+  pickupM: number | null;
+  dropoffM: number | null;
+  travelledM: number | null;
   /** Approximate area name — the only location the server lets us show. */
   pickupArea: string;
   dropoffArea: string;
@@ -124,7 +144,8 @@ export interface PoolQuote {
   routeLengthM: number;
   grossKobo: Kobo;
   commissionBps: number;
-  commissionTier: string;
+  /** Rate card the fee was quoted from. `omitempty` on the server, so absent is legal. */
+  commissionTier?: string;
   commissionKobo: Kobo;
   reservedKobo: Kobo;
   netKobo: Kobo;
@@ -138,6 +159,9 @@ export interface PoolQuote {
    */
   soloReferenceKobo: Kobo;
   checksum: string;
+  /** Server-issued counts: how many seats these totals price, and how many they do not. */
+  contributing?: number;
+  excluded?: number;
   participants: PoolParticipant[];
 }
 
@@ -148,13 +172,23 @@ export interface Pool {
   closeReason?: PoolCloseReason | null;
   seatsTotal: number;
   seatsTaken: number;
-  capacityRaw: number;
+  /**
+   * The seat count the vehicle class was resolved to. Nullable because the server
+   * sends `*int` (`pooling_service.go:875`, `PoolView.CapacityRaw`) and it is null for
+   * a trip whose vehicle has no capacity row — staging's QA driver included. Typed
+   * non-null before, so `Number(pool.capacityRaw)` / any slider bound built on it
+   * produced `NaN` silently. `maxSeatsOffered` is the server-computed ceiling
+   * (`seatsTotal − seatsTaken`, `:904-912`) and is what the UI drives off.
+   */
+  capacityRaw: number | null;
   capacityIncludesDriver: boolean;
   maxSeatsOffered: number;
   bonusBps: number;
   joinDeadlineAt?: string | null;
   maxDetourM: number;
   maxDetourS: number;
+  /** Coarse pickup label ("Yaba") for the driver's member view; never a coordinate. */
+  originArea?: string;
   consentedAt?: string | null;
   driverConsentedAt?: string | null;
   confirmedAt?: string | null;
@@ -163,13 +197,38 @@ export interface Pool {
   quote?: PoolQuote;
 }
 
+/**
+ * Mirror of `transport.EligibilityReason` (`pool_eligibility.go:59-69`). A value the
+ * client has never seen must still render as prose, never as the raw token, so
+ * `poolEligibilityCopy` has an explicit unknown branch instead of a `Record` that
+ * TypeScript would happily let us index with a runtime surprise.
+ */
+export type PoolEligibilityReason =
+  | 'sufficient'
+  | 'insufficient_balance'
+  | 'unknown_balance'
+  | 'tier_gate'
+  | 'feature_off';
+
+/**
+ * `transport.EligibilityCheck` as serialised at `pool_eligibility.go:118-138`, and it is
+ * **optional** on every read: `pooling_service.go:2662-2666,2678-2680` returns a nil check
+ * when the caller is not the pool's driver or the gate never ran, and `pool_handler.go:457`
+ * serialises that as an absent `eligibility`. Absent is a third state, not "eligible"
+ * and not "broke" — see `poolEligibilityCopy`.
+ */
 export interface PoolEligibility {
   eligible: boolean;
-  reason?: 'sufficient' | 'insufficient_balance' | 'unknown_balance' | 'tier_gate' | 'feature_off' | null;
+  reason?: PoolEligibilityReason | null;
   requiredKobo: Kobo;
-  availableKobo?: Kobo;
+  /** `*int64` on the server: null when the balance could not be read. */
+  availableKobo?: Kobo | null;
   commissionKobo: Kobo;
   reservedKobo: Kobo;
+  /** False means accepting reserves nothing — "no hold needed", not "zero held". */
+  holdRequired?: boolean;
+  /** Rate-card tier the hold was quoted from (`json:"commissionTier,omitempty"`). */
+  commissionTier?: string;
   mode: 'enforce' | 'shadow';
 }
 
@@ -327,6 +386,8 @@ export interface PoolShareRow {
   isMe: boolean;
   /** Server's own label for the pickup, already approximated. */
   area: string;
+  /** Metres along the route — see `PoolParticipant.pickupM`; null means unprojected. */
+  pickupM?: number | null;
   dueKobo: Kobo;
   shareKobo: Kobo;
   bonusKobo: Kobo;

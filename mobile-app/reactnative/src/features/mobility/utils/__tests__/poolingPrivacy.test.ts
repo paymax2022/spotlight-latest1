@@ -183,3 +183,16 @@ test('a mapped quote never mutates the response object it was given', () => {
   mapQuote(raw as never);
   assert.equal(JSON.stringify(raw), before, 'the cached response is untouched');
 });
+
+test('DRV-09: a roster row shows a first name and an initial, never the commuter’s full name', () => {
+  const base = quoteFor(golden.quotes[1]);
+  const named = (displayName: string) =>
+    toPoolShareRows({ ...base, participants: base.participants.map((p) => ({ ...p, displayName })) } as never);
+
+  assert.equal(named('Chinedu Okafor')[0]?.name, 'Chinedu O.', 'the surname is not printed to the driver');
+  assert.equal(named('Amaka')[0]?.name, 'Amaka', 'a single name survives');
+  assert.equal(named('   ')[0]?.name, 'Passenger', 'an absent name gets the role word, not an empty row');
+  for (const row of named('Chinedu Okechukwu Okafor')) {
+    assert.ok(!row.name.includes('Okechukwu') && !row.name.includes('Okafor'), `row shows ${row.name}`);
+  }
+});

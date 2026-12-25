@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allCases, quoteFor } from './poolingGolden.ts';
-import { toPoolShareRows, toMoneySummary } from '../poolingWire.ts';
+import { toPoolShareRows, toMoneySummary, poolStopOrder, poolStopLabel } from '../poolingWire.ts';
 
 const cases = allCases();
 
@@ -88,4 +88,25 @@ test('no participant row is dropped or reordered by the mapper', () => {
 test('an absent quote renders no rows and no totals rather than zeros', () => {
   assert.deepEqual(toPoolShareRows(null), []);
   assert.equal(toMoneySummary(null), null);
+});
+
+// DRV-07: the manifest arrives in decision order (`participantOrder`, pooling_service.go:323),
+// so the stop sequence may only come from the server's own route positions.
+test('the handover sequence follows the server’s route positions and refuses to guess', () => {
+  const q = quoteFor(cases[3].c);
+  const rows = toPoolShareRows(q);
+  assert.ok(rows.length >= 2, 'the fixture has more than one seat to order');
+  // Reversed positions ⇒ reversed stops: proof it is not the array index.
+  const positioned = rows.map((r, i) => ({ ...r, pickupM: (rows.length - i) * 1000 }));
+  const order = poolStopOrder(positioned);
+  assert.ok(order, 'a fully projected manifest has a sequence');
+  assert.equal(order.size, positioned.length);
+  assert.equal(order.get(positioned[0].id)?.index, positioned.length - 1);
+  assert.equal(order.get(positioned[positioned.length - 1].id)?.index, 0);
+  assert.equal(poolStopLabel(order.get(positioned[0].id)), `Stop ${positioned.length} of ${positioned.length}`);
+
+  const hole = positioned.map((r, i) => (i === 1 ? { ...r, pickupM: null } : r));
+  assert.equal(poolStopOrder(hole), null, 'one unprojected stop and nothing is claimed about order');
+  assert.equal(poolStopOrder([]), null);
+  assert.equal(poolStopLabel(undefined), null);
 });

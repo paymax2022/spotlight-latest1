@@ -209,3 +209,62 @@ function caught(fn: () => unknown): unknown {
   }
   return new Error('expected a refusal, got a success');
 }
+
+// ─── The driver's journey: reachable, and honest about what it is verifying ─────
+//
+// These read the shipped screens as text because nothing in this repo renders RN
+// components offline. They are the guard for the class of regression the driver audit
+// found: a screen whose whole purpose (a pool id, a handover, a countdown) is silently
+// dropped by the next edit.
+
+const readApp = (...parts: string[]) => readFileSync(join(appRoot, 'app', 'mobility', ...parts), 'utf8');
+
+test('DRV-01: the driver pool screen has an inbound route from a screen the driver opens', () => {
+  const trip = readApp('driver', 'trip', '[id].tsx');
+  assert.match(trip, /usePool\(/, 'the driver reads the trip pool through the rail that authorises them');
+  assert.match(trip, /router\.push\(`\/mobility\/driver\/pool\/\$\{/, 'and that is how the pool id reaches the screen that needs it');
+  assert.match(trip, /POOLING_ENABLED/, 'the card cannot appear while the feature is off');
+  const layout = readApp('_layout.tsx');
+  assert.match(layout, /driver\/pool\/\[id\]/, 'the route is registered');
+});
+
+test('DRV-06/12/15: the queue is a queue, the buttons only appear where they work, and the clock runs', () => {
+  const src = readApp('driver', 'pool', '[id].tsx');
+  assert.match(src, /requests\.filter\(\(r\) => r\.state === 'PENDING'\)/, 'only unanswered requests get Approve/Decline');
+  assert.match(src, /Already answered/, 'the rest are listed apart, not hidden');
+  assert.match(src, /!pool\.driverConsentedAt && pool\.state === 'OPEN'/, 'accept needs an OPEN pool or the server answers 409');
+  assert.match(src, /CLOSE_LABEL/, 'a closed pool says why');
+  assert.match(src, /poolClockLabel\(joinLeft\)/, 'the join window counts down');
+  assert.match(src, /The join window opens when you accept/, 'and a null deadline is explained, not dropped');
+});
+
+test('DRV-07/13/14/19: the handover names its commuter, clears a wrong try, confirms a good one, and never reveals', () => {
+  const src = readApp('driver', 'pool', '[id].tsx');
+  assert.match(src, /Handover PIN\{pinRow \? ` — \$\{pinRow\.name\}` : ''\}/, 'whose seat is being verified');
+  assert.match(src, /poolStopOrder\(/, 'stop order comes from the server route positions');
+  assert.match(src, /if \(err\.code === 'PIN_MISMATCH'\) setPin\(''\)/, 'a refused PIN is cleared, not left filled in');
+  assert.match(src, /Handed over ✓/, 'a successful one confirms on the row');
+  assert.match(src, /receipt \$\{ref\}/, 'with the receipt the server returned');
+  assert.match(src, /<TripPinInput value=\{pin\} onChange=\{setPin\} mode="verify"/, 'the field is a verify field');
+  assert.match(src, /Choose another passenger/, 'recovery from a lock is a visible step, not a secret re-tap');
+
+  const input = readFileSync(
+    join(appRoot, 'src', 'features', 'mobility', 'components', 'TripPinInput.tsx'),
+    'utf8',
+  );
+  assert.match(input, /const canReveal = mode === 'setup'/, 'the reveal toggle exists only for setup fields');
+  assert.match(input, /canReveal \? \(/, 'and is not rendered at all in verify mode');
+  assert.match(input, /autoComplete="off"/, 'a typed handover PIN is not offered to a password manager');
+  // A driver handover on either rail must use verify mode.
+  assert.match(readApp('driver', 'trip', '[id].tsx'), /<TripPinInput[^/]*mode="verify"/);
+  assert.match(readApp('parcel', 'courier', '[id].tsx'), /mode="verify"/);
+});
+
+test('DRV-03/10/11: the money gate is stated in prose and the solo comparison is on screen', () => {
+  const src = readApp('driver', 'pool', '[id].tsx');
+  assert.match(src, /poolEligibilityCopy\(detail\.data\?\.eligibility, formatNaira\)/, 'absent eligibility still renders');
+  assert.match(src, /Retry the wallet check/, 'a failed read offers the retry it needs');
+  assert.match(src, /<TopUpWalletButton label="Top up wallet" \/>/, 'and a real shortfall offers the top-up');
+  assert.match(src, /soloReferenceKobo=\{pool\.quote\?\.soloReferenceKobo/, 'the driver sees the solo figure beside the pool net');
+  assert.ok(!/formatNaira\([^)\n]*[+*/%]/.test(src), 'the comparison is printed, never subtracted');
+});

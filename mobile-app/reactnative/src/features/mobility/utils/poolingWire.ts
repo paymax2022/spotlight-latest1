@@ -9,9 +9,11 @@
 // ever stops being true.
 
 import type {
+  Kobo,
   NearbyPool,
   Pool,
   PoolDisclosure,
+  PoolEligibility,
   PoolError,
   PoolErrorCode,
   PoolMoneySummary,
@@ -63,7 +65,13 @@ export function toPoolError(err: unknown): PoolError {
   const e = err as {
     response?: {
       status?: number;
-      data?: { error?: string; code?: PoolErrorCode; currentVersion?: number };
+      data?: {
+        error?: string;
+        code?: PoolErrorCode;
+        currentVersion?: number;
+        retry_after_s?: number;
+        attempts_before_cooldown?: number;
+      };
     };
     message?: string;
     code?: PoolErrorCode;
@@ -76,10 +84,53 @@ export function toPoolError(err: unknown): PoolError {
   const out = new Error(
     wire && wire.trim() ? wire : 'Something went wrong with this shared ride.',
   ) as PoolError;
-  out.code = isPoolErrorCode(e?.response?.data?.code) ? e.response!.data!.code : e?.code;
+  const data = e?.response?.data;
+  out.code = isPoolErrorCode(data?.code) ? data!.code : e?.code;
   out.status = e?.response?.status ?? e?.status;
-  out.currentVersion = e?.response?.data?.currentVersion ?? e?.currentVersion;
+  out.currentVersion = data?.currentVersion ?? e?.currentVersion;
+  // DRV-08: the handover rails deliberately share these two numbers and the handler merges
+  // `CodedError.Details` into the body verbatim (`transport/model.go:96-105`), so they are
+  // already on the wire in snake_case — `retry_after_s` on 429/423
+  // (`pin_attempts.go:66,112`) and `attempts_before_cooldown` on 422 (`:116`). Reading them
+  // is the whole fix; a missing value stays `undefined` and renders as "until the cooldown
+  // ends" rather than as an invented countdown.
+  out.retryAfterS = finiteNumber(data?.retry_after_s);
+  out.attemptsBeforeCooldown = finiteNumber(data?.attempts_before_cooldown);
   return out;
+}
+
+/** A number the UI may print: finite and non-negative, else nothing. */
+function finiteNumber(v: unknown): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return undefined;
+  return Math.floor(v);
+}
+
+/**
+ * "Try again in 0:47" / "2 wrong tries left". Copy built from server numbers only:
+ * when the server did not say, the sentence says so instead of counting down from a guess.
+ */
+export function poolThrottleCopy(err: unknown): string | null {
+  const e = toPoolError(err);
+  if (e.code === 'PIN_LOCKED') {
+    // 423 is a support lock, not a countdown: a number there would promise a release that
+    // only an operator can give. The screen says who to contact instead.
+    if (e.status === 423) return null;
+    return typeof e.retryAfterS === 'number'
+      ? `Wrong attempts are being counted down — you can try again in ${poolClockLabel(e.retryAfterS)}.`
+      : 'Wrong attempts are being counted down — you can try again when the cooldown ends.';
+  }
+  if (e.code === 'PIN_MISMATCH') {
+    return typeof e.attemptsBeforeCooldown === 'number'
+      ? `${e.attemptsBeforeCooldown} more wrong ${e.attemptsBeforeCooldown === 1 ? 'try' : 'tries'} before the PIN is locked for a while.`
+      : null;
+  }
+  return null;
+}
+
+/** Seconds → `m:ss`, clamped at zero. Used for the PIN cooldown, never for money. */
+export function poolClockLabel(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 /**
@@ -219,13 +270,16 @@ export function toPoolShareRows(quote?: PoolQuote | null, meId?: string): PoolSh
   if (!quote) return [];
   return mapQuote(quote).participants.map((p) => ({
     id: p.id,
-    name: p.displayName,
+    // DRV-09: the payload carries a full name; the row does not.
+    name: poolParticipantName(p.displayName),
     initials: p.initials,
     role: p.role,
     state: p.state,
     isMe: Boolean(meId) && p.id === meId,
     // Only the approximation exists on a row; there is no address field to leak.
     area: p.pickupArea,
+    // Route position, kept for the handover sequence (`poolStopOrder`).
+    pickupM: p.pickupM ?? null,
     dueKobo: p.dueKobo,
     shareKobo: p.shareKobo,
     bonusKobo: p.bonusKobo,
@@ -290,4 +344,164 @@ export function toMoneySummary(quote?: PoolQuote | null): PoolMoneySummary | nul
 /** A pool is only joinable while OPEN and while the server still offers seats. */
 export function isPoolJoinable(pool?: Pool | null): boolean {
   return Boolean(pool && pool.state === 'OPEN' && pool.maxSeatsOffered > 0);
+}
+
+// ─── Honest labels: an unreadable server figure never renders as zero ──────────
+//
+// `poolingWire.ts` deliberately imports nothing at runtime: `npm run test:mobility` runs
+// these files under `node --experimental-strip-types --test` with no extension resolver
+// (see `src/features/mobility/api/pooling.api.ts:69`), so money formatting arrives as a
+// parameter and the screens pass the app's own `formatNaira`. Duplicating a kobo→naira
+// conversion here would be the one way to get the 100× wrong.
+
+/** Whatever the app uses to print kobo (`formatNaira` / `formatNairaWhole`). */
+export type PoolMoneyFormatter = (kobo: Kobo) => string;
+
+/**
+ * DRV-05's display half. `formatNaira(undefined)` and `formatNaira(null)` both render
+ * `₦NaN`, and a nil `*int64` (`availableKobo` when the balance could not be read) is a
+ * normal payload, not an error. "unknown" is the only honest rendering: printing `₦0.00`
+ * would tell a driver nothing is held when the server simply did not say.
+ */
+export function poolMoneyLabel(kobo: Kobo | null | undefined, naira: PoolMoneyFormatter): string {
+  return typeof kobo === 'number' && Number.isFinite(kobo) ? naira(kobo) : 'unknown';
+}
+
+/**
+ * DRV-09 (privacy rule: first name / initials only). The driver and roster projections carry
+ * a legal full name — the server selects `COALESCE(NULLIF(up.full_name,''), up.display_name)`
+ * (`pooling_service.go:308-311`) — so the row a component renders is clamped here, at the one
+ * place every roster passes through. Same rule as `mobilityFormatters.maskName` ("Chinedu
+ * O."), reimplemented rather than imported because of the runtime-import note above; an
+ * absent name renders as the role word, never as an invented one.
+ */
+export function poolParticipantName(raw?: string | null): string {
+  const parts = (raw ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'Passenger';
+  if (parts.length === 1) return parts[0]!;
+  return `${parts[0]} ${parts[parts.length - 1]![0]}.`;
+}
+
+/**
+ * DRV-07: the handover sequence. The manifest is NOT in route order — `poolParticipants`
+ * sorts by `participantOrder` (`pooling_service.go:323`: undecided first, then decided_at,
+ * joined_at, id), so a row's index proves nothing about the order you visit them. What does
+ * is each row's own `pickupM`, the metres along the route the detour check was computed from
+ * (`:337-340`). When every row in the list reports one, the sequence is the server's; when
+ * any row is missing it, this returns null and the screen says nothing about stops rather
+ * than guessing an order the backend never promised.
+ */
+export function poolStopOrder(
+  rows: readonly Pick<PoolShareRow, 'id' | 'pickupM'>[],
+): Map<string, { index: number; total: number }> | null {
+  if (rows.length === 0) return null;
+  const known = rows.filter((r) => typeof r.pickupM === 'number' && Number.isFinite(r.pickupM));
+  if (known.length !== rows.length) return null;
+  const ordered = [...known].sort((a, b) => (a.pickupM as number) - (b.pickupM as number));
+  return new Map(ordered.map((r, i) => [r.id, { index: i, total: ordered.length }]));
+}
+
+/**
+ * "Stop 2 of 4", or null for an unknown position. The panel says *which passenger* even
+ * when the sequence is unknown — that half of DRV-07 needs no server field.
+ */
+export function poolStopLabel(order: { index: number; total: number } | undefined): string | null {
+  if (!order) return null;
+  return `Stop ${order.index + 1} of ${order.total}`;
+}
+
+/** What the money gate on the driver screen says, and what it offers beside it. */
+export interface PoolEligibilityCopy {
+  tone: 'ok' | 'warn' | 'error';
+  head: string;
+  detail: string;
+  /** True only when topping up is what the server's own reason points at. */
+  needsTopUp: boolean;
+}
+
+/**
+ * DRV-10 / DRV-11 / DRV-18. `eligibility` has three states and the driver must be able to
+ * tell them apart: absent (the gate was never evaluated — `pooling_service.go:2662-2666`,
+ * serialised away at `pool_handler.go:457`), readable and blocking, readable and clear.
+ * The raw enum never reaches the screen; an unlisted reason gets prose and the server's
+ * numbers, not the token.
+ */
+export function poolEligibilityCopy(
+  el: PoolEligibility | null | undefined,
+  naira: PoolMoneyFormatter,
+): PoolEligibilityCopy {
+  if (!el) {
+    return {
+      tone: 'error',
+      head: 'Wallet check unavailable',
+      detail:
+        'We could not ask the wallet whether you can cover this shared ride, so nothing has been held yet. Retry the check — accepting may still be refused until it answers.',
+      needsTopUp: false,
+    };
+  }
+  const shadow = el.mode === 'shadow' ? ' This check is not enforced yet.' : '';
+  const money = (v: Kobo | null | undefined) => poolMoneyLabel(v, naira);
+  const required = money(el.requiredKobo);
+  if (el.eligible) {
+    if (el.holdRequired === false) {
+      return {
+        tone: 'ok',
+        head: 'No hold needed',
+        detail: `Accepting this shared ride reserves nothing from your wallet.${shadow}`,
+        needsTopUp: false,
+      };
+    }
+    return {
+      tone: 'ok',
+      head: `Wallet covers the ${required} hold`,
+      detail: `The ${money(el.commissionKobo)} platform fee is reserved from your wallet when you accept.${shadow}`,
+      needsTopUp: false,
+    };
+  }
+  switch (el.reason) {
+    case 'insufficient_balance': {
+      const known = typeof el.availableKobo === 'number' && Number.isFinite(el.availableKobo);
+      return {
+        tone: 'warn',
+        head: `Top up to accept — you need ${required}`,
+        detail: known
+          ? `Your balance reads ${money(el.availableKobo)}. Nothing is charged unless you accept, and a declined share releases the hold.${shadow}`
+          : `We could not read the balance to compare, only that it is short of ${required}. Nothing is charged unless you accept.${shadow}`,
+        needsTopUp: true,
+      };
+    }
+    case 'unknown_balance':
+      return {
+        tone: 'error',
+        head: 'Balance unreadable',
+        detail: `The hold for this shared ride is ${required}, but we could not read your balance to check it. Retry the check — a top-up would not tell us anything.`,
+        needsTopUp: false,
+      };
+    case 'tier_gate':
+      return {
+        tone: 'error',
+        head: 'Your shared-ride rate is not set',
+        detail: el.commissionTier
+          ? `The platform could not quote its commission for tier “${el.commissionTier}”, so there is no hold figure to meet. Support has to set your rate card — topping up will not help.`
+          : 'The platform could not quote its commission for your tier, so there is no hold figure to meet. Support has to set your rate card — topping up will not help.',
+        needsTopUp: false,
+      };
+    case 'feature_off':
+      return {
+        tone: 'warn',
+        head: 'Shared-ride payments are off here',
+        detail: 'This environment has the pooling payment channel disabled, so the money gate cannot be answered.',
+        needsTopUp: false,
+      };
+    case 'sufficient':
+    default:
+      // `eligible:false` with a reason the client has never seen, or with none at all:
+      // prose plus the server's own numbers, never the enum and never an invented cause.
+      return {
+        tone: 'warn',
+        head: 'Not eligible for this shared ride yet',
+        detail: `The wallet check says no. It asks for ${required} and reports ${money(el.availableKobo)} available.${shadow || ' No reason was given.'}`,
+        needsTopUp: false,
+      };
+  }
 }
