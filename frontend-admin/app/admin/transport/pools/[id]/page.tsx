@@ -26,7 +26,7 @@ import type {
 } from '@/types/poolingAdmin';
 import {
   AUDIT_FEED_WINDOW, POOL_PERMS, POOL_VOID_AUDIT_ACTION, auditFeedCapped, exceptionLabel,
-  exceptionSeverity, poolAuditRows,
+  exceptionSeverity, exceptionWhy, poolAuditRows,
 } from '@/types/poolingAdmin';
 import { checkPoolBalances, splitParticipants } from '@/lib/poolMath';
 import {
@@ -284,6 +284,9 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
             <div key={`${ex.kind}-${i}`} style={{ marginBottom: 6 }}>
               <Badge status={exceptionSeverity(ex) === 'critical' ? 'critical' : 'pending'} label={exceptionLabel(ex.kind)} />
               {ex.detail ? <span style={{ fontSize: '.8rem', color: colors.muted, marginLeft: 6 }}>{ex.detail}</span> : null}
+              {exceptionWhy(ex.kind) ? (
+                <div style={{ fontSize: '.78rem', color: colors.muted, marginTop: 3, maxWidth: '62ch' }}>{exceptionWhy(ex.kind)}</div>
+              ) : null}
               {ex.amountKobo != null ? <span style={{ fontSize: '.78rem', color: colors.muted, marginLeft: 6 }}><Money kobo={ex.amountKobo} /></span> : null}
             </div>
           ))}

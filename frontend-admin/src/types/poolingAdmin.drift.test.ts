@@ -21,7 +21,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { POOL_EXCEPTION_KINDS, POOL_EXCEPTION_ROWS } from './poolingAdmin';
+import {
+  POOL_EXCEPTION_KINDS,
+  POOL_EXCEPTION_ROWS,
+  exceptionWhy
+} from './poolingAdmin';
 
 const CONTRACT = readFileSync(fileURLToPath(new URL('../../../contracts/transport.openapi.yaml', import.meta.url)), 'utf8');
 const REGISTRY = readFileSync(fileURLToPath(new URL('../../../backend/internal/handlers/admin_overview.go', import.meta.url)), 'utf8');
@@ -148,6 +152,17 @@ describe('poolingAdmin names the same things the server names', () => {
     // badge that invents urgency it has not been told will train operators to ignore the
     // critical ones. The discriminating fact (approved seats) is on the same screen.
     expect(POOL_EXCEPTION_ROWS.POOL_OPEN_PAST_JOIN_DEADLINE.severity).toBe('warn');
+    // The two kinds that exist because the server *refuses* to move money have to tell the
+    // operator what does move it. These rows are the queue's only actionable sentence, and
+    // the screen now renders them under the badge, so a rewrite that drops the instruction
+    // is a UI regression, not a copy edit. Pinned on the word the void button uses.
+    for (const kind of ['POOL_TRIP_NOT_RIDDEN', 'POOL_JOINER_WITHOUT_ESCROW']) {
+      expect(POOL_EXCEPTION_ROWS[kind].why).toMatch(/[Vv]oid/);
+    }
+    // exceptionWhy() is what the detail page calls, and an unknown server kind must degrade
+    // to silence rather than to "undefined" printed beside a badge.
+    expect(exceptionWhy('SOMETHING_NEW')).toBe('');
+    expect(exceptionWhy('STRANDED_ESCROW').length).toBeGreaterThan(20);
   });
 
   it('carries no client-invented overview key, and names only real registry keys', () => {

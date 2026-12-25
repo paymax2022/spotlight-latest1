@@ -408,10 +408,12 @@ export const PARTICIPANT_STATES: ParticipantState[] = [
  * Copy + severity for each exception kind — the two fields the pool screens render, via
  * exceptionLabel() / exceptionSeverity() in app/admin/transport/pools.
  *
- * `why` travels with the row but is NOT rendered yet: it is the operator-facing
- * explanation of the condition, and a badge title is its natural home. That is a UI
- * follow-up, not a naming defect — unlike a registry key, `why` is prose this console
- * owns, so nothing upstream can rename it out from under it.
+ * `why` is the operator-facing explanation of the condition, and the pool detail renders
+ * it under each badge (`app/admin/transport/pools/[id]/page.tsx`), because a queue that
+ * names a fault without saying what to do next is a queue people learn to skip. Two of
+ * the six kinds exist *because* the server refuses to act — `POOL_TRIP_NOT_RIDDEN` and
+ * `POOL_JOINER_WITHOUT_ESCROW` — so their copy carries the only exit the console has
+ * (void), and `poolingAdmin.drift.test.ts` pins that sentence rather than trusting prose.
  *
  * There is deliberately no `overviewKey` here. This file used to carry four
  * (`mobility-pooling-stranded-escrow`, `-hold-without-capture`, `-open-past-deadline`,
@@ -459,6 +461,11 @@ export const POOL_EXCEPTION_ROWS: Record<string, { label: string; severity: 'cri
 
 export function exceptionLabel(kind: PoolExceptionKind): string {
   return POOL_EXCEPTION_ROWS[kind]?.label ?? String(kind).replace(/_/g, ' ');
+}
+
+/** The condition in an operator's words, or nothing when the server invented a kind. */
+export function exceptionWhy(kind: string): string {
+  return POOL_EXCEPTION_ROWS[kind]?.why ?? '';
 }
 
 export function exceptionSeverity(e: PoolException): 'critical' | 'warn' {
