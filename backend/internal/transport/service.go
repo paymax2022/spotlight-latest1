@@ -829,19 +829,34 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 	// then re-drive the money of the pools whose ride is over. The pool grace is
 	// its own tunable — a settlement that is 30 s late is normal, a seat that is
 	// 30 s past its window is already a rider standing in the road.
-	runPools := func(poolGrace time.Duration) {
+	runPools := func(poolGrace time.Duration) bool {
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
+		// Returns false only when the tick must stop: this database has no trip_pools
+		// schema, which is permanent for the life of the process and would otherwise log
+		// the same 42P01 every POOL_EXPIRY_SWEEP_INTERVAL_SECONDS forever.
 		if n, err := svc.ExpireStalePools(cctx, poolGrace); err != nil {
+			if poolSchemaMissing(err) {
+				log.Printf("[transport] pool sweeps retired: this database has no pooling schema (%v)", err)
+				return false
+			}
 			log.Printf("[transport] pool-expiry sweep error: %v", err)
 		} else if n > 0 {
 			log.Printf("[transport] pool-expiry sweep: expired=%d", n)
 		}
 		if n, err := svc.ReconcileStrandedPoolSettlements(cctx, poolGrace); err != nil {
+			if poolSchemaMissing(err) {
+				// The expiry query is the one that normally answers 42P01 first; this is
+				// the same fact reached from the other side, e.g. a database whose pooling
+				// tables were dropped after the migration that created trip_pools.
+				log.Printf("[transport] pool sweeps retired: this database has no pooling schema (%v)", err)
+				return false
+			}
 			log.Printf("[transport] pool-settlement sweep error: %v", err)
 		} else if n > 0 {
 			log.Printf("[transport] pool-settlement sweep: settled=%d", n)
 		}
+		return true
 	}
 	go func() {
 		run()
@@ -851,11 +866,15 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 		// without pooling keeps the ride ticks and drops the pool ticks. Wiring must
 		// therefore call SetPoolSweepCadence BEFORE starting this reconciler.
 		var pc <-chan time.Time
+		var pt *time.Ticker
 		if poolInterval, poolGrace, ok := poolSweepEnabled(); ok {
-			pt := time.NewTicker(poolInterval)
+			pt = time.NewTicker(poolInterval)
 			defer pt.Stop()
 			pc = pt.C
-			runPools(poolGrace)
+			if !runPools(poolGrace) {
+				pt.Stop()
+				pc = nil
+			}
 		}
 		for {
 			select {
@@ -865,7 +884,13 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 				run()
 			case <-pc:
 				if _, poolGrace, ok := poolSweepEnabled(); ok {
-					runPools(poolGrace)
+					if !runPools(poolGrace) {
+						// Retire this tick's pool branch, not the reconciler: the ride and
+						// parcel ticks above keep running unchanged, and the one log line in
+						// runPools is the whole story.
+						pt.Stop()
+						pc = nil
+					}
 				}
 			}
 		}

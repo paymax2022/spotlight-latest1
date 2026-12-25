@@ -17,12 +17,15 @@ package transport
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"spotlight/backend/internal/transport/pooling"
 )
@@ -627,5 +630,86 @@ func TestPoolSweepCadenceIsAnExplicitOptIn(t *testing.T) {
 	// the join window it is meant to leave alone.
 	if interval, grace, _ := poolSweepEnabled(); interval <= 0 || grace <= 0 {
 		t.Errorf("non-positive cadence reached the ticker: %v/%v", interval, grace)
+	}
+}
+
+// ─── the answer that stops the tick ─────────────────────────────────────────
+
+// A database that never got the pooling migration answers 42P01 to every pooling query. The
+// reconciler closes its pool branch on exactly that, once, instead of logging it every
+// POOL_EXPIRY_SWEEP_INTERVAL_SECONDS — which is what the feature flag used to stand in for,
+// and standing in for it that way also stopped a rolled-back instance from draining the pools
+// it left behind (pool_settlement.go, internal/app/ride_pooling_routes.go).
+//
+// Nothing else may look like that answer. A deadlock, a lost connection or a 42703 from a
+// half-applied schema are all pools whose money is still stuck, and the tick has to keep
+// saying so: a sweep that quietly stopped is the stranded-escrow bug with extra steps.
+func TestPoolSchemaMissingIsOnlyUndefinedTable(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"undefined table", &pgconn.PgError{Code: "42P01", Message: `relation "trip_pools" does not exist`}, true},
+		// expireStalePools wraps with %w, so the reconciler sees this shape, not the bare one.
+		{"wrapped", fmt.Errorf("transport: pooling: list stale pools: %w", &pgconn.PgError{Code: "42P01"}), true},
+		{"undefined column (half-applied schema)", &pgconn.PgError{Code: "42703"}, false},
+		{"deadlock detected", &pgconn.PgError{Code: "40P01"}, false},
+		{"insufficient privilege", &pgconn.PgError{Code: "42501"}, false},
+		{"connection lost", errors.New("dial tcp 127.0.0.1:1: connect: connection refused"), false},
+		{"nil", nil, false},
+	} {
+		if got := poolSchemaMissing(tc.err); got != tc.want {
+			t.Errorf("%s: poolSchemaMissing = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestPoolTripIsDeadCoversEveryPhase pins the settlement guard's phase table to the FSM
+// rather than to a hand-copied list: every phase reachable in allowedTransitions is asked,
+// so a phase added later fails this test until someone decides whether a ride in it counts
+// as ridden. That matters more than usual here because trips.phase is a bare TEXT column
+// with no CHECK constraint (migration 20260623000000_transport_mobility.sql:28) — the
+// database would never notice a new value, and the sweep would silently start (or stop)
+// collecting money for it.
+//
+// Exactly two phases refuse. 'cancelled' and 'no_show' are rides that ended without taking
+// place, and CancelRide leaves trip_pools alone, so the pool sits CONFIRMED with a live
+// hold behind a journey nobody made; driving settlement there would capture the driver's
+// commission as revenue for it and release each commuter's escrow to that driver. Every
+// other phase — including 'safety_hold', a ride under investigation rather than a called-
+// off one — keeps the normal rails, because refusing there would strand real money in a
+// pool nobody can settle.
+func TestPoolTripIsDeadCoversEveryPhase(t *testing.T) {
+	dead := map[TripPhase]bool{PhaseCancelled: true, PhaseNoShow: true}
+
+	seen := 0
+	for from, tos := range allowedTransitions {
+		seen++
+		if got := poolTripIsDead(string(from)); got != dead[from] {
+			t.Errorf("poolTripIsDead(%q) = %v, want %v", from, got, dead[from])
+		}
+		for to := range tos {
+			seen++
+			if got := poolTripIsDead(string(to)); got != dead[to] {
+				t.Errorf("poolTripIsDead(%q) = %v, want %v", to, got, dead[to])
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("allowedTransitions enumerated no phases, so the loop above proved nothing")
+	}
+	for p := range dead {
+		if !poolTripIsDead(string(p)) {
+			t.Errorf("%q is in the expected dead set but the guard lets it settle", p)
+		}
+	}
+
+	// An unrecognised value must not widen the refusal by accident: fail toward the normal
+	// rails, where money at least lands somewhere an operator can see.
+	for _, p := range []string{"", "unknown_phase", "CANCELLED", "cancelled ", "settled"} {
+		if poolTripIsDead(p) {
+			t.Errorf("poolTripIsDead(%q) = true, want false: only the two named phases refuse", p)
+		}
 	}
 }

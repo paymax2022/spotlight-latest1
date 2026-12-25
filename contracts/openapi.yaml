@@ -20206,7 +20206,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [pickup, dest, expected_version]
+              required: [pickup, dest]
               properties:
                 pickup:
                   type: object

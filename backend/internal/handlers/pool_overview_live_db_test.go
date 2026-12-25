@@ -1,6 +1,6 @@
 package handlers
 
-// LIVE-DB proof for the four ride-pooling rows in the registry.
+// LIVE-DB proof for the five ride-pooling rows in the registry.
 //
 // TestOverviewSpecs_PredicatesMatchTheRealSchema already runs every query and checks
 // each literal against its column's CHECK constraint. What it cannot see is a
@@ -205,7 +205,7 @@ func TestLiveDB_OverviewPoolingApprovalsQueue(t *testing.T) {
 
 // ─── 1b. answered, approved, and still OPEN ─────────────────────────────────
 
-// TestLiveDB_OverviewPoolingConfirmQueue proves the queue that the other three cannot see:
+// TestLiveDB_OverviewPoolingConfirmQueue proves the queue that the other rows cannot see:
 // every request answered, at least one commuter approved, and the pool still OPEN, so it
 // never confirmed and nothing about it will ever move again. pooling-approvals needs an
 // UNANSWERED request, and the expiry sweep refuses to close a pool that holds money, so
@@ -339,6 +339,66 @@ func TestLiveDB_OverviewPoolingVoidQueue(t *testing.T) {
 	})
 }
 
+// ─── 3b. a live pool behind a called-off ride ───────────────────────────────
+
+// TestLiveDB_OverviewPoolingDeadRideQueue proves the row that makes
+// pool_settlement.go's refusal survivable. settlePool answers ErrPoolTripNotRidden for a
+// CONFIRMED or IN_TRIP pool whose trip is 'cancelled' or 'no_show': capturing the
+// commission and releasing each commuter's pledge to a driver for a ride nobody made
+// would be the platform collecting money it has no claim on. That "no" is permanent —
+// the reconciler retries the pool every tick, is refused every tick, and says so only in
+// a log line — so a person with the void dialog is the only way out, and this queue is
+// the only way they find out the pool is there. The decoys pin the boundary against both
+// neighbours: the same trip phase on a pool that has already been voided is
+// pooling-void-hold's refund work, and a live pool on a ride that merely finished
+// normally is not a dead ride at all.
+func TestLiveDB_OverviewPoolingDeadRideQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-dead-ride")
+	tx := beginPoolOverview(ctx, t)
+	base := countIn(ctx, t, tx, spec.AttnSQL)
+
+	// A confirmed passenger aboard a ride that was called off.
+	f := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "confirmed pool on a cancelled ride", 1, func() {
+		seedPoolJoiner(ctx, t, tx, f, "APPROVED", true, false)
+	})
+	// The other live state too: a pool torn down after boarding holds the same pledges,
+	// and poolTripIsDead refuses settlement for it identically.
+	moving := seedPoolOverview(ctx, t, tx, "IN_TRIP", "", "no_show", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "in-trip pool on a no-show ride", 1, func() {
+		seedPoolJoiner(ctx, t, tx, moving, "APPROVED", true, false)
+	})
+	// The exit is the void. Once the pool is CANCELLED the money question is a refund,
+	// which pooling-void-hold counts, and this row must stop counting it — otherwise one
+	// pool is two lines of work for the operator and neither says which.
+	if _, err := tx.Exec(ctx, `UPDATE public.trip_pools SET state='CANCELLED', close_reason='CANCELLED' WHERE id=$1`,
+		f.poolID); err != nil {
+		t.Fatalf("void the pool: %v", err)
+	}
+	if n := countIn(ctx, t, tx, spec.AttnSQL); n != base+1 {
+		t.Errorf("after the void the queue reads %d, want only the in-trip pool above the baseline %d — a voided pool belongs to pooling-void-hold", n, base)
+	}
+
+	// Decoy: a confirmed pool whose ride ended as planned is settlement work, not this.
+	healthy := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "confirmed pool on a ride that ended normally", 0, func() {
+		seedPoolJoiner(ctx, t, tx, healthy, "APPROVED", true, false)
+	})
+	// Decoy: the pool that was already voided over its cancelled ride — pooling-void-hold
+	// counts its refunds, and counting it here too would double-book the same work.
+	dead := seedPoolOverview(ctx, t, tx, "CANCELLED", "CANCELLED", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "voided pool on a cancelled ride", 0, func() {
+		seedPoolJoiner(ctx, t, tx, dead, "APPROVED", true, false)
+	})
+	// The volume line is every pool still waiting for its ride, dead or not: `moving` and
+	// `healthy` are in it, the two cancelled pools are not.
+	if n := countIn(ctx, t, tx, spec.VolSQL); n < base+2 {
+		t.Errorf("volume %q = %d, want at least the two live pools seeded here over the baseline %d", spec.Volume, n, base)
+	}
+}
+
 // ─── 4. the settlement invariant was broken ─────────────────────────────────
 
 func TestLiveDB_OverviewPoolingInvariantQueue(t *testing.T) {
@@ -377,7 +437,7 @@ func TestLiveDB_OverviewPoolingInvariantQueue(t *testing.T) {
 // ─── 5. the rows exist and are scoped to pooling ────────────────────────────
 
 func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
-	want := []string{"pooling-approvals", "pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-invariant"}
+	want := []string{"pooling-approvals", "pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-dead-ride", "pooling-invariant"}
 	for _, key := range want {
 		s := poolingSpec(t, key)
 		if s.Group != "Travel" {
@@ -394,7 +454,7 @@ func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
 	}
 	// Anything touching a commuter's money is critical; only the driver's admin
 	// queue — which costs nobody money — is allowed to be a warning.
-	for _, key := range []string{"pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-invariant"} {
+	for _, key := range []string{"pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-dead-ride", "pooling-invariant"} {
 		if s := poolingSpec(t, key); s.Severity != "critical" {
 			t.Errorf("%s: severity %q, want critical — it counts money that has not moved", key, s.Severity)
 		}

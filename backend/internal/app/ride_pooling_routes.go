@@ -1,7 +1,7 @@
 package app
 
 // Ride pooling's wiring (WP-C2): the flag publication, the invite link origin, the sweep
-// cadence opt-in, and the 20 routes contracts/transport.openapi.yaml declares under the
+// cadence opt-in, and the 22 routes contracts/transport.openapi.yaml declares under the
 // mobility-pooling, mobility-driver and mobility-admin tags.
 //
 // Why a separate file: every other feature rail that outgrew a handful of lines got one
@@ -54,17 +54,32 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, mobPubli
 	// The cleartext invite link is minted once, at creation, from the web origin; nothing
 	// re-derives it afterwards because only its SHA-256 is stored.
 	transport.SetPoolInviteBaseURL(cfg.WebAppBaseURL)
-	if !cfg.FeatureRidePoolingEnabled {
-		return
-	}
 
 	// Opt the two pooling sweeps in (they ride the existing transport reconciler goroutine,
 	// not a third one). A seat held past its join window is user-visible, so the expiry tick
 	// is faster than the ride reconcile; the pool grace is its own dial for the same reason.
+	//
+	// ABOVE the flag check, deliberately: the call IS the opt-in (pool_settlement.go), and
+	// the sweeps are the rollback's exit. With the flag off every pooling route is down, so
+	// an OPEN pool with a commuter's money behind it can only be closed by the expiry sweep,
+	// and a stranded settlement only by the other one. Gating this dial on the flag meant a
+	// rollback left those pools and those holds in place forever — admin_pooling.go:845-857
+	// already documents the sweep as "the other exit … what the rollback runbook relies on",
+	// and the mount was silently taking it away. Neither sweep consults poolFeatureEnabled;
+	// both only touch rows a pool already has.
+	//
+	// The reason it used to sit inside the flag block was a database that never applied the
+	// trip_pools migration: ticking there logged 42P01 once a minute forever. That is now
+	// answered by the sweep itself — one log line and the reconciler closes its pool branch
+	// (transport/service.go runPools), so a never-enabled deployment stays quiet and a
+	// rolled-back one keeps draining.
 	transport.SetPoolSweepCadence(
 		time.Duration(envInt("POOL_EXPIRY_SWEEP_INTERVAL_SECONDS", 60))*time.Second,
 		time.Duration(envInt("POOL_SETTLE_GRACE_MINUTES", 10))*time.Minute,
 	)
+	if !cfg.FeatureRidePoolingEnabled {
+		return
+	}
 
 	// Rider: the trip-scoped rail. /rides/:id/pooling answers {pooling:null} for a ride that
 	// was never offered for sharing, which is what the mobile screen branches on.
@@ -76,6 +91,11 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, mobPubli
 	// and the service refuses it with 403 POOL_NOT_AUTHORIZED when that dial is off, so the
 	// route exists but the answer is honest — a 404 here would look like a broken deep link.
 	mob.GET("/pools/nearby", h.NearbyPools)
+	// The caller's own live seats. Deliberately gated on the feature flag alone, not on
+	// discovery: turning off "show me strangers' rides" must not strand a commuter who already
+	// holds a seat, and nearby cannot serve that case anyway because it only lists OPEN pools
+	// with a free seat (ride_pooling_routes' own SQL note, poolNearbySQL).
+	mob.GET("/pools/mine", h.MyPoolSeats)
 	mob.GET("/pools/:id/preview", h.PoolPreviewHandler)
 	mob.POST("/pools/:id/join", h.PoolJoin)
 
@@ -115,5 +135,5 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, mobPubli
 	adminTr.GET("/pools/:id", middleware.RequirePermission(rbac, poolingViewPerm), ta.PoolDetail)
 	adminTr.POST("/pools/:id/void", middleware.RequirePermission(rbac, poolingManagePerm), ta.PoolVoid)
 
-	log.Println("[finance] ride pooling routes registered (rider 13 + 1 public resolve, driver 4, admin 3)")
+	log.Println("[finance] ride pooling routes registered (rider 14 + 1 public resolve, driver 4, admin 3)")
 }

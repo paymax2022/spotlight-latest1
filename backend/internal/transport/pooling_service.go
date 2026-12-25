@@ -815,8 +815,11 @@ func manifestStops(members []participantRow) []pooling.JoinStops {
 // ─── views ───────────────────────────────────────────────────────────────────
 
 // PoolParticipantView is contracts PoolParticipant. There is deliberately no
-// `pin` field: a commuter proves handover by supplying it and the server
-// compares it (throttled by checkPin), and no read endpoint returns it.
+// `pin` field: a commuter proves handover by supplying it and the server compares it
+// (throttled by checkPin). A seat's owner receives its value as a sibling key of the
+// participant object — `handoverPin` on the join answer and on
+// GET /mobility/rides/{id}/pooling — never inside a roster, so the row another member
+// or the driver is shown can no more carry a PIN than this one can.
 type PoolParticipantView struct {
 	ID                string              `json:"id"`
 	RiderID           string              `json:"riderId,omitempty"`
@@ -1083,44 +1086,60 @@ func lockedTotals(q *pooling.QuoteResult) (gross, commission, net int64) {
 // GetPoolingForTrip serves GET /mobility/rides/{id}/pooling. Additive read: a
 // solo ride answers pooling:null rather than 404, which is what lets an old
 // client ignore the field entirely (brief §13).
-func (s *Service) GetPoolingForTrip(ctx context.Context, tripID, callerID string) (*PoolView, error) {
+//
+// The second answer is the caller's OWN handover PIN, and nothing else: empty for
+// a caller who is admitted to this read without holding a seat — the organiser A,
+// whose handover runs on `trips.trip_pin` (mobility_service.go:549-551), and the
+// driver, who verifies the PIN rather than reading it — and for a seat whose row
+// carries none. This is deliberately the same rule solo already applies: whoever
+// owns the credential can read it back, so a commuter who closes the app between
+// joining and the kerb does not lose the ride. It is NOT a roster disclosure:
+// every participant row in the quote goes through `participantRow.view`, which has
+// no PIN field, so one commuter cannot obtain another's from here.
+func (s *Service) GetPoolingForTrip(ctx context.Context, tripID, callerID string) (*PoolView, string, error) {
 	var t poolTrip
 	if err := s.db.QueryRow(ctx, `
 		SELECT id, rider_id, driver_id::text, payment_method FROM public.trips WHERE id=$1`, tripID).
 		Scan(&t.ID, &t.RiderID, &t.DriverID, &t.PaymentMethod); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, pooling.NewError(pooling.CodeNotFound, "no trip with that id")
+			return nil, "", pooling.NewError(pooling.CodeNotFound, "no trip with that id")
 		}
-		return nil, fmt.Errorf("transport: pooling: trip %s: %w", tripID, err)
+		return nil, "", fmt.Errorf("transport: pooling: trip %s: %w", tripID, err)
 	}
 	p, err := s.loadPoolByTrip(ctx, s.db, tripID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if p == nil {
-		return nil, nil
+		return nil, "", nil
 	}
 	members, err := s.poolParticipants(ctx, s.db, p.ID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	isDriver, err := s.callerIsPoolDriver(ctx, p, callerID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	v := poolViewer{userID: callerID, identified: isDriver || t.RiderID == callerID, paymentMethod: t.PaymentMethod}
 	if !v.identified {
 		if !containsRider(members, callerID) {
-			return nil, pooling.NewError(pooling.CodeNotAuthorized, "you are not on this pool")
+			return nil, "", pooling.NewError(pooling.CodeNotAuthorized, "you are not on this pool")
 		}
 		v.identified = false
 	}
 	_, q, err := s.poolQuote(p, members)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	view := p.poolView(q)
-	return &view, nil
+	// memberOf matches an ACTIVE seat only (PENDING or APPROVED), so a withdrawn,
+	// declined or voided row stops yielding a PIN with the seat itself.
+	handover := ""
+	if mine, ok := memberOf(members, callerID); ok {
+		handover = derefStr(mine.Pin)
+	}
+	return &view, handover, nil
 }
 
 func containsRider(members []participantRow, riderID string) bool {
@@ -1300,6 +1319,84 @@ func (s *Service) tripRails(ctx context.Context, tripIDs []string) (map[string]s
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("transport: pooling: trip rails: %w", err)
+	}
+	return out, nil
+}
+
+// mySeatsSQL is the "rides I hold a seat on" query. The CTE keeps the LIMIT on the
+// PARTICIPANT rows, which is the set the rider thinks of as their seats; pulling the pool
+// columns through `q.*` lets the outer SELECT reuse poolRowCols verbatim, so this read and
+// every other pooling read stay projected by the same 26 fields.
+//
+// $1 rider id, $2 limit.
+const mySeatsSQL = `WITH seats AS (
+			SELECT m.id AS seat_id, m.role, m.state AS seat_state, m.joined_at AS seat_joined_at, q.*
+			FROM public.trip_pool_participants m
+			JOIN public.trip_pools q ON q.id = m.pool_id
+			WHERE m.rider_id = $1
+			  AND m.state IN ('PENDING','APPROVED')
+			  AND q.state IN ('OPEN','CONFIRMED','IN_TRIP')
+			ORDER BY m.joined_at DESC
+			LIMIT $2
+		)
+		SELECT ` + poolRowCols + `, seat_id::text, role, seat_state, seat_joined_at
+		FROM seats
+		ORDER BY seat_joined_at DESC`
+
+// MyPoolSeats answers GET /mobility/pools/mine: the rides the caller holds a live seat on.
+//
+// It exists because discovery cannot answer this question. poolNearbySQL is narrowed to
+// OPEN pools with a free seat on purpose — that predicate is what makes the partial GiST
+// index usable (design §3.1) — so the moment a host admits the last commuter the pool
+// closes and the commuter's only server-side pointer to their own ride vanishes with it.
+// Without this read a rider who joins, closes the app, and reopens it on the way to the
+// kerb has no route back to their handover code, on any device. This walks
+// trip_pool_participants_rider_ix (20273000000000_transport_trip_pooling.sql:177) instead
+// and needs no coordinates.
+//
+// Only poolFeatureEnabled gates it, NOT the discovery dial: a deployment that stops showing
+// strangers' rides must still let a commuter reach a seat they already hold. The answer is
+// the pool view with no quote and no roster, so by the projection rule
+// TestPoolingReadViewsExposeNoHandoverCredential pins, it can carry no PIN — a seat's code
+// comes from GetPoolingForTrip, which scopes it to its owner.
+func (s *Service) MyPoolSeats(ctx context.Context, callerID string, limit int) ([]map[string]any, error) {
+	if err := poolFeatureEnabled(); err != nil {
+		return nil, err
+	}
+	if callerID == "" {
+		return nil, pooling.NewError(pooling.CodeNotAuthorized, "a signed-in rider is required")
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > activePoolCount {
+		limit = activePoolCount
+	}
+	rows, err := s.db.Query(ctx, mySeatsSQL, callerID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("transport: pooling: my seats: %w", err)
+	}
+	defer rows.Close()
+	out := make([]map[string]any, 0, limit)
+	for rows.Next() {
+		p := &poolRow{}
+		var seatID, role, seatState string
+		var joinedAt time.Time
+		if err := rows.Scan(append(poolScanArgs(p), &seatID, &role, &seatState, &joinedAt)...); err != nil {
+			return nil, fmt.Errorf("transport: pooling: scan my seat: %w", err)
+		}
+		out = append(out, map[string]any{
+			"pool": p.poolView(nil),
+			"seat": map[string]any{
+				"id":       seatID,
+				"role":     role,
+				"state":    seatState,
+				"joinedAt": joinedAt,
+			},
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("transport: pooling: my seats: %w", err)
 	}
 	return out, nil
 }
@@ -2339,37 +2436,45 @@ type poolHold struct {
 // SAME (poolID, seq) delta; a release that itself fails writes pool.compensation_failed
 // so the pool surfaces in admin Needs attention instead of stranding money against a
 // seat nobody holds.
-func (s *Service) JoinPool(ctx context.Context, poolID, callerID string, in PoolJoinRequest) (*PoolParticipantView, *PoolView, *PoolQuoteView, error) {
+//
+// The fourth answer is the seat's handover PIN, read back off the committed row. Without
+// it the credential exists only inside trip_pool_participants: the join transaction
+// generates it, the driver's verify-pin rail compares it, and nobody ever tells the
+// commuter what to say at the kerb — while a solo rider gets exactly this value on every
+// trip read (mobility_service.go:549-551). A replayed join yields the ORIGINAL row's PIN
+// (poolJoinReplay), because a duplicate request must not mint a second credential or
+// answer with a different one.
+func (s *Service) JoinPool(ctx context.Context, poolID, callerID string, in PoolJoinRequest) (*PoolParticipantView, *PoolView, *PoolQuoteView, string, error) {
 	if err := poolFeatureEnabled(); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	now := time.Now()
 	p, err := s.loadPoolByID(ctx, s.db, poolID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	members, err := s.poolParticipants(ctx, s.db, poolID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	if _, ok := memberOf(members, callerID); ok {
-		return nil, nil, nil, pooling.NewError(pooling.CodeStateConflict, "you already hold a seat on this pool")
+		return nil, nil, nil, "", pooling.NewError(pooling.CodeStateConflict, "you already hold a seat on this pool")
 	}
 	if err := p.joinable(now); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	inviteID, err := s.resolveJoinInvite(ctx, poolID, in.InviteToken, now)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	proj, err := s.projectPoolCandidate(ctx, p, callerID, in.Pickup, in.Dest)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	// Checked outside the lock as well, so the common refusal costs one round trip and
 	// the authoritative re-check inside the transaction stays cheap.
 	if err := poolRouteCheck(p, withoutCaller(members, callerID), proj); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 
 	var (
@@ -2525,30 +2630,30 @@ func (s *Service) JoinPool(ctx context.Context, poolID, callerID string, in Pool
 	}
 	if applyErr != nil {
 		s.undoPoolHold(ctx, poolID, hold, applyErr)
-		return nil, nil, nil, applyErr
+		return nil, nil, nil, "", applyErr
 	}
 
 	p2, err := s.loadPoolByID(ctx, s.db, poolID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	m2, err := s.poolParticipants(ctx, s.db, poolID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	q2, err := quoteRunOf(p2, m2)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	v := poolViewer{userID: callerID, paymentMethod: p2.paymentMethod}
 	view := quoteViewOf(p2, q2, m2, v, nil)
 	mine, ok := memberOf(m2, callerID)
 	if !ok {
-		return nil, nil, nil, fmt.Errorf("transport: pooling: join on %s committed but its row is gone", poolID)
+		return nil, nil, nil, "", fmt.Errorf("transport: pooling: join on %s committed but its row is gone", poolID)
 	}
 	out := mine.view(v, shareOf(q2, callerID))
 	pool := p2.poolView(view)
-	return &out, &pool, view, nil
+	return &out, &pool, view, derefStr(mine.Pin), nil
 }
 
 // poolDriverUser resolves a pool's driver to the wallet account the rail moves money
@@ -2827,14 +2932,14 @@ func shareOf(q *pooling.QuoteResult, riderID string) *pooling.Share {
 
 // poolJoinReplay answers a duplicate Idempotency-Key with the ORIGINAL result: the row
 // that key created, priced by the manifest as it stands now.
-func (s *Service) poolJoinReplay(ctx context.Context, poolID, callerID, participantID string) (*PoolParticipantView, *PoolView, *PoolQuoteView, error) {
+func (s *Service) poolJoinReplay(ctx context.Context, poolID, callerID, participantID string) (*PoolParticipantView, *PoolView, *PoolQuoteView, string, error) {
 	p, err := s.loadPoolByID(ctx, s.db, poolID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	members, err := s.poolParticipants(ctx, s.db, poolID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	var mine *participantRow
 	for i := range members {
@@ -2845,17 +2950,17 @@ func (s *Service) poolJoinReplay(ctx context.Context, poolID, callerID, particip
 	if mine == nil || mine.RiderID != callerID {
 		// The key is globally unique, so a row under this key that is not the caller's
 		// belongs to someone else. The refusal says nothing about who.
-		return nil, nil, nil, pooling.NewError(pooling.CodeNotAuthorized, "that Idempotency-Key belongs to a different request")
+		return nil, nil, nil, "", pooling.NewError(pooling.CodeNotAuthorized, "that Idempotency-Key belongs to a different request")
 	}
 	q, err := quoteRunOf(p, members)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	v := poolViewer{userID: callerID, paymentMethod: p.paymentMethod}
 	view := quoteViewOf(p, q, members, v, nil)
 	pool := p.poolView(view)
 	out := mine.view(v, shareOf(q, callerID))
-	return &out, &pool, view, nil
+	return &out, &pool, view, derefStr(mine.Pin), nil
 }
 
 // ─── the decision rail ───────────────────────────────────────────────────────────────
@@ -3366,9 +3471,28 @@ type PoolCloseRequest struct {
 	CloseReason     string // OWNER_CLOSED | LAST_SEAT
 }
 
-// ClosePool ends the offer. Only A may close their own pool (contracts: 403 not A — the
-// driver's equivalent is decline-sharing, which cancels with ALL_DECLINED); an already
-// SETTLED or CANCELLED pool is history and answers 409.
+// ClosePool ends the offer early. Only A may close their own pool (contracts: 403 not A —
+// the driver's equivalent is decline-sharing, which cancels with ALL_DECLINED), and only
+// while it is OPEN: a pool already CONFIRMED, SETTLED or CANCELLED has no window left to
+// shut, and the contract's 409 for close is exactly "pool already CONFIRMED or later".
+//
+// What the close does with the people already aboard is set by the manifest, not by the
+// caller's word, because that is what the contract's own summary says: "A stops new joins
+// early — existing seats and holds are honoured … Flips OPEN → CONFIRMED with
+// close_reason='OWNER_CLOSED' when seats remain, releasing the unused reservation".
+//
+//   - companions aboard → confirmPoolTx. The pool becomes the CONFIRMED ride it would have
+//     become at the join deadline: locked totals snapshotted, holds and seats kept.
+//   - nobody aboard → cancelPoolTx. There is no pooled ride to honour, so the offer dies and
+//     the whole hold comes back. LAST_SEAT is the caller's claim of exactly this fact, and it
+//     may not be claimed while anybody is aboard.
+//
+// Both edges used to run cancelPoolTx, which voided every approved commuter's seat and
+// released their holds a moment after the app told A "Existing passengers keep their seats".
+// The contract, the mobile mock (pooling.mock.ts's mockClose lands on CONFIRMED) and the
+// screen's own copy all said honour; only the server cancelled. The rider's fare went back to
+// the solo number and the commuter's seat vanished with no notification and no refund to
+// ask for, because from their side nothing was ever taken.
 func (s *Service) ClosePool(ctx context.Context, poolID, callerID string, in PoolCloseRequest) (*PoolView, *PoolQuoteView, error) {
 	if err := poolFeatureEnabled(); err != nil {
 		return nil, nil, err
@@ -3393,8 +3517,9 @@ func (s *Service) ClosePool(ctx context.Context, poolID, callerID string, in Poo
 		if !ok || prim.RiderID != callerID {
 			return pooling.NewError(pooling.CodeNotAuthorized, "only the organiser can close this pool")
 		}
-		if p.State != "OPEN" && p.State != "CONFIRMED" {
-			return pooling.NewError(pooling.CodeStateConflict, "this pool is %s and cannot be closed again", p.State)
+		if p.State != "OPEN" {
+			return pooling.NewError(pooling.CodeStateConflict,
+				"this pool is %s, so its joining window is already shut", p.State)
 		}
 		if in.ExpectedVersion != nil && *in.ExpectedVersion != p.StateVersion {
 			return pooling.NewError(pooling.CodeStaleVersion, "the pool changed while you were deciding").WithCurrentVersion(p.StateVersion)
@@ -3413,6 +3538,9 @@ func (s *Service) ClosePool(ctx context.Context, poolID, callerID string, in Poo
 		q, err := quoteRunOf(p, members)
 		if err != nil {
 			return err
+		}
+		if aboard > 0 {
+			return s.confirmPoolTx(ctx, tx, p, q, reason, callerID, aboard, "organiser closed the pool early with riders aboard")
 		}
 		_, err = s.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, reason, callerID, "organiser closed the pool")
 		return err
@@ -3437,8 +3565,108 @@ func (s *Service) ClosePool(ctx context.Context, poolID, callerID string, in Poo
 	return &pool, view, nil
 }
 
-// cancelPoolTx is the ONE exit edge out of OPEN/CONFIRMED, shared by close, by a
-// last-seat withdrawal and by the driver's decline. It runs inside the caller's
+// confirmPoolTx is the early close that HONOURS the seats: OPEN → CONFIRMED.
+//
+// It is the same transition the last-seat approval makes (pooling_service.go's `confirm`
+// block inside DecidePoolRequest) — same guarded UPDATE as the arbiter, same three locked
+// totals from the same engine — with the two things an early close adds:
+//
+//   - close_reason is kept on the row. CONFIRMED + OWNER_CLOSED is the record that A shut
+//     the window herself rather than the deadline expiring or the last seat landing, which is
+//     what the rider's own screen reads to explain the state to her;
+//   - the requests that never got answered are moot now, so they go the way the expiry sweep
+//     and cancelPoolTx take them — DECLINED by 'system' — and each one gives its reserved
+//     seat back. Leaving them PENDING on a CONFIRMED pool would strand them: decide refuses
+//     any pool that is not OPEN, so A would see an unanswered request forever that nobody can
+//     answer, and share.tsx would count it in "Seats filled".
+//
+// Riders already APPROVED are deliberately untouched, invites are expired (a live link into
+// a pool that can no longer be joined is a dead end, not an offer), and reserved_kobo ends up
+// equal to the commission this manifest locks: reconciling to q.CommissionKobo releases
+// whatever the shrunk manifest stopped needing — "releasing the unused reservation" — and on
+// a pool whose last approval already funded this manifest the delta is zero and nothing moves.
+//
+// Ordering follows cancelPoolTx rather than DecidePoolRequest: the guarded state CAS first
+// (that is what "the database agreed this pool is confirmed" means), then everything the
+// close moots, then the money and the record of it. Nothing here can leave a CONFIRMED pool
+// whose reserved_kobo says otherwise, because every statement runs in the caller's
+// advisory-locked transaction and a refusal anywhere rolls back the close.
+func (s *Service) confirmPoolTx(ctx context.Context, tx pgx.Tx, p *poolRow, q *pooling.QuoteResult,
+	reason, actorID string, aboard int, auditReason string) error {
+	const upd = `
+		UPDATE public.trip_pools
+		   SET state='CONFIRMED', confirmed_at = NOW(), close_reason=$2,
+		       gross_kobo=$3, commission_locked_kobo=$4, net_kobo=$5,
+		       state_version = state_version + 1, updated_at = NOW()
+		 WHERE id=$1 AND state='OPEN'`
+	tag, err := tx.Exec(ctx, upd, p.ID, reason, q.GrossKobo, q.CommissionKobo, q.NetKobo)
+	if err != nil {
+		return fmt.Errorf("transport: pooling: confirm pool %s on close: %w", p.ID, err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Someone else's edge — the last-seat approval, the expiry sweep, the driver's
+		// decline or an admin void — moved this pool between the read and here. Exactly one
+		// transition wins, so this one loses with the contract's own 409.
+		return pooling.NewError(pooling.CodeStateConflict, "this pool was closed or confirmed by someone else while the close was being made")
+	}
+
+	// The unanswered requests, counted by the statement that declines them so the seat
+	// arithmetic below cannot drift from the rows that actually moved.
+	const moot = `
+		WITH declined AS (
+			UPDATE public.trip_pool_participants
+			   SET state='DECLINED', decision='declined', decided_by='system', decided_at = NOW(),
+			       state_version = state_version + 1
+			 WHERE pool_id=$1 AND state='PENDING'
+			 RETURNING 1)
+		SELECT count(*)::int FROM declined`
+	var dropped int
+	if err := tx.QueryRow(ctx, moot, p.ID).Scan(&dropped); err != nil {
+		return fmt.Errorf("transport: pooling: decline unanswered requests of %s: %w", p.ID, err)
+	}
+	if dropped > 0 {
+		// GREATEST(1, …) for the same reason the decide rail uses it: A's own seat is always
+		// taken (trip_pools_seats_taken_ck >= 1), and seats_taken counts RESERVED seats, which
+		// is what a PENDING request held.
+		if _, err := tx.Exec(ctx, `
+			UPDATE public.trip_pools
+			   SET seats_taken = GREATEST(1, seats_taken - $2), state_version = state_version + 1, updated_at = NOW()
+			 WHERE id=$1`, p.ID, dropped); err != nil {
+			return fmt.Errorf("transport: pooling: free the seats of %s: %w", p.ID, err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE public.trip_pool_invites SET status='EXPIRED' WHERE pool_id=$1 AND status='PENDING'`, p.ID); err != nil {
+		return fmt.Errorf("transport: pooling: expire invites of %s: %w", p.ID, err)
+	}
+	hold, err := s.reconcilePoolReservation(ctx, p, q, q.CommissionKobo, p.StateVersion)
+	if err != nil {
+		return err
+	}
+	if err := writePoolReservation(ctx, tx, p.ID, hold); err != nil {
+		return err
+	}
+	// One event and one audit row for the close, both after the reconciliation so they can
+	// carry the money it settled on: an early close that released part of the hold is a
+	// different fact from one that moved nothing, and the pair is what Operations reads.
+	if err := s.recordEventTx(ctx, tx, p.TripID, "pool.closed", actorID, "", "",
+		map[string]any{"pool_id": p.ID, "close_reason": reason, "state": "CONFIRMED",
+			"seats_honoured": aboard, "requests_declined": dropped, "held_delta_kobo": hold.deltaKobo}); err != nil {
+		return fmt.Errorf("transport: pooling: event for close of %s: %w", p.ID, err)
+	}
+	return poolAudit(ctx, tx, actorID, "pool.close", p.ID,
+		map[string]any{"state": p.State, "reserved_kobo": p.ReservedKobo},
+		map[string]any{"state": "CONFIRMED", "close_reason": reason, "gross_kobo": q.GrossKobo,
+			"commission_locked_kobo": q.CommissionKobo, "net_kobo": q.NetKobo,
+			"seats_honoured": aboard, "requests_declined": dropped,
+			"reserved_kobo": p.ReservedKobo + hold.deltaKobo, "released_kobo": hold.released},
+		auditReason)
+}
+
+// cancelPoolTx is the ONE exit edge that ENDS a pooled ride, shared by A's close when nobody
+// is aboard, by a last-seat withdrawal, by the driver's decline and by an admin void. (A close
+// WITH seats aboard takes confirmPoolTx instead, which is the same shape honouring the seats
+// rather than voiding them.) It runs inside the caller's
 // advisory-locked transaction and, in this order:
 //
 //  1. wins the transition with a guarded UPDATE — 0 rows means someone else already closed

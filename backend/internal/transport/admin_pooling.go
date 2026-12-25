@@ -159,12 +159,14 @@ type poolExceptionRow struct {
 
 // ─── the exception predicates, in one place ──────────────────────────────────
 
-// poolExceptionSQL is the boolean form of the four Needs-attention kinds, written
+// poolExceptionSQL is the boolean form of the five Needs-attention kinds, written
 // against the alias `q` (public.trip_pools). The list uses it to FILTER, the detail
-// uses poolExceptionRowsSQL to NAME each row, and both derive from the same four
+// uses poolExceptionRowsSQL to NAME each row, and both derive from the same five
 // conditions on purpose, so a queue an operator can see and a pool they are shown
-// cannot drift. The predicates mirror internal/handlers/admin_overview.go's pooling
-// rows; that file is not this one's to edit.
+// cannot drift. Each condition is also registered as a `pooling-*` row in
+// internal/handlers/admin_overview.go's overviewSpecs — the contract's PoolException
+// description makes that a requirement ("a screen nobody can see is not a guard"), and
+// docs/ops/admin-needs-attention-standard.md ledges the same keys.
 const poolExceptionSQL = `(
 		   (q.state = 'OPEN' AND q.join_deadline_at IS NOT NULL AND q.join_deadline_at < NOW())
 		OR (q.state IN ('SETTLED','CANCELLED') AND q.reserved_kobo > 0)
@@ -175,9 +177,16 @@ const poolExceptionSQL = `(
 		        SELECT 1 FROM public.trip_pool_participants m
 		         WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.decision = 'approved'
 		           AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL))
+		-- The ride behind a live pool was called off. Nothing else here matches this shape:
+		-- a healthy CONFIRMED pool has intact totals, no receipt gaps and is not OPEN, so
+		-- without this disjunct the settlement guard's refusal (pool_settlement.go's
+		-- ErrPoolTripNotRidden) would be the only evidence it ever happened, in a log.
+		OR (q.state IN ('CONFIRMED','IN_TRIP') AND EXISTS (
+		        SELECT 1 FROM public.trips t
+		         WHERE t.id = q.trip_id AND t.phase IN ('cancelled','no_show')))
 	)`
 
-// poolExceptionRowsSQL names the same four conditions per row so the console can render
+// poolExceptionRowsSQL names the same five conditions per row so the console can render
 // a kind, a severity and a human sentence. $1 is the page's pool ids.
 const poolExceptionRowsSQL = `
 		SELECT q.id::text, 'POOL_OPEN_PAST_JOIN_DEADLINE', 'warn',
@@ -232,6 +241,24 @@ const poolExceptionRowsSQL = `
 		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('SETTLED','CANCELLED')
 		   AND m.role = 'joiner' AND m.decision = 'approved'
 		   AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL
+		UNION ALL
+		-- The ride behind a live pool was called off, and settlement will not touch it.
+		-- pool_settlement.go's settlePool refuses a 'cancelled'/'no_show' trip on purpose
+		-- (ErrPoolTripNotRidden): captureCommission would book the driver's commission as
+		-- revenue for a journey nobody made, and the escrow release would pay each
+		-- commuter's pledge out to that driver. The refusal keeps the pool exactly as it is
+		-- — CONFIRMED, pledged, retried every sweep tick, loudly logged — which means the
+		-- only way OUT is a human with the void dialog. No other kind matches it: a healthy
+		-- CONFIRMED pool has intact totals, no receipt gap, and is not OPEN.
+		SELECT q.id::text, 'POOL_TRIP_NOT_RIDDEN', 'critical',
+		       'the trip is ' || t.phase || ' while this pool stayed ' || lower(q.state) || ' with ' ||
+		       q.reserved_kobo || ' kobo pledged: settlement refuses to collect for a ride nobody rode, ' ||
+		       'so void the pool to return the holds',
+		       q.reserved_kobo, NULL::text, q.updated_at
+		  FROM public.trip_pools q
+		  JOIN public.trips t ON t.id = q.trip_id
+		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('CONFIRMED','IN_TRIP')
+		   AND t.phase IN ('cancelled','no_show')
 		 ORDER BY 1, 2`
 
 // poolJournalSQL reads one pool's ledger trail out of the append-only entries table.

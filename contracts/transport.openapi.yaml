@@ -379,9 +379,11 @@ components:
     PoolParticipant:
       type: object
       description: >
-        One commuter's row. `pin` is never serialised — a participant proves handover by
+        One commuter's row. `pin` is never a field of this object — a participant proves handover by
         supplying it, and the server compares it (throttled through
-        `transport_pin_attempts`, entity_type `trip_participant`).
+        `transport_pin_attempts`, entity_type `trip_participant`). Its owner does receive the value,
+        but as a top-level `handoverPin` sibling on the join answer and on
+        `GET /mobility/rides/{id}/pooling`, never inside a roster.
       properties:
         id: { type: string, format: uuid }
         riderId: { type: string, format: uuid, description: Omitted from other members' views }
@@ -453,19 +455,26 @@ components:
         One Needs-attention row for a pool. The console RENDERS these and never counts them, and
         each kind must also be registered in `overviewSpecs` (`GET /admin/overview`, group
         "Travel") so the pool appears on Operations — a screen nobody can see is not a guard.
-        The enum documents the four kinds; it is NOT a closed set on the wire, and the console
+        The enum documents the five kinds; it is NOT a closed set on the wire, and the console
         deliberately accepts an unrecognised `kind` so a backend addition cannot white-screen it.
       required: [kind]
       properties:
         kind:
           type: string
-          enum: [STRANDED_ESCROW, HOLD_WITHOUT_CAPTURE, POOL_OPEN_PAST_JOIN_DEADLINE, POOL_ARITHMETIC_MISMATCH]
+          enum:
+            [STRANDED_ESCROW, HOLD_WITHOUT_CAPTURE, POOL_OPEN_PAST_JOIN_DEADLINE,
+             POOL_ARITHMETIC_MISMATCH, POOL_TRIP_NOT_RIDDEN]
           description: >
             STRANDED_ESCROW: settlement flipped settled while a participant's money was never
             posted (D-15). HOLD_WITHOUT_CAPTURE: a hold journal or `reserved_kobo` with no capture
             at completion (D-16). POOL_OPEN_PAST_JOIN_DEADLINE: `state=OPEN` beyond
             `join_deadline_at`, i.e. the expiry worker did not run. POOL_ARITHMETIC_MISMATCH:
             locked totals disagree with `gross = F + Σ bonuses` / `net = gross − commission`.
+            POOL_TRIP_NOT_RIDDEN: the trip is `cancelled` or `no_show` while its pool is still
+            `CONFIRMED`/`IN_TRIP`. Cancelling a ride leaves `trip_pools` alone, and settlement
+            REFUSES to drive a dead ride's money (`ErrPoolTripNotRidden`) rather than capture the
+            driver's commission for a journey nobody made — so the pool keeps its state, its
+            pledge and its sweep retries until someone voids it. Registered as `pooling-dead-ride`.
         severity: { type: string, enum: [critical, warn], nullable: true }
         detail: { type: string, nullable: true, description: 'Human-readable. NEVER a PIN, an invite token/cleartext URL, or an exact address.' }
         amountKobo: { $ref: '#/components/schemas/Money', nullable: true }
@@ -2920,10 +2929,22 @@ paths:
     get:
       tags: [mobility-pooling]
       summary: Pool for a trip, or null when the ride is solo
-      description: Additive read. Older clients ignore `pooling`. Members from another account see the manifest, never `riderId` or a PIN.
+      description: >
+        Additive read. Older clients ignore `pooling`. Members from another account see the manifest,
+        never `riderId` or a PIN. `handoverPin` is the ONE exception and is strictly self-scoped: it is
+        the caller's own seat code, present only when the caller holds an ACTIVE (PENDING or APPROVED)
+        participant row, sent as a sibling of `pooling` and never inside a participant object, so no
+        read ever lets one commuter learn another's code. Withdrawn, declined and voided seats stop
+        yielding it with the seat. Mirrors the solo rule (`includePin && callerID == riderID` at
+        `mobility_service.go:541-552`) and answers the same need: a joiner who leaves the join screen
+        must still be able to read the code they hand the driver.
       parameters: [{ $ref: '#/components/parameters/IdParam' }]
       responses:
-        '200': { description: '{ pooling: Pool | null }', content: { application/json: { schema: { type: object, properties: { pooling: { $ref: '#/components/schemas/Pool' } } } } } }
+        '200':
+          description: '{ pooling: Pool | null, handoverPin?: string } — no-store, because the body can carry a live credential'
+          headers:
+            Cache-Control: { schema: { type: string }, description: 'no-store' }
+          content: { application/json: { schema: { type: object, properties: { pooling: { $ref: '#/components/schemas/Pool' }, handoverPin: { type: string, description: 'The caller''s own handover code for this pool''s trip. Same 4-digit rule as the solo trip PIN.' } } } } }
         '401': { description: Not authenticated }
         '404': { description: Trip not found }
   /mobility/rides/{id}/pooling/consent:
@@ -2994,6 +3015,52 @@ paths:
                             eligible: { type: boolean, description: 'seatsTaken below seatsTotal at read time' }
         '401': { description: Not authenticated }
         '403': { description: Feature disabled }
+  /mobility/pools/mine:
+    get:
+      tags: [mobility-pooling]
+      summary: The caller's own live seats — the recovery read for a commuter
+      description: >
+        `nearby` cannot serve this case: its SQL keeps `state='OPEN' AND seats_taken <
+        seats_total`, so the moment a host admits you, closes the pool, or the driver starts the
+        ride, your own seat vanishes from the only list the feed had. This is the index-backed
+        `trip_pool_participants_rider_ix` (`rider_id, joined_at`) scan over PENDING/APPROVED seats
+        on OPEN/CONFIRMED/IN_TRIP pools, newest first.
+
+        Gated on FEATURE_RIDE_POOLING_ENABLED ALONE, never on the discovery dial — turning off
+        "show me strangers' rides" must not strand someone who already holds a seat and needs
+        their handover code at the kerb.
+
+        Carries no quote, no roster and therefore NEVER a `handoverPin`: the projection is the
+        same `Pool` object discovery already returns, whose participant rows the mobile wire
+        layer strips of pin-shaped keys (`poolingWire.ts` FORBIDDEN_KEYS). A commuter reads
+        their own code from `GET /mobility/rides/{id}/pooling`, which scopes it to the seat
+        owner.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 10, maximum: 50 } }
+      responses:
+        '200':
+          description: '{ seats: [ … ] } — empty array is the honest answer for a rider with no seat; it is not an error'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  seats:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        pool: { $ref: '#/components/schemas/Pool' }
+                        seat:
+                          type: object
+                          description: 'The caller''s own participant row, projected — never another passenger''s'
+                          properties:
+                            id: { type: string, format: uuid }
+                            role: { type: string, enum: [primary, joiner], description: "Lowercase, per the DB CHECK at 20273000000000_transport_trip_pooling.sql:120. `primary` means this caller hosts the pool, which is what routes them to the request queue instead of a passenger seat screen." }
+                            state: { type: string, enum: [PENDING, APPROVED], description: 'DECLINED/WITHDRAWN/VOIDED seats are excluded: a rider is shown a seat they hold, not a history' }
+                            joinedAt: { type: string, format: date-time }
+        '401': { description: Not authenticated }
+        '403': { description: 'POOLING_ENABLED false (POOL_NOT_AUTHORIZED) — the rail is down, not the rider''s seat list' }
   /mobility/pools/{id}/preview:
     get:
       tags: [mobility-pooling]
@@ -3048,14 +3115,34 @@ paths:
           application/json:
             schema:
               type: object
-              required: [pickup, dest, expected_version]
+              required: [pickup, dest]
               properties:
                 pickup: { $ref: '#/components/schemas/PoolPlace' }
                 dest: { $ref: '#/components/schemas/PoolPlace' }
-                expected_version: { type: integer, format: int64, description: 'Caller''s observed `pool.stateVersion`; mismatch ⇒ 409 POOL_STALE_VERSION' }
+                expected_version:
+                  type: integer
+                  format: int64
+                  description: >
+                    Caller's observed `pool.stateVersion`; a mismatch answers 409 POOL_STALE_VERSION.
+                    OPTIONAL, matching `poolJoinBody.ExpectedVersion *int64` and the seat CAS's own
+                    `AND ($2::bigint IS NULL OR state_version = $2)` (pooling_service.go:2522-2531): an
+                    omitted version still cannot over-fill a pool, because the same WHERE repeats
+                    `state='OPEN' AND seats_taken < seats_total` and the join deadline inside the
+                    advisory lock. What omitting it forfeits is only the caller's "the pool moved under
+                    me, re-decide" hint. The rider app leaves it out when a share or invite link carried
+                    no version and the discovery re-read did not return this pool — declaring it
+                    mandatory there left "Request a seat" permanently disabled with no explanation.
                 invite_token: { type: string, description: 'Optional: accept an invite instead of a discovery join' }
       responses:
-        '200': { description: '{ participant, pool, quote }', content: { application/json: { schema: { type: object, properties: { participant: { $ref: '#/components/schemas/PoolParticipant' }, pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' } } } } } }
+        '200':
+          description: >
+            { participant, pool, quote, handoverPin? } — no-store. `handoverPin` is the new seat's own
+            code, minted by the INSERT and read back off the committed row; it travels beside the
+            participant object, never inside it, and a replayed key returns the ORIGINAL row's code so a
+            client that lost the first answer cannot mint a second credential.
+          headers:
+            Cache-Control: { schema: { type: string }, description: 'no-store' }
+          content: { application/json: { schema: { type: object, properties: { participant: { $ref: '#/components/schemas/PoolParticipant' }, pool: { $ref: '#/components/schemas/Pool' }, quote: { $ref: '#/components/schemas/PoolQuote' }, handoverPin: { type: string } } } } }
         '401': { description: Not authenticated }
         '402': { description: 'POOL_COMMISSION_UNFUNDED — a cash-pool hold could not be funded on the settlement tx; the compensation in step 2 voids the participant row and returns the seat, so the rider is charged nothing' }
         '409': { description: 'POOL_FULL (retryable, someone else took the last seat) / POOL_STALE_VERSION / POOL_EXPIRED' }
@@ -3253,7 +3340,9 @@ paths:
         422 PIN_MISMATCH with `attempts_before_cooldown`, 429 after 5 wrong PINs (15-minute
         cooldown, even the right PIN is refused), 423 after 15 (locked until support clears).
         Attempts are recorded in `transport_pin_attempts` with `entity_type='trip_participant'`.
-        The PIN is never returned by any read endpoint, and the column holds no client grant
+        No read ever returns one commuter's PIN to another — a seat's code reaches only its owner, as
+        the top-level `handoverPin` on their own join answer or on
+        `GET /mobility/rides/{id}/pooling`. The column holds no client grant at all
         (ADR-PR858 lockdown, `trip_pool_participants`).
       parameters:
         - { $ref: '#/components/parameters/IdParam' }
@@ -3272,6 +3361,7 @@ paths:
         '401': { description: Not authenticated }
         '403': { description: Caller is not the assigned driver }
         '404': { description: 'Participant is not a member of this trip''s pool' }
+        '409': { description: 'POOL_STATE_CONFLICT — the seat is not APPROVED, or it is the organiser''s row, which carries no handover PIN (D-8: A boards with `trips.trip_pin`, checked by `/driver/trips/{id}/verify-pin`). Refused before the attempt counter is touched, so a driver cannot cooldown or lock a handover by using the wrong rail.' }
         '422': { description: 'PIN_MISMATCH — wrong PIN; body attempts_before_cooldown' }
         '429': { description: 'PIN_LOCKED — 5 wrong PINs: cooldown (15 min), even the right PIN is refused; body retry_after_s' }
         '423': { description: 'PIN_LOCKED — 15 wrong PINs: locked until support clears it' }
@@ -3284,6 +3374,14 @@ paths:
         Re-checks eligibility defense-in-depth the way `DriverAccept` already re-checks the cash fee
         (`dispatch.go:152-154`), then performs the conditional UPDATE + ledger hold in one tx.
         Refusal leaves the solo trip intact (see decline-sharing).
+
+        The join window: a pool whose `joinDeadlineAt` is still NULL gets one here, because consent
+        could not compute an ETA without a driver (§11 item 5 — the clock starts when the ride is
+        actually approachable). A window that has ALREADY EXPIRED is re-armed to the same rule, for
+        the same reason: the driver's late answer is what made the ride approachable, and a stale
+        stamp would leave a pool that reads OPEN but refuses every join at
+        `pooling_service.go:2529` until the expiry sweep runs. A deadline still in the future is
+        never moved — a rider who was shown "joins close 19:40" must still find 19:40.
       parameters:
         - { $ref: '#/components/parameters/IdParam' }
         - { $ref: '#/components/parameters/IdempotencyKey' }
@@ -3308,6 +3406,14 @@ paths:
     post:
       tags: [mobility-driver]
       summary: Driver declines sharing — the solo trip and its original assignment stay intact
+      description: >
+        Available while the pool is OPEN **or CONFIRMED** (`pool_driver_service.go:382-384`), which is
+        how a driver reverses an acceptance: declining after the last seat was admitted cancels the
+        pool through the same exit edge close/withdraw/expire use, so everyone aboard is VOIDED,
+        unanswered requests are DECLINED, invites EXPIRED and the commission hold released under one
+        key — while the trip itself, its assignment and its booking escrow are untouched. That is why
+        the rider app offers it after accepting, not only before. An IN_TRIP or SETTLED pool has no
+        decline left to give (409); at that point the ride is driven and settled as shared.
       parameters:
         - { $ref: '#/components/parameters/IdParam' }
         - { $ref: '#/components/parameters/IdempotencyKey' }
@@ -3322,6 +3428,7 @@ paths:
         '200': { description: '{ pool: { state: CANCELLED, closeReason: ALL_DECLINED } }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' } } } } } }
         '401': { description: Not authenticated }
         '403': { description: Caller is not the assigned driver }
+        '409': { description: 'POOL_STATE_CONFLICT — the pool is IN_TRIP or SETTLED, so there is nothing left to decline' }
   /driver/pools/{id}:
     get:
       tags: [mobility-driver]

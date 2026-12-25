@@ -433,3 +433,83 @@ func TestLiveDB_PoolHandoverPinPricesTheFullManifest(t *testing.T) {
 		t.Errorf("%d transport_pin_attempts rows left for %s after a successful verify", attempts, seat.rowID)
 	}
 }
+
+// TestLiveDB_PoolHandoverReadIsSelfScoped is the live half of the F-5 / rank-7 fix. The rider
+// app can now show a commuter the code they must read out at the kerb, which is only safe while
+// the value stays bound to the row they own. Offline tests prove no read STRUCT exposes a PIN
+// field and that only PENDING/APPROVED rows count as a seat; this proves the wiring against real
+// rows: the right code for the right person, no code at all for the organiser (whose handover is
+// trips.trip_pin), none for the driver (who verifies rather than reads), and none once a seat is
+// declined.
+func TestLiveDB_PoolHandoverReadIsSelfScoped(t *testing.T) {
+	db, svc, _ := poolingLiveSvc(t)
+	ctx := context.Background()
+	f := newPoolDecideFixture(t, ctx, db, svc, 2)
+
+	// Each commuter gets their OWN code. The fixture seeds distinct pins, so a swap fails here.
+	for i := range f.seats {
+		s := f.seats[i]
+		pool, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, s.riderID)
+		if err != nil {
+			t.Fatalf("GetPoolingForTrip as seat %d: %v", i, err)
+		}
+		if pool == nil {
+			t.Fatalf("pooling = nil for trip %s, which the fixture left OPEN", f.tripID)
+		}
+		if pin != s.pin {
+			t.Errorf("seat %d handover = %q, want the code that row holds (%q)", i, pin, s.pin)
+		}
+		// The pool object beside it stays a roster, not a credential bundle.
+		if err := assertNoCredentialKeys(pool, fmt.Sprintf("pool view read by seat %d", i)); err != nil {
+			t.Error(err)
+		}
+	}
+
+	// The organiser reads the pool (she owns the trip) and gets no seat code: PoolConsent
+	// writes her row without one.
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.riderA); err != nil {
+		t.Fatalf("GetPoolingForTrip as the organiser: %v", err)
+	} else if pin != "" {
+		t.Errorf("organiser handover = %q, want the empty string", pin)
+	}
+
+	// The driver of record reads it too — and must not be handed a code, because the whole
+	// handover rail is built on them ASKING for one (VerifyParticipantPin above).
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.driverUser); err != nil {
+		t.Fatalf("GetPoolingForTrip as the driver: %v", err)
+	} else if pin != "" {
+		t.Errorf("driver handover = %q, want the empty string — a driver verifies PINs, never reads them", pin)
+	}
+
+	// Someone off the pool is refused, and the refusal is not a partial answer either.
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, uuid.NewString()); err == nil {
+		t.Error("an outsider read a pool they hold no seat on")
+	} else {
+		if code := codedPoolError(err); code != string(pooling.CodeNotAuthorized) {
+			t.Errorf("outsider refusal code = %q, want %q", code, pooling.CodeNotAuthorized)
+		}
+		if pin != "" {
+			t.Errorf("outsider handover = %q, want the empty string", pin)
+		}
+	}
+
+	// Declining closes the disclosure with the seat. Decline (not withdraw) because it is the
+	// answer the organiser's own screen gives, and it leaves the row on the pool for the record.
+	if _, _, _, _, err := svc.DecidePoolRequest(ctx, f.poolID, f.seats[1].rowID, f.riderA,
+		PoolDecideRequest{Decision: "declined", Reason: "handover disclosure regression"}); err != nil {
+		t.Fatalf("DecidePoolRequest declined: %v", err)
+	}
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.seats[1].riderID); err == nil {
+		t.Error("a declined commuter still reads the pool they were turned away from")
+	} else if pin != "" {
+		t.Errorf("declined commuter handover = %q, want the empty string", pin)
+	}
+
+	// The seat that was left alone keeps working.
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.seats[0].riderID); err != nil {
+		t.Fatalf("GetPoolingForTrip as the surviving seat: %v", err)
+	} else if pin != f.seats[0].pin {
+		t.Errorf("surviving seat handover = %q, want %q — a decision about one commuter must not "+
+			"unlock or revoke another's code", pin, f.seats[0].pin)
+	}
+}

@@ -104,7 +104,11 @@ type poolManifest struct {
 	// leg (D-15), the cash rail has none — the platform was secured from the
 	// driver's wallet at confirm (D-16) and completion captures it.
 	PaymentMethod string
-	Members       []poolMember
+	// TripPhase is the ride's own phase, read off the same join that reads its rail. The
+	// pool's state says what the POOL decided; only the trip says whether anyone rode.
+	// settlePool refuses on the dead phases for that reason (ErrPoolTripNotRidden).
+	TripPhase string
+	Members   []poolMember
 }
 
 // cashFunded reports the rail this pool's ride was paid on. It is the same predicate
@@ -145,15 +149,17 @@ const (
 // immutable driver-approval order because that order IS the largest-remainder
 // tie-break, so re-sorting it silently moves the odd kobo between commuters.
 func loadPoolManifest(ctx context.Context, ex poolExecutor, poolID string) (*poolManifest, error) {
+	// The trip is joined because two of the ride's facts decide what may happen to this
+	// pool's money: which rail paid for it, and whether the ride took place at all.
 	m := &poolManifest{}
 	err := ex.QueryRow(ctx, `
 		SELECT q.id, q.trip_id, q.driver_id, q.state, q.fare_kobo, q.route_length_m,
-		       q.commission_bps, q.reserved_kobo, t.payment_method
+		       q.commission_bps, q.reserved_kobo, t.payment_method, t.phase
 		FROM public.trip_pools q
 		JOIN public.trips t ON t.id = q.trip_id
 		WHERE q.id = $1`, poolID).Scan(
 		&m.PoolID, &m.TripID, &m.DriverID, &m.State,
-		&m.FareKobo, &m.RouteLengthM, &m.CommissionBps, &m.ReservedKobo, &m.PaymentMethod)
+		&m.FareKobo, &m.RouteLengthM, &m.CommissionBps, &m.ReservedKobo, &m.PaymentMethod, &m.TripPhase)
 	if err != nil {
 		return nil, fmt.Errorf("transport: pooling: load pool %s: %w", poolID, err)
 	}
@@ -366,6 +372,39 @@ func poolUnsettledParticipants(ctx context.Context, ex poolExecutor, tripID stri
 // records, so the caller keeps the trip non-settled (which is also what makes the
 // Needs attention row count it) and returns this.
 var ErrPoolParticipantsUnsettled = errors.New("transport: pooling: participants still unsettled")
+
+// ErrPoolTripNotRidden is the dead-ride refusal: the trip behind this pool ended without
+// happening. settlePool collects — it captures the driver's held commission into platform
+// revenue and releases each commuter's escrow to the driver — so running it on a cancelled or
+// no-show ride takes money for a journey nobody made.
+//
+// Why a refusal rather than a teardown. CancelRide (mobility_service.go) refunds the TRIP and
+// never touches trip_pools: the solo rail does not know a pool exists, so the pool survives as
+// CONFIRMED with its seats and its hold. What that pool should become next — release every
+// hold, refund each commuter's pledge, mark the seats VOIDED, or wait for a human — is the
+// product's answer, not a sweeper's guess, and this file's own doctrine is that a per-pool
+// failure stays visible to Needs attention instead of being quietly resolved by whoever
+// noticed it last. So the money does not move, the pool stays exactly as it is (still listed,
+// still retried, still loud in the log), and Operations decides with the void dialog. The
+// queue that says so is `pooling-dead-ride` (internal/handlers/admin_overview.go), whose
+// predicate matches this exact shape — a CONFIRMED or IN_TRIP pool on a 'cancelled' or
+// 'no_show' trip — and poolExceptionRowsSQL names it POOL_TRIP_NOT_RIDDEN on the pool's own
+// detail row. Without that pair the refusal is only a log line, and a guard nobody can see is
+// not a guard.
+var ErrPoolTripNotRidden = errors.New("transport: pooling: the ride behind this pool never happened")
+
+// poolTripIsDead names the trip phases that settle a pooled ride's money CANNOT be driven
+// through: the ride is over, and it did not take place. Every other phase — including
+// 'safety_hold', which is a ride under investigation rather than a cancelled one — is left to
+// the normal rails, because refusing there would strand real money in a pool nobody can close.
+func poolTripIsDead(phase string) bool {
+	switch phase {
+	case string(PhaseCancelled), string(PhaseNoShow):
+		return true
+	default:
+		return false
+	}
+}
 
 // markPoolTripSettled is the pooling-aware replacement for the crash-safety mirror
 // write at service.go:755. Two differences, both deliberate:
@@ -641,12 +680,24 @@ func (s *Service) unwindExpiredPoolReservation(ctx context.Context, poolID strin
 // loser of a race writes 0 rows and reports nothing, and the pool mirror UPDATE
 // is guarded on state <> 'SETTLED'.
 // A per-pool failure never aborts the sweep: it is logged and the pool stays
-// visible to the Needs attention row, which is the operator's queue for it.
+// visible to its Needs attention row, which is the operator's queue for it.
+// The dead-ride refusal (ErrPoolTripNotRidden) is deliberately in that class, and
+// `pooling-dead-ride` in internal/handlers/admin_overview.go is the row that holds it.
+// The selector below asks only how stale the approved membership is, so it does
+// pick up a CONFIRMED pool sitting on a cancelled ride; settlePool then says no,
+// and the pool keeps its state, its hold and its row in the queue rather than
+// being quietly skipped over. Skipping it in the SQL would have made a pool
+// whose riders are still holding escrow invisible to the one screen built to
+// find exactly that.
 
 // reconcileStrandedPoolSettlements re-drives settlement for pools whose ride is
-// over but whose participants still have no money record. The driver user id is
-// read per pool from drivers.user_id — the assignment of record — because a
-// driver swap mid-pool must pay the driver who drove.
+// over, actually took place, and whose participants still have no money record.
+// A pool on a cancelled or no-show ride is loaded by this query and refused
+// inside settlePool, which logs POOL_SETTLE_REFUSED_DEAD_TRIP and returns — the
+// teardown such a pool needs is a void, and voiding someone's ride is an
+// operator's call, not a sweeper's guess.
+// The driver user id is read per pool from drivers.user_id — the assignment of
+// record — because a driver swap mid-pool must pay the driver who drove.
 func (s *Service) reconcileStrandedPoolSettlements(ctx context.Context, ex poolExecutor, grace time.Duration) (int, error) {
 	if s.settlement == nil {
 		return 0, errors.New("transport: pooling: settlement service not wired")
@@ -695,10 +746,29 @@ func (s *Service) reconcileStrandedPoolSettlements(ctx context.Context, ex poolE
 // settlePool drives ONE pool to a settled state: re-price the frozen manifest,
 // settle every unpaid participant through settlement.Settle, write each
 // participant's receipt, and only then flip the pool and the trip mirror.
+//
+// It refuses before any of that when the ride behind the pool did not happen
+// (ErrPoolTripNotRidden), because every step above takes money.
 func (s *Service) settlePool(ctx context.Context, ex poolExecutor, poolID string) error {
 	m, err := loadPoolManifest(ctx, ex, poolID)
 	if err != nil {
 		return err
+	}
+	// The ride has to have happened. This is the one predicate the stranded sweep does NOT
+	// carry in its own SQL — it selects on staleness (`t.updated_at < NOW() - grace`), which a
+	// cancelled trip satisfies as soon as it is merely old — and CancelRide leaves trip_pools
+	// alone, so a pool whose ride was called off sits CONFIRMED with its seats aboard and its
+	// hold funded. Left to itself the sweep would then do the opposite of a refund: take the
+	// driver's commission as revenue for a journey nobody made, and release each commuter's
+	// escrow to that driver.
+	//
+	// Refusing keeps the money where it is and the pool where Operations can see it: the sweep
+	// re-lists it every tick, this line is the alert, and the fix is the void dialog, which is
+	// the one place a human decides what a called-off ride owes everybody.
+	if poolTripIsDead(m.TripPhase) {
+		log.Printf("[transport] POOL_SETTLE_REFUSED_DEAD_TRIP pool=%s trip=%s trip_phase=%s reserved_kobo=%d — the ride was %s, so no commission is captured and no escrow is released; void the pool to settle it",
+			poolID, m.TripID, m.TripPhase, m.ReservedKobo, m.TripPhase)
+		return fmt.Errorf("%w: pool %s is on trip %s, which is %q", ErrPoolTripNotRidden, poolID, m.TripID, m.TripPhase)
 	}
 	var driverUserID string
 	if m.DriverID != nil {
@@ -896,11 +966,23 @@ func (s *Service) ReconcileStrandedPoolSettlements(ctx context.Context, grace ti
 // happy at 5 minutes, and a second goroutine over the same database is a second
 // thing to crash, restart and audit.
 //
-// Calling SetPoolSweepCadence IS the opt-in. RegisterFinance calls it inside the
-// FEATURE_RIDE_POOLING_ENABLED block, because a deployment that never enabled
-// pooling also never applied the trip_pools migration — ticking there would log a
-// 42P01 forever and hide the sweeps that matter. Until wiring speaks up the tick
-// does nothing pooling-shaped.
+// Calling SetPoolSweepCadence IS the opt-in, and the reconciler reads it before
+// it starts (service.go:854), so wiring must speak up first.
+//
+// The opt-in is deliberately NOT the feature flag. A deployment that rolls
+// pooling back sets FEATURE_RIDE_POOLING_ENABLED=false, and the pools that
+// already exist stay OPEN with money behind them: admin_pooling.go:845-857 says
+// the sweep is the exit that rollback relies on, and ride_pooling_routes.go's
+// own header says the same. Nothing in this file consults poolFeatureEnabled —
+// that is the point — so a rolled-back instance still expires stale pools and
+// still re-drives stranded settlement.
+//
+// What the flag used to stand in for is whether the trip_pools migration was
+// ever applied: ticking on a database that never got it would log 42P01 forever
+// and bury the ride-reconciler output. That fact is now learned from the first
+// query instead of guessed from a dial — poolSchemaMissing, and the reconciler
+// closing its own pool branch on it — so a never-enabled deployment still gets
+// one line and then quiet, and a rolled-back one keeps draining.
 
 const (
 	defaultPoolSweepInterval = 60 * time.Second
@@ -933,4 +1015,30 @@ func poolSweepEnabled() (interval, grace time.Duration, ok bool) {
 		return 0, 0, false
 	}
 	return c.interval, c.grace, true
+}
+
+// PoolSweepWired is the exported read of that state. The composition root needs it
+// because the question it answers — is anything still closing the pools this
+// deployment left behind? — is decided by wiring, not by a value this package can
+// see, and the rollback test in internal/app has to assert it from outside.
+func PoolSweepWired() (interval, grace time.Duration, ok bool) { return poolSweepEnabled() }
+
+// ClearPoolSweepCadence forgets the opt-in. No production caller: the dial is
+// process-global, so the wiring test needs one way to start from "never wired" or it
+// would pass on whatever an earlier test in the same binary published.
+func ClearPoolSweepCadence() { poolSweepConfig.Store(nil) }
+
+// poolSchemaMissing is the answer that means "this database never got the pooling
+// migration" rather than "the query failed this time": 42P01 undefined_table, the
+// error the old flag-gated opt-in existed to avoid. It is deliberately the ONLY
+// error that stops the tick — a lock timeout, a dropped connection or a 42703 from
+// a half-applied schema must keep logging every tick, because each of those is a
+// real problem an operator can act on, and a silently stopped sweep is the
+// stranded-escrow bug again. The reconciler responds by closing its own pool branch
+// for the life of the process (service.go), which is the same lifetime as the
+// deploy that lacked the schema: applying it later takes a restart, exactly as
+// starting the reconciler always has.
+func poolSchemaMissing(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "42P01"
 }

@@ -118,9 +118,16 @@ type DriverAcceptSharingRequest struct {
 //     than riders already hold is REFUSED, not silently over-allocated (rule 4), and
 //     a declared number above the server's ceiling is clamped to it, because a
 //     client-declared value can lower a ceiling but never raise one;
-//  3. opens the join window if consent left it NULL — §11 item 5's clock starts when
-//     the ride becomes actually approachable, which is this statement, not A's
-//     consent (§64 notes it for the no-driver-assigned case);
+//  3. opens the join window if consent left it NULL, and RE-ANCHORS it if it is
+//     already in the past — §11 item 5's clock starts when the ride becomes
+//     actually approachable, which is this statement, not A's consent (§64 notes it
+//     for the no-driver-assigned case). A driver who takes longer to answer than the
+//     window is long leaves a pool whose deadline expired while nobody could join it:
+//     the join CAS (`join_deadline_at > NOW()`, pooling_service.go:2529) refuses
+//     every commuter, and the row still reads OPEN until the expiry sweep's grace has
+//     run (pool_settlement.go:477), so the driver is offered a shared ride that can
+//     never be shared. A deadline that has not yet passed is left exactly as it is —
+//     a rider who read "joins close 19:40" must not find a later one.
 //  4. wins the transition with ONE guarded UPDATE, so two taps accept once and a
 //     re-accept after driver_consented_at is set is a no-op that answers with the
 //     current pool (the money key below is deterministic per state_version, so a
@@ -155,11 +162,14 @@ func (s *Service) DriverAcceptSharing(ctx context.Context, tripID, callerID stri
 	if err != nil {
 		return nil, nil, err
 	}
-	// The window only starts here when consent could not start it (no driver, so no
-	// ETA). Re-read of the row inside the tx does not need it: a deadline computed a
-	// few milliseconds early is still an absolute timestamp.
+	// The window starts here when consent could not start it (no driver, so no ETA), and
+	// starts AGAIN when the stored one has already run out while the driver had not answered
+	// (see the doc above). A deadline still in the future is deliberately not touched: $5 is
+	// NULL then, and the COALESCE keeps the value a commuter was shown. Re-read of the row
+	// inside the tx does not need it: a deadline computed a few milliseconds early is still an
+	// absolute timestamp.
 	var deadline *time.Time
-	if p.JoinDeadlineAt == nil {
+	if expired := p.JoinDeadlineAt != nil && !time.Now().Before(*p.JoinDeadlineAt); p.JoinDeadlineAt == nil || expired {
 		t, err := s.loadPoolTrip(ctx, p.TripID)
 		if err != nil {
 			return nil, nil, err
@@ -195,13 +205,19 @@ func (s *Service) DriverAcceptSharing(ctx context.Context, tripID, callerID stri
 		// The seat freeze and the consent stamp are ONE statement whose WHERE clause
 		// repeats every guard (dispatch.go:164+, event_transport.go:212-231). 0 rows is
 		// the answer, never a 500: someone else moved this pool.
+		//
+		// `$5` is bound ONLY when the stored window was missing or already expired (see the
+		// deadline block above), so `COALESCE($5, join_deadline_at)` fills a NULL and re-arms
+		// a dead window while leaving a running one alone. The reverse order — which this
+		// statement used to carry — silently keeps an expired stamp, and the join CAS then
+		// refuses every commuter on a pool the driver has just agreed to share.
 		const cas = `
 			UPDATE public.trip_pools
 			   SET driver_consented_at = NOW(),
 			       seats_total = $2,
 			       max_detour_m = COALESCE($3, max_detour_m),
 			       max_detour_s = COALESCE($4, max_detour_s),
-			       join_deadline_at = COALESCE(join_deadline_at, $5),
+			       join_deadline_at = COALESCE($5, join_deadline_at),
 			       state_version = state_version + 1,
 			       updated_at = NOW()
 			 WHERE id=$1 AND state='OPEN' AND driver_consented_at IS NULL
@@ -426,9 +442,16 @@ func (s *Service) DriverDeclineSharing(ctx context.Context, tripID, callerID, re
 // only the entity namespace is pooling's own ('trip_participant', keyed by the
 // participant id, so one commuter's bad guesses never cool down another's).
 //
-// The PIN is read from the row and compared in constant time inside checkPin — it
-// is never returned by any endpoint, and trip_pool_participants has no PostgREST
-// grant at all (ADR-PR858 lockdown).
+// The PIN is read from the row and compared in constant time inside checkPin. No
+// projection of a participant carries it, and trip_pool_participants has no PostgREST
+// grant at all (ADR-PR858 lockdown). A seat's OWNER does receive its value — as a
+// sibling key of the participant object on POST …/join and on
+// GET /mobility/rides/{id}/pooling, never inside a roster — so the views this driver
+// route returns stay as PIN-free as every other participant row a driver reads.
+//
+// A seat with no PIN on file — which in this schema is the organiser's row, always — is refused
+// before the attempt counter, because "no PIN on file" can never match and counting it would let
+// the driver lock their own handover by trying the trip PIN here.
 func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantID, callerID, pin string) (*PoolParticipantView, error) {
 	if err := poolFeatureEnabled(); err != nil {
 		return nil, err
@@ -457,6 +480,17 @@ func (s *Service) VerifyParticipantPin(ctx context.Context, tripID, participantI
 		// no ride; neither is a PIN problem, and answering 422 here would invite the
 		// driver to keep guessing.
 		return nil, pooling.NewError(pooling.CodeStateConflict, "this commuter's seat is %s, so there is no handover to verify", m.State)
+	}
+	if m.Role == pooling.RolePrimary || derefStr(m.Pin) == "" {
+		// The organiser's row is written with NO pin (pooling_service.go:1845-1852 — "A's
+		// handover is the trip PIN"), so nothing on this rail can ever match it: checkPin
+		// treats an empty expected value as never-matching (pin_attempts.go:32-34, :70) and
+		// COUNTS the attempt. Answering through that path made the driver's own 5 correct
+		// guesses a 15-minute cooldown and 15 of them a support-only lock on a seat that was
+		// boarding with a code the driver already has. Refuse before the throttle is touched
+		// and name the code to use instead.
+		return nil, pooling.NewError(pooling.CodeStateConflict,
+			"the organiser boards with the trip PIN, not a handover PIN — use the trip's own PIN check")
 	}
 	if err := s.checkPin(ctx, "trip_participant", m.ID, "handover", derefStr(m.Pin), strings.TrimSpace(pin), callerID); err != nil {
 		return nil, err

@@ -3,8 +3,8 @@ package app
 // Route-mount gate for ride pooling (WP-C2).
 //
 // The bug this test exists to make impossible is the one that shipped: five work packages
-// built a pooling service that compiled, a contract that declared twenty operations, and a
-// client that called them — and nothing registered a single route, so every one of those
+// built a pooling service that compiled, a contract that declared twenty-two operations, and
+// a client that called them — and nothing registered a single route, so every one of those
 // paths 404ed in an environment where every package's own tests were green. No package test
 // can see that, because the absence lives in the composition root. Only a test that boots
 // the real router and asks it can.
@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"spotlight/backend/internal/config"
+	"spotlight/backend/internal/transport"
 )
 
 // poolingRoutes is every path contracts/transport.openapi.yaml declares under the pooling
@@ -43,6 +44,10 @@ var poolingRoutes = []struct {
 	{"ride pooling consent", http.MethodPost, "/api/finance/mobility/rides/t-1/pooling/consent"},
 	{"ride pooling share", http.MethodPost, "/api/finance/mobility/rides/t-1/pooling/share"},
 	{"nearby pools", http.MethodGet, "/api/finance/mobility/pools/nearby?lat=6.52&lng=3.37"},
+	// The rider's own seat list. It is in this table because its existence IS the user-facing
+	// fix: nearby only ever lists OPEN pools with a free seat, so without this read a commuter
+	// loses their way back to their handover code the moment the pool closes.
+	{"my pool seats", http.MethodGet, "/api/finance/mobility/pools/mine"},
 	{"pool preview", http.MethodGet, "/api/finance/mobility/pools/p-1/preview?pickupLat=6.52&pickupLng=3.37&dropoffLat=6.45&dropoffLng=3.39"},
 	{"pool join", http.MethodPost, "/api/finance/mobility/pools/p-1/join"},
 	{"pool invite create", http.MethodPost, "/api/finance/mobility/pools/p-1/invites"},
@@ -62,8 +67,10 @@ var poolingRoutes = []struct {
 }
 
 func TestRidePoolingRoutesMount(t *testing.T) {
-	if len(poolingRoutes) != 20 {
-		t.Fatalf("poolingRoutes has %d entries, want 20 (the contract declares 20 pooling operations)", len(poolingRoutes))
+	if len(poolingRoutes) != 21 {
+		t.Fatalf("poolingRoutes has %d entries, want 21: the contract declares 22 pooling operations under the "+
+			"mobility-pooling/driver/admin tags and this table covers all but the unauthenticated invite resolve, "+
+			"which TestRidePoolingPublicInviteResolveIsMountedWithoutAuth asserts on its own", len(poolingRoutes))
 	}
 	for _, tc := range []struct {
 		name string
@@ -211,5 +218,45 @@ func TestRidePoolingPublicInviteResolveIsMountedWithoutAuth(t *testing.T) {
 					"and a cached resolve keeps a stranger's ride readable after the seat is gone", got)
 			}
 		})
+	}
+}
+
+// TestRidePoolingSweepsSurviveTheFlagRollback pins the other half of the rollback: the
+// routes go down, the sweeps must not.
+//
+// With FEATURE_RIDE_POOLING_ENABLED off, every pooling path 404s, so nothing a rider, a
+// driver or an operator can call will close an OPEN pool or re-drive a stranded settlement.
+// The expiry and settlement sweeps are the only exit that still exists, which is what
+// admin_pooling.go:845-857 says the runbook relies on. The wiring used to publish the sweep
+// cadence BELOW the flag check, so turning the feature off also stopped the sweeper, and the
+// money in every pool that already existed simply stayed there — no route, no sweep, no
+// visible failure.
+//
+// wireRidePooling is called directly rather than through registerFinanceRoutes because the
+// flag-off path returns before it touches a router group, so every other argument may be
+// nil. The dial is process-global, hence the clear before and after: without it this test
+// would pass on whatever an earlier wiring test published.
+func TestRidePoolingSweepsSurviveTheFlagRollback(t *testing.T) {
+	transport.ClearPoolSweepCadence()
+	t.Cleanup(transport.ClearPoolSweepCadence)
+	if _, _, ok := transport.PoolSweepWired(); ok {
+		t.Fatal("ClearPoolSweepCadence left the dial set, so the assertion below proves nothing")
+	}
+
+	wireRidePooling(config.Config{
+		AppEnv:                    "test",
+		FeatureTransportEnabled:   true,
+		FeatureRidePoolingEnabled: false,
+	}, nil, nil, nil, nil, nil, nil, nil)
+
+	interval, grace, ok := transport.PoolSweepWired()
+	if !ok {
+		t.Fatal("the pooling sweeps are not opted in with the flag off: a rollback freezes every pool that " +
+			"already exists — its join window never expires, its held pledge is never released, and its " +
+			"settlement is never re-driven, with no route left to do any of it")
+	}
+	if interval <= 0 || grace <= 0 {
+		t.Fatalf("sweep cadence with the flag off = (%s, %s), want the positive defaults: a zero interval is a "+
+			"ticker that never fires, which is the same freeze by another name", interval, grace)
 	}
 }
