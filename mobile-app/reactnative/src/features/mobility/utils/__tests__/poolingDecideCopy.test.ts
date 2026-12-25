@@ -6,9 +6,9 @@
 // else, and three refusals name money that is not theirs:
 //
 //   POOL_CONSENT_REQUIRED — the exceeded ceiling is the joiner's, written at join from the
-//   preview they were shown (`pooling_service.go:3193-3197`).
+//   preview they were shown (`pooling_service.go:3230-3234`).
 //   POOL_COMMISSION_UNFUNDED / POOL_ELIGIBILITY_UNKNOWN — the hold moves against the driver's
-//   wallet (`pooling_service.go:2744-2748`), so an organiser who approves a seat is being told
+//   wallet (`pooling_service.go:2781-2785`), so an organiser who approves a seat is being told
 //   to top up a balance they neither own nor can see.
 //   POOL_NOT_AUTHORIZED — "you are not a passenger" is wrong for the organiser, who is.
 //

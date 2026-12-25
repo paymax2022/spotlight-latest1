@@ -5,7 +5,7 @@ package transport
 // participantCols selects COALESCE(NULLIF(up.full_name,''), up.display_name) — a legal
 // full name — and participantRow.view copied it verbatim onto the wire for every plane,
 // leaving the first-name-plus-initial rule (DRV-09) to `poolParticipantName` in the app
-// (`mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:404-409`, whose own
+// (`mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:436-441`, whose own
 // comment admits the payload "carries a legal full name"). Anything that is not the app —
 // a proxy log, a modified client, a screen-reader cache, the admin roster served to a
 // commuter's own token — saw the whole name. These tests pin what each viewer may learn.
@@ -83,7 +83,7 @@ func TestPoolParticipantViewClampDoesNotInventOrVanish(t *testing.T) {
 		{"already clamped", &two, "Bola A."},
 		{"empty name", &blank, ""},
 		// An absent name stays absent. "Passenger" is the app's fallback for a missing
-		// label (`poolingWire.ts:406`); the wire inventing one would be a new fiction.
+		// label (`poolingWire.ts:438`); the wire inventing one would be a new fiction.
 		{"null name", nil, ""},
 	} {
 		row := participantRow{ID: "m-1", RiderID: "r-1", State: pooling.StateApproved, DisplayName: tc.raw}

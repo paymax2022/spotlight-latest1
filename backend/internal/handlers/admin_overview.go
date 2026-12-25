@@ -384,7 +384,7 @@ var overviewSpecs = []moduleSpec{
 	// trip_pools outermost a participant `state = 'APPROVED'` is read as trip_pools.state,
 	// where it is not a legal value. decision='approved' AND left_at IS NULL selects the
 	// same rows — decide writes 'approved' only by moving the seat to APPROVED, and both
-	// exits from APPROVED (pooling_service.go:3450 withdraw, :3779 void) stamp left_at —
+	// exits from APPROVED (pooling_service.go:3487 withdraw, :3779 void) stamp left_at —
 	// while due_kobo alone would flood the queue with unanswered requests, whose projection
 	// the preview already priced as if approved.
 	{Key: "pooling-escrow-gap", Label: "Pool seat with no escrow", Group: "Travel", Href: "/admin/transport/pools",

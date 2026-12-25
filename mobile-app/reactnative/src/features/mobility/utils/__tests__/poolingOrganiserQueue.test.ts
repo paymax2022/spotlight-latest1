@@ -2,7 +2,7 @@
 // invite produced, from the screen they are already on. Run with npm run test:mobility
 //
 // Why this file exists. `DecidePoolRequest` accepts the pool's driver OR its organiser and
-// records which one answered (`backend/internal/transport/pooling_service.go:3145-3150`), and
+// records which one answered (`backend/internal/transport/pooling_service.go:3182-3187`), and
 // the rider rail mounts both the queue read and the decide POST
 // (`backend/internal/app/ride_pooling_routes.go:117-118`). The driver screen wired all of it.
 // The rider screen — the only place A ever is — did not: it told A that a request "still needs
@@ -43,7 +43,7 @@ test('the rider screen reads the request queue and can answer it', () => {
 });
 
 test('the queue only polls while an answer is still possible', () => {
-  // A CONFIRMED pool cannot be decided on (`pooling_service.go:3152-3154`), so keeping a
+  // A CONFIRMED pool cannot be decided on (`pooling_service.go:3189-3191`), so keeping a
   // poll running there would be a timer that produces an error the rider cannot act on.
   assert.match(
     src,
@@ -81,7 +81,7 @@ test('answered requests stay visible after the pool closes', () => {
 test('the screen no longer promises an approval step that does not exist', () => {
   // Pre-consent there is no pool and no quote at all (`pooling_service.go:1153-1155`), so the
   // number A was said to approve cannot be shown, and the consent checksum gate only runs on a
-  // checksum the client has no way to obtain (`pooling_service.go:1824-1835`).
+  // checksum the client has no way to obtain (`pooling_service.go:1861-1872`).
   assert.ok(!visible.includes('you approve the number before it is'), 'no unverifiable money promise');
   assert.ok(!visible.includes("needs the driver's approval"), 'the driver is not the only decider');
   // Removal is half a fix; what replaced it has to be the true sentence, not a blank.

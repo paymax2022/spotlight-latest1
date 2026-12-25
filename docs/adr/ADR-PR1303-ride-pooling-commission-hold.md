@@ -86,11 +86,11 @@ direction of the error matters — a separate state column means the true number
 irrelevant to correctness.
 
 The two ladders do interact, and the mapping is part of the decision, reconciled against the merged
-code: a pool row is created by `PoolConsent` (`pooling_service.go:1721`, pool INSERT at `:1861`) and the only
+code: a pool row is created by `PoolConsent` (`pooling_service.go:1758`, pool INSERT at `:1861`) and the only
 trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1732-1734` answers
 `POOL_STATE_CONFLICT` for `completed`/`cancelled`/`no_show` — so consenting **before** a driver is
 assigned is allowed, not forbidden. `CONFIRMED` has exactly two writers — the last-seat approval
-(`pooling_service.go:3282`, inside `DecidePoolRequest`) and `confirmPoolTx` (`:3654`), reached only from
+(`pooling_service.go:3319`, inside `DecidePoolRequest`) and `confirmPoolTx` (`:3654`), reached only from
 `ClosePool` (`:3599`) — while `CANCELLED` is written by `cancelPoolTx`
 (`:3769`, `SET state='CANCELLED'` at `:3775` — called from `WithdrawFromPool` `:3462`, `ClosePool`
 `:3601`, the driver's decline `pool_driver_service.go:409` and the admin void `admin_pooling.go:1082`)
@@ -312,7 +312,7 @@ CHECK is `capacity INTEGER NOT NULL DEFAULT 4 CHECK (capacity BETWEEN 1 AND 60)`
 (`20260623000000_transport_mobility.sql:81`) — so a single onboarding form can declare 60
 passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the transport readers are
 the admin display projection (`backend/internal/transport/admin.go:196-221`, column at `:198`) and the
-one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1585-1604`,
+one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1622-1641`,
 `SELECT capacity::int` at `:1591`, called once from `PoolConsent` at `:1784`).
 
 The design cites `admin.go:231` as a second writer ("also writes it from an admin form"). That
@@ -397,7 +397,7 @@ compensation plus an exception queue, not a promise of atomicity:
   the join (`POOL_ELIGIBILITY_UNKNOWN` fails closed);
 * anything that cannot be compensated becomes a **Needs-attention row** — the six detector
   queries in runbook §4, surfaced by `GET /api/finance/admin/transport/pools?exceptionOnly=true`
-  (`contracts/transport.openapi.yaml:3475`) and the admin overview row that WP-D adds beside
+  (`contracts/transport.openapi.yaml:3479`) and the admin overview row that WP-D adds beside
   the existing `overviewSpecs` module list
   (`backend/internal/handlers/admin_overview.go:95`, shape per `:178-181`);
 * the reconcile sweep runs inside the *existing* transport tick

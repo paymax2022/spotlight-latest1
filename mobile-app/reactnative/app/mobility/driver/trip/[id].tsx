@@ -39,7 +39,7 @@ export default function DriverTripScreen() {
   const trip = useTrip(id);
   // DRV-01: this is the driver's reachable screen (`driver/requests.tsx` pushes here), and
   // `GET /mobility/rides/{tripId}/pooling` authorises the assigned driver
-  // (`pooling_service.go:1204-1207 callerIsPoolDriver`), so the pool id the pooling screen needs —
+  // (`pooling_service.go:1218-1221 callerIsPoolDriver`), so the pool id the pooling screen needs —
   // which nothing else on the driver side carries — comes from here. A solo trip answers
   // `pooling: null`, the query is flag-gated inside `usePool`, and this card simply is not
   // rendered for it.

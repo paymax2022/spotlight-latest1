@@ -61,7 +61,7 @@ export default function TripShareScreen() {
   const close = useClosePool(pool.data?.id, id);
   // The organiser is a decider, not an onlooker. `DecidePoolRequest` accepts the pool's
   // driver OR its organiser and records which one answered
-  // (`backend/internal/transport/pooling_service.go:3145-3150`), and the rider rail mounts both
+  // (`backend/internal/transport/pooling_service.go:3182-3187`), and the rider rail mounts both
   // reads (`backend/internal/app/ride_pooling_routes.go:117-118`) — before this the queue was
   // reachable by API and invisible on the only screen A is ever on.
   const queue = usePoolRequests(pool.data?.id, { poll: pool.data?.state === 'OPEN' });
@@ -78,12 +78,12 @@ export default function TripShareScreen() {
   const rows = useMemo(() => toPoolShareRows(p?.quote), [p?.quote]);
 
   // The queue read drops the organiser's own row for a non-admin caller
-  // (`pooling_service.go:3075-3077`), so everything listed here is somebody else asking.
+  // (`pooling_service.go:3112-3114`), so everything listed here is somebody else asking.
   const requests = queue.data?.requests ?? [];
   const waiting = requests.filter((r) => r.state === 'PENDING');
   const answered = requests.filter((r) => r.state !== 'PENDING');
   // Deciding is refused once the pool leaves OPEN — 409 "its requests are already closed"
-  // (`pooling_service.go:3152-3154`) — so the buttons only exist while they can work, and a
+  // (`pooling_service.go:3189-3191`) — so the buttons only exist while they can work, and a
   // CONFIRMED pool still shows who asked.
   const canDecide = p?.state === 'OPEN';
 
@@ -155,7 +155,7 @@ export default function TripShareScreen() {
     setError(null);
     // The version we hold goes with the mutation (`DecideBody.expected_version`); if the
     // driver answered first the server answers POOL_STALE_VERSION or POOL_STATE_CONFLICT
-    // ("that request was already answered", `pooling_service.go:3246-3248`) and the queue is
+    // ("that request was already answered", `pooling_service.go:3283-3285`) and the queue is
     // re-read, so A decides against the manifest that is actually current.
     decide.mutate(
       { participantId, body: { decision, expected_version: p.stateVersion } },
@@ -217,7 +217,7 @@ export default function TripShareScreen() {
                   consented has no pool and no quote at all
                   (`backend/internal/transport/pooling_service.go:1153-1155`), and the consent
                   checksum gate only runs when the client sends a checksum it could not have
-                  obtained (`pooling_service.go:1824-1835`). Saying the number is shown is true;
+                  obtained (`pooling_service.go:1861-1872`). Saying the number is shown is true;
                   saying A approves it before charge is not. */}
               <Text style={styles.p}>
                 Other passengers heading the same way can join and pay their own share. When someone
@@ -245,7 +245,7 @@ export default function TripShareScreen() {
                   {/* The old copy said a request "still needs the driver's approval". The server
                       answers that question the other way: the organiser or the driver may decide,
                       and `decided_by` records which one
-                      (`backend/internal/transport/pooling_service.go:3145-3150`). */}
+                      (`backend/internal/transport/pooling_service.go:3182-3187`). */}
                   <Text style={styles.p}>
                     An invite link lets one person you name request a seat. Invites expire and can be
                     revoked. You and the driver can each answer a request — whoever answers first

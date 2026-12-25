@@ -212,7 +212,7 @@ export type PoolEligibilityReason =
 
 /**
  * `transport.EligibilityCheck` as serialised at `pool_eligibility.go:118-138`, and it is
- * **optional** on every read: `poolEligibilityView` (`pooling_service.go:2826-2846`) returns a nil check
+ * **optional** on every read: `poolEligibilityView` (`pooling_service.go:2863-2883`) returns a nil check
  * when the caller is not the pool's driver or the gate never ran, and `pool_handler.go:457`
  * serialises that as an absent `eligibility`. Absent is a third state, not "eligible"
  * and not "broke" — see `poolEligibilityCopy`.
@@ -366,7 +366,7 @@ export interface JoinBody {
   dest: PoolPlace;
   /**
    * Optional because the server makes it optional (`poolJoinBody.ExpectedVersion *int64`) and its seat
-   * CAS tolerates a null (`AND ($2::bigint IS NULL OR state_version = $2)`, pooling_service.go:2568).
+   * CAS tolerates a null (`AND ($2::bigint IS NULL OR state_version = $2)`, pooling_service.go:2605).
    * A missing version cannot over-fill a pool — `state='OPEN' AND seats_taken < seats_total` is inside
    * the same UPDATE — it only gives up the client-side "re-decide against the new numbers" hint.
    * Contract `required` was relaxed to `[pickup, dest]` to match; the offer screen has cases where no

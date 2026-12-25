@@ -192,7 +192,7 @@ test('the host screen no longer prints a raw invite status or a raw pool state',
 });
 
 // "Leave this shared ride" on the host's own screen was the seat screen's bug in a different costume.
-// WithdrawFromPool refuses a primary in EVERY state — the role check at pooling_service.go:3421-3423
+// WithdrawFromPool refuses a primary in EVERY state — the role check at pooling_service.go:3458-3460
 // ("you opened this pool — close it instead of withdrawing") sits behind a state guard at :3418 that
 // already only admits OPEN and CONFIRMED, so both halves of the pool's life answer 409. The button
 // could never succeed; it could only cost a confirmation sheet and a refusal.
@@ -311,8 +311,8 @@ test('an unparseable deadline does not silently close a ride', () => {
 // handover rail wrote IN_TRIP the only states a commuter could meet were the ones the button was
 // already disabled for. A pool moves to IN_TRIP on the first verified handover, and
 // WithdrawFromPool refuses anything outside OPEN and CONFIRMED ("a ride already on the road cannot
-// be unpooled", pooling_service.go:3418-3419 — the same 409 the local mock returns at
-// pooling.mock.ts:387). So a commuter in a moving car armed a withdrawal, tapped twice, and got a
+// be unpooled", pooling_service.go:3455-3456 — the same 409 the local mock returns at
+// pooling.mock.ts:399). So a commuter in a moving car armed a withdrawal, tapped twice, and got a
 // refusal. The rule lives in the server; what is pinned here is that the screen never offers an
 // action the server cannot honour, and explains itself where it withholds one.
 test('the seat screen offers a withdrawal only from the states that accept one', () => {

@@ -64,7 +64,7 @@ type Status = 'loading' | 'found' | 'gone' | 'full' | 'closed' | 'broken' | 'err
  * uses (mobile-app/reactnative/app/mobility/ride-share/invite/[token].tsx, `label`).
  *
  * This card exists because `ResolvePoolInvite` checks the TOKEN and not the POOL: it refuses on the
- * invitation's own status and expiry (pooling_service.go:2254), then loads the pool and returns it
+ * invitation's own status and expiry (pooling_service.go:2291), then loads the pool and returns it
  * with no state guard (:2262). A valid, unexpired invitation to a ride that has already been
  * confirmed, boarded, finished or called off still answers 200 with the pool in it. The join and
  * preview rails then refuse the reader — `joinable` for anything but OPEN, and preview as a 404 —

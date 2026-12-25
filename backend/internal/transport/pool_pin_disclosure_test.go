@@ -189,7 +189,7 @@ func TestHandoverSeatLookupCoversOnlyActiveSeats(t *testing.T) {
 		t.Error("memberOf returned r-1's seat to r-2")
 	}
 
-	// The organiser's row exists and carries no code (pooling_service.go:1888-1893): the answer for
+	// The organiser's row exists and carries no code (pooling_service.go:1925-1930): the answer for
 	// its owner is the empty string, which is what keeps `handoverPin` off the envelope rather
 	// than emitting null — and derefStr must not panic on the NULL column.
 	if mine, ok := memberOf([]participantRow{seat(pooling.StateApproved, nil)}, "r-1"); !ok {

@@ -25,7 +25,7 @@ import type { Pool } from '@/features/mobility/types/pooling';
 /**
  * The app half of an invitation.
  *
- * `POST /pools/:id/invites` builds a web link (`pooling_service.go:2041` —
+ * `POST /pools/:id/invites` builds a web link (`pooling_service.go:2078` —
  * `<WEB_APP_BASE_URL>/ride/pool/invite/<token>`), that page offers one button, and the button
  * opens `paymaxrn://mobility/ride-share/invite/<token>`. Until this file existed that URL had no
  * route: Expo matched nothing under `ride-share/` except the dynamic `[offerId]`, so a first-time
@@ -43,7 +43,7 @@ import type { Pool } from '@/features/mobility/types/pooling';
  *      `currentPathForReturn()` preserves it across a cold boot.
  *   2. Show what was offered — but only what a join could still honour. Coarse origin always; seats,
  *      the countdown and the price of the next seat only while the pool is `OPEN`, because resolve
- *      authorises the invitation and not the ride (`pooling_service.go:2254` loads the pool with no
+ *      authorises the invitation and not the ride (`pooling_service.go:2291` loads the pool with no
  *      state guard), so a ride that has been confirmed, boarded, finished or called off arrives here
  *      as a 200 with its numbers intact. Nothing else: `pool.originArea` is the only location the
  *      projection carries, and the payload's coordinates, `quote.checksum` and other riders'
@@ -56,7 +56,7 @@ import type { Pool } from '@/features/mobility/types/pooling';
  * The refusal copy is per-cause because the causes are different facts for the reader. Go
  * collapses every dead invite onto POOL_INVITE_INVALID / 410 (`pool_handler_test.go:80`) but
  * puts the reason in the sentence — `inviteWhy` returns "expired", "withdrawn" or "already used"
- * (`pooling_service.go:2283-2295`) — and `toPoolError` keeps that message verbatim, so the screen
+ * (`pooling_service.go:2320-2332`) — and `toPoolError` keeps that message verbatim, so the screen
  * prints the server's reason and adds what to do about it, instead of guessing "invalid".
  */
 export default function RideShareInviteScreen() {

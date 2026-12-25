@@ -272,7 +272,7 @@ test('DRV-03/10/11: the money gate is stated in prose and the solo comparison is
 // ─── F-1: the invitation link has somewhere to land ────────────────────────────
 //
 // The backend mints `<WEB_APP_BASE_URL>/ride/pool/invite/<token>`
-// (pooling_service.go:2041) and that page's only call to action is
+// (pooling_service.go:2078) and that page's only call to action is
 // `paymaxrn://mobility/ride-share/invite/<token>`. A scheme URL with no route behind it is the
 // worst outcome in the journey: the commuter has already been convinced, and the app answers with
 // expo-router's unmatched-route screen. These guards fail if the screen is deleted, if it stops
@@ -289,7 +289,7 @@ test('F-1: the invite deep link resolves, says why a dead token died, and hands 
   // A stale invitation used to show a live seat count, a price and a countdown ABOVE its own refusal,
   // so the screen argued with itself: "3 of 4 shared seats still open, ₦2,100 … nothing is charged
   // until the trip completes", then "this ride is no longer open for joining". Resolve authorises the
-  // token and not the ride (`pooling_service.go:2254` returns the pool with no state guard), so every
+  // token and not the ride (`pooling_service.go:2291` returns the pool with no state guard), so every
   // non-OPEN state arrives here as a 200. The web landing page was fixed in 0243dd273; this is the app.
   assert.match(src, /\{rideOpen && seatKobo > 0/, 'the price is still shown on a ride that cannot be joined');
   assert.match(src, /\{rideOpen && closesAt/, 'the countdown is still shown on a ride that cannot be joined');

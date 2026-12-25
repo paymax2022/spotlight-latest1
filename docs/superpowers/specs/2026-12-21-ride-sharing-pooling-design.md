@@ -83,7 +83,7 @@ measured 2026-12-21: a line that branches on or guards against a `trips` status/
 ladders instead of depending on them. The number is not load-bearing for the decision, but a
 reproducible one survives the next refactor.
 Pool states: `OPEN, CONFIRMED, IN_TRIP, SETTLED, CANCELLED`.
-Mapping (as built): a pool may open while the ride is anywhere short of `completed`/`cancelled`/`no_show` — `PoolConsent` refuses those three phases (`pooling_service.go:1732-1734`) and nothing else, so consenting before a driver is assigned is allowed; `CONFIRMED` precedes `pin_verified`; `IN_TRIP` comes from the first verified handover, which since `1d50966b6` is a real edge (`pool_driver_service.go:566-570`) rather than a hand-written row.
+Mapping (as built): a pool may open while the ride is anywhere short of `completed`/`cancelled`/`no_show` — `PoolConsent` refuses those three phases (`pooling_service.go:1769-1771`) and nothing else, so consenting before a driver is assigned is allowed; `CONFIRMED` precedes `pin_verified`; `IN_TRIP` comes from the first verified handover, which since `1d50966b6` is a real edge (`pool_driver_service.go:566-570`) rather than a hand-written row.
 
 **D-4 — Commission is held only where the driver actually owes it; the gate is unified for all channels.**
 The brief assumes passengers pay the driver directly and the platform bills the driver's wallet.
@@ -265,7 +265,7 @@ is that onboarding INSERT** (`onboarding.go:95-99`) — corrected 2026-12-21 per
 form also writes it" was false. `SetVehicleStatus` (`admin.go:223-242`) UPDATEs `status`,
 `inspection_status`, `insurance_status` and `updated_at` alone (`:231-236`). Its only readers are a display
 SELECT (`ListVehicles`, `admin.go:196-221`, `:198`) and the one-time soft ceiling taken at pool open
-(`poolVehicleCapacity`, `pooling_service.go:1585-1604`, `SELECT capacity::int` at `:1591`). So
+(`poolVehicleCapacity`, `pooling_service.go:1622-1641`, `SELECT capacity::int` at `:1591`). So
 `vehicles.capacity` is a **client-declared number with no server-side verification** — deriving a pool
 ceiling from it would let one onboarding form declare 60 passenger seats for a sedan. The rule WP-C
 implements:
@@ -462,7 +462,7 @@ mutated (optimistic concurrency, brief §117). Never trust client fares, roles o
 | `DELETE /mobility/pools/{id}/invites/{inviteId}` | A | revoke an outstanding invite (row kept, token stops working) |
 | `GET  /mobility/pool-invites/{token}` | rider | resolve an invite to a quote preview (no seat allocated); `410 POOL_INVITE_INVALID` |
 | `GET  /mobility/pools/{id}/preview` | rider | server-computed share/initial/bonus/due + cumulative detour check; moves no money |
-| `POST /mobility/pools/{id}/join` | rider | atomic seat admission then the commission reservation. The vocabulary is `PoolErrorCode` and nothing else (`transport.openapi.yaml:343-357`; status map `pooling/errors.go:50-66`): `402 POOL_COMMISSION_UNFUNDED` (cash rail; the compensation voids the participant row and returns the seat), `409 POOL_FULL`/`POOL_STALE_VERSION`/`POOL_EXPIRED`/`POOL_STATE_CONFLICT`, `410` for an invite whose pool has closed, `422 POOL_ROUTE_INFEASIBLE`/`POOL_ELIGIBILITY_UNKNOWN`/`POOL_PAYMENT_METHOD_UNSUPPORTED`, `429` rate limited, plus `404 POOL_NOT_FOUND`/`403 POOL_NOT_AUTHORIZED` (responses `contracts/transport.openapi.yaml:3147-3165`). **Those last two are emitted by the code, and as of `66667349c` they are declared by that block too**: `JoinPool` answers `CodeNotAuthorized` when the flag is off (`pooling_service.go:2488`, the gate at `:1457-1461`) and `CodeNotFound` for an unknown or malformed id (`:2492` → `loadPoolByID:353-361`), and `pooling/errors.go:52-55` maps them to 403/404. Rank 43 filed the gap for six passes because closing it moves line numbers; pass twenty-four did both in one commit, and the citations it shifted are mapped in the audit's coordinate section |
+| `POST /mobility/pools/{id}/join` | rider | atomic seat admission then the commission reservation. The vocabulary is `PoolErrorCode` and nothing else (`transport.openapi.yaml:343-357`; status map `pooling/errors.go:50-66`): `402 POOL_COMMISSION_UNFUNDED` (cash rail; the compensation voids the participant row and returns the seat), `409 POOL_FULL`/`POOL_STALE_VERSION`/`POOL_EXPIRED`/`POOL_STATE_CONFLICT`, `410` for an invite whose pool has closed, `422 POOL_ROUTE_INFEASIBLE`/`POOL_ELIGIBILITY_UNKNOWN`/`POOL_PAYMENT_METHOD_UNSUPPORTED`, `429` rate limited, plus `404 POOL_NOT_FOUND`/`403 POOL_NOT_AUTHORIZED` (responses `contracts/transport.openapi.yaml:3151-3169`). **Those last two are emitted by the code, and as of `66667349c` they are declared by that block too**: `JoinPool` answers `CodeNotAuthorized` when the flag is off (`pooling_service.go:2525`, the gate at `:1457-1461`) and `CodeNotFound` for an unknown or malformed id (`:2492` → `loadPoolByID:353-361`), and `pooling/errors.go:52-55` maps them to 403/404. Rank 43 filed the gap for six passes because closing it moves line numbers; pass twenty-four did both in one commit, and the citations it shifted are mapped in the audit's coordinate section |
 | `GET  /mobility/pools/{id}/requests` | driver, A | pending requests with route impact, fare, incremental commission (§67) |
 | `POST /mobility/pools/{id}/requests/{participantId}/decide` | driver | approve/decline one person; approve = seat + manifest + hold updated per D-16 (escrow: pledge only; cash: the `max(0, commission − reserved_kobo)` move). Responses (`:3291-3298`): `402 POOL_COMMISSION_UNFUNDED` on the cash rail only — a wallet/escrow pool never answers 402 here because `eligibility.holdRequired` is false — `403` for a caller who may not decide, `409 POOL_STALE_VERSION`/`POOL_FULL`/`POOL_STATE_CONFLICT`, `422 POOL_CONSENT_REQUIRED` when the recomputed due exceeds `authorisedMaxKobo` |
 | `POST /mobility/pools/{id}/withdraw` | rider | leave while OPEN, or while CONFIRMED before departure (D-7) |
@@ -604,16 +604,16 @@ caller's transaction either (`ledger/service.go:269`). The live booking path alr
 `mobility_service.go:166` calls `s.escrowCheckout` **before** `mobility_service.go:197` `s.db.Begin`,
 with `refundOnFailure` (`:184-189`) as compensation and the trip INSERT wrapped by it (`:213-214`).
 So the rule is: **one transaction for admission; compensation plus the exception queue across the
-money boundary** — which is what shipped. `poolTx` (`pooling_service.go:1470-1486`) takes
+money boundary** — which is what shipped. `poolTx` (`pooling_service.go:1507-1523`) takes
 `pg_advisory_xact_lock(hashtext(key))` at `:1476` before it reads anything, and `JoinPool` (`:2487`) does
 the seat CAS (`:2562-2570`), the `reserved_kobo` record (`writePoolReservation` `:2811-2820`), the PENDING
 participant row, the invite spend and both audit writes inside that one tx. Only the journal sits outside
 it: `applyPoolReservation` (`:3374`) → `reserveCommission` (`pool_commission_hold.go:95`) →
 `PostJournalWithGuard` (`:151-158`). When anything after the journal fails, the tx rolls back and
-`undoPoolHold` (`pooling_service.go:2882`, called at `:2672` and `:3307`) reverses the hold through `releaseCommission`'s
+`undoPoolHold` (`pooling_service.go:2919`, called at `:2672` and `:3307`) reverses the hold through `releaseCommission`'s
 `PostReversal` key path (`pool_commission_hold.go:261,284`) — one key per reversal, so a retried undo
 converges on one effect; a failed undo is marked, not swallowed
-(`markPoolCompensationFailed` `pooling_service.go:2914`, which writes the `pool.compensation_failed` row that becomes the
+(`markPoolCompensationFailed` `pooling_service.go:2951`, which writes the `pool.compensation_failed` row that becomes the
 Operations → Needs attention item) rather than being reconciled by a route (see §4 — deliberately no
 `POST /admin/transport/pools/{id}/reconcile`). This is what ADR-PR1303 records and what the contract's
 402 responses describe (a refusal voids the participant row and returns the seat). Wallet-change
@@ -802,7 +802,7 @@ after launch is a flag flip or a row update, not a migration.
    `AddVehicle` stores the client's `req.Capacity` verbatim (`onboarding.go:75-78`, only `<=0 → 4`),
    the column CHECK allows `1..60`, and no fare or dispatch code reads it: its only readers are the
    admin display SELECT (`admin.go:196-221`, `:198`) and the one-time seat ceiling taken when the pool
-   opens (`poolVehicleCapacity` `pooling_service.go:1585-1604`, called once from `PoolConsent` `:1784`) —
+   opens (`poolVehicleCapacity` `pooling_service.go:1622-1641`, called once from `PoolConsent` `:1784`) —
    there is **no** admin write path for it; `SetVehicleStatus` (`backend/internal/transport/admin.go:223-242`) touches status, inspection and
    insurance alone (`admin.go:231-236`, WP-G D2). So the built rule is D-17's `min(server class default, capacity_raw)`, which
    makes a client value able to *lower* a ceiling but never raise one. What remains open is only the

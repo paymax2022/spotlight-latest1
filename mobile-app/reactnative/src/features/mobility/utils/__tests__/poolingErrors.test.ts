@@ -110,7 +110,7 @@ test('nothing is ever rendered as a bare "Error" or as an empty string', () => {
     'Something went wrong with this shared ride.',
   );
   // A malformed PIN is a client-side shape check, and the server's answer for a wrong
-  // one is PIN_MISMATCH (pooling.mock.ts:409 refuses a non-4-digit PIN that way) — the
+  // one is PIN_MISMATCH (pooling.mock.ts:421 refuses a non-4-digit PIN that way) — the
   // copy must still tell the driver what to ask for. 'INVALID_PIN' used to have its own
   // case here; no Go handler emits it, so it is gone (see poolingWireCodes.test.ts).
   assert.match(poolErrorMessage(httpError(422, 'PIN_MISMATCH', '')), /handover PIN/i);
