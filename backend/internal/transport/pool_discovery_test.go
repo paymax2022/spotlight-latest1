@@ -119,6 +119,17 @@ func TestDiscoverySkipsTheHostOwnRideInCode(t *testing.T) {
 	if call < 0 {
 		t.Fatal("ListNearbyPools no longer consults callerHostsPool — a host is back in their own feed")
 	}
+	// Finding the call is not the same as finding the skip. `if false && callerHostsPool(...)` keeps
+	// every word of the guard and drops every one of its effects, and an inverted `if
+	// !callerHostsPool(...)` would hide the feed from everyone except the host — so the only shape
+	// this accepts is the call standing alone as the condition.
+	head := body[:call]
+	at := strings.LastIndex(head, "if ")
+	if at < 0 {
+		t.Error("callerHostsPool is consulted somewhere other than an `if` — read the call site")
+	} else if between := head[at+3:]; strings.TrimSpace(between) != "" {
+		t.Errorf("the host guard is no longer a bare condition: it reads `if %scallerHostsPool(members, callerID)`", between)
+	}
 	guard := body[call:]
 	if !strings.Contains(guard, "continue") {
 		t.Error("the host guard does not skip the row")
