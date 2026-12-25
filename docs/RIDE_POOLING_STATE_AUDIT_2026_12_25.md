@@ -562,6 +562,19 @@ instead of "the app sends idempotency keys" is the difference between a rail tha
 that is; the row is filed OPEN with the fix sketched and its hazard named, and it is the reason rank 21's
 row now points at it.
 
+**The same pass closed one console gap that no rank had ever filed.** `POOL_EXCEPTION_ROWS` had carried a `why`
+sentence for all six kinds since the copy map was written, and its own header comment admitted nothing rendered
+it — "a badge title is its natural home. That is a UI follow-up." A badge title was never the right home: an
+operator staring at *Seat with no escrow* on a ride that already ran needs the next action, and the sentence
+holding it (`Void the pool to return the holds`) was one field away and unread. `4333f443f` renders it under
+each badge through `exceptionWhy`, empty for a kind the console has never seen instead of the word
+"undefined", and extends the drift guard so the two kinds that exist because the server *refuses* to move money
+must keep the word "void" in their copy — which is the difference between a queue an operator can work and a
+queue they learn to skip. Verified as far as this machine can: 7/7 on the drift file, `tsc --noEmit` exit 0,
+pools lane 2 files / 18 green under the documented preload. Not verified: it has not been seen in a browser,
+because that page sits behind the admin proxy and needs a real operator session — rank 27's deployed-plane walk
+covers it.
+
 ## Mutation evidence
 
 Eight faults injected one at a time, all eight caught (`M1` sweep stops zeroing the locked
