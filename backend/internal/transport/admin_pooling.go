@@ -584,7 +584,7 @@ func (a *AdminService) PoolDetail(ctx context.Context, poolID string) (*PoolAdmi
 	}
 	// identified=true: the admin plane is the one reader that gets rider ids, which is
 	// what makes a support conversation about a specific seat possible at all.
-	view := quoteViewOf(p, q, members, poolViewer{userID: "admin", identified: true, paymentMethod: p.paymentMethod}, nil)
+	view := quoteViewOf(p, q, members, poolViewer{userID: "admin", identified: true, fullNames: true, paymentMethod: p.paymentMethod}, nil)
 	pool := p.poolView(view)
 
 	invites, err := a.poolInvites(ctx, a.svc.db, p.ID)
@@ -944,7 +944,7 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 	if err != nil {
 		return nil, 0, err
 	}
-	view := quoteViewOf(p2, q2, m2, poolViewer{userID: adminID, identified: true, paymentMethod: p2.paymentMethod}, nil)
+	view := quoteViewOf(p2, q2, m2, poolViewer{userID: adminID, identified: true, fullNames: true, paymentMethod: p2.paymentMethod}, nil)
 	pool := p2.poolView(view)
 	return &pool, released, nil
 }

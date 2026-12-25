@@ -948,8 +948,16 @@ func (p *poolRow) poolView(quote *PoolQuoteView) PoolView {
 // authz answer for rider ids: the driver of record, A, and the admin plane get
 // them; another commuter gets the manifest with identities stripped (brief §79).
 type poolViewer struct {
-	userID        string
-	identified    bool
+	userID     string
+	identified bool
+	// fullNames is the privacy gate, and it is narrower than `identified`: a driver who
+	// must match a rider id to a hand-off still sees only the DRV-09 form of the name.
+	// Ops surfaces (admin detail, admin void, the support read of a pool's requests) set
+	// it, because identifying a passenger is what a void, a dispute or a PIN lock needs.
+	// Everyone else gets poolPublicName, and a caller always gets their own name back.
+	// Before this field existed the legal name went to every plane and the clamp lived
+	// only in the app (`poolingWire.ts:389-400`), which is a courtesy, not a boundary.
+	fullNames     bool
 	paymentMethod string
 }
 
@@ -966,8 +974,15 @@ func (m participantRow) view(v poolViewer, sh *pooling.Share) PoolParticipantVie
 		PaymentMethod: v.paymentMethod,
 	}
 	if m.DisplayName != nil {
-		out.DisplayName = *m.DisplayName
-		out.Initials = initialsOf(*m.DisplayName)
+		name := *m.DisplayName
+		if !v.fullNames && m.RiderID != v.userID {
+			name = poolPublicName(name)
+		}
+		out.DisplayName = name
+		// From the projected name, not the raw row: initialsOf takes the first two
+		// fields, so a three-word legal name would otherwise ship "CO" beside the
+		// label "Chinedu W." and the app renders both (`poolingWire.ts:294-295`).
+		out.Initials = initialsOf(name)
 	}
 	if v.identified || m.RiderID == v.userID {
 		out.RiderID = m.RiderID
@@ -982,6 +997,24 @@ func (m participantRow) view(v poolViewer, sh *pooling.Share) PoolParticipantVie
 		out.DueKobo = &sh.DueKobo
 	}
 	return out
+}
+
+// poolPublicName is the server side of DRV-09: first word plus the last word's initial,
+// "Chinedu Obi Wang" → "Chinedu W.". It must stay byte-identical to `poolParticipantName`
+// in `mobile-app/reactnative/src/features/mobility/utils/poolingWire.ts:397-401`, because
+// the app clamps whatever it is given and an idempotent rule is what makes that safe. One
+// word is returned whole, and nothing is invented for an empty name — the app's "Passenger"
+// fallback is a rendering choice, not a wire value.
+func poolPublicName(name string) string {
+	fields := strings.Fields(name)
+	switch len(fields) {
+	case 0:
+		return ""
+	case 1:
+		return fields[0]
+	}
+	last := []rune(fields[len(fields)-1])
+	return fields[0] + " " + string(last[0]) + "."
 }
 
 func initialsOf(name string) string {
@@ -3035,7 +3068,7 @@ func (s *Service) ListPoolRequests(ctx context.Context, poolID, callerID string,
 	if err != nil {
 		return nil, err
 	}
-	v := poolViewer{userID: callerID, identified: isAdmin, paymentMethod: p.paymentMethod}
+	v := poolViewer{userID: callerID, identified: isAdmin, fullNames: isAdmin, paymentMethod: p.paymentMethod}
 	out := make([]PoolParticipantView, 0, len(members))
 	for _, m := range members {
 		if m.Role == pooling.RolePrimary && !isAdmin {
