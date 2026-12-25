@@ -3531,4 +3531,4 @@ paths:
       responses:
         '200': { description: '{ pool, releasedKobo }' }
         '403': { description: Missing mobility.pooling.manage }
-        '409': { description: 'Pool already SETTLED — a settled commission is refunded through the existing refund rail, not void' }
+        '409': { description: 'Void refused by the state gate (backend `poolVoidGate`): SETTLED — a settled commission is refunded through the existing refund rail, not void; CANCELLED — already voided; IN_TRIP whose trip is live, on safety hold, or completed. A riding pool of a cancelled or no-show trip IS voidable, and releasing its holds is the exit POOL_TRIP_NOT_RIDDEN names' }

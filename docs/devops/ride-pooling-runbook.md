@@ -240,9 +240,15 @@ WHERE  p.reserved_kobo > 0
 ORDER  BY p.updated_at;
 ```
 
-A terminal pool with `reserved_kobo > 0` is a driver's money still parked. Action: void the
-pool (§5) so the release journal is written with its own reference; releasing by hand means
-writing a balanced journal yourself, which is the one thing this runbook will not script.
+A terminal pool with `reserved_kobo > 0` is a driver's money still parked, and the two states in
+that predicate have opposite answers. **`CANCELLED` with a hold left** is the void's own case — use
+§5, which writes the release journal with its reference rather than asking you to author a balanced
+pair by hand, the one thing this runbook will not script. **`SETTLED` with a hold left** is not:
+`VoidPool` refuses a settled pool on purpose (`admin_pooling.go:946-947`), because the commission has
+already become revenue and a void would take back money the ride earned. That row is a settlement-owner
+escalation, and the refund rail that answers it takes **no amount** — it unwinds the whole escrow, not
+one participant's share. Neither row covers a pool still marked `IN_TRIP` or `CONFIRMED` on a ride that
+was called off: that money is parked too, and it is `pooling-dead-ride` (§4) whose exit is the void.
 
 ### 4.3 Participant `APPROVED` with no settlement row
 
@@ -275,8 +281,9 @@ The other half is a pool that *cannot* end. On the wallet rail a joiner's seat i
 escrow row ever opened — `poolSettlementReference` has no production INSERT caller — so `settlePool`
 refuses with "money was never reserved for it" (`backend/internal/transport/pool_settlement.go:846`),
 `CompleteTrip` fails, and the reconciler retries every tick and logs (`:734-745`). The pool stays
-`CONFIRMED`, so nothing keyed on a closed pool surfaced it: until `1ca87af2b` this state reported as
-healthy.
+`CONFIRMED` — or, since the handover rail began writing it (`1d50966b6`), **`IN_TRIP`** if somebody's PIN
+was verified first — so nothing keyed on a closed pool surfaced it: until `1ca87af2b` this state reported
+as healthy. The two halves need different patience, and §5 now says which.
 
 ```sql
 -- The live-pool half: CONFIRMED/IN_TRIP, a ride that was actually taken, a non-cash rail,
@@ -305,9 +312,14 @@ cash seat is settled by a receipt (`pool_settlement.go:812`, `cashFunded()` at `
 settlement row by design, so a predicate without that clause floods the queue with working pools. Dead
 rides are excluded because they belong to `pooling-dead-ride`, not here.
 
-What to do with a row: **void the pool** (§5). Say so in the ticket, because a critical severity makes
-it look collectable and it is not — voiding releases the driver's commission hold, refunds nothing that
-was never taken, and the commuter's `due_kobo` is simply never collected. Do not manufacture the
+What to do with a row depends on the `phase` column the query returns, and the console says the same
+thing per row for exactly this reason. A ride that was **cancelled or a no-show** (rows this predicate
+excludes — they belong to `pooling-dead-ride`) is voided, and the void is the exit. A ride that is
+**still live or already completed** cannot be voided: `poolVoidGate` refuses it (§5), because a void would
+unpick a commission the ride earned while the reconciler is still trying to settle it. For that half the
+honest action is to say so in the ticket, because a critical severity makes it look collectable and it is
+not — voiding releases the driver's commission hold, refunds nothing that was never taken, and the
+commuter's `due_kobo` is simply never collected. Do not manufacture the
 settlement row here either: an `INSERT` into `settlements` under that reference would make
 `findPoolSettlement` match a row whose money never moved, which turns a visible dead end into a ledger
 lie. The defect is WP-C (per-seat escrow at approval), rank 5 of
@@ -447,9 +459,21 @@ curl -sS -X POST "$BASE/api/finance/admin/transport/pools/$POOL_ID/void" \
 ```
 
 `reason` is required, 3–500 characters, written verbatim into the audit event, and a void
-with no reason is refused rather than defaulted (`:3521-3523`). `Idempotency-Key` is required
+with no reason is refused rather than defaulted (`:3530`). `Idempotency-Key` is required
 on every money mutation (`contracts/transport.openapi.yaml:14-19`); reuse it if you retry, and
 change it if you mean a second operation.
+
+**`IN_TRIP` is neither a blanket refusal nor a free pass.** Since `1d50966b6` a pool can genuinely be
+riding, and a ride can be called off *after* a commuter boards — lawful from `driver_arriving` and
+`pin_verified` (`backend/internal/transport/model.go:50-52`). The void now asks the same question the
+settlement asks, through one predicate (`poolTripIsDead`, `admin_pooling.go:921-953`): a riding pool on a
+`cancelled` or `no_show` trip **is** voidable and releases every hold, which is what §4's
+`POOL_TRIP_NOT_RIDDEN` tells you to do; a riding pool whose trip is live, on safety hold, or completed is
+refused, each with the sentence that says which. Nothing else releases that money — the expiry sweep only
+touches `OPEN`, and `CancelRide` refunds the organiser's `trip:` escrow and never the pool
+(`mobility_service.go:441`) — so a refusal here is a routing instruction, not a dead end. The phase is read
+inside the pool's advisory lock, and because `cancelled` and `no_show` have no outgoing edges
+(`model.go:47-55`) there is no window in which a void revives a dead ride.
 
 Read the failure codes in this order — each one means a different next step, and three of
 them are `backend/internal/middleware/admin_auth.go` behaviour that is live today:
@@ -460,8 +484,18 @@ them are `backend/internal/middleware/admin_auth.go` behaviour that is live toda
 | 401 `unauthorized` | the header value does not match, constant-time (`admin_auth.go:51-53`) | Wrong key, wrong service, or the key was rotated without restarting |
 | 403 `Missing mobility.pooling.view` / `mobility.pooling.manage` | session is fine, RBAC is not (`contracts/transport.openapi.yaml:3487,3502,3526`; seeds `20273000000001_transport_pooling_rbac.sql:30-31`) | Run §1's `probe-rbac-grants.sh`; a booked migration with no grants is the known failure mode |
 | 404 | route not mounted → `FEATURE_RIDE_POOLING_ENABLED` is off for this deployment (`ride_pooling_routes.go:80-82` returns before any mount; the wiring itself is called at `finance_routes.go:2672`), **or** the whole transport block is off (`finance_routes.go:2400` opens it, `:2882` closes it, and the admin transport group at `:2640` lives inside it) | Check the flag on **`backend`**, then whether a restart happened after it was set (§2) |
-| 409 `Pool already SETTLED` | a settled commission is not voidable — it is refunded through the existing refund rail (`:3527`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
+| 409 `this pool is settled — a captured commission goes back through the refund rail, not a void` | the pool is `SETTLED`; the money has already moved (`admin_pooling.go:946-947`, and the contract's shorter wording at `:3534`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
+| 409 `this pool was already voided` | the pool is `CANCELLED` — this attempt is a replay, not a failure (`admin_pooling.go:949`) | Read the pool. The audit row already carries actor, verbatim reason and released kobo; do not issue a second void under a new `Idempotency-Key` |
+| 409 `this ride is still on the road, so a void is not the way out — the pool settles when the trip completes` | `IN_TRIP` with the trip at `requested`/`driver_assigned`/`driver_arriving`/`pin_verified`/`in_progress`, **or** on `safety_hold` (`admin_pooling.go:943-944`) | Wait for the ride. A hold is not a dead ride — it can still become a cancellation (`model.go:54`), and if it does, reload the pool and the void works then |
+| 409 `the trip has finished, so this pool settles with it — … the reconciliation sweep owns this step` | `IN_TRIP` on a `completed` trip whose settlement has not landed — the `POOL_JOINER_WITHOUT_ESCROW` shape at §4.3 (`admin_pooling.go:939-940`) | Run §4.3's query against the pool. This is the one refusal with **no operator exit** until WP-C ships a collect rail; it is an owner decision about forgiving a commission, and the gate will not make it for them |
+| 409 `this pool's state (X) is not one a void can act on` | a state the gate has never been told about (`admin_pooling.go:950-951`) | Report it. This is the only refusal that prints the state token, deliberately: the known states all have words, and an unknown one has to be seen to be filed |
+
 | 409 `POOL_STALE_VERSION` (body carries `currentVersion`) | someone else mutated the pool | Re-read the pool, then decide again; do not force the version |
+
+One refusal is written but unreachable from this rail: `the ride behind this pool could not be read`
+(`admin_pooling.go:941-942`) guards the gate against a caller that stops reading the phase. VoidPool
+fails the request from `loadTripPhase` instead (`:959-965`), so if you ever see that sentence, a second
+void path has appeared that skips the read — treat it as a bug report, not as a pool to retry.
 
 ## 6. Rollback
 
@@ -496,7 +530,8 @@ sweep's reach: a pool that ends terminal still holding `reserved_kobo` is a hand
    branch (`service.go:884-897`) applies to a process whose wiring never reached that call —
    and a database with no `trip_pools` schema retires the branch at `:858-860` rather than
    logging forever. §4.2's SQL is therefore the backstop for a pod that is down, not the only
-   way out; still void by hand anything that ends terminal with `reserved_kobo > 0`.
+   way out; void by hand anything that ends terminal with `reserved_kobo > 0` **while it is still
+   `CANCELLED`** — a `SETTLED` one is the refund rail's problem and §5 refuses the void, deliberately.
 5. **The migration is never dropped.** It is additive and forward-only; the CI guard rejects
    `DROP TABLE|COLUMN|TYPE|SCHEMA|DATABASE`, `ALTER … DROP`, and `RENAME COLUMN|TO`
    (`.github/workflows/_reusable-migration-guard.yml:125`). Rolling forward is the only
