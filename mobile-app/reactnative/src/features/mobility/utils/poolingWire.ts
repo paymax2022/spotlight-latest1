@@ -191,6 +191,40 @@ export function poolErrorMessage(err: unknown): string {
   }
 }
 
+/**
+ * Copy for a refused admission decision, said to the person who tapped Approve or Decline.
+ *
+ * `poolErrorMessage` speaks in the caller's own money voice, which is right on the join path
+ * — the caller is the commuter whose ceiling and balance are in question. On the decide path it
+ * is not: the caller is answering for somebody else. Three refusals land there.
+ *
+ *   POOL_CONSENT_REQUIRED — the ceiling that was exceeded belongs to the joiner, written at
+ *   join from the preview they were shown (`pooling_service.go:3193-3197`).
+ *   POOL_COMMISSION_UNFUNDED / POOL_ELIGIBILITY_UNKNOWN — the hold moves against the DRIVER's
+ *   wallet (`pooling_service.go:2744-2748`), so an organiser who is told "top up, then accept"
+ *   is being sent to a balance they do not own. It also must not name the driver's balance:
+ *   a rider has no business learning it, so the copy says the fee is not covered and stops.
+ *   POOL_NOT_AUTHORIZED — "you are not a passenger" is wrong for a driver, and for an organiser
+ *   who is the organiser.
+ *
+ * Everything else keeps the shared wording; an unknown code still shows the server's message.
+ */
+export function poolDecideErrorMessage(err: unknown): string {
+  const code = toPoolError(err).code;
+  switch (code) {
+    case 'POOL_CONSENT_REQUIRED':
+      return 'Their new share is above the amount they agreed to. They have to consent again before that seat can be approved.';
+    case 'POOL_COMMISSION_UNFUNDED':
+      return 'That seat could not be approved because the shared-ride fee is not covered. Nothing was reserved.';
+    case 'POOL_ELIGIBILITY_UNKNOWN':
+      return 'The fee for that seat could not be checked, so nothing was reserved. Try again.';
+    case 'POOL_NOT_AUTHORIZED':
+      return 'You cannot answer requests on this shared ride.';
+    default:
+      return poolErrorMessage(err);
+  }
+}
+
 // ─── Mappers: copy, never compute; drop fields that must not render ───────────
 
 /**

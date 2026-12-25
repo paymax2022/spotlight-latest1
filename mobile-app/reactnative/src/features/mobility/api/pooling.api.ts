@@ -81,6 +81,7 @@ export {
   isPoolFullError,
   isPoolRefetchError,
   poolErrorMessage,
+  poolDecideErrorMessage,
   poolThrottleCopy,
   poolClockLabel,
   poolEligibilityCopy,
