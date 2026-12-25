@@ -620,6 +620,26 @@ matching strings" but "put the state on the wire" — one optional `PoolingError
 branch instead of a regex. Filed as an owner decision rather than implemented, because that field is shared by every
 pooling endpoint and this machine has no server running this code to prove it against.
 
+**Pass nineteen left the pooling files to test whether this branch's own standard — a citation must land on the code
+it names — holds elsewhere in `docs/`. It did not.** `docs/e2e/results/failure.md` was still publishing three findings
+as open, two of them P2/P3 items that would send the next engineer to fix working code: `FR-2` ("`/readyz` does not
+probe Redis") and `FR-3` ("notification enqueue failures are swallowed, no metric, no WARN log") are both closed —
+`health.WithRedis` is wired at `router.go:514-518`, `writeReady` emits `components:{db,redis}` at
+`admin_overview.go:906-918`, and `notifications.Service.Send` logs, meters and joins errors at
+`notifications/service.go:124-138`. The cause is legible once you read the history: `c9d5f5281` added that report *and*
+its fixes in one commit (`--stat` shows `docs/e2e/results/failure.md | 183 +` beside `admin_overview.go | 134`,
+`auth_service.go | 71`, `notifications/service.go | 37`, `health_ready_test.go | 143`), so the run log described a
+binary that had already been repaired when it was committed. `FR-1` is closed the same way, by the `ErrAuthUnavailable`
+split at `auth_service.go:507-513` and `:538-546`, with the no-strike contract pinned four times in
+`login_upstream_test.go` and the strike-preserving half pinned at `:161`. Verified by execution, not inference:
+`go test ./internal/handlers/ -run TestReady -v` → **13 pass, 0 fail**. Anchor drift was measured too — `Ready` moved
+from `:364` to `:804-868`, `probeDB` to `:871-876`, the Redis-is-optional comment from `router.go:482` to `:82`, and
+route registration from `router.go:441-442` to `:502-503`; some of that predates this branch (`pool.Ping` was already at
+`:797` on `origin/main`, `:875` here because the pooling queues grew the file). The report's *observations* were left
+verbatim — it is a fault-injection log from 2026-10-03 and rewriting it would destroy the evidence — and only the status
+and the pointers were corrected. Same treatment for `docs/audit/agent5-notes.md:11`, edited inside its own table row so
+the file stayed at 91 lines. No pooling rank changed; nothing in the money path moved.
+
 ## Mutation evidence
 
 Eight faults injected one at a time, all eight caught (`M1` sweep stops zeroing the locked
