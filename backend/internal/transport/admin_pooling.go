@@ -30,6 +30,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -909,6 +910,21 @@ func poolOutstandingKobo(p *poolRow, captured int64) *int64 {
 
 // ─── POST /admin/transport/pools/{id}/void ───────────────────────────────────
 
+// poolUnreadableRideRefusal is the void's answer when the ride behind a riding pool cannot be
+// read. It is one constant because two places have to say it: the gate, for a caller that hands
+// in the empty phase, and the handler, for the read that actually failed. The sentence carries no
+// trip id and no state token — respondPoolErr writes `reason` straight into the body's `error`
+// field, so anything interpolated here is printed to an operator (rank 13) and, on a uuid, would
+// print an identifier that means nothing without the database open.
+const poolUnreadableRideRefusal = "the ride behind this pool could not be read, so nothing is being voided"
+
+// errPoolTripUnreadable marks a loadTripPhase failure as "the ride was not readable" rather than
+// "the request was malformed". Wrapped, so the pgx cause still reaches the log and errors.Is still
+// answers; unwrapped, respondPoolErr would answer 500 with httperr's generic sentence, and an
+// operator clicking void on a riding pool would read "something went wrong" for what is really
+// "we cannot see the ride this pool belongs to".
+var errPoolTripUnreadable = errors.New("transport: pooling: the ride behind this pool could not be read")
+
 // poolVoidGate is the void's state policy as one pure decision, so it can be pinned without a
 // database: it returns the pool states cancelPoolTx may lawfully move FROM, or the sentence the
 // operator reads instead. An empty fromStates means "refuse with refusal".
@@ -939,7 +955,7 @@ func poolVoidGate(state, tripPhase string) (fromStates []string, refusal string)
 		case string(PhaseCompleted):
 			return nil, "the trip has finished, so this pool settles with it — a void would take back money the ride earned, and the reconciliation sweep owns this step"
 		case "":
-			return nil, "the ride behind this pool could not be read, so nothing is being voided"
+			return nil, poolUnreadableRideRefusal
 		default:
 			return nil, "this ride is still on the road, so a void is not the way out — the pool settles when the trip completes"
 		}
@@ -956,10 +972,16 @@ func poolVoidGate(state, tripPhase string) (fromStates []string, refusal string)
 // 20273000000000_transport_trip_pooling.sql:34 is `trip_id NOT NULL … ON DELETE CASCADE`, so a
 // pool with no trip row cannot exist; a miss here is a broken read, not a missing ride, and it
 // is returned as an error rather than answered with a guess that would authorise a money move.
+//
+// The error joins errPoolTripUnreadable because VoidPool's caller renders refusals by error type:
+// a pooling.Error answers with its own sentence, anything else is a generic 500. The gate's third
+// IN_TRIP answer ("could not be read") therefore needs this join to be reachable at all, and the
+// admin console's pool-trip-unreadable copy keys on that sentence (frontend-admin
+// src/services/poolingAdminService.ts, stateConflictKind).
 func (s *Service) loadTripPhase(ctx context.Context, ex poolExecutor, tripID string) (string, error) {
 	var phase string
 	if err := ex.QueryRow(ctx, `SELECT phase FROM public.trips WHERE id=$1`, tripID).Scan(&phase); err != nil {
-		return "", fmt.Errorf("transport: pooling: phase of trip %s: %w", tripID, err)
+		return "", fmt.Errorf("%w: trip %s: %w", errPoolTripUnreadable, tripID, err)
 	}
 	return phase, nil
 }
@@ -990,6 +1012,11 @@ func (s *Service) loadTripPhase(ctx context.Context, ex poolExecutor, tripID str
 // poolExceptionRowsSQL at :269-278). Before rank 13 of the 2026-12-25 audit put the
 // IN_TRIP edge into the handover rail no pool could reach this state, so that sentence and
 // this guard could not disagree; now they can, and they must not.
+//
+// A riding pool whose trip CANNOT BE READ is the third answer, and it is a 409 rather than the 500
+// an unmapped error gets, because the two send an operator to different places: a 500 says retry the
+// console, a 409 with this sentence says go and look at the ride. It is never answered with the live
+// or completed sentence, either — those assert something about the trip this read could not establish.
 //
 // The pooling feature flag gates this route's MOUNT, not its logic (design §7:
 // FEATURE_RIDE_POOLING_ENABLED "gates route mounting"). Nothing in the admin rail calls
@@ -1025,6 +1052,14 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 		if p.State == "IN_TRIP" {
 			phase, err = a.svc.loadTripPhase(ctx, tx, p.TripID)
 			if err != nil {
+				// Not a 500 with a generic sentence, and not a guess that the ride is live: this is the
+				// gate's own third answer, so the operator gets the one fact they can act on — the read
+				// failed, nothing was voided, go and look at the ride. The pgx cause is kept by the join
+				// and reaches the log below.
+				if errors.Is(err, errPoolTripUnreadable) {
+					log.Printf("[transport] POOL_VOID_RIDE_UNREADABLE pool=%s err=%v", poolID, err)
+					return pooling.NewError(pooling.CodeStateConflict, "%s", poolUnreadableRideRefusal)
+				}
 				return err
 			}
 		}

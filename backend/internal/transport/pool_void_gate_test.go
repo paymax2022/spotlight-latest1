@@ -15,6 +15,7 @@
 package transport
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -172,6 +173,80 @@ func TestVoidGateIsWiredIntoTheVoidRail(t *testing.T) {
 	}
 	if !strings.Contains(body, "loadTripPhase(ctx, tx, p.TripID)") {
 		t.Error("VoidPool reads the phase outside the pool's advisory lock, where the ride could move")
+	}
+}
+
+// TestUnreadableRideIsAVoidRefusalIsTheOneAnswer pins the third IN_TRIP answer end to end: the
+// read that fails, the error that carries it, and the sentence the operator reads. Before this,
+// loadTripPhase returned a plain wrapped error, respondPoolErr answered it as a generic 500, and
+// the console's classifier then fell back to the last state it had READ — IN_TRIP — and told the
+// operator to "wait for the ride". Waiting is exactly the wrong instruction for a trip row that
+// cannot be read, and the one sentence written to say so (poolVoidGate's empty-phase case) had no
+// reachable caller at all.
+func TestUnreadableRideIsAVoidRefusalIsTheOneAnswer(t *testing.T) {
+	// 1. The gate and the handler speak with one voice: both use the constant, so a rewording
+	//    cannot make the console's copy point at a sentence the service stopped writing.
+	_, refusal := poolVoidGate("IN_TRIP", "")
+	if refusal != poolUnreadableRideRefusal {
+		t.Errorf("the gate's unreadable answer is %q, not the shared constant", refusal)
+	}
+
+	body := readSource(t, "admin_pooling.go")
+	fn := functionBody(t, body, "func (a *AdminService) VoidPool(")
+	if !strings.Contains(fn, "errors.Is(err, errPoolTripUnreadable)") {
+		t.Error("VoidPool does not ask whether the trip read failed, so the failure answers as a generic 500")
+	}
+	if !strings.Contains(fn, `pooling.NewError(pooling.CodeStateConflict, "%s", poolUnreadableRideRefusal)`) {
+		t.Error("the read failure is not mapped to the gate's refusal sentence")
+	}
+	// Ordering, not just presence: a `return err` ahead of the mapping makes the mapping dead code,
+	// which the two Contains checks above would still read as green.
+	if isMapped, bare := strings.Index(fn, "errors.Is(err, errPoolTripUnreadable)"), strings.Index(fn, "return err\n\t\t\t}"); bare >= 0 && bare < isMapped {
+		t.Error("VoidPool returns the read error before it maps it, so the mapping below is dead code")
+	}
+	// The cause must survive: the sentence the operator sees carries no id, so the log line is the
+	// only place the trip and the pgx error can be found.
+	if !strings.Contains(fn, `POOL_VOID_RIDE_UNREADABLE`) {
+		t.Error("the read failure is not logged, and the refusal deliberately names no trip id")
+	}
+
+	phase := functionBody(t, body, "func (s *Service) loadTripPhase(")
+	if !strings.Contains(phase, "errPoolTripUnreadable") {
+		t.Error("loadTripPhase no longer joins the sentinel, so the handler cannot recognise the failure")
+	}
+	if strings.Contains(phase, `fmt.Errorf("transport: pooling: phase of trip`) {
+		t.Error("loadTripPhase returns a bare error again, which respondPoolErr renders as a generic 500")
+	}
+
+	// 2. The two-%w shape is what both halves depend on: the sentence has to answer errors.Is while
+	//    the pgx error stays unwrappable underneath it. Asserted as behaviour, not as a comment,
+	//    because Go only added multi-%w in 1.20 and a toolchain that dropped it would strand the
+	//    mapping back to a 500.
+	cause := fmt.Errorf("statement timeout")
+	joined := fmt.Errorf("%w: trip %s: %w", errPoolTripUnreadable, "abc", cause)
+	if !errors.Is(joined, errPoolTripUnreadable) {
+		t.Error("errors.Is does not see the sentinel through the join, so the mapping never fires")
+	}
+	if !errors.Is(joined, cause) {
+		t.Error("the pgx cause is not reachable under the sentinel, so the log loses why the read failed")
+	}
+	if !strings.Contains(joined.Error(), "could not be read") {
+		t.Errorf("the joined error no longer reads as the refusal it is rendered as: %q", joined.Error())
+	}
+}
+
+// TestUnreadableRideSentenceIsSafeToPrint: this text goes into the response body verbatim
+// (pooling.Error.Body() puts Reason in `error`), and the admin dialog prints the body. Nothing may
+// be interpolated into it — not a state token (rank 13), not an id, not a format verb that a stray
+// %w could turn into.
+func TestUnreadableRideSentenceIsSafeToPrint(t *testing.T) {
+	for _, token := range append(wireStateTokens, "phase") {
+		if strings.Contains(poolUnreadableRideRefusal, token) {
+			t.Errorf("the refusal names %q, which is a wire value and not a fact an operator can use", token)
+		}
+	}
+	if strings.Contains(poolUnreadableRideRefusal, "%") {
+		t.Error("the refusal contains a format verb, and NewError renders it as the response body")
 	}
 }
 
