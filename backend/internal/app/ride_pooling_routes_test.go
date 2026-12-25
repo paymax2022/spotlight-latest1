@@ -154,3 +154,62 @@ func TestRidePoolingDiscoveryFlagIsIndependent(t *testing.T) {
 		t.Fatal("nearby search unmounted while pooling is on: discovery has its own flag, and the refusal is the service's answer, not the router's")
 	}
 }
+
+// TestRidePoolingPublicInviteResolveIsMountedWithoutAuth pins the invite leg the web landing
+// page depends on. An invitation is opened by a commuter who may not have an account, and on
+// the authed group alone that stranger met 401 "missing bearer token" on a link that promised
+// them a seat — while the URL the backend mints points at the public web origin.
+//
+// The assertions are deliberately weaker than the table above and for the same reason: the
+// pool is unreachable, so a resolved route answers 5xx from the service, not 200. What is
+// being proven is the mount and the guard, which is exactly the class of defect that shipped
+// once (a route nobody registered) and the class a success-path test cannot see offline.
+func TestRidePoolingPublicInviteResolveIsMountedWithoutAuth(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		on   bool
+	}{
+		{name: "flag on", on: true},
+		{name: "flag off", on: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@127.0.0.1:1/postgres")
+			if err != nil {
+				t.Fatalf("pgxpool.New: %v", err)
+			}
+			defer pool.Close()
+			gin.SetMode(gin.TestMode)
+			r := gin.New()
+			registerFinanceRoutes(r, config.Config{
+				AppEnv:                    "test",
+				DatabaseURL:               "postgres://postgres:postgres@127.0.0.1:1/postgres",
+				FeatureTransportEnabled:   true,
+				FeatureRidePoolingEnabled: tc.on,
+			}, nil, nil, pool, nil, platformGuards{})
+
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet,
+				"/api/finance/mobility/public/pool-invites/tok-1", nil))
+			if !tc.on {
+				if rec.Code != http.StatusNotFound {
+					t.Fatalf("public invite resolve → %d with pooling OFF, want 404: the rollback unmounts the whole rail, "+
+						"including the leg a stranger can reach", rec.Code)
+				}
+				return
+			}
+			if rec.Code == http.StatusNotFound {
+				t.Fatal("public invite resolve → 404: the web landing page has no backend to call, so every minted invite link is dead")
+			}
+			if rec.Code == http.StatusUnauthorized {
+				t.Fatal("public invite resolve → 401: the share recipient is exactly the person with no session; the token is the credential")
+			}
+			// Set before the service call in PoolResolveInvite, so it is present on this
+			// fail-closed answer too — which is the proof the header is on the endpoint and
+			// not on one branch of it.
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("public invite resolve Cache-Control = %q, want no-store: an invite URL is pasted into chat apps, "+
+					"and a cached resolve keeps a stranger's ride readable after the seat is gone", got)
+			}
+		})
+	}
+}

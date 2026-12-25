@@ -866,24 +866,32 @@ type PoolQuoteView struct {
 // PoolView is contracts Pool. `REQUESTED` never appears in State: a solo ride has
 // no pool row, and the answer for that is a nil pool, not a sixth enum member.
 type PoolView struct {
-	ID                     string         `json:"id"`
-	TripID                 string         `json:"tripId"`
-	State                  string         `json:"state"`
-	CloseReason            *string        `json:"closeReason"`
-	SeatsTotal             int            `json:"seatsTotal"`
-	SeatsTaken             int            `json:"seatsTaken"`
-	CapacityRaw            *int           `json:"capacityRaw"`
-	CapacityIncludesDriver bool           `json:"capacityIncludesDriver"`
-	MaxSeatsOffered        int            `json:"maxSeatsOffered"`
-	BonusBps               int64          `json:"bonusBps"`
-	JoinDeadlineAt         *time.Time     `json:"joinDeadlineAt"`
-	MaxDetourM             int64          `json:"maxDetourM"`
-	MaxDetourS             int64          `json:"maxDetourS"`
-	ConsentedAt            *time.Time     `json:"consentedAt"`
-	DriverConsentedAt      *time.Time     `json:"driverConsentedAt"`
-	ConfirmedAt            *time.Time     `json:"confirmedAt"`
-	StateVersion           int64          `json:"stateVersion"`
-	Quote                  *PoolQuoteView `json:"quote,omitempty"`
+	ID                     string     `json:"id"`
+	TripID                 string     `json:"tripId"`
+	State                  string     `json:"state"`
+	CloseReason            *string    `json:"closeReason"`
+	SeatsTotal             int        `json:"seatsTotal"`
+	SeatsTaken             int        `json:"seatsTaken"`
+	CapacityRaw            *int       `json:"capacityRaw"`
+	CapacityIncludesDriver bool       `json:"capacityIncludesDriver"`
+	MaxSeatsOffered        int        `json:"maxSeatsOffered"`
+	BonusBps               int64      `json:"bonusBps"`
+	JoinDeadlineAt         *time.Time `json:"joinDeadlineAt"`
+	MaxDetourM             int64      `json:"maxDetourM"`
+	MaxDetourS             int64      `json:"maxDetourS"`
+	// OriginArea is the pool's coarse pickup label ("Yaba"), never a coordinate and never an
+	// exact address: the invariant above this file's header forbids the latter in a discovery
+	// payload, and an invite recipient needs *something* to recognise the ride by. Discovery
+	// candidates are projected by a different view, so this field only ever reaches a member,
+	// the driver of record, the admin plane, or someone holding a valid invite token.
+	// Destination is deliberately absent — no coarse label for it exists on trip_pools, and
+	// inventing one from the trip's address would ship the exact drop-off to a stranger.
+	OriginArea        string         `json:"originArea,omitempty"`
+	ConsentedAt       *time.Time     `json:"consentedAt"`
+	DriverConsentedAt *time.Time     `json:"driverConsentedAt"`
+	ConfirmedAt       *time.Time     `json:"confirmedAt"`
+	StateVersion      int64          `json:"stateVersion"`
+	Quote             *PoolQuoteView `json:"quote,omitempty"`
 }
 
 type PoolInviteView struct {
@@ -900,6 +908,16 @@ type PoolInviteView struct {
 
 // poolView projects a stored row. The quote is attached by the callers that have
 // one, because computing it needs the membership.
+// areaLabel is the trimmed coarse pickup label, or "" when the pool has none — an empty
+// string keeps the field out of the JSON (omitempty) rather than answering "" to a client
+// that reads the absence as "no label".
+func (p *poolRow) areaLabel() string {
+	if p.PickupArea == nil {
+		return ""
+	}
+	return strings.TrimSpace(*p.PickupArea)
+}
+
 func (p *poolRow) poolView(quote *PoolQuoteView) PoolView {
 	seats := p.SeatsTotal - p.SeatsTaken
 	if seats < 0 {
@@ -912,6 +930,7 @@ func (p *poolRow) poolView(quote *PoolQuoteView) PoolView {
 		MaxSeatsOffered: seats, BonusBps: p.BonusBps, JoinDeadlineAt: p.JoinDeadlineAt,
 		MaxDetourM: p.MaxDetourM, MaxDetourS: p.MaxDetourS,
 		ConsentedAt: p.ConsentedAt, DriverConsentedAt: p.DriverConsentedAt,
+		OriginArea:  p.areaLabel(),
 		ConfirmedAt: p.ConfirmedAt, StateVersion: p.StateVersion, Quote: quote,
 	}
 }

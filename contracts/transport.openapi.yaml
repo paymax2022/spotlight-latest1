@@ -522,6 +522,7 @@ components:
         capacityIncludesDriver: { type: boolean }
         maxSeatsOffered: { type: integer, description: 'seatsTotal - seatsTaken' }
         bonusBps: { type: integer, description: 'Always 2000; a change is a migration (CHECK trip_pools_bonus_bps_check)' }
+        originArea: { type: string, description: 'Coarse pickup label (e.g. "Yaba") written by consent; NEVER an address or coordinate, and there is no destination equivalent because no coarse destination label is stored. Omitted when absent.' }
         joinDeadlineAt: { type: string, format: date-time, nullable: true }
         maxDetourM: { type: integer }
         maxDetourS: { type: integer }
@@ -3118,6 +3119,25 @@ paths:
       responses:
         '200': { description: '{ pool: Pool(projection), invite: PoolInvite }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, invite: { $ref: '#/components/schemas/PoolInvite' } } } } } }
         '401': { description: Not authenticated }
+        '410': { description: 'POOL_INVITE_INVALID (expired, revoked, or already accepted by another account)' }
+  /mobility/public/pool-invites/{token}:
+    get:
+      tags: [mobility-pooling]
+      summary: Resolve an invite token with NO session (the web landing page)
+      description: >-
+        The same resolve as `/mobility/pool-invites/{token}`, mounted on the unauthenticated
+        public group next to `/mobility/public/track/{token}`, because an invitation is opened by
+        a commuter who may not have an account: on the authed rail alone they met 401 on a link
+        that promised them a seat. The token is the credential (32 bytes, single use, stored only
+        as SHA-256, TTL-clamped to the pool's join window), and an empty caller resolves as
+        `identified: false`, so the payload is a strict subset of what the signed-in resolve
+        returns for the same token. Responses carry `Cache-Control: no-store`: the URL is pasted
+        into chat apps and a cached resolve would outlive the seat.
+      security: []
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: '{ pool: Pool(projection, unidentified), invite: PoolInvite }', content: { application/json: { schema: { type: object, properties: { pool: { $ref: '#/components/schemas/Pool' }, invite: { $ref: '#/components/schemas/PoolInvite' } } } } } }
+        '409': { description: 'POOL_FULL / POOL_STATE_CONFLICT (the pool closed while the link was in transit)' }
         '410': { description: 'POOL_INVITE_INVALID (expired, revoked, or already accepted by another account)' }
   /mobility/pools/{id}/requests:
     get:

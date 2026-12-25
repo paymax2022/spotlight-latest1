@@ -46,7 +46,7 @@ const (
 // atomics, and WP-B fails the pool channel closed on a lie. With the flag off this function
 // sets the dials and mounts nothing, so every pooling path 404s — which is the rollback the
 // runbook describes, and why the sweep is the other exit for pools that already exist.
-func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, drv, adminTr *gin.RouterGroup, h *transport.Handler, ta *transport.AdminHandler) {
+func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, mobPublic, drv, adminTr *gin.RouterGroup, h *transport.Handler, ta *transport.AdminHandler) {
 	// Before any route is mounted and before StartStuckSettlementReconciler is reached: the
 	// reconciler's pooling tick is opt-in through the cadence call below, and the eligibility
 	// gate needs the truth from the first request.
@@ -84,6 +84,14 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, drv, adm
 	mob.POST("/pools/:id/invites", h.PoolCreateInvite)
 	mob.DELETE("/pools/:id/invites/:inviteId", h.PoolRevokeInvite)
 	mob.GET("/pool-invites/:token", h.PoolResolveInvite)
+	// The same resolve, unauthenticated. The web landing page the invite URL points at is
+	// opened by a commuter who may not have an account or a session yet, and on the authed
+	// group that stranger got a 401 on a link that promised them a seat. The token IS the
+	// credential here (32 bytes, single-use, SHA-256 at rest, TTL-clamped to the pool's own
+	// join window), exactly as /mobility/public/track/:token already works for live share —
+	// and ResolvePoolInvite with an empty caller already answers identified:false, so nothing
+	// extra is disclosed to a stranger that the rider-visible view does not already carry.
+	mobPublic.GET("/pool-invites/:token", h.PoolResolveInvite)
 
 	// Rider (organiser A): the request queue and the two exit edges.
 	mob.GET("/pools/:id/requests", h.PoolRequests)
@@ -107,5 +115,5 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, drv, adm
 	adminTr.GET("/pools/:id", middleware.RequirePermission(rbac, poolingViewPerm), ta.PoolDetail)
 	adminTr.POST("/pools/:id/void", middleware.RequirePermission(rbac, poolingManagePerm), ta.PoolVoid)
 
-	log.Println("[finance] ride pooling routes registered (rider 13, driver 4, admin 3)")
+	log.Println("[finance] ride pooling routes registered (rider 13 + 1 public resolve, driver 4, admin 3)")
 }

@@ -250,6 +250,11 @@ func (h *Handler) PoolRevokeInvite(c *gin.Context) {
 // consumed/expired/revoked token answers 410 POOL_INVITE_INVALID rather than 404, so a
 // rider who taps an old link learns "this invitation is gone" instead of "wrong URL".
 func (h *Handler) PoolResolveInvite(c *gin.Context) {
+	// The token travels in a URL a rider pastes into WhatsApp, so the response must never be
+	// kept by an intermediary: it names a real trip's coarse route, its seats and its price.
+	// Set before any write so it covers the 410/409 answers too, which are the ones a shared
+	// link is most likely to be cached against.
+	c.Header("Cache-Control", "no-store")
 	pool, inv, err := h.svc.ResolvePoolInvite(c.Request.Context(), strings.TrimSpace(c.Param("token")), ginutil.UserID(c))
 	if err != nil {
 		respondPoolErr(c, err)
