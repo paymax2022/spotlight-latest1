@@ -322,6 +322,25 @@ diff only, so the durable rule stays rank 29's — anchor a claim by symbol, kee
 — and this section exists so that a reader of the rows above can tell which of their coordinates were
 derived by hand (pass twenty-three, pass twenty-four) and which by machine with the round-trip proof (here).
 
+**The same sweep then ran over PR #1307's body**, because a summary that cites the old coordinates while the
+record beside it cites the new ones puts the two documents in contradiction, and the body is the artefact most
+people will actually read. `pr_reanchor2.py` — the ledger's tool, widened to also own bare `` `:NNN` `` cites,
+whose file is inherited from the nearest preceding named citation — proposed 48 rewrites across 20 lines and
+refused to guess the rest on the record: 23 cites sit above every hunk, 143 name files the sweep never opens,
+0 fall inside rewritten text, 0 have an ambiguous owner, 17 bare cites have no resolvable owner, and the arrow
+guard held 20 more back as history, because rewriting the left half of a published `old → new` pair destroys
+the thing that pair exists to say. Applied once, then retired. What was *written* is checked differently from
+what was proposed: line by line, every one of the 20 swept lines differs from its pre-sweep self inside runs
+of digits and nowhere else, no old coordinate survives anywhere in the body as a locator, and the six lines
+that changed by prose are six sentences named in evidence row E75 rather than an unexplained remainder. Two
+numbers in this section's own first draft were wrong and E75 carries why: "48 moves" and "20 lines" had never
+been tied to each other, and a proof script that stripped citations before comparing missed path-qualified and
+symbol-qualified cites, so three correct moves reported as text damage. The tool is also **not idempotent** —
+a second application over an already-migrated body still reports `moved=32`, because a uniform +37 shift makes
+the old text match the new text at the shifted offset too, which is exactly the arithmetic the text check is
+supposed to catch. A re-anchoring pass iterated to a fixed point would double-shift the document, so this one
+ran once and convergence was proven by the diff instead.
+
 
 | Rank | id | Surface | Consequence a user or the ledger would feel | Status | Evidence |
 |---|---|---|---|---|---|
