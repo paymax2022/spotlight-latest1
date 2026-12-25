@@ -20308,9 +20308,9 @@ paths:
         group beside `/mobility/public/track/{token}`, because an invitation is opened by a commuter
         who may not have an account: on the authenticated rail alone they met 401 on a link that
         promised them a seat. The token is the credential (32 bytes, single use, stored only as
-        SHA-256, TTL-clamped to the pool join window) and an empty caller resolves as
-        `identified: false`, so the payload is a strict subset of the signed-in resolve. `no-store`:
-        the URL is pasted into chat apps and a cached resolve would outlive the seat.
+        SHA-256, TTL-clamped to the pool join window) and an empty caller is projected as an unknown
+        viewer — no other rider's id, names clamped — so the payload is a strict subset of the signed-in
+        resolve. `no-store`: the URL is pasted into chat apps and a cached resolve would outlive the seat.
       tags: [Mobility Pooling]
       security: []
       parameters:

@@ -108,9 +108,9 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, mobPubli
 	// opened by a commuter who may not have an account or a session yet, and on the authed
 	// group that stranger got a 401 on a link that promised them a seat. The token IS the
 	// credential here (32 bytes, single-use, SHA-256 at rest, TTL-clamped to the pool's own
-	// join window), exactly as /mobility/public/track/:token already works for live share —
-	// and ResolvePoolInvite with an empty caller already answers identified:false, so nothing
-	// extra is disclosed to a stranger that the rider-visible view does not already carry.
+	// join window), exactly as /mobility/public/track/:token works for live share. An empty caller
+	// means identified:false — a Go-side gate, never a wire field — so other riders' ids are not
+	// projected (pooling_service.go:987) and names come back through poolPublicName (:976-981).
 	mobPublic.GET("/pool-invites/:token", h.PoolResolveInvite)
 
 	// Rider (organiser A): the request queue and the two exit edges.
