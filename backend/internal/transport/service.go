@@ -731,7 +731,10 @@ const stuckTripSelect = `
 // row is 'escrowed' (already-settled rows no-op) and posts every ledger leg with
 // ON CONFLICT (idempotency_key) DO NOTHING. Overlapping sweeps (or a sweep racing
 // a client retry) converge to exactly one payout via the FOR UPDATE lock inside
-// Settle. On success it flips the trips.settlement_status mirror back to 'settled'.
+// Settle. On success it flips the trips.settlement_status mirror back to 'settled'
+// through markPoolTripSettled, so a trip that belongs to a pool with a participant
+// still missing its money record keeps the old flag and is NOT counted: only a trip
+// whose whole money picture is complete is reported as reconciled.
 // Returns the count of trips fully reconciled.
 func (s *Service) ReconcileStuckSettlements(ctx context.Context, graceInterval time.Duration) (int, error) {
 	grace := timeutil.IntervalSeconds(graceInterval)
@@ -765,11 +768,27 @@ func (s *Service) ReconcileStuckSettlements(ctx context.Context, graceInterval t
 			log.Printf("[transport] reconcile settle trip=%s failed: %v", id, err)
 			continue
 		}
+		// Clear the crash-safety mirror through the same guard the pooling sweep uses
+		// (rank 15). Before this it was `_, _ = s.db.Exec(… 'settled' …)` here, which
+		// labelled a pooled trip settled while its commuters still had no money record,
+		// and could not tell anyone when the write itself failed: stuckTripSelect needs
+		// the escrowed settlement row this pass just released, so the trip never comes
+		// back for a second look. The settlements table is still the money truth, so a
+		// refusal costs nothing but honesty — and the refusal is what a pooled trip
+		// SHOULD get, because settleTrip released the trip escrow without touching any
+		// participant leg. A trip with no pool answers 0 unsettled participants and
+		// flips as before.
+		wrote, err := markPoolTripSettled(ctx, s.db, id)
+		if err != nil {
+			log.Printf("ERROR transport: reconcile trip=%s released its escrow but the settled mirror was refused: %v", id, err)
+			continue
+		}
 		reconciled++
-		// Clear the crash-safety mirror now that escrow is released. Best-effort:
-		// the settlements table already reflects the truth. A legal CHECK value.
-		_, _ = s.db.Exec(ctx, `UPDATE trips SET settlement_status='settled', updated_at=NOW() WHERE id=$1`, id)
-		log.Printf("[transport] reconcile settled stranded escrow trip=%s", id)
+		if wrote {
+			log.Printf("[transport] reconcile settled stranded escrow trip=%s", id)
+		} else {
+			log.Printf("[transport] reconcile settled stranded escrow trip=%s (mirror already reads settled)", id)
+		}
 	}
 	return reconciled, nil
 }

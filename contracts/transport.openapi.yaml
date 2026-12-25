@@ -3250,7 +3250,7 @@ paths:
           of the driver.
         - **cash pool** — the driver physically collects the fares, so approval moves the delta
           `max(0, commission − reserved_kobo)` from the driver's wallet into the commission hold
-          account (the `settleCashTrip` debit at `service.go:1236-1243` draws the hold down at
+          account (the `settleCashTrip` debit at `service.go:1255-1262` draws the hold down at
           completion instead of creating an unsecured debt). Insufficient balance is refused HERE,
           not discovered after the ride.
 

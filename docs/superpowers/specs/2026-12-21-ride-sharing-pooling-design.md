@@ -20,7 +20,7 @@ silently reconciled.
 | Route mount | `backend/internal/app/finance_routes.go:2547` (`mob := finance.Group("/mobility")`), `:2560` | `mob.POST("/rides/request", transportHandler.RequestRide)` |
 | Handler → service | `backend/internal/transport/customer_handler.go:53` → `internal/transport/mobility_service.go:242` (`Service.RequestRide`) | |
 | Table written | `mobility_service.go` `INSERT INTO trips` | **`trips`**, the legacy table |
-| Commission | `backend/internal/transport/dispatch.go:105-112` (feed filter) + `:166-176` (accept re-check), both through the single gate `poolEligibility` (`pool_eligibility.go:151`) → `service.go:1208 settleCashTrip` → `ledger.Debit(driver, "trip:<id>:cash_fee", "cash_fee:<id>", paymaxRevenue, fee)` at `:1242` | driver wallet is debited **only for cash trips**; for digital trips the fee is carved from escrow at `settlement.Settle` (`internal/finance/settlement/service.go:323`, `:392-396`, key `idem+":commission"`) |
+| Commission | `backend/internal/transport/dispatch.go:105-112` (feed filter) + `:166-176` (accept re-check), both through the single gate `poolEligibility` (`pool_eligibility.go:151`) → `service.go:1227 settleCashTrip` → `ledger.Debit(driver, "trip:<id>:cash_fee", "cash_fee:<id>", paymaxRevenue, fee)` at `:1261` | driver wallet is debited **only for cash trips**; for digital trips the fee is carved from escrow at `settlement.Settle` (`internal/finance/settlement/service.go:323`, `:392-396`, key `idem+":commission"`) |
 | Trip shape | `supabase/migrations/20260616290000_transport.sql:23-45` | `trips`: `rider_id NOT NULL`, `driver_id NULL`, `fare_kobo BIGINT CHECK (fare_kobo >= 150000)`, `UNIQUE (idempotency_key)`, `status ∈ requested/accepted/picked_up/completed/cancelled`; +19 later columns incl. `phase`, `payment_method`, `trip_pin`, `settlement_status` |
 | Phase ladder | `internal/transport/model.go:33-42` | `requested → fare_negotiating → driver_assigned → driver_arriving → pin_verified → in_progress → completed` (+`no_show`, `safety_hold`) |
 | Geo | `20260710000000_transport_dispatch_geo_and_shares.sql`, `dispatch.go:39-46` | PostGIS is enabled; `drivers.geog geography` + GiST index; search = `ST_DWithin` + `ORDER BY ST_Distance` |
@@ -222,8 +222,8 @@ applies to the cash rail only.** Two different failure shapes hide behind one ph
   reservation **record** and a pledge for the delta rule and support traceability, not a ledger
   movement. `eligibility.holdRequired` is `false`; the server still reports the tier so the client can
   show why.
-* **Cash pools** — today `settleCashTrip` (`internal/transport/service.go:1208-1246`) runs **after**
-  completion as a plain `ledger.Debit` (deliberately not `DebitGated`, `:1242`), and the only pre-check is
+* **Cash pools** — today `settleCashTrip` (`internal/transport/service.go:1227-1265`) runs **after**
+  completion as a plain `ledger.Debit` (deliberately not `DebitGated`, `:1261`), and the only pre-check is
   `driverCanCoverCashFee` (`pool_eligibility.go:338-349`) over an unlocked `GetBalance`. An insolvent driver therefore
   creates an unsecured debt. Pooling must move `max(0, commission − reserved_kobo)` from the driver
   wallet into `AccountCommissionHold` **at approval**, through a guarded posting primitive that
@@ -469,10 +469,10 @@ it (brief §13 "Keep existing bookings solo by default").
 
 ## 5. Money rails
 
-`platformFeeKobo(ctx, tier, kobo)` (`backend/internal/transport/service.go:1153-1159`) stays the only
+`platformFeeKobo(ctx, tier, kobo)` (`backend/internal/transport/service.go:1172-1178`) stays the only
 commission calculator; pooling never invents a rate. `Quote()` computes shares; commission is applied
 **once** to `gross = F + Σ bonuses`. The shipped pool rails call it rather than re-deriving a rate
-(`pool_eligibility.go:185`, `service.go:1225` inside `settleCashTrip` `:1208-1246`).
+(`pool_eligibility.go:185`, `service.go:1244` inside `settleCashTrip` `:1227-1265`).
 
 Reserve (per participant, driver wallet, cash-funded pools only — D-4):
 

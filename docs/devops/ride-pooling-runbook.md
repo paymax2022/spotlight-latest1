@@ -441,7 +441,7 @@ sweep's reach: a pool that ends terminal still holding `reserved_kobo` is a hand
    and `trip_pools.state` are deliberately independent columns, so an existing trip completes
    normally (ADR §D-3). Expect the drain to take at most the longest remaining trip.
 4. Reconcile outstanding holds: the job exists and shares the existing transport reconciler
-   goroutine (`backend/internal/transport/service.go:802-899`) — `runPools` at `:832-860` runs
+   goroutine (`backend/internal/transport/service.go:821-918`) — `runPools` at `:851-879` runs
    `ExpireStalePools` then `ReconcileStrandedPoolSettlements` on its own ticker, next to
    `ReconcileParcelInsurance` at `:822`. The pooling tick only exists once wiring opts in:
    `SetPoolSweepCadence` (`backend/internal/transport/pool_settlement.go:1003`) **is** the opt-in,
@@ -449,7 +449,7 @@ sweep's reach: a pool that ends terminal still holding `reserved_kobo` is a hand
    **above** the `FEATURE_RIDE_POOLING_ENABLED` return at `:80-82`. So a rolled-back deployment
    keeps sweeping: the flag closes the routes, not the exits, and `poolSweepEnabled()`
    (`pool_settlement.go:1015-1021`) consults only the cadence, never the flag. The nil-channel
-   branch (`service.go:865-878`) applies to a process whose wiring never reached that call —
+   branch (`service.go:884-897`) applies to a process whose wiring never reached that call —
    and a database with no `trip_pools` schema retires the branch at `:839-841` rather than
    logging forever. §4.2's SQL is therefore the backstop for a pod that is down, not the only
    way out; still void by hand anything that ends terminal with `reserved_kobo > 0`.
@@ -491,13 +491,13 @@ Gauges you must read from the database, because nothing publishes them yet:
 Cadence context for the reconciler you are watching: the ride tick is 5 minutes with a 10-minute
 grace, overridable via `TRANSPORT_RECONCILE_INTERVAL_MINUTES` / `TRANSPORT_SETTLE_GRACE_MINUTES`
 (`backend/internal/app/finance_routes.go:2879-2880`), and a non-positive value falls back to 5m/10m in
-code (`backend/internal/transport/service.go:806-811`). The pooling tick has its own two dials, read
+code (`backend/internal/transport/service.go:825-830`). The pooling tick has its own two dials, read
 once at wiring with those same defaults: `POOL_EXPIRY_SWEEP_INTERVAL_SECONDS` (default 60) and
 `POOL_SETTLE_GRACE_MINUTES` (default 10), at
 `backend/internal/app/ride_pooling_routes.go:76-79`. They take effect whether or not
 `FEATURE_RIDE_POOLING_ENABLED` is on — the cadence call sits above the flag return at `:80-82`, so a
 flag-off instance still expires stranded pools and drains stranded holds. The pool ticker is nil only
-when wiring never reached that call (`service.go:865-878`).
+when wiring never reached that call (`service.go:884-897`).
 
 ## 8. What this runbook does **not** cover
 

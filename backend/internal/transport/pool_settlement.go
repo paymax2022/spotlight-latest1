@@ -406,12 +406,12 @@ func poolTripIsDead(phase string) bool {
 	}
 }
 
-// markPoolTripSettled is the pooling-aware replacement for the crash-safety mirror
-// write at service.go:771. Two differences, both deliberate:
+// markPoolTripSettled is the pooling-aware form of the crash-safety mirror write the ride
+// reconciler makes (`ReconcileStuckSettlements`, service.go). Two differences from the
+// `_, _ =` shape that site kept until rank 15 of the 2026-12-25 audit closed it:
 //
 //   - it REFUSES while any participant row of the pool is unsettled, and
-//   - every error is returned. The line it replaces writes `_, _ =`, so a
-//     half-applied flip there is invisible; here the caller learns.
+//   - every error is returned, so a half-applied flip is never invisible.
 //
 // A trip with no pool has nothing to reconcile and flips as before. Returns
 // whether this call wrote the mirror (false = already settled, or refused).
@@ -736,8 +736,8 @@ func (s *Service) reconcileStrandedPoolSettlements(ctx context.Context, ex poolE
 	for _, id := range poolIDs {
 		if err := s.settlePool(ctx, ex, id); err != nil {
 			// One stranded pool must not abort the sweep — but say so, and let the
-			// Needs attention row carry it. service.go:771's `_, _ =` is the habit
-			// this file exists to not copy.
+			// Needs attention row carry it. The `_, _ =` the reconciler used to write
+			// on its mirror is the habit this file exists to not copy.
 			log.Printf("[transport] pooling: reconcile pool=%s failed: %v", id, err)
 			continue
 		}
@@ -970,7 +970,7 @@ func (s *Service) ReconcileStrandedPoolSettlements(ctx context.Context, grace ti
 // thing to crash, restart and audit.
 //
 // Calling SetPoolSweepCadence IS the opt-in, and the reconciler reads it before
-// it starts (service.go:870), so wiring must speak up first.
+// it starts (service.go:889), so wiring must speak up first.
 //
 // The opt-in is deliberately NOT the feature flag. A deployment that rolls
 // pooling back sets FEATURE_RIDE_POOLING_ENABLED=false, and the pools that

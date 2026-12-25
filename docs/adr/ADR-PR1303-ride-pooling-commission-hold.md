@@ -245,9 +245,14 @@ Two hazards inside that same function are part of this decision, both read from 
    amount a released share of the fare and never a tip; the ledger reference stays in the
    `pool:` namespace so no `trip:` sweep can claim it.
 
-The same silent-skip habit appears in the reconciler that would be the fallback:
-`backend/internal/transport/service.go:771` flips a trip to settled with `_, _ = s.db.Exec(…)`
-— the error discarded. A pool-aware branch must not copy that.
+The same silent-skip habit used to appear in the reconciler that would be the fallback:
+`ReconcileStuckSettlements` flipped a trip to settled with `_, _ = s.db.Exec(…)`, the error
+discarded, and did so without asking the pool whether its commuters had been paid. Rank 15 of
+the 2026-12-25 audit closed it: that site now calls `markPoolTripSettled` (the call at
+`backend/internal/transport/service.go:781`, the guard's own contract at
+`backend/internal/transport/pool_settlement.go:409-417`), so a pooled trip with an unpaid
+participant keeps its old flag and the refusal is logged. A pool-aware branch still must not
+copy the old shape.
 
 ### D-8 / ADR-PR858 — PIN-bearing tables carry zero client grants
 
@@ -389,9 +394,9 @@ compensation plus an exception queue, not a promise of atomicity:
   the existing `overviewSpecs` module list
   (`backend/internal/handlers/admin_overview.go:95`, shape per `:178-181`);
 * the reconcile sweep runs inside the *existing* transport tick
-  (`backend/internal/transport/service.go:802-899`, wired at
+  (`backend/internal/transport/service.go:821-918`, wired at
   `backend/internal/app/finance_routes.go:2872-2876`), which already carries a second sweep
-  (`ReconcileParcelInsurance`, `service.go:822`) — the precedent for adding a sweep rather than
+  (`ReconcileParcelInsurance`, `service.go:841`) — the precedent for adding a sweep rather than
   a third goroutine. There is no cron framework in this repo; each module owns a ticker.
 
 Choosing compensation over a distributed transaction is the expensive part of this decision:
