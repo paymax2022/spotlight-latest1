@@ -29,6 +29,7 @@ import type {
   OfferStatus,
   BookingStatus,
 } from '../types/event.types';
+import { POOLING_ENABLED } from './mobility.constants';
 
 export const PARCEL_KEY = 'parcel';
 export const BUS_KEY = 'bus';
@@ -59,8 +60,23 @@ export interface ModeTile {
   enabled: boolean;
 }
 
+// Shared rides are the one entry here that must disappear rather than grey out.
+// Every other tile's flag is a rollout dial for a mode this build may ship later,
+// so `enabled: false` correctly reads "Soon". Pooling is the opposite: it is
+// either mounted on this plane or it is not, and the hub of a plane where
+// `FEATURE_RIDE_POOLING_ENABLED` is off would otherwise advertise a feed whose
+// every route 404s (`ride_pooling_routes.go:57-59` mounts nothing in that case)
+// — and `ride-share/index.tsx:46` has its own flag-off screen for a deep link
+// that arrives anyway. So the tile is spread in conditionally: with the client
+// mirror off there is no inbound route at all, which is the fail-closed rule
+// `mobility/_layout.tsx:27-31` states for this whole group.
+export const POOLING_MODE_TILE: ModeTile = {
+  id: 'pool', label: 'Share a ride', description: 'Split the fare with someone going your way', icon: 'Users', route: '/mobility/ride-share', enabled: true,
+};
+
 export const MODE_TILES: ModeTile[] = [
   { id: 'scheduled', label: 'Schedule a trip',   description: 'Book ahead for later',       icon: 'CalendarClock', route: '/mobility/scheduled', enabled: SCHEDULED_ENABLED },
+  ...(POOLING_ENABLED ? [POOLING_MODE_TILE] : []),
   { id: 'parcel',  label: 'Send parcel', description: 'Door-to-door courier', icon: 'Package',     route: '/mobility/parcel',  enabled: PARCEL_ENABLED },
   { id: 'bus',     label: 'Book a bus',  description: 'Intercity & intracity', icon: 'BusFront',   route: '/mobility/bus',     enabled: BUS_ENABLED },
   { id: 'towing',  label: 'Tow & rescue', description: 'Roadside assistance',   icon: 'Truck',      route: '/mobility/towing',  enabled: TOWING_ENABLED },
