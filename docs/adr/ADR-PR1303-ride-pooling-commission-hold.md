@@ -28,7 +28,7 @@ The live ride path is old, money-bearing and single-passenger by construction:
 
 | Fact | Where |
 |---|---|
-| A ride is one row in the **legacy** `trips` table, written by `Service.RequestRide` | `backend/internal/transport/mobility_service.go:213-214` (the INSERT, with its own `refundOnFailure` compensation at `:184-189`); mount at `backend/internal/app/finance_routes.go:2547`, `:2560` inside `if cfg.FeatureTransportEnabled` (`:2400`…`:2877`) |
+| A ride is one row in the **legacy** `trips` table, written by `Service.RequestRide` | `backend/internal/transport/mobility_service.go:203-208` (the INSERT, called at `:209-212` with its own `refundOnFailure` compensation at `:184-189`, applied at `:214`); mount at `backend/internal/app/finance_routes.go:2547`, `:2560` inside `if cfg.FeatureTransportEnabled` (`:2400`…`:2877`) |
 | `trips.fare_kobo` is `BIGINT NOT NULL CHECK (fare_kobo >= 150000)` | `supabase/migrations/20260616290000_transport.sql:27` — released, in production |
 | `trips` carries a two-dimensional status: `status` (`:28-29`, same file) and the later `phase` ladder | `supabase/migrations/20260623000000_transport_mobility.sql:28-30` |
 | The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1227-1265` |
@@ -89,12 +89,19 @@ The two ladders do interact, and the mapping is part of the decision, reconciled
 code: a pool row is created by `PoolConsent` (`pooling_service.go:1721`, pool INSERT at `:1861`) and the only
 trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1732-1734` answers
 `POOL_STATE_CONFLICT` for `completed`/`cancelled`/`no_show` — so consenting **before** a driver is
-assigned is allowed, not forbidden. `CONFIRMED` is written by the last-seat, owner-close and expiry
-edges (`pooling_service.go:3282`, `:3654`), `CANCELLED` by decline and void (`:3759`, `pool_settlement.go:557`),
-`SETTLED` by `settlePoolMirror` (`pool_settlement.go:482`). `IN_TRIP` has no writer: it exists in the
-CHECK and is read by the settlement guard (`pool_settlement.go:892-895`), while `VerifyParticipantPin`
-(`pool_driver_service.go:455`) verifies the handover PIN through `checkPin` without touching the pool
-row — the state is declared and reachable only by hand today.
+assigned is allowed, not forbidden. `CONFIRMED` has exactly two writers — the last-seat approval
+(`pooling_service.go:3282`, inside `DecidePoolRequest`) and `confirmPoolTx` (`:3654`), reached only from
+`ClosePool` (`:3599`) — while `CANCELLED` is written by `cancelPoolTx`
+(`:3769`, `SET state='CANCELLED'` at `:3775` — called from `WithdrawFromPool` `:3462`, `ClosePool`
+`:3601`, the driver's decline `pool_driver_service.go:409` and the admin void `admin_pooling.go:1082`)
+and by the expiry sweep's own write (`pool_settlement.go:601`, inside `expireStalePools` at `:557`),
+`SETTLED` by `settlePoolMirror` (`pool_settlement.go:526`, `SET state='SETTLED'` at `:529`). **`IN_TRIP`
+acquired a writer after this decision was first written**: `VerifyParticipantPin`
+(`pool_driver_service.go:455`) verifies the handover PIN through `checkPin` (`:495`) and then moves the
+pool on `markPoolInTrip` (`:535`) → `casPoolInTrip` (`:566`, `SET state='IN_TRIP' … WHERE id=$1 AND
+state='CONFIRMED'` at `:569-570`). It is still read rather than written by settlement —
+`poolSettleOwns` (`pool_settlement.go:422`) against the list at `:416` — which is the point D-3 was
+making: the pool's state column exists, is legal, and is now driven by a real edge, not by hand.
 
 One operational consequence is worth stating here rather than only in the runbook: because
 pool state is independent, **turning pooling off does not cancel anything in flight**. Live
@@ -268,7 +275,7 @@ Verified against the live local schema: `client_acl_rows=0`, `col_priv_client=0`
 
 **That local check was not sufficient, and CI showed why.** It asserts the *revokes*; it never
 asserted the other half of the ADR-PR858 doctrine, that `service_role` holds the privilege
-explicitly. `20273000000000_transport_trip_pooling.sql:212-214` revoked `PUBLIC, anon,
+explicitly. `20273000000000_transport_trip_pooling.sql:216-218` revoked `PUBLIC, anon,
 authenticated` and never granted anything to `service_role`, and a developer's Supabase hides
 that because its `ALTER DEFAULT PRIVILEGES` covers a table created by `postgres`. The CI live-DB
 lane boots plain `postgis/postgis:17-3.4` (`scripts/ci/start-postgres-service.sh`) with
@@ -300,7 +307,7 @@ CHECK (ADR-PR858-adjacent, `20271052000000_transport_pin_attempts.sql`). No new 
 
 `vehicles.capacity` is not a server-side fact. `AddVehicle` stores the client's number
 verbatim, with only `capacity := req.Capacity; if capacity <= 0 { capacity = 4 }`
-(`backend/internal/transport/onboarding.go:75-78`) before the INSERT at `:94-98`. The column
+(`backend/internal/transport/onboarding.go:75-78`) before the INSERT at `:95-97`. The column
 CHECK is `capacity INTEGER NOT NULL DEFAULT 4 CHECK (capacity BETWEEN 1 AND 60)`
 (`20260623000000_transport_mobility.sql:81`) — so a single onboarding form can declare 60
 passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the transport readers are
@@ -359,7 +366,7 @@ back. **As written, that is not achievable against the code that exists.**
 (`backend/internal/finance/settlement/service.go:355-356`). So does the escrow checkout that
 precedes booking — `mobility_service.go:166` runs `s.escrowCheckout` **before**
 `mobility_service.go:197` `s.db.Begin`, with `refundOnFailure` (`:184-189`) as the compensation
-and `:213-214` showing the trip INSERT already wrapped in it.
+and `:214` showing that same INSERT wrapped in it.
 
 The live booking path has therefore been running a two-transaction boundary — money first,
 rows second, compensation instead of rollback — since before pooling, and pooling inherits it.
@@ -437,7 +444,8 @@ instead of one.
   `supabase/migrations/20273000000002_ledger_commission_hold_type.sql` (D-16).
 * Some pool states are only reachable through compensation. A pool can exist with a hold and a
   seat and no capture for one sweep interval; that is by design and needs an operator queue, not
-  a stricter transaction.
+  a stricter transaction. (Revised by `1d50966b6`: `IN_TRIP` is no longer one of those states — the
+  first verified handover writes it. The compensation-only shapes are the money half, not the state.)
 * Drivers see stale candidate lists for up to one poll interval (D-18) until the socket work lands.
 
 **Deliberately not changed.**

@@ -164,16 +164,16 @@ would-have-hidden decisions and shows every pool anyway.
    balance demonstrably covers the commission.
 
 The eligibility payload's `mode` field is what you read on the client side:
-`poolEligibility.mode ∈ {enforce, shadow}` (`contracts/transport.openapi.yaml:556`).
+`poolEligibility.mode ∈ {enforce, shadow}` (`contracts/transport.openapi.yaml:563`).
 
 ## 4. Exception catalogue
 
 Six states mean "a pool is wrong", and the console now names six kinds per pool (`PoolException.kind.enum`: `POOL_OPEN_PAST_JOIN_DEADLINE`, `HOLD_WITHOUT_CAPTURE`, `POOL_ARITHMETIC_MISMATCH`, `STRANDED_ESCROW`, `POOL_TRIP_NOT_RIDDEN`, `POOL_JOINER_WITHOUT_ESCROW`) — §4.3 splits across `STRANDED_ESCROW` and the newest of them, `POOL_JOINER_WITHOUT_ESCROW`, because they are the same missing row seen from either side of the pool's life. The admin list carries an `exceptionOnly=true` filter
-(`contracts/transport.openapi.yaml:3463`, described as "Holds that do not reconcile against
+(`contracts/transport.openapi.yaml:3470`, described as "Holds that do not reconcile against
 `ledger_entries` — the Needs-attention rows"), and `GET /api/finance/admin/transport/pools/{id}`
 returns `PoolAdminDetail`: `{pool, quote, participants, invites, settlementSummary, journalEntries,
-exceptions, exceptionCount}` (`:3496-3497`, typed at `:499-519`; the Go view is
-`backend/internal/transport/admin_pooling.go:101-110`). Both endpoints are live code — mounted at
+exceptions, exceptionCount}` (`:3503-3504`, typed at `:506-526`; the Go view is
+`backend/internal/transport/admin_pooling.go:102-111`). Both endpoints are live code — mounted at
 `backend/internal/app/ride_pooling_routes.go:134-136` behind the `mobility.pooling.view` /
 `.manage` slugs — but they unmount with the flag, so the SQL below is still what an operator runs
 mid-incident on a pooled-down backend. They read the same rows these queries read.
@@ -279,8 +279,8 @@ manufacture the settlement row.
 selects `p.state IN ('SETTLED','CANCELLED')`: a pool that ended, which is what `STRANDED_ESCROW` names.
 The other half is a pool that *cannot* end. On the wallet rail a joiner's seat is approved with no
 escrow row ever opened — `poolSettlementReference` has no production INSERT caller — so `settlePool`
-refuses with "money was never reserved for it" (`backend/internal/transport/pool_settlement.go:846`),
-`CompleteTrip` fails, and the reconciler retries every tick and logs (`:734-745`). The pool stays
+refuses with "money was never reserved for it" (`backend/internal/transport/pool_settlement.go:911`),
+`CompleteTrip` fails, and `reconcileStrandedPoolSettlements` (`:748`) retries every tick and logs (`:785`). The pool stays
 `CONFIRMED` — or, since the handover rail began writing it (`1d50966b6`), **`IN_TRIP`** if somebody's PIN
 was verified first — so nothing keyed on a closed pool surfaced it: until `1ca87af2b` this state reported
 as healthy. The two halves need different patience, and §5 now says which.
@@ -308,7 +308,7 @@ there and runs this only to confirm, or to work a pooled-down backend. Both dire
 executed: against a scratch cluster holding a mirror schema, this exact text returned the one seeded
 pool with an approved unpaid joiner and no `pool:…:p:…` row, and returned **0 rows** once that
 settlement row was inserted, so the query discriminates rather than fires on everything. Cash is excluded on purpose: a
-cash seat is settled by a receipt (`pool_settlement.go:812`, `cashFunded()` at `:116`) and opens no
+cash seat is settled by a receipt (`pool_settlement.go:881-889`, SQL `poolCashReceiptSQL` at `:141`, `cashFunded()` at `:116`) and opens no
 settlement row by design, so a predicate without that clause floods the queue with working pools. Dead
 rides are excluded because they belong to `pooling-dead-ride`, not here.
 
@@ -377,7 +377,7 @@ FROM   trip_pools p
 LEFT   JOIN trip_pool_participants pp ON pp.pool_id = p.id
 GROUP  BY p.id
 -- Only an OPEN pool carries the invariant. Past OPEN the count is deliberately frozen:
--- cancelPoolTx (backend/internal/transport/pooling_service.go:3757-3762) writes no
+-- cancelPoolTx (backend/internal/transport/pooling_service.go:3769-3778) writes no
 -- seats_taken at all, so a CANCELLED row legitimately reads reserved_rows < seats_taken.
 HAVING  p.state = 'OPEN'
     AND p.seats_taken <> count(pp.id) FILTER (WHERE pp.state IN ('PENDING','APPROVED'))
@@ -387,7 +387,7 @@ LIMIT  50;
 
 The invariant follows from the contract's own definition — `Pool.seatsTaken` counts
 "RESERVED active seats — PENDING plus APPROVED, NOT approved members only"
-(`contracts/transport.openapi.yaml:529`) — from the admission CAS that increments it once per
+(`contracts/transport.openapi.yaml:536`) — from the admission CAS that increments it once per
 reserved seat (`backend/internal/transport/pooling_service.go:2562-2570`), and from A's own row
 being `APPROVED` while `seats_taken` defaults to 1 (migration `:57-59`; the participants column
 defaults to `state = 'APPROVED'` at `:121-122`). The three release sites clamp with
@@ -446,7 +446,7 @@ cannot lose races it should win — it can only be handed stale numbers.
 
 Voiding is the **only** supported operator write. It sets members to `VOIDED`, releases every
 outstanding hold with balanced reversal entries, and records actor + reason as an audit event
-(`contracts/transport.openapi.yaml:3504-3511`). It never deletes money history.
+(`contracts/transport.openapi.yaml:3514-3518`; "never deletes money history" is the summary's own words). It never deletes money history.
 
 ```bash
 BASE=https://backend-production-1b33d.up.railway.app   # staging: backend-staging-new.up.railway.app
@@ -465,8 +465,8 @@ change it if you mean a second operation.
 
 **`IN_TRIP` is neither a blanket refusal nor a free pass.** Since `1d50966b6` a pool can genuinely be
 riding, and a ride can be called off *after* a commuter boards — lawful from `driver_arriving` and
-`pin_verified` (`backend/internal/transport/model.go:50-52`). The void now asks the same question the
-settlement asks, through one predicate (`poolTripIsDead`, `admin_pooling.go:921-953`): a riding pool on a
+`pin_verified` (`backend/internal/transport/model.go:51-52`). The void now asks the same question the
+settlement asks, through one predicate (`poolTripIsDead`, `pool_settlement.go:438`) behind one gate (`admin_pooling.go:937-969`): a riding pool on a
 `cancelled` or `no_show` trip **is** voidable and releases every hold, which is what §4's
 `POOL_TRIP_NOT_RIDDEN` tells you to do; a riding pool whose trip is live, on safety hold, or completed is
 refused, each with the sentence that says which. Nothing else releases that money — the expiry sweep only
@@ -482,20 +482,28 @@ them are `backend/internal/middleware/admin_auth.go` behaviour that is live toda
 |---|---|---|
 | 503 `admin API is not configured` | `ADMIN_API_KEY` is unset on the backend service and `APP_ENV` is not `development` — the gate **fails closed** rather than allowing the request (`admin_auth.go:36-49`) | Fix the service variable; do not retry with a different key |
 | 401 `unauthorized` | the header value does not match, constant-time (`admin_auth.go:51-53`) | Wrong key, wrong service, or the key was rotated without restarting |
-| 403 `Missing mobility.pooling.view` / `mobility.pooling.manage` | session is fine, RBAC is not (`contracts/transport.openapi.yaml:3487,3502,3526`; seeds `20273000000001_transport_pooling_rbac.sql:30-31`) | Run §1's `probe-rbac-grants.sh`; a booked migration with no grants is the known failure mode |
+| 403 `Missing mobility.pooling.view` / `mobility.pooling.manage` | session is fine, RBAC is not (`contracts/transport.openapi.yaml:3494,:3509,:3533`; seeds `20273000000001_transport_pooling_rbac.sql:30-31`) | Run §1's `probe-rbac-grants.sh`; a booked migration with no grants is the known failure mode |
 | 404 | route not mounted → `FEATURE_RIDE_POOLING_ENABLED` is off for this deployment (`ride_pooling_routes.go:80-82` returns before any mount; the wiring itself is called at `finance_routes.go:2672`), **or** the whole transport block is off (`finance_routes.go:2400` opens it, `:2882` closes it, and the admin transport group at `:2640` lives inside it) | Check the flag on **`backend`**, then whether a restart happened after it was set (§2) |
-| 409 `this pool is settled — a captured commission goes back through the refund rail, not a void` | the pool is `SETTLED`; the money has already moved (`admin_pooling.go:946-947`, and the contract's shorter wording at `:3534`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
-| 409 `this pool was already voided` | the pool is `CANCELLED` — this attempt is a replay, not a failure (`admin_pooling.go:949`) | Read the pool. The audit row already carries actor, verbatim reason and released kobo; do not issue a second void under a new `Idempotency-Key` |
-| 409 `this ride is still on the road, so a void is not the way out — the pool settles when the trip completes` | `IN_TRIP` with the trip at `requested`/`driver_assigned`/`driver_arriving`/`pin_verified`/`in_progress`, **or** on `safety_hold` (`admin_pooling.go:943-944`) | Wait for the ride. A hold is not a dead ride — it can still become a cancellation (`model.go:54`), and if it does, reload the pool and the void works then |
-| 409 `the trip has finished, so this pool settles with it — … the reconciliation sweep owns this step` | `IN_TRIP` on a `completed` trip whose settlement has not landed — the `POOL_JOINER_WITHOUT_ESCROW` shape at §4.3 (`admin_pooling.go:939-940`) | Run §4.3's query against the pool. This is the one refusal with **no operator exit** until WP-C ships a collect rail; it is an owner decision about forgiving a commission, and the gate will not make it for them |
-| 409 `this pool's state (X) is not one a void can act on` | a state the gate has never been told about (`admin_pooling.go:950-951`) | Report it. This is the only refusal that prints the state token, deliberately: the known states all have words, and an unknown one has to be seen to be filed |
+| 409 `this pool is settled — a captured commission goes back through the refund rail, not a void` | the pool is `SETTLED`; the money has already moved (`admin_pooling.go:962-963`, and the void-409 enumeration at `contracts/transport.openapi.yaml:3534`) | Stop. `settlement.Refund` takes **no amount** (`backend/internal/finance/settlement/service.go:532`), so it unwinds the whole escrow, not one participant's share. Escalate to a settlement-owner decision; do not void-and-recreate |
+| 409 `this pool was already voided` | the pool is `CANCELLED` — this attempt is a replay, not a failure (`admin_pooling.go:964-965`) | Read the pool. The audit row already carries actor, verbatim reason and released kobo; do not issue a second void under a new `Idempotency-Key` |
+| 409 `this ride is still on the road, so a void is not the way out — the pool settles when the trip completes` | `IN_TRIP` with the trip at `requested`/`driver_assigned`/`driver_arriving`/`pin_verified`/`in_progress`, **or** on `safety_hold` (`admin_pooling.go:959-960`) | Wait for the ride. A hold is not a dead ride — it can still become a cancellation (`model.go:54`), and if it does, reload the pool and the void works then |
+| 409 `the trip has finished, so this pool settles with it — … the reconciliation sweep owns this step` | `IN_TRIP` on a `completed` trip whose settlement has not landed — the `POOL_JOINER_WITHOUT_ESCROW` shape at §4.3 (`admin_pooling.go:955-956`) | Run §4.3's query against the pool. This is the one refusal with **no operator exit** until WP-C ships a collect rail; it is an owner decision about forgiving a commission, and the gate will not make it for them |
+| 409 `this pool's state (X) is not one a void can act on` | a state the gate has never been told about (`admin_pooling.go:966-967`) | Report it. This is the only refusal that prints the state token, deliberately: the known states all have words, and an unknown one has to be seen to be filed |
+| 409 `the ride behind this pool could not be read, so nothing is being voided` | the pool is `IN_TRIP` and the single `trips.phase` read the gate needs failed (`admin_pooling.go:981-987`, mapped at `:1059-1061`) | **Nothing was voided and no hold moved.** Open the ride on `/admin/mobility/dispatch` and read its phase there; if the ride row is missing, file it as a data bug — retrying the void cannot work while the read fails |
 
 | 409 `POOL_STALE_VERSION` (body carries `currentVersion`) | someone else mutated the pool | Re-read the pool, then decide again; do not force the version |
 
-One refusal is written but unreachable from this rail: `the ride behind this pool could not be read`
-(`admin_pooling.go:941-942`) guards the gate against a caller that stops reading the phase. VoidPool
-fails the request from `loadTripPhase` instead (`:959-965`), so if you ever see that sentence, a second
-void path has appeared that skips the read — treat it as a bug report, not as a pool to retry.
+The sixth answer is the one that used to be a 500. A pool at `IN_TRIP` is the only state whose void
+decision needs the ride, so it needs one read: `trips.phase` (`loadTripPhase`,
+`backend/internal/transport/admin_pooling.go:981-987`). When that read fails, the operator now gets
+`the ride behind this pool could not be read, so nothing is being voided` — one constant
+(`:919`) returned by the gate for an empty phase (`:957-958`) and by `VoidPool` for a failed read
+(`:1059-1061`). Before `c271348b9` the same failure reached `respondPoolErr`
+(`pool_handler.go:56-67`) as a plain error and answered **500 with a generic sentence plus a "try
+again" button**, on the one rail where a retry can be wrong. Nothing moved in either case: the void
+refuses before `cancelPoolTx`, so a read failure never leaves a half-released pool. The refusal
+carries no trip id and no state token on purpose (rank 13); `POOL_VOID_RIDE_UNREADABLE` (`:1060`) is
+where the id and the pgx cause are printed, for an engineer.
 
 ## 6. Rollback
 
@@ -522,11 +530,11 @@ sweep's reach: a pool that ends terminal still holding `reserved_kobo` is a hand
    goroutine (`backend/internal/transport/service.go:821-918`) — `runPools` at `:851-879` runs
    `ExpireStalePools` then `ReconcileStrandedPoolSettlements` on its own ticker, next to
    `ReconcileParcelInsurance` at `:841`. The pooling tick only exists once wiring opts in:
-   `SetPoolSweepCadence` (`backend/internal/transport/pool_settlement.go:1003`) **is** the opt-in,
+   `SetPoolSweepCadence` (`backend/internal/transport/pool_settlement.go:1086`) **is** the opt-in,
    and it is called from `backend/internal/app/ride_pooling_routes.go:76-79`, deliberately
    **above** the `FEATURE_RIDE_POOLING_ENABLED` return at `:80-82`. So a rolled-back deployment
    keeps sweeping: the flag closes the routes, not the exits, and `poolSweepEnabled()`
-   (`pool_settlement.go:1015-1021`) consults only the cadence, never the flag. The nil-channel
+   (`pool_settlement.go:1098-1104`) consults only the cadence, never the flag. The nil-channel
    branch (`service.go:884-897`) applies to a process whose wiring never reached that call —
    and a database with no `trip_pools` schema retires the branch at `:858-860` rather than
    logging forever. §4.2's SQL is therefore the backstop for a pod that is down, not the only
@@ -629,5 +637,5 @@ when wiring never reached that call (`service.go:884-897`).
    greps only `./tests/fx`, `./tests/marketplace` and `./internal/savings` and therefore prints the
    same count on `main` as here (E58). What
    the three gaps mean operationally is that §4.2's "hold without capture" and §4.5's
-   "seats_taken mismatch" are the only defences those paths have, which is another reason §11's
+   "seats_taken mismatch" are the only defences those paths have, which is another reason design §11's
    sign-offs gate the first enablement.

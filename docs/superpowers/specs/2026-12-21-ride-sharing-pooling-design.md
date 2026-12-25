@@ -11,6 +11,32 @@ transport vertical exists and is live, so §1 of the brief (trace a solo booking
 first. Findings that contradict the brief or the reference model are recorded as decisions, not
 silently reconciled.
 
+The sections below cite a companion plan pack — `04-mobile.md` (§4.1, §6.4, §8.4, §10) and
+`00-oracle-findings.md` (§1) — that was **never committed to this repository** (`git ls-files` finds no
+such path). They are provenance for how this design was reached, not readable evidence: every claim
+this spec attributes to them has been re-derived from this checkout, and where the two disagreed the
+code won and is cited instead.
+
+A third family of cites is dangling in the same way, except that its target has since been deleted.
+The **Brief** path on line 4 — `/Users/paymax/Downloads/RideSharingPackage/RideSharingScope.md`, cited
+below ten times as `brief §13`, `§14`, `§64`, `§65`, `§86`, `§116`, `§117`, `§118`, `§123` — and the
+**Oracle** `RideSharing.mjs` beside it are gone: `ls` reports no such directory on this host as of this
+pass, and no `RideSharing.mjs` exists anywhere in this checkout. So every sentence this spec attributes to the brief is a record of a document
+nobody reading it can open, which is why line 8's rule (evidence from this checkout, not from the brief)
+is the load-bearing one rather than a courtesy. The same is true, but less finally, of the generators §8
+and §3.1 ran: `/tmp/ride/gen-golden.mjs`, `/tmp/ride/gen-sweep.mjs`, `/tmp/ride/ddl-validate.sql`,
+`/tmp/ride/geo-proof.sql` and the log `/tmp/ride/admin-pooling-6files-node2224.log` are all present on
+this machine right now and none of them is in the repository, so they outlive this branch only until the
+temp directory is cleared. What *is* committed is their output — `contracts/fixtures/ride-pooling-golden.json`
+and `contracts/fixtures/ride-pooling-sweep.json`, both tracked — and the lanes that read it:
+`backend/internal/transport/pooling/quote_test.go:20-21` names both by path,
+`frontend-admin/src/lib/poolMath.golden.test.ts:38` loads the golden file, and
+`mobile-app/reactnative/src/features/mobility/utils/__tests__/poolingGolden.ts:16,63` reads the golden
+file for the rider-side replay suite. The consequence for a reader: the arithmetic can be re-verified by
+anyone, the derivation that produced the tables cannot be re-run by anyone, and if the fixtures ever have
+to be regenerated the generator has to be rebuilt from the contract's own `PoolQuote` description rather
+than copied from a script.
+
 ## 1. Evidence — what the live ride path actually is
 
 | Step | Location | Fact |
@@ -57,8 +83,7 @@ measured 2026-12-21: a line that branches on or guards against a `trips` status/
 ladders instead of depending on them. The number is not load-bearing for the decision, but a
 reproducible one survives the next refactor.
 Pool states: `OPEN, CONFIRMED, IN_TRIP, SETTLED, CANCELLED`.
-Mapping: pool may only open while `phase='driver_assigned'`; `CONFIRMED` precedes
-`pin_verified`; `IN_TRIP` from the first verified pickup.
+Mapping (as built): a pool may open while the ride is anywhere short of `completed`/`cancelled`/`no_show` — `PoolConsent` refuses those three phases (`pooling_service.go:1732-1734`) and nothing else, so consenting before a driver is assigned is allowed; `CONFIRMED` precedes `pin_verified`; `IN_TRIP` comes from the first verified handover, which since `1d50966b6` is a real edge (`pool_driver_service.go:566-570`) rather than a hand-written row.
 
 **D-4 — Commission is held only where the driver actually owes it; the gate is unified for all channels.**
 The brief assumes passengers pay the driver directly and the platform bills the driver's wallet.
@@ -100,8 +125,7 @@ verify one rider and claim all aboard. `trip_pool_participants.pin` is exposed o
 participant via server-side object authz, the table gets **no** authenticated SELECT policy, and
 `trip_pool_participants` is added to `pinTables` in
 `pin_tables_postgrest_lockdown_live_db_test.go`. Throttling reuses
-`transport_pin_attempts` with `entity_type='trip_participant'`, `purpose ∈ {pickup, dropoff}`
-(no new table; `entity_type` has no CHECK).
+`transport_pin_attempts` with `entity_type='trip_participant'`, `purpose='handover'` — the only value any rail passes (`pool_driver_service.go:495`); there is no drop-off PIN verification anywhere, so `{pickup, dropoff}` was never the set. (No new table; neither column has a CHECK, so nothing constrains a future value either.)
 
 **D-9 — Vehicle seats.** `seats_total` is **never** a live read of `vehicles.capacity`, and never a
 client's number: it is resolved once at pool open as `min(server class default, capacity_raw)` with
@@ -438,7 +462,7 @@ mutated (optimistic concurrency, brief §117). Never trust client fares, roles o
 | `DELETE /mobility/pools/{id}/invites/{inviteId}` | A | revoke an outstanding invite (row kept, token stops working) |
 | `GET  /mobility/pool-invites/{token}` | rider | resolve an invite to a quote preview (no seat allocated); `410 POOL_INVITE_INVALID` |
 | `GET  /mobility/pools/{id}/preview` | rider | server-computed share/initial/bonus/due + cumulative detour check; moves no money |
-| `POST /mobility/pools/{id}/join` | rider | atomic seat admission then the commission reservation. The vocabulary is `PoolErrorCode` and nothing else (`transport.openapi.yaml:343-357`; status map `pooling/errors.go:50-66`): `402 POOL_COMMISSION_UNFUNDED` (cash rail; the compensation voids the participant row and returns the seat), `409 POOL_FULL`/`POOL_STALE_VERSION`/`POOL_EXPIRED`/`POOL_STATE_CONFLICT`, `410` for an invite whose pool has closed, `422 POOL_ROUTE_INFEASIBLE`/`POOL_ELIGIBILITY_UNKNOWN`/`POOL_PAYMENT_METHOD_UNSUPPORTED`, `429` rate limited, plus `404 POOL_NOT_FOUND`/`403 POOL_NOT_AUTHORIZED` (responses `:3056-3063`) |
+| `POST /mobility/pools/{id}/join` | rider | atomic seat admission then the commission reservation. The vocabulary is `PoolErrorCode` and nothing else (`transport.openapi.yaml:343-357`; status map `pooling/errors.go:50-66`): `402 POOL_COMMISSION_UNFUNDED` (cash rail; the compensation voids the participant row and returns the seat), `409 POOL_FULL`/`POOL_STALE_VERSION`/`POOL_EXPIRED`/`POOL_STATE_CONFLICT`, `410` for an invite whose pool has closed, `422 POOL_ROUTE_INFEASIBLE`/`POOL_ELIGIBILITY_UNKNOWN`/`POOL_PAYMENT_METHOD_UNSUPPORTED`, `429` rate limited, plus `404 POOL_NOT_FOUND`/`403 POOL_NOT_AUTHORIZED` (responses `contracts/transport.openapi.yaml:3143-3158`). **Those last two are emitted by the code but not declared by that block**: `JoinPool` answers `CodeNotAuthorized` when the flag is off (`pooling_service.go:2488`) and `CodeNotFound` for an unknown or malformed id (`:2492` → `loadPoolByID:353-361`), and `pooling/errors.go:52-55` maps them to 403/404. Adding the two rows shifts every citation below `:3158` in three documents, so it is filed as rank 43 rather than done mid-citation-sweep |
 | `GET  /mobility/pools/{id}/requests` | driver, A | pending requests with route impact, fare, incremental commission (§67) |
 | `POST /mobility/pools/{id}/requests/{participantId}/decide` | driver | approve/decline one person; approve = seat + manifest + hold updated per D-16 (escrow: pledge only; cash: the `max(0, commission − reserved_kobo)` move). Responses (`:3168-3174`): `402 POOL_COMMISSION_UNFUNDED` on the cash rail only — a wallet/escrow pool never answers 402 here because `eligibility.holdRequired` is false — `403` for a caller who may not decide, `409 POOL_STALE_VERSION`/`POOL_FULL`/`POOL_STATE_CONFLICT`, `422 POOL_CONSENT_REQUIRED` when the recomputed due exceeds `authorisedMaxKobo` |
 | `POST /mobility/pools/{id}/withdraw` | rider | leave while OPEN, or while CONFIRMED before departure (D-7) |
