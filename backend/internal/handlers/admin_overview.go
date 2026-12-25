@@ -263,10 +263,12 @@ var overviewSpecs = []moduleSpec{
 		AttnHref: "/admin/mobility/bus", Severity: "warn"},
 	// --------------------------- Ride pooling (WP-D) --------------------------
 	//
-	// A pool is a money state machine with THREE places a commuter can be left
-	// holding nothing while the platform believes they are done, so it gets three
-	// rows rather than one "pooling problems" row: the counts are answered by
-	// different screens and the remediation is different each time. Every predicate
+	// A pool is a money state machine with four places a commuter, a driver or an
+	// operator can be left holding nothing while the platform believes they are
+	// done, so it gets one row each rather than one "pooling problems" row: the
+	// counts are answered by different screens and the remediation is different
+	// every time — answer the request, re-drive the settlement, void the pool, or
+	// void a pool that was answered and never confirmed. Every predicate
 	// here is checked against the live CHECK constraints by
 	// TestOverviewSpecs_PredicatesMatchTheRealSchema and executed for real by
 	// TestLiveDB_OverviewPoolingPredicates (pool_overview_live_db_test.go).
@@ -286,6 +288,25 @@ var overviewSpecs = []moduleSpec{
 		Attn:     "Window shut, requests unanswered",
 		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='OPEN' AND join_deadline_at IS NOT NULL AND join_deadline_at < NOW() AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decided_at IS NULL)`,
 		AttnHref: "/admin/transport/pools", Severity: "warn"},
+	// --------------------- the pool that nobody will ever confirm ---------------------
+	//
+	// decide confirms a pool when its last outstanding request is answered
+	// (pooling_service.go's `confirm := left == 0`), so an OPEN pool with an
+	// approved commuter and no undecided request cannot get to CONFIRMED by
+	// itself any more: the edge it needed has already been walked. Nothing closes
+	// it either — expireStalePools deliberately skips any pool holding money, and
+	// pooling-approvals above only matches pools that still have an unanswered
+	// request. Staging has one today: seats 2/2, one approved commuter, window
+	// shut two days, 102038 kobo of driver commission parked, close_reason NULL.
+	//
+	// The remediation is a human with the void dialog, which is why this is an
+	// attention row and not a sweeper: a pool whose pickup time passed days ago
+	// must not be revived into a live ride by a background job.
+	{Key: "pooling-confirm", Label: "Pool answered but never confirmed", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Pools confirmed", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='CONFIRMED'`,
+		Attn:     "Answered pool stuck OPEN",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='OPEN' AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decision='approved') AND NOT EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decided_at IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
 	{Key: "pooling-settlement", Label: "Pool settlement release", Group: "Travel", Href: "/admin/transport/pools",
 		Volume: "Trips with a pool", VolSQL: `SELECT count(*) FROM public.trips WHERE EXISTS (SELECT 1 FROM public.trip_pools q WHERE q.trip_id = trips.id)`,
 		// The ride ended and at least one commuter still has no money record. This is

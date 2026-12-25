@@ -425,9 +425,13 @@ type poolCaptureRef struct {
 // direction comes from `type` (ledger/service.go:486), and PostJournal writes TWO rows per
 // capture — DEBIT on AccountCommissionHold and CREDIT on paymax_revenue, both under this
 // reference — so an unfiltered SUM returns twice the kobo that was captured. The figures
-// this feeds are `settlementState` and `outstandingKobo = locked − captured`
-// (poolSettlementSummary), so the filter is the difference between a completed pool reading
-// "settled" and reading a negative capture the console then presents as money owed.
+// this feeds are `settlementState` and `outstandingKobo = locked − captured`. Without the
+// filter a completed pool reads captured = 2 × locked, which today hides itself twice over:
+// poolOutstandingKobo clamps the resulting negative to 0, and the SETTLED verdict asks
+// `captured >= locked`, which a doubled figure satisfies even when nothing was captured at
+// all. So the visible symptom is nothing, and that is exactly why the filter belongs here
+// rather than in a clamp: the number is a money figure that the console shows and a future
+// verdict may compare, and it would be wrong the whole time.
 func (a *AdminService) poolCapturedKobo(ctx context.Context, ex poolExecutor, refs []poolCaptureRef) (map[string]int64, bool) {
 	byRef := map[string]string{}
 	plain := make([]string, 0, len(refs))

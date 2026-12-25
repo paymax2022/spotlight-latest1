@@ -123,6 +123,7 @@ compliance or a published result is blocked until it is done.
 | `mobility-drivers` | Mobility driver verification | Travel | Awaiting verification | /admin/mobility/drivers | critical |
 | `bus-operators` | Bus operator verification | Travel | Operators pending | /admin/mobility/bus | warn |
 | `pooling-approvals` | Ride pool join requests | Travel | Window shut, requests unanswered | /admin/transport/pools | warn |
+| `pooling-confirm` | Pool answered but never confirmed | Travel | Answered pool stuck OPEN | /admin/transport/pools | critical |
 | `pooling-settlement` | Pool settlement release | Travel | Ride finished, participants unsettled | /admin/transport/pools | critical |
 | `pooling-void-hold` | Voided pool refunds | Travel | Voided pool still owes a commuter | /admin/transport/pools | critical |
 | `pooling-invariant` | Pool money integrity | Travel | Settled pool with an unreceipted share | /admin/transport/pools | critical |

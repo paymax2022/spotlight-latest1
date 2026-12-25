@@ -203,6 +203,52 @@ func TestLiveDB_OverviewPoolingApprovalsQueue(t *testing.T) {
 	}
 }
 
+// ─── 1b. answered, approved, and still OPEN ─────────────────────────────────
+
+// TestLiveDB_OverviewPoolingConfirmQueue proves the queue that the other three cannot see:
+// every request answered, at least one commuter approved, and the pool still OPEN, so it
+// never confirmed and nothing about it will ever move again. pooling-approvals needs an
+// UNANSWERED request, and the expiry sweep refuses to close a pool that holds money, so
+// before this row existed the shape staging actually had — seats 2/2, one approved
+// commuter, window shut two days, 102 038 kobo of driver commission parked, close_reason
+// NULL — matched no queue at all.
+func TestLiveDB_OverviewPoolingConfirmQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-confirm")
+	tx := beginPoolOverview(ctx, t)
+
+	// The queue itself: an approved commuter and nobody left to answer.
+	f := seedPoolOverview(ctx, t, tx, "OPEN", "", "driver_assigned", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "answered pool that never confirmed", 1, func() {
+		seedPoolJoiner(ctx, t, tx, f, "APPROVED", true, false)
+	})
+	// Decoy 1: a request is still outstanding, which is pooling-approvals' work, not this
+	// row's — the two queues must not both fire on one pool.
+	waiting := seedPoolOverview(ctx, t, tx, "OPEN", "", "driver_assigned", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "approved seat with an unanswered one alongside", 0, func() {
+		seedPoolJoiner(ctx, t, tx, waiting, "APPROVED", true, false)
+		seedPoolJoiner(ctx, t, tx, waiting, "PENDING", false, false)
+	})
+	// Decoy 2: answered with a refusal only — nothing was ever taken on, so there is no
+	// money behind the pool and no confirmation to wait for.
+	refused := seedPoolOverview(ctx, t, tx, "OPEN", "", "driver_assigned", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "all requests declined", 0, func() {
+		seedPoolJoiner(ctx, t, tx, refused, "DECLINED", true, false)
+	})
+	// Decoy 3: the same answered seats on a pool that DID confirm are history, not work.
+	confirmed := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "in_progress", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "answered pool that confirmed", 0, func() {
+		seedPoolJoiner(ctx, t, tx, confirmed, "APPROVED", true, false)
+	})
+	// The volume line is the confirmed-pool count, which only decoy 3 feeds: the queue's
+	// own subject is deliberately NOT in it, because "answered but never confirmed" pools
+	// are OPEN — that is the whole finding.
+	if n := countIn(ctx, t, tx, spec.VolSQL); n < 1 {
+		t.Errorf("volume %q = %d, want at least decoy 3's confirmed pool", spec.Volume, n)
+	}
+}
+
 // ─── 2. the ride ended and the money did not move ───────────────────────────
 
 func TestLiveDB_OverviewPoolingSettlementQueue(t *testing.T) {
@@ -331,7 +377,7 @@ func TestLiveDB_OverviewPoolingInvariantQueue(t *testing.T) {
 // ─── 5. the rows exist and are scoped to pooling ────────────────────────────
 
 func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
-	want := []string{"pooling-approvals", "pooling-settlement", "pooling-void-hold", "pooling-invariant"}
+	want := []string{"pooling-approvals", "pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-invariant"}
 	for _, key := range want {
 		s := poolingSpec(t, key)
 		if s.Group != "Travel" {
@@ -348,7 +394,7 @@ func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
 	}
 	// Anything touching a commuter's money is critical; only the driver's admin
 	// queue — which costs nobody money — is allowed to be a warning.
-	for _, key := range []string{"pooling-settlement", "pooling-void-hold", "pooling-invariant"} {
+	for _, key := range []string{"pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-invariant"} {
 		if s := poolingSpec(t, key); s.Severity != "critical" {
 			t.Errorf("%s: severity %q, want critical — it counts money that has not moved", key, s.Severity)
 		}
