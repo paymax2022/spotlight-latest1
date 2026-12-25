@@ -198,6 +198,6 @@ describe('refusal copy table (A-4, A-14)', () => {
   it('the exception kinds and their copy stay in step with the list selector', () => {
     // A kind added to the contract without copy would render a bare slug in the detail table.
     for (const kind of POOL_EXCEPTION_KINDS) expect(typeof kind).toBe('string');
-    expect(POOL_EXCEPTION_KINDS.length).toBe(5);
+    expect(POOL_EXCEPTION_KINDS.length).toBe(6);
   });
 });

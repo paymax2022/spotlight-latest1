@@ -362,6 +362,36 @@ var overviewSpecs = []moduleSpec{
 		Attn:     "Ride called off, pool still live",
 		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP') AND EXISTS (SELECT 1 FROM public.trips t WHERE t.id = trip_pools.trip_id AND t.phase IN ('cancelled','no_show'))`,
 		AttnHref: "/admin/transport/pools", Severity: "critical"},
+	// --------------------- the seat nobody reserved money for ---------------------
+	//
+	// WP-C's half of the settlement design never shipped. pool_settlement.go:26 declares
+	// the escrow namespace a joiner's money is meant to sit in — `pool:<pool>:p:<participant>`
+	// — findPoolSettlement reads it at :920, and no production code ever inserts a row under
+	// it; admin_pooling.go says so of its own accord ("The second is empty today — no
+	// pooling code writes a settlement row under it"). So settlePool's switch falls to
+	// :846 for every approved joiner of a non-cash pool and returns "money was never
+	// reserved for it": the ride is driven, the fare is never collected, the pool stays
+	// CONFIRMED, and the reconciler retries that refusal every tick with nothing but a log
+	// line to show for it. The wallet rail is the DEFAULT booking rail
+	// (20260623000000_transport_mobility.sql:34), so this is not an edge configuration.
+	//
+	// No older row covers a pool in this state: pooling-void-hold and pooling-settlement
+	// want the ride finished or the pool closed, and pooling-invariant wants state='SETTLED'.
+	//
+	// The seat filter cannot name what the code checks, and this is the reason rather than
+	// a style choice: a row may read exactly one table (countSQL in admin_overview_test.go)
+	// and the live guard judges every `col = 'literal'` against THAT table, so with
+	// trip_pools outermost a participant `state = 'APPROVED'` is read as trip_pools.state,
+	// where it is not a legal value. decision='approved' AND left_at IS NULL selects the
+	// same rows — decide writes 'approved' only by moving the seat to APPROVED, and both
+	// exits from APPROVED (pooling_service.go:3450 withdraw, :3779 void) stamp left_at —
+	// while due_kobo alone would flood the queue with unanswered requests, whose projection
+	// the preview already priced as if approved.
+	{Key: "pooling-escrow-gap", Label: "Pool seat with no escrow", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Live pools carrying a second fare", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP') AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decision='approved' AND m.left_at IS NULL)`,
+		Attn:     "Seat approved, money never reserved",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP') AND EXISTS (SELECT 1 FROM public.trips t WHERE t.id = trip_pools.trip_id AND t.payment_method <> 'cash' AND t.phase NOT IN ('cancelled','no_show')) AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decision='approved' AND m.left_at IS NULL AND m.paid_at IS NULL AND NOT EXISTS (SELECT 1 FROM public.settlements se WHERE se.reference = 'pool:' || trip_pools.id::text || ':p:' || m.id::text))`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
 	{Key: "pooling-invariant", Label: "Pool money integrity", Group: "Travel", Href: "/admin/transport/pools",
 		Volume: "Pools settled", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='SETTLED'`,
 		// The trip mirror says done, so a non-zero count here means the guard was

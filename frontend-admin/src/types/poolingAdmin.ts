@@ -226,10 +226,11 @@ export type PoolSettlementSummary = {
  * The exception kinds the console knows how to label. Forward-compatible on purpose:
  * an unrecognised `kind` from the server still renders (see exceptionLabel()).
  *
- * They are the five per-pool predicates the backend also counts as Needs-attention
+ * They are the six per-pool predicates the backend also counts as Needs-attention
  * rows — `overviewSpecs` in backend/internal/handlers/admin_overview.go registers
  * `pooling-approvals`, `pooling-confirm`, `pooling-settlement`, `pooling-void-hold`,
- * `pooling-dead-ride` and `pooling-invariant` (group "Travel"), all of them pointing
+ * `pooling-dead-ride`, `pooling-escrow-gap` and `pooling-invariant` (group "Travel"),
+ * all of them pointing
  * their AttnHref at THIS screen, and poolExceptionRowsSQL in
  * backend/internal/transport/admin_pooling.go names the same conditions per pool.
  * `pooling-approvals` and `pooling-confirm` are the queues'
@@ -250,6 +251,12 @@ export const POOL_EXCEPTION_KINDS = [
   /** The trip is cancelled or a no-show while the pool stayed CONFIRMED/IN_TRIP.
    *  Settlement refuses it on purpose, so only a void gets the money back. */
   'POOL_TRIP_NOT_RIDDEN',
+  /** The ride went ahead and an approved commuter has no escrow settlement row under
+   *  `pool:<pool>:p:<participant>`, so completion refuses and can never succeed. The only
+   *  kind here that is not about a pool that has already ended: it fires on CONFIRMED and
+   *  IN_TRIP, which is why the wallet rail needs it — those pools look healthy to every
+   *  other predicate. */
+  'POOL_JOINER_WITHOUT_ESCROW',
 ] as const;
 
 export type PoolExceptionKind = (typeof POOL_EXCEPTION_KINDS)[number] | (string & {});
@@ -442,6 +449,11 @@ export const POOL_EXCEPTION_ROWS: Record<string, { label: string; severity: 'cri
     label: 'Ride called off',
     severity: 'critical',
     why: 'The trip is cancelled or a no-show while the pool stayed CONFIRMED or IN_TRIP, so commuters are holding pledges for a ride that will not happen. Settlement refuses to collect for it deliberately — no commission is captured and no escrow is released to that driver — which means nothing automated will ever move this money. Void the pool to return the holds.',
+  },
+  POOL_JOINER_WITHOUT_ESCROW: {
+    label: 'Seat with no escrow',
+    severity: 'critical',
+    why: 'The ride went ahead and this commuter’s seat was approved, but no settlement row was ever opened under `pool:<pool>:p:<participant>`, which is the reference the pool sweeper looks up before it can take anybody’s fare. Nothing reserves money when a stranger joins on the wallet or card rail, so completion refuses with "money was never reserved for it" and the pool retries that refusal every tick — the ride cannot be finished by any action the console offers. Voiding is the only exit that returns the driver’s commission hold; it does not collect the fare, because there is nothing escrowed to collect.',
   },
 };
 

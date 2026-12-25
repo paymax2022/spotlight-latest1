@@ -159,9 +159,9 @@ type poolExceptionRow struct {
 
 // ─── the exception predicates, in one place ──────────────────────────────────
 
-// poolExceptionSQL is the boolean form of the five Needs-attention kinds, written
+// poolExceptionSQL is the boolean form of the six Needs-attention kinds, written
 // against the alias `q` (public.trip_pools). The list uses it to FILTER, the detail
-// uses poolExceptionRowsSQL to NAME each row, and both derive from the same five
+// uses poolExceptionRowsSQL to NAME each row, and both derive from the same six
 // conditions on purpose, so a queue an operator can see and a pool they are shown
 // cannot drift. Each condition is also registered as a `pooling-*` row in
 // internal/handlers/admin_overview.go's overviewSpecs — the contract's PoolException
@@ -184,9 +184,25 @@ const poolExceptionSQL = `(
 		OR (q.state IN ('CONFIRMED','IN_TRIP') AND EXISTS (
 		        SELECT 1 FROM public.trips t
 		         WHERE t.id = q.trip_id AND t.phase IN ('cancelled','no_show')))
+		-- A live pool of a ride that WAS taken, on a rail that reserves money, carrying an
+		-- approved commuter no escrow was ever opened for. The disjunct states the whole
+		-- condition rather than a looser shape of it: poolAdminListSQL filters on this text
+		-- and poolExceptionRowsSQL below labels the rows, so if the filter were the
+		-- "CONFIRMED pool with an approved joiner" summary, every wallet pool would arrive in
+		-- the exception-only list with no exception named under it — a count the operator
+		-- cannot explain is the drift this pair exists to prevent.
+		OR (q.state IN ('CONFIRMED','IN_TRIP') AND EXISTS (
+		        SELECT 1 FROM public.trip_pool_participants m
+		         WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED'
+		           AND m.paid_at IS NULL
+		           AND NOT EXISTS (SELECT 1 FROM public.settlements se
+		                    WHERE se.reference = 'pool:' || q.id::text || ':p:' || m.id::text)
+		           AND EXISTS (SELECT 1 FROM public.trips tt
+		                    WHERE tt.id = q.trip_id AND tt.phase NOT IN ('cancelled','no_show')
+		                      AND tt.payment_method <> 'cash')))
 	)`
 
-// poolExceptionRowsSQL names the same five conditions per row so the console can render
+// poolExceptionRowsSQL names the same six conditions per row so the console can render
 // a kind, a severity and a human sentence. $1 is the page's pool ids.
 const poolExceptionRowsSQL = `
 		SELECT q.id::text, 'POOL_OPEN_PAST_JOIN_DEADLINE', 'warn',
@@ -259,6 +275,36 @@ const poolExceptionRowsSQL = `
 		  JOIN public.trips t ON t.id = q.trip_id
 		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('CONFIRMED','IN_TRIP')
 		   AND t.phase IN ('cancelled','no_show')
+		UNION ALL
+		-- The other way a live pool can never settle: the ride happened, and the money for
+		-- a stranger's seat was never reserved. settlePool resolves each contributing
+		-- participant's escrow BY REFERENCE — pool:<pool>:p:<participant>
+		-- (pool_settlement.go:60), looked up in findPoolSettlement at :920 against
+		-- public.settlements, status 'escrowed' or 'settled'. No production code inserts a
+		-- row under that reference: pool_settlement.go:835 calls it "the pool-namespaced
+		-- escrow WP-C opened at approval", and WP-C never shipped; the journal comment
+		-- at poolJournalSQL below admits the namespace "is empty today". So on any
+		-- rail that is not cash, the lookup misses, findPoolSettlement's primary-rider
+		-- fallback at :935 cannot help a joiner, and settlePool returns "money was never
+		-- reserved for it" (:846) — the pool keeps its state, the sweep retries forever,
+		-- and the only trace is a log line. cashFunded() (== payment_method = 'cash',
+		-- :116) takes the receipt branch at :812 instead and needs no settlement row, so a
+		-- cash seat is not an exception; dead rides are POOL_TRIP_NOT_RIDDEN above, and are
+		-- excluded here so one pool is never two lines of work for the same ride.
+		SELECT q.id::text, 'POOL_JOINER_WITHOUT_ESCROW', 'critical',
+		       'this seat was approved for ' || m.due_kobo || ' kobo and no settlement row named ' ||
+		       'pool:' || q.id || ':p:' || m.id || ' was ever opened, so nothing is reserved to ' ||
+		       'collect at completion: the ride can only be ended by voiding the pool',
+		       m.due_kobo, m.id::text, COALESCE(m.decided_at, m.joined_at)
+		  FROM public.trip_pool_participants m
+		  JOIN public.trip_pools q ON q.id = m.pool_id
+		  JOIN public.trips t ON t.id = q.trip_id
+		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('CONFIRMED','IN_TRIP')
+		   AND t.phase NOT IN ('cancelled','no_show')
+		   AND t.payment_method <> 'cash'
+		   AND m.role = 'joiner' AND m.state = 'APPROVED' AND m.paid_at IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM public.settlements se
+		                    WHERE se.reference = 'pool:' || q.id::text || ':p:' || m.id::text)
 		 ORDER BY 1, 2`
 
 // poolJournalSQL reads one pool's ledger trail out of the append-only entries table.

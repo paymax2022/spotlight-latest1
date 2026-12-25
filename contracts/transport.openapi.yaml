@@ -455,7 +455,7 @@ components:
         One Needs-attention row for a pool. The console RENDERS these and never counts them, and
         each kind must also be registered in `overviewSpecs` (`GET /admin/overview`, group
         "Travel") so the pool appears on Operations — a screen nobody can see is not a guard.
-        The enum documents the five kinds; it is NOT a closed set on the wire, and the console
+        The enum documents the six kinds; it is NOT a closed set on the wire, and the console
         deliberately accepts an unrecognised `kind` so a backend addition cannot white-screen it.
       required: [kind]
       properties:
@@ -463,7 +463,7 @@ components:
           type: string
           enum:
             [STRANDED_ESCROW, HOLD_WITHOUT_CAPTURE, POOL_OPEN_PAST_JOIN_DEADLINE,
-             POOL_ARITHMETIC_MISMATCH, POOL_TRIP_NOT_RIDDEN]
+             POOL_ARITHMETIC_MISMATCH, POOL_TRIP_NOT_RIDDEN, POOL_JOINER_WITHOUT_ESCROW]
           description: >
             STRANDED_ESCROW: settlement flipped settled while a participant's money was never
             posted (D-15). HOLD_WITHOUT_CAPTURE: a hold journal or `reserved_kobo` with no capture
@@ -475,6 +475,13 @@ components:
             REFUSES to drive a dead ride's money (`ErrPoolTripNotRidden`) rather than capture the
             driver's commission for a journey nobody made — so the pool keeps its state, its
             pledge and its sweep retries until someone voids it. Registered as `pooling-dead-ride`.
+            POOL_JOINER_WITHOUT_ESCROW: the ride was taken and an approved commuter's money was
+            never reserved, so completion cannot be reached at all. `settlePool` resolves each
+            participant's escrow by the reference `pool:<poolId>:p:<participantId>` and refuses
+            with "money was never reserved for it" when no such settlement row exists; nothing
+            writes that reference yet, so on any rail other than `cash` — which records a receipt
+            instead of an escrow — a pool with a stranger aboard stays `CONFIRMED` while the
+            reconciler retries forever. Registered as `pooling-escrow-gap`.
         severity: { type: string, enum: [critical, warn], nullable: true }
         detail: { type: string, nullable: true, description: 'Human-readable. NEVER a PIN, an invite token/cleartext URL, or an exact address.' }
         amountKobo: { $ref: '#/components/schemas/Money', nullable: true }

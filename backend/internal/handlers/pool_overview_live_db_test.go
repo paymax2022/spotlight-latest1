@@ -1,6 +1,6 @@
 package handlers
 
-// LIVE-DB proof for the five ride-pooling rows in the registry.
+// LIVE-DB proof for the seven ride-pooling rows in the registry.
 //
 // TestOverviewSpecs_PredicatesMatchTheRealSchema already runs every query and checks
 // each literal against its column's CHECK constraint. What it cannot see is a
@@ -399,6 +399,89 @@ func TestLiveDB_OverviewPoolingDeadRideQueue(t *testing.T) {
 	}
 }
 
+// ─── 3c. a ridden pool whose seat has no escrow ─────────────────────────────
+
+// TestLiveDB_OverviewPoolingEscrowGapQueue proves the row that makes the wallet rail's
+// dead end visible. pool_settlement.go:26 reserves the reference
+// `pool:<pool>:p:<participant>` for a joiner's escrow and findPoolSettlement reads it at
+// :920, but no production code ever inserts the row — so settlePool's switch falls to the
+// "money was never reserved for it" refusal at :846 for every approved commuter, the
+// reconciler retries that refusal every tick, and the ride can never be completed. Every
+// other pooling row needs the pool to have ended first, so a CONFIRMED wallet pool reads
+// as healthy. The cash rail is the control case: cashFunded() records a receipt instead of
+// opening an escrow, so the same shape must NOT be queued, and the escrow row itself is
+// the other control — this queue is about the settlement being absent, not about pooling.
+func TestLiveDB_OverviewPoolingEscrowGapQueue(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	spec := poolingSpec(t, "pooling-escrow-gap")
+	tx := beginPoolOverview(ctx, t)
+	base := countIn(ctx, t, tx, spec.AttnSQL)
+
+	// The default booking rail, an approved stranger, nothing reserved: the state a rider
+	// reaches by booking with a wallet and accepting a shared ride.
+	f := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	joiner := seedPoolJoiner(ctx, t, tx, f, "APPROVED", true, false)
+	if n := countIn(ctx, t, tx, spec.AttnSQL); n-base != 1 {
+		t.Errorf("wallet pool with an approved joiner: queue moved to %d over baseline %d, want +1", n, base)
+	}
+	// The escrow row is the whole difference. Give this exact seat the settlement
+	// settlePool is looking for and the queue has to let the pool go, which is also what
+	// proves the NOT EXISTS is doing work rather than restating the seat filter.
+	var participantID string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM public.trip_pool_participants
+	        WHERE pool_id=$1 AND rider_id=$2`, f.poolID, joiner).Scan(&participantID); err != nil {
+		t.Fatalf("read the joiner's participant id: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.settlements (reference, module_type, payer_id, total_kobo, status, idempotency_key)
+		VALUES ($1,'transport',$2,380000,'escrowed',$3)`,
+		"pool:"+f.poolID+":p:"+participantID, joiner, "opoolescrow-"+participantID); err != nil {
+		t.Fatalf("open the escrow WP-C would have opened: %v", err)
+	}
+	if n := countIn(ctx, t, tx, spec.AttnSQL); n != base {
+		t.Errorf("after the escrow row exists the queue reads %d, want the baseline %d back", n, base)
+	}
+
+	// Decoy: the same pool on the cash rail. There is no settlement row for a cash seat by
+	// design — settlePool takes the recordPoolCashReceipt branch — so counting it would
+	// make every healthy cash pool an incident.
+	cash := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	if _, err := tx.Exec(ctx, `UPDATE public.trips SET payment_method='cash' WHERE id=$1`,
+		cash.tripID); err != nil {
+		t.Fatalf("move the decoy to the cash rail: %v", err)
+	}
+	moveQueue(ctx, t, tx, spec.AttnSQL, "cash pool with an approved joiner", 0, func() {
+		seedPoolJoiner(ctx, t, tx, cash, "APPROVED", true, false)
+	})
+	// Decoy: a request the driver never answered. due_kobo is filled on the preview of an
+	// unanswered seat too, so a filter that read the money column alone would flood here.
+	unasked := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "pool with an unanswered request", 0, func() {
+		seedPoolJoiner(ctx, t, tx, unasked, "PENDING", false, false)
+	})
+	// Decoy: the seat whose money was taken — the receipt is the record, and this row is
+	// about completion that cannot happen, not about a pool that completed.
+	settled := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "completed", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "pool whose joiner already paid", 0, func() {
+		seedPoolJoiner(ctx, t, tx, settled, "APPROVED", true, true)
+	})
+	// Decoy: the called-off ride, which is pooling-dead-ride's work. A pool may be in one
+	// queue per thing that can be done to it, and the action here (nothing the console
+	// offers) is not the action there (void it), so overlapping counts would send an
+	// operator to the wrong dialog.
+	dead := seedPoolOverview(ctx, t, tx, "CONFIRMED", "", "cancelled", "settlement_pending")
+	moveQueue(ctx, t, tx, spec.AttnSQL, "pool on a cancelled ride", 0, func() {
+		seedPoolJoiner(ctx, t, tx, dead, "APPROVED", true, false)
+	})
+	// The volume line counts the seats that could be at risk, cash rail included, so it
+	// must move for the cash decoy too — otherwise the tile shows a queue larger than its
+	// own denominator.
+	if n := countIn(ctx, t, tx, spec.VolSQL); n < base+5 {
+		t.Errorf("volume %q = %d, want at least the five live pools seeded here over the baseline %d", spec.Volume, n, base)
+	}
+}
+
 // ─── 4. the settlement invariant was broken ─────────────────────────────────
 
 func TestLiveDB_OverviewPoolingInvariantQueue(t *testing.T) {
@@ -437,7 +520,7 @@ func TestLiveDB_OverviewPoolingInvariantQueue(t *testing.T) {
 // ─── 5. the rows exist and are scoped to pooling ────────────────────────────
 
 func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
-	want := []string{"pooling-approvals", "pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-dead-ride", "pooling-invariant"}
+	want := []string{"pooling-approvals", "pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-dead-ride", "pooling-escrow-gap", "pooling-invariant"}
 	for _, key := range want {
 		s := poolingSpec(t, key)
 		if s.Group != "Travel" {
@@ -454,7 +537,7 @@ func TestLiveDB_OverviewPoolingRowsAreRegistered(t *testing.T) {
 	}
 	// Anything touching a commuter's money is critical; only the driver's admin
 	// queue — which costs nobody money — is allowed to be a warning.
-	for _, key := range []string{"pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-dead-ride", "pooling-invariant"} {
+	for _, key := range []string{"pooling-confirm", "pooling-settlement", "pooling-void-hold", "pooling-dead-ride", "pooling-escrow-gap", "pooling-invariant"} {
 		if s := poolingSpec(t, key); s.Severity != "critical" {
 			t.Errorf("%s: severity %q, want critical — it counts money that has not moved", key, s.Severity)
 		}

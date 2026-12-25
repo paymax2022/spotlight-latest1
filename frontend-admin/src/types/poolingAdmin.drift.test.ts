@@ -11,7 +11,7 @@
  *
  * So: the two declarations this file owns are compared against the sources of truth as
  * PARSED from disk, not against a transcription of them. The one constant list here is
- * the six registry keys, which is acceptable because
+ * the seven registry keys, which is acceptable because
  * backend/internal/handlers/admin_overview.go is itself guarded in Go
  * (TestOverviewSpecs_AreLedgedInTheStandardDoc); the point is only that the console can
  * no longer drift silently.
@@ -83,7 +83,7 @@ function contractExceptionKinds(): string[] {
  */
 function serverExceptionSeverities(): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  for (const m of POOL_ADMIN_GO.matchAll(/,\s*'(STRANDED_ESCROW|HOLD_WITHOUT_CAPTURE|POOL_OPEN_PAST_JOIN_DEADLINE|POOL_ARITHMETIC_MISMATCH|POOL_TRIP_NOT_RIDDEN)',\s*'(critical|warn)'/g)) {
+  for (const m of POOL_ADMIN_GO.matchAll(/,\s*'(STRANDED_ESCROW|HOLD_WITHOUT_CAPTURE|POOL_OPEN_PAST_JOIN_DEADLINE|POOL_ARITHMETIC_MISMATCH|POOL_TRIP_NOT_RIDDEN|POOL_JOINER_WITHOUT_ESCROW)',\s*'(critical|warn)'/g)) {
     out[m[1]] ??= [];
     if (!out[m[1]].includes(m[2])) out[m[1]].push(m[2]);
   }
@@ -99,9 +99,9 @@ describe('poolingAdmin names the same things the server names', () => {
   it('parses enough from the contract and the backend to be a real guard', () => {
     // A guard that sees nothing passes vacuously; assert it sees the expected volume.
     expect(contractPoolErrorCodeEnum().length).toBeGreaterThanOrEqual(12);
-    expect(contractExceptionKinds()).toHaveLength(5);
-    expect(Object.keys(serverExceptionSeverities())).toHaveLength(5);
-    expect(registryPoolingKeys().length).toBeGreaterThanOrEqual(6);
+    expect(contractExceptionKinds()).toHaveLength(6);
+    expect(Object.keys(serverExceptionSeverities())).toHaveLength(6);
+    expect(registryPoolingKeys().length).toBeGreaterThanOrEqual(7);
   });
 
   it('PoolErrorCode union === the contract enum, in the contract order', () => {
@@ -131,6 +131,7 @@ describe('poolingAdmin names the same things the server names', () => {
       POOL_OPEN_PAST_JOIN_DEADLINE: ['warn', 'critical'],
       POOL_ARITHMETIC_MISMATCH: ['critical'],
       POOL_TRIP_NOT_RIDDEN: ['critical'],
+      POOL_JOINER_WITHOUT_ESCROW: ['critical'],
     });
     for (const kind of POOL_EXCEPTION_KINDS) {
       const row = POOL_EXCEPTION_ROWS[kind];
@@ -151,17 +152,20 @@ describe('poolingAdmin names the same things the server names', () => {
 
   it('carries no client-invented overview key, and names only real registry keys', () => {
     expect(CODE).not.toMatch(/overviewKey/);
-    // The six registry keys this file documents in prose must still be the registry's.
-    // `pooling-dead-ride` is the newest: settlement refuses to drive money for a ride that
-    // was called off (POOL_TRIP_NOT_RIDDEN), and a refusal that only ever reaches a log
-    // line leaves the operator with a queue they cannot see. `pooling-confirm` before it:
+    // The seven registry keys this file documents in prose must still be the registry's.
+    // `pooling-dead-ride` and `pooling-escrow-gap` are the newest pair, and they are the
+    // two halves of the same silence: settlePool refuses to drive money for a ride that was
+    // called off (POOL_TRIP_NOT_RIDDEN), and refuses to take money at all for a ride that
+    // happened but has no escrow behind a seat (POOL_JOINER_WITHOUT_ESCROW). A refusal that
+    // only ever reaches a log line leaves the operator with a queue they cannot see.
+    // `pooling-confirm` before them:
     // an OPEN pool whose join requests are all answered
     // with at least one approval was invisible to every older queue (approvals wants an
     // undecided seat, settlement and void-hold want a CONFIRMED/SETTLED row, and
     // void-hold's close_reason list omits EXPIRED), which is the shape this screen's
     // Operations tiles must link to.
     expect([...registryPoolingKeys()].sort()).toEqual(
-      ['pooling-approvals', 'pooling-confirm', 'pooling-dead-ride', 'pooling-invariant', 'pooling-settlement', 'pooling-void-hold'].sort(),
+      ['pooling-approvals', 'pooling-confirm', 'pooling-dead-ride', 'pooling-escrow-gap', 'pooling-invariant', 'pooling-settlement', 'pooling-void-hold'].sort(),
     );
     // Every pooling queue key spelled in this file — comment included — has to exist
     // upstream, so the prose cannot rot the way the deleted field did. The lookbehind

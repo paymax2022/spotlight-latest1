@@ -127,6 +127,7 @@ compliance or a published result is blocked until it is done.
 | `pooling-settlement` | Pool settlement release | Travel | Ride finished, participants unsettled | /admin/transport/pools | critical |
 | `pooling-void-hold` | Voided pool refunds | Travel | Voided pool still owes a commuter | /admin/transport/pools | critical |
 | `pooling-dead-ride` | Pool on a cancelled ride | Travel | Ride called off, pool still live | /admin/transport/pools | critical |
+| `pooling-escrow-gap` | Pool seat with no escrow | Travel | Seat approved, money never reserved | /admin/transport/pools | critical |
 | `pooling-invariant` | Pool money integrity | Travel | Settled pool with an unreceipted share | /admin/transport/pools | critical |
 | `health` | Health providers | Health | Applications to review | no screen — No review screen yet — applications are decided over the API only | warn |
 | `doctor-verification` | Doctor verification (MDCN) | Health | Awaiting verification | /admin/health/doctor/verification | critical |
