@@ -18,13 +18,16 @@ import type {
   DriverPoolResult,
   InviteResolveResult,
   JoinResult,
+  MyPoolSeatsResult,
   NearbyPool,
   Pool,
   PoolEligibility,
   PoolInvite,
   PoolParticipant,
   PoolQuote,
+  PoolRead,
   PoolShareSummary,
+  PoolState,
   WithdrawResult,
 } from '../types/pooling';
 
@@ -225,9 +228,31 @@ const openOrConflict = (p: MockPool) => {
 
 // ─── Rider A ──────────────────────────────────────────────────────────────────
 
-export function mockGetPoolByTrip(tripId: string) {
+// The seat's own handover code, keyed by pool. Held OUTSIDE the participant objects on purpose:
+// that is the shape the server enforces (a roster never carries a PIN), so the mock cannot grow
+// a screen that reads a PIN off a row and then break against the real route.
+const seatPins = new Map<string, string>();
+const mintSeatPin = (poolId: string) => {
+  const pin = String(1000 + Math.floor(Math.random() * 9000)); // 4 digits, as generatePin() emits
+  seatPins.set(poolId, pin);
+  return pin;
+};
+/** The caller's live seat, if any — the same PENDING/APPROVED rule the backend applies. */
+const activeSeat = (p: MockPool) =>
+  p.participants.find((x) => x.displayName === 'You' && (x.state === 'PENDING' || x.state === 'APPROVED'));
+
+/**
+ * GET /mobility/rides/{tripId}/pooling as a seat's owner: the pool, plus `handoverPin` only
+ * while the caller holds a live seat. Declined, withdrawn and voided rows answer without it,
+ * and so does the host's own row (her handover is the trip PIN).
+ */
+export function mockGetPoolSeat(tripId: string): PoolRead {
   const p = [...pools.values()].find((x) => x.tripId === tripId);
-  return { pooling: p ? clone({ ...p, quote: p.quote }) : null };
+  const pin = p && activeSeat(p) ? seatPins.get(p.id) : undefined;
+  return {
+    pooling: p ? clone({ ...p, quote: p.quote }) : null,
+    ...(pin ? { handoverPin: pin } : {}),
+  };
 }
 
 export function mockConsent(tripId: string, body: { consented: boolean; expected_version?: number }): ConsentResult {
@@ -279,9 +304,37 @@ export function mockNearby(): { pools: NearbyPool[] } {
     pools: clone(
       [...pools.values()]
         .filter((p) => p.state === 'OPEN')
-        .map((p) => ({ ...p, me: { joined: false, eligible: p.id !== 'pool-3' } })),
+        .map((p) => ({ ...p, me: { joined: Boolean(activeSeat(p)), eligible: p.id !== 'pool-3' } })),
     ),
   };
+}
+
+/**
+ * GET /mobility/pools/mine: the pools where this mock caller holds a PENDING or APPROVED seat,
+ * newest joined first, and NOT the roster or the handover code — the read the backend exposes
+ * carries neither, and a screen built on the mock must not learn to expect them here.
+ */
+export function mockMySeats(): MyPoolSeatsResult {
+  const live: PoolState[] = ['OPEN', 'CONFIRMED', 'IN_TRIP'];
+  return clone({
+    seats: [...pools.values()]
+      .filter((p) => live.includes(p.state))
+      .map((p) => ({ pool: p, seat: activeSeat(p) }))
+      .filter((x): x is { pool: MockPool; seat: PoolParticipant } => Boolean(x.seat))
+      .sort((a, b) => (a.seat.joinedAt < b.seat.joinedAt ? 1 : -1))
+      .map(({ pool, seat }) => {
+        // `PoolView` has no roster and no quote on this route (`pooling_service.go:924-940
+        // poolView(nil)`), so the local `participants` field the mock carries is dropped here
+        // rather than handed to a screen that the real server would never populate.
+        const { participants: _roster, quote: _quote, ...projection } = pool;
+        void _roster;
+        void _quote;
+        return {
+          pool: projection as Pool,
+          seat: { id: seat.id, role: seat.role, state: seat.state, joinedAt: seat.joinedAt },
+        };
+      }),
+  });
 }
 
 export function mockPreview(poolId: string): PoolQuote {
@@ -299,7 +352,7 @@ export function mockPreview(poolId: string): PoolQuote {
   });
 }
 
-export function mockJoin(poolId: string, body: { expected_version: number; invite_token?: string }): JoinResult {
+export function mockJoin(poolId: string, body: { expected_version?: number; invite_token?: string }): JoinResult {
   const p = need(poolId);
   guardVersion(p, body.expected_version);
   openOrConflict(p);
@@ -314,7 +367,12 @@ export function mockJoin(poolId: string, body: { expected_version: number; invit
   });
   p.participants.push(me);
   bump(p);
-  return { participant: clone(me), pool: clone(p), quote: clone(p.quote!) };
+  return {
+    participant: clone(me),
+    pool: clone(p),
+    quote: clone(p.quote!),
+    handoverPin: mintSeatPin(p.id),
+  };
 }
 
 export function mockResolveInvite(token: string): InviteResolveResult {

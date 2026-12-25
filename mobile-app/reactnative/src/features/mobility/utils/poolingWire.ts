@@ -262,6 +262,25 @@ export function mapNearby(raw: NearbyPool): NearbyPool {
 }
 
 /**
+ * The caller's own roster row, located by the participant id the SERVER gave them.
+ *
+ * This is the only way a commuter's screen can point at "my" seat inside a pool read. Matching on
+ * `riderId` is impossible by design — `stripRaw` deletes the key before it reaches state
+ * (`FORBIDDEN_KEYS` above), and matching by position in `joinerDueKobo` breaks the moment two
+ * commuters join in a different order than they were approved. The ids come from `POST …/join`
+ * (`participant.id`) and `GET /mobility/pools/mine` (`seat.id`), so a screen holds one only because
+ * the server addressed it to this rider.
+ *
+ * The row's money is authoritative, not stored: `participantRow.view` overwrites a contributing row's
+ * initial/share/bonus/due with the recomputed manifest (`pooling_service.go:973-980`), so the figure
+ * reflects every decision made since the join.
+ */
+export function myPoolRow(pool: Pool | null | undefined, seatId?: string): PoolParticipant | null {
+  if (!pool || !seatId) return null;
+  return (pool.quote?.participants ?? []).find((r) => r.id === seatId) ?? null;
+}
+
+/**
  * Roster rows for a participant list. Money values are the server's integers,
  * passed through untouched, so poolingShare.test.ts can assert equality with the
  * golden fixture.

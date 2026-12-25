@@ -252,6 +252,15 @@ export interface NearbyPool extends Pool {
 
 export interface PoolRead {
   pooling: Pool | null;
+  /**
+   * The CALLER's own handover PIN, and never anybody else's. `GET /mobility/rides/{id}/pooling`
+   * sends it as a sibling of `pooling` for a caller holding an active seat
+   * (backend `pool_handler.go:keyHandoverPin`); no participant object in `quote.participants`
+   * carries one, which `poolingWire.ts` also enforces by stripping any `pin`-shaped key.
+   * Absent for the host (her handover is the trip PIN), for the driver, and for a seat that has
+   * been declined, withdrawn or voided.
+   */
+  handoverPin?: string;
 }
 export interface ConsentResult {
   pool: Pool;
@@ -261,6 +270,12 @@ export interface JoinResult {
   participant: PoolParticipant;
   pool: Pool;
   quote: PoolQuote;
+  /**
+   * The code this seat must read out to the driver, minted by the join INSERT. Sibling of
+   * `participant` rather than a field on it — see PoolRead.handoverPin for the rule and
+   * ride-share/seat/[tripId].tsx for where the rider app shows it.
+   */
+  handoverPin?: string;
 }
 export interface DecideResult {
   participant: PoolParticipant;
@@ -279,6 +294,32 @@ export interface CloseResult {
 }
 export interface NearbyResult {
   pools: NearbyPool[];
+}
+
+/**
+ * The caller's own seat row, as `GET /mobility/pools/mine` projects it.
+ *
+ * Deliberately four fields. `role` is what routes the rider: `primary` means they host the pool
+ * (so the request queue is their screen), `joiner` means they hold a passenger seat (so the
+ * handover code is). `state` can only ever be PENDING or APPROVED — the server excludes a
+ * declined, withdrawn or voided seat from this read instead of showing a rider a seat they do not
+ * hold. There is no money and no PIN here: the code comes from `getPoolSeat`, which scopes it to
+ * its owner.
+ */
+export interface PoolSeat {
+  id: string;
+  role: ParticipantRole;
+  state: ParticipantState;
+  joinedAt: string;
+}
+
+export interface PoolSeatEntry {
+  pool: Pool;
+  seat: PoolSeat;
+}
+
+export interface MyPoolSeatsResult {
+  seats: PoolSeatEntry[];
 }
 export interface InviteListResult {
   requests: PoolParticipant[];
@@ -323,7 +364,15 @@ export interface ConsentBody {
 export interface JoinBody {
   pickup: PoolPlace;
   dest: PoolPlace;
-  expected_version: number;
+  /**
+   * Optional because the server makes it optional (`poolJoinBody.ExpectedVersion *int64`) and its seat
+   * CAS tolerates a null (`AND ($2::bigint IS NULL OR state_version = $2)`, pooling_service.go:2526).
+   * A missing version cannot over-fill a pool — `state='OPEN' AND seats_taken < seats_total` is inside
+   * the same UPDATE — it only gives up the client-side "re-decide against the new numbers" hint.
+   * Contract `required` was relaxed to `[pickup, dest]` to match; the offer screen has cases where no
+   * version can be known (a link with no `v`, pool absent from the discovery window).
+   */
+  expected_version?: number;
   invite_token?: string;
 }
 

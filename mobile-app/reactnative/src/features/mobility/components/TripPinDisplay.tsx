@@ -9,16 +9,27 @@ import { Radius } from '@/constants/tokens';
 interface Props {
   pin: string;
   hint?: string;
+  /**
+   * Optional because the solo trip PIN is the original and only caller. A pooled commuter's code is
+   * NOT the trip PIN — the driver checks it per passenger (`verify-pin` is scoped to one participant
+   * row), so labelling it "Your trip PIN" on the seat screen would tell a rider to read out a code
+   * that belongs to someone else's ride.
+   */
+  label?: string;
 }
 
 /** Big rider-facing trip PIN. Rider reads this to the driver who verifies it. */
-export default function TripPinDisplay({ pin, hint = 'Share this PIN with your driver to start the trip' }: Props) {
+export default function TripPinDisplay({
+  pin,
+  hint = 'Share this PIN with your driver to start the trip',
+  label = 'Your trip PIN',
+}: Props) {
   const digits = pin.split('');
   return (
     <View style={styles.card}>
       <View style={styles.head}>
         <ShieldCheck size={16} color={Colors.primary} strokeWidth={2.2} />
-        <Text style={styles.label}>Your trip PIN</Text>
+        <Text style={styles.label}>{label}</Text>
       </View>
       <View style={styles.pinRow}>
         {digits.map((d, i) => (

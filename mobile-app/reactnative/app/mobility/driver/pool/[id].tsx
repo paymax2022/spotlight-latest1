@@ -88,8 +88,11 @@ export default function DriverPoolScreen() {
   // can clear) are different states with different exits, so they are not one boolean.
   const [pinLock, setPinLock] = useState<{ kind: 'cooldown' | 'locked'; until: number | null } | null>(null);
   const [pinHint, setPinHint] = useState<string | null>(null);
-  // DRV-14: the verify response carries the handover receipt, so the row can confirm
-  // itself now instead of waiting for the next 5 s poll (D-18).
+  // DRV-14: a verified handover confirms itself on the row at once, rather than waiting for the
+  // next 5 s poll (D-18). What the answer carries is the participant's own view — `receiptRef` in
+  // it is still null mid-ride, because the settlement reference (`pool:<poolId>:p:<participantId>`,
+  // D-13) is written by the completion sweep, so the row reads "Handed over ✓" now and gains the
+  // receipt line only once the ride has actually settled.
   const [handedOver, setHandedOver] = useState<Record<string, string | null>>({});
   const verifyPin = useVerifyParticipantPin(detail.data?.pool.tripId, id);
 
@@ -136,6 +139,14 @@ export default function DriverPoolScreen() {
   // request has a decision to make, so the card is filtered and the rest is listed apart.
   const waiting = requests.filter((r) => r.state === 'PENDING');
   const answered = requests.filter((r) => r.state !== 'PENDING');
+
+  // Riders aboard the shared ride: the manifest minus the organiser's own row. A count, not a
+  // subtraction of seats_taken, so it cannot disagree with what the driver can see below it.
+  const aboard = rows.filter((r) => r.role !== 'primary' && r.state === 'APPROVED').length;
+  // DRV-21: decide is refused unless the pool is OPEN (`pooling_service.go:3096-3098` answers 409
+  // "its requests are already closed"). A CONFIRMED pool still lists who asked; what it must not do
+  // is offer two buttons per row whose only possible answer is an error.
+  const canDecide = pool?.state === 'OPEN';
 
   const rowFor = (r: (typeof requests)[number]): PoolShareRow =>
     rows.find((x) => x.id === r.id) ?? {
@@ -294,9 +305,17 @@ export default function DriverPoolScreen() {
               <Text style={styles.p}>
                 Join window closes{' '}
                 {new Date(deadlineAt).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}
-                {joinLeft !== null
-                  ? ` · ${joinLeft > 0 ? `in ${poolClockLabel(joinLeft)}` : '— the window has closed'}`
-                  : ''}
+                {joinLeft === null
+                  ? ''
+                  : joinLeft > 0
+                    ? ` · in ${poolClockLabel(joinLeft)}`
+                    // An expired window is not the end of the road, and saying only "closed" made
+                    // the Accept button below look pointless. Accepting re-arms it
+                    // (`join_deadline_at = COALESCE($5, …)`), because the ride only becomes
+                    // approachable when the driver says yes.
+                    : !pool.driverConsentedAt
+                      ? ' — it ran out while you were deciding. Accepting starts a fresh window.'
+                      : ' — the window has closed, so no new rider can ask to join.'}
               </Text>
             ) : (
               <Text style={styles.p}>
@@ -330,6 +349,33 @@ export default function DriverPoolScreen() {
               {pool.closeReason ? ` — ${CLOSE_LABEL[pool.closeReason]}` : ', and the server gave no reason'}
               , so there is nothing left to accept or decline.
             </Text>
+          ) : null}
+
+          {/* DRV-20: saying yes used to be the last decision this screen offered. Declining is not
+              only a pre-accept answer — `pool_driver_service.go:382-384` takes it while the pool is
+              OPEN **or CONFIRMED** — so a driver who accepted and then found they could not carry
+              passengers (or whose wallet could not fund the next hold) had no exit here at all and
+              had to cancel the whole trip to stop sharing. This is the reversal, priced honestly:
+              it cancels the POOL, voids every seat and releases the hold, and leaves the solo trip,
+              its assignment and its booking escrow exactly as they were. */}
+          {pool.driverConsentedAt && (pool.state === 'OPEN' || pool.state === 'CONFIRMED') ? (
+            <View style={styles.gate} testID="pool-stop-sharing">
+              <Text style={styles.p}>
+                {aboard + waiting.length === 0
+                  ? 'You accepted sharing, and nobody is on the shared ride yet — stopping it releases '
+                    + 'whatever is held for you and leaves your trip exactly as it was.'
+                  : `You accepted sharing, and ${aboard} ${aboard === 1 ? 'rider is' : 'riders are'} aboard `
+                    + `${waiting.length > 0 ? `with ${waiting.length} waiting on a decision` : 'so far'}. `
+                    + 'Stopping the shared ride now tells everyone on it that the ride is cancelled and '
+                    + 'releases the commission held for them. Your own trip goes ahead as a solo ride.'}
+              </Text>
+              <PrimaryButton
+                label="Stop sharing this ride"
+                variant="danger"
+                onPress={onDecline}
+                loading={decline.isPending}
+              />
+            </View>
           ) : null}
 
           {/* DRV-10 / DRV-11: the money gate is always stated, in prose, with the action
@@ -372,6 +418,16 @@ export default function DriverPoolScreen() {
               <Text style={styles.p}>No one is waiting on a decision. New requests appear here.</Text>
             ) : (
               <View style={styles.roster}>
+                {/* DRV-21: an expired join window or a full pool can still have a waiting row — the
+                    rider asked in time, so answering is legitimate and the server allows it while
+                    the pool is OPEN. What is NOT legitimate is offering the buttons once the pool
+                    has moved past OPEN. */}
+                {!canDecide ? (
+                  <Text style={styles.warn}>
+                    This shared ride is {pool.state.toLowerCase()}, so these requests can no longer be
+                    answered here — everyone asked is already on the manifest below.
+                  </Text>
+                ) : null}
                 {waiting.map((r) => (
                   <View key={r.id} style={styles.request}>
                     <PoolingParticipantRow row={rowFor(r)} />
@@ -379,21 +435,28 @@ export default function DriverPoolScreen() {
                       Gets in near {r.pickupArea || 'an unnamed area'}, out near{' '}
                       {r.dropoffArea || 'an unnamed area'} · pays {formatNaira(r.dueKobo)}
                     </Text>
-                    <View style={styles.rowActions}>
-                      <PrimaryButton
-                        label="Approve"
-                        variant="primary"
-                        fullWidth={false}
-                        onPress={() => onDecide(r.id, 'approved')}
-                        loading={decide.isPending}
-                      />
-                      <PrimaryButton
-                        label="Decline"
-                        variant="secondary"
-                        fullWidth={false}
-                        onPress={() => onDecide(r.id, 'declined')}
-                      />
-                    </View>
+                    {canDecide ? (
+                      <View style={styles.rowActions}>
+                        <PrimaryButton
+                          label="Approve"
+                          variant="primary"
+                          fullWidth={false}
+                          onPress={() => onDecide(r.id, 'approved')}
+                          // Per-row, not per-mutation: `decide.isPending` alone made every waiting
+                          // card spin for one tap, which reads as "all of them are being answered".
+                          loading={decide.isPending && decide.variables?.participantId === r.id}
+                          disabled={decide.isPending && decide.variables?.participantId !== r.id}
+                        />
+                        <PrimaryButton
+                          label="Decline"
+                          variant="secondary"
+                          fullWidth={false}
+                          onPress={() => onDecide(r.id, 'declined')}
+                          loading={decide.isPending && decide.variables?.participantId === r.id}
+                          disabled={decide.isPending && decide.variables?.participantId !== r.id}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 ))}
               </View>
@@ -414,21 +477,30 @@ export default function DriverPoolScreen() {
               {rows.map((row) => {
                 const handed = isHandedOver(row);
                 const ref = row.receiptRef ?? handedOver[row.id] ?? null;
+                const isHost = row.role === 'primary';
                 return (
                   <PoolingParticipantRow
                     key={row.id}
                     row={row}
-                    // DRV-14: a completed handover confirms itself on the row, receipt and all.
                     actionLabel={
                       row.state !== 'APPROVED'
                         ? undefined
-                        : handed
-                          ? `Handed over ✓${ref ? ` · receipt ${ref}` : ''}`
-                          : 'Needs handover PIN'
+                        : isHost
+                          ? 'Organiser — uses the trip PIN'
+                          : handed
+                            ? `Handed over ✓${ref ? ` · receipt ${ref}` : ''}`
+                            : 'Needs handover PIN'
                     }
-                    // The server verifies any APPROVED seat, the host's included
-                    // (`pool_driver_service.go:457-462` only refuses a non-approved row).
-                    onPress={row.state === 'APPROVED' && !handed ? () => openPin(row.id) : undefined}
+                    // DRV-22: the organiser's row is created WITHOUT a handover PIN
+                    // (`pooling_service.go:1845-1852` — A's handover is `trips.trip_pin`, which the
+                    // solo trip screen already checks), and no read ever sends a code for her seat.
+                    // Opening the field here invited the driver to type the trip PIN into a rail that
+                    // could never accept it, where every attempt counted: 5 wrong ones put that seat
+                    // into a 15-minute cooldown and 15 locked it until support cleared it. The route
+                    // now refuses a PIN-less row before counting, and the affordance is gone too.
+                    onPress={
+                      !isHost && row.state === 'APPROVED' && !handed ? () => openPin(row.id) : undefined
+                    }
                   />
                 );
               })}
