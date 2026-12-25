@@ -2,7 +2,7 @@ package transport
 
 // Rank 8 (audit 2026-12-25): `poolAudit` used to answer "not my problem" when the actor id
 // failed to parse as a uuid. `transport_audit_log.admin_id` is `UUID NOT NULL`
-// (20260623000000_transport_mobility.sql:236), so the row cannot be written — but returning
+// (20260623000000_transport_mobility.sql:237), so the row cannot be written — but returning
 // nil made that look like success, and every pooling mutation runs inside `poolTx`, which
 // commits whenever its callback returns nil. A money move with no audit row is not a missing
 // log line: it is a kobo that left an account and cannot be traced to anyone, and the table
