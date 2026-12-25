@@ -14,7 +14,7 @@ import TripPinDisplay from '@/features/mobility/components/TripPinDisplay';
 import { errKind } from '@/features/mobility/utils/errKind';
 import { POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
 import { poolErrorMessage, toPoolError } from '@/features/mobility/api/pooling.api';
-import { myPoolRow } from '@/features/mobility/utils/poolingWire';
+import { myPoolRow, poolStateLabel } from '@/features/mobility/utils/poolingWire';
 import { formatNaira } from '@/features/mobility/utils/mobilityFormatters';
 import { usePoolSeat, useWithdrawPool } from '@/features/mobility/hooks/usePooling';
 import type { PoolState } from '@/features/mobility/types/pooling';
@@ -44,8 +44,12 @@ const STATE_COPY: Record<PoolState, { title: string; hint: string }> = {
     hint: 'Read this PIN to the driver when you get in.',
   },
   IN_TRIP: {
-    title: 'You are on board',
-    hint: 'The driver confirms the handover with this PIN.',
+    // A pool reaches IN_TRIP on the FIRST verified handover, and a run boards commuters one at a
+    // time, so this screen cannot know whether the reader is already aboard — trip_pool_participants
+    // has decided_at, joined_at, left_at and paid_at, but no boarding column. The words therefore
+    // describe the ride, and the PIN sentence is conditional instead of a claim about the seat.
+    title: 'This ride is on the road',
+    hint: 'Still at the kerb? Read this PIN to the driver when they reach your pickup.',
   },
   SETTLED: {
     title: 'This ride has finished',
@@ -173,7 +177,7 @@ export default function RideShareSeatScreen() {
               ? paysCash
                 ? 'The host sees your request and can admit or decline it. You pay your share to the driver at the end of the ride — nothing is taken now.'
                 : 'The host sees your request and can admit or decline it. Your share is set aside for this seat, and only taken when the ride finishes.'
-              : `This ride is ${pool.state.toLowerCase()}.`}
+              : `This ride is ${poolStateLabel(pool.state).toLowerCase()}.`}
           </Text>
         </View>
 

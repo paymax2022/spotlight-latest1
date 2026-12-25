@@ -89,6 +89,7 @@ export {
   poolParticipantName,
   poolStopOrder,
   poolStopLabel,
+  poolStateLabel,
   mapParticipant,
   mapQuote,
   mapPool,

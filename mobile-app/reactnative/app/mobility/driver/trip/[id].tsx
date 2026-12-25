@@ -22,7 +22,7 @@ import { useTrip, useDriverTrip } from '@/features/mobility/hooks/useMobility';
 import { useTripRealtime } from '@/features/mobility/hooks/useTripRealtime';
 import { driverSos } from '@/features/mobility/api/mobility.api';
 import { toMobilityError, formatNairaWhole } from '@/features/mobility/utils/mobilityFormatters';
-import { poolErrorMessage } from '@/features/mobility/api/pooling.api';
+import { poolErrorMessage, poolStateLabel } from '@/features/mobility/api/pooling.api';
 import { usePool } from '@/features/mobility/hooks/usePooling';
 import { POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
 import type { TripPhase } from '@/features/mobility/types/mobility.types';
@@ -163,7 +163,7 @@ export default function DriverTripScreen() {
             {shared ? (
               <Text style={styles.pinSub}>
                 {shared.seatsTaken} of {shared.seatsTotal} seats taken · {shared.maxSeatsOffered} still open ·{' '}
-                {shared.state.toLowerCase()}
+                {poolStateLabel(shared.state)}
                 {shared.originArea ? ` · from ${shared.originArea}` : ''}
               </Text>
             ) : (

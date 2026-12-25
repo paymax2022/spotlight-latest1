@@ -129,9 +129,40 @@ export function dateTime(iso: string | null | undefined): string {
   return d.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/**
+ * The badge parts for a pool / participant / invite / settlement state, kept pure so a test can
+ * pin it without a render.
+ *
+ * Two jobs, both born from rank 13 of the 2026-12-25 audit. Until the backend wrote IN_TRIP, no
+ * console row could ever ask for it, and the generic `Badge` answered an unlisted status with the
+ * raw token in a `capitalize` span: a riding pool would have read "In_trip", underscore and all,
+ * in the muted fallback colour, next to a green "Confirmed" and a red "Open".
+ *
+ *   label  — the wire token with its underscore turned into a word boundary. The console works in
+ *            the state vocabulary (the detail page prints `state_version` beside it), so the token
+ *            stays recognisable; it simply stops being a constant.
+ *   status — the nearest key in the shared mobility palette, so pooling does not grow a second
+ *            colour system. OPEN is a waiting room, not an incident, which is why it does not get
+ *            the palette's `open` (that key is red for tickets); IN_TRIP rides the same green the
+ *            trip lane uses for `in_progress`.
+ */
+export function poolBadgeParts(state: string | null | undefined): { status: string; label: string } {
+  const token = (state?.trim() || 'unknown').toLowerCase();
+  const as: Record<string, string> = {
+    open: 'requested',
+    confirmed: 'confirmed',
+    in_trip: 'in_progress',
+    settled: 'completed',
+    cancelled: 'cancelled',
+    voided: 'cancelled',
+  };
+  return { status: as[token] ?? token, label: token.replace(/_/g, ' ') };
+}
+
 /** Uppercase pool/participant states reuse the mobility badge palette. */
 export function StateBadge({ state }: { state: string | null | undefined }) {
-  return <Badge status={(state ?? 'unknown').toLowerCase()} label={state ?? 'unknown'} />;
+  const { status, label } = poolBadgeParts(state);
+  return <Badge status={status} label={label} />;
 }
 
 export function KV({ k, v }: PropsWithChildren<{ k: string; v?: ReactNode }>) {

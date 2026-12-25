@@ -395,6 +395,38 @@ export function toMoneySummary(quote?: PoolQuote | null): PoolMoneySummary | nul
 }
 
 /** A pool is only joinable while OPEN and while the server still offers seats. */
+/**
+ * A pool state in words a person already has — for headers, lists and any place the raw enum
+ * would otherwise reach the screen. Rank 13 (2026-12-25) is why this exists: the driver pool
+ * header printed `pool.state.toLowerCase()`, so a riding run read "in_trip" to the person
+ * holding it, and the backend writing IN_TRIP for the first time made that visible.
+ *
+ * The wording is deliberately ride-shaped, never reader-shaped. `trip_pools.state` moves to
+ * IN_TRIP on the FIRST verified handover, while a run boards commuters one at a time, and
+ * `trip_pool_participants` has no boarding column (decided_at, joined_at, left_at, paid_at only),
+ * so no client here can honestly say "you are aboard". Until a per-seat marker exists, nothing
+ * keyed on this function may claim the reader's status.
+ *
+ * An unrecognised value returns a plain phrase rather than the token: a new server state should
+ * read as a shared ride, not as a constant from the wire.
+ */
+export function poolStateLabel(state?: string | null): string {
+  switch (state) {
+    case 'OPEN':
+      return 'Open to joins';
+    case 'CONFIRMED':
+      return 'Ready to start';
+    case 'IN_TRIP':
+      return 'On the road';
+    case 'SETTLED':
+      return 'Completed';
+    case 'CANCELLED':
+      return 'Cancelled';
+    default:
+      return 'Shared ride';
+  }
+}
+
 export function isPoolJoinable(pool?: Pool | null): boolean {
   return Boolean(pool && pool.state === 'OPEN' && pool.maxSeatsOffered > 0);
 }

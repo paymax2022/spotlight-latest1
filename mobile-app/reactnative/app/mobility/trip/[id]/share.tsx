@@ -23,6 +23,7 @@ import {
   poolErrorMessage,
   poolDecideErrorMessage,
   poolParticipantName,
+  poolStateLabel,
 } from '@/features/mobility/api/pooling.api';
 import {
   usePool,
@@ -288,7 +289,7 @@ export default function TripShareScreen() {
                     ? 'You closed this shared ride. Existing passengers keep their seats.'
                     : p.state === 'CONFIRMED'
                       ? 'All seats are confirmed — no new passengers can join.'
-                      : `This shared ride is ${p.state.toLowerCase()}.`}
+                      : `This shared ride is ${poolStateLabel(p.state).toLowerCase()}.`}
                 </Text>
               )}
 
@@ -309,7 +310,7 @@ export default function TripShareScreen() {
                     <View style={styles.roster}>
                       {!canDecide ? (
                         <Text style={styles.warn}>
-                          This shared ride is {p.state.toLowerCase()}, so these requests can no
+                          This shared ride is {poolStateLabel(p.state).toLowerCase()}, so these requests can no
                           longer be answered here.
                         </Text>
                       ) : null}

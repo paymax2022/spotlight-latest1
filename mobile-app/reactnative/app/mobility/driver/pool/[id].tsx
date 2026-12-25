@@ -26,6 +26,7 @@ import {
   poolParticipantName,
   poolStopOrder,
   poolStopLabel,
+  poolStateLabel,
   toPoolError,
 } from '@/features/mobility/api/pooling.api';
 import {
@@ -295,7 +296,7 @@ export default function DriverPoolScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.body}>
           <View style={styles.head}>
-            <Text style={styles.h}>{pool.state === 'OPEN' ? 'Open to joins' : pool.state.toLowerCase()}</Text>
+            <Text style={styles.h}>{poolStateLabel(pool.state)}</Text>
             <Text style={styles.p}>
               {pool.seatsTaken} of {pool.seatsTotal} seats taken · {seatsOffered} still offered
             </Text>
@@ -345,7 +346,7 @@ export default function DriverPoolScreen() {
             </View>
           ) : !pool.driverConsentedAt ? (
             <Text style={styles.warn}>
-              This shared ride is {pool.state.toLowerCase()}
+              This shared ride is {poolStateLabel(pool.state).toLowerCase()}
               {pool.closeReason ? ` — ${CLOSE_LABEL[pool.closeReason]}` : ', and the server gave no reason'}
               , so there is nothing left to accept or decline.
             </Text>
@@ -424,7 +425,7 @@ export default function DriverPoolScreen() {
                     has moved past OPEN. */}
                 {!canDecide ? (
                   <Text style={styles.warn}>
-                    This shared ride is {pool.state.toLowerCase()}, so these requests can no longer be
+                    This shared ride is {poolStateLabel(pool.state).toLowerCase()}, so these requests can no longer be
                     answered here — everyone asked is already on the manifest below.
                   </Text>
                 ) : null}
