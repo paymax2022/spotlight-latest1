@@ -31,7 +31,7 @@ The live ride path is old, money-bearing and single-passenger by construction:
 | A ride is one row in the **legacy** `trips` table, written by `Service.RequestRide` | `backend/internal/transport/mobility_service.go:213-214` (the INSERT, with its own `refundOnFailure` compensation at `:184-189`); mount at `backend/internal/app/finance_routes.go:2547`, `:2560` inside `if cfg.FeatureTransportEnabled` (`:2400`…`:2877`) |
 | `trips.fare_kobo` is `BIGINT NOT NULL CHECK (fare_kobo >= 150000)` | `supabase/migrations/20260616290000_transport.sql:27` — released, in production |
 | `trips` carries a two-dimensional status: `status` (`:28-29`, same file) and the later `phase` ladder | `supabase/migrations/20260623000000_transport_mobility.sql:28-30` |
-| The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1208-1246` |
+| The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1227-1265` |
 | Existing money sweeps match by reference prefix, not by id | six sites, see §D-13 |
 | Every balance in the ledger is a projection of `ledger_entries`, never a column | `backend/internal/finance/ledger/repository.go:127-131` |
 | Handover-secret tables hold zero client grants, by policy | `docs/adr/ADR-PR858-pin-tables-postgrest-lockdown.md`, enforced by `backend/internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:65` |
@@ -75,7 +75,7 @@ booking is solo by construction, and older clients that ignore the additive
 and — more to the point — every existing reader would have to learn new branches at once.
 Measured in this worktree: **25** lines branch on `trips.status`/`trips.phase` across the **6** non-test
 files under `backend/internal/transport/` that touch `trips` — `service.go` 7
-(`:342,:382,:394,:473,:475,:719,:988`), `admin.go` 6 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5
+(`:342,:382,:394,:473,:475,:719,:1007`), `admin.go` 6 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5
 (`:82,:137,:220,:237,:238`), `mobility_service.go` 5 (`:277,:303,:304,:424,:589`),
 `pooling_service.go` 1 (`:1732`), `ratings.go` 1 (`:24`). A site is a SQL predicate against a ladder
 value (guarded conditional UPDATEs included) or a Go `==`/`!=`/`switch`/`canTransition` on one;
@@ -154,8 +154,8 @@ only the **cash** rail in this codebase.
   rail is a **record** — a per-pool tally for the delta rule and for support
   (`…trip_pooling.sql:71-75`, `CHECK (reserved_kobo >= 0)`) — not a balance and not a ledger
   movement.
-* **Cash pools.** `settleCashTrip` (`backend/internal/transport/service.go:1208-1246`) runs **after**
-  completion and deliberately bypasses the gated debit: `:1238-1242`, whose own comment reads
+* **Cash pools.** `settleCashTrip` (`backend/internal/transport/service.go:1227-1265`) runs **after**
+  completion and deliberately bypasses the gated debit: `:1257-1261`, whose own comment reads
   "Deliberately plain Debit (not DebitGated)". Its only pre-check,
   `driverCanCoverCashFee`, is a shim over the unified gate
   (`backend/internal/transport/pool_eligibility.go:338-349`), and the gate reads
@@ -221,7 +221,7 @@ definition of platform commission in the module — the live `Split`, the ledger
 "earning-row only" recorder wired at `backend/internal/app/finance_routes.go:2482-2489`, and
 `hail.Split`'s hardcoded 70/30 (`backend/internal/transport/hail/surge.go:22-27`) inside the
 package no route mounts — and every divergence between them is a kobo bug that shows up as a
-support ticket. `platformFeeKobo` (`backend/internal/transport/service.go:1153-1159`) stays the only
+support ticket. `platformFeeKobo` (`backend/internal/transport/service.go:1172-1178`) stays the only
 rate source, and the pooled rails call it instead of re-deriving a percentage
 (`pool_eligibility.go:185`).
 

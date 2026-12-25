@@ -47,7 +47,7 @@ assigned driver (brief §14 "Keep one trip and one assigned driver").
 
 **D-3 — Pool state lives on `trip_pools.state`; `trips.status`/`trips.phase` are not widened.**
 **25** switch sites across the **6** non-test files in `backend/internal/transport/` that touch
-`trips`: `service.go` 7 (`:342,:382,:394,:473,:475,:719,:988`), `admin.go` 6
+`trips`: `service.go` 7 (`:342,:382,:394,:473,:475,:719,:1007`), `admin.go` 6
 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5 (`:82,:137,:220,:237,:238`), `mobility_service.go` 5
 (`:277,:303,:304,:424,:589`), `pooling_service.go` 1 (`:1732`), `ratings.go` 1 (`:24`). Counting rule,
 measured 2026-12-21: a line that branches on or guards against a `trips` status/phase value — SQL

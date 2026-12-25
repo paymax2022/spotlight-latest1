@@ -141,14 +141,14 @@ fixing 29, because the comment claiming one did was the claim under test), a dis
 opened to settle, written as rows so a reader can see what was closed rather than only what
 remains. Nothing between 1 and 28 was renumbered.
 
-Counted off this table on `a0f70ad76`, so the number can be re-derived rather than trusted: of the
-33 rows, **14 are FIXED**, **2 are HALF FIXED** (rank 4, where the money half is closed and the
+Counted off this table on `85d198758`, so the number can be re-derived rather than trusted: of the
+33 rows, **15 are FIXED**, **2 are HALF FIXED** (rank 4, where the money half is closed and the
 cancel cascade is an owner decision; rank 14, where the sweeper survives a flag-off but the admin
-rail does not), **4 are PARTLY** (22, 24, 25, 26), **1 is CLOSED as a phantom** (23), and **12
+rail does not), **4 are PARTLY** (22, 24, 25, 26), **1 is CLOSED as a phantom** (23), and **11
 remain OPEN**. Two of those are ops, not code — 12 (staging's `WEB_APP_BASE_URL`) and 27 (the
-deployed planes) — and the other ten are writable defects: 5 (B1, kept out of this PR on purpose),
-6, 8, 13, 15, 19, 20, 21, 30, 31. Rank 11 joined the FIXED column on this head; rank 31 gained the
-reason its obvious fix is wrong. Half a row's remainder is a decision rather than a diff in each of
+deployed planes) — and the other nine are writable defects: 5 (B1, kept out of this PR on purpose),
+6, 8, 13, 19, 20, 21, 30, 31. Rank 11 joined the FIXED column at `a0f70ad76`, rank 15 at
+`85d198758`; rank 31 gained the reason its obvious fix is wrong. Half a row's remainder is a decision rather than a diff in each of
 4, 14 and 31, and those are named in the owner list below rather than counted as work.
 
 | Rank | id | Surface | Consequence a user or the ledger would feel | Status | Evidence |
@@ -167,7 +167,7 @@ reason its obvious fix is wrong. Half a row's remainder is a decision rather tha
 | 12 | G-2 | env/ops | `poolInviteURL` and `config.go:1417` both default to `https://www.spotlightng.com`, and no workflow sets `WEB_APP_BASE_URL` on the backend — so staging invitations point a stranger at production | OPEN (ops) | probed live 2026-12-25: staging backend, staging web and production web all 404 on that path |
 | 13 | B4 | backend | No code writes `IN_TRIP`. Any rule keyed on it — including the sweep leaving an in-trip pool alone (`pool_sweep_live_db_test.go:613`) and the admin console's IN_TRIP refusal — is unreachable, and the rider copy "the ride is already under way" can never be true | OPEN (code) | no writer: the five `SET state=` sites over `trip_pools` name CONFIRMED (`pooling_service.go:3282`, `:3654`), CANCELLED (`:3759`, `pool_settlement.go:557`) and SETTLED (`pool_settlement.go:485`) — the other `SET state=` hits (`pooling_service.go:3450`, `:3674`, `:3772`, `:3779`, `pool_settlement.go:573`) write `trip_pool_participants`, not the pool; `grep -rn IN_TRIP backend/` is reads only (`admin_pooling.go:184`, `pool_settlement.go:713`, `pooling_service.go:1378`, `handlers/admin_overview.go:361`). DDL allows it (`20273000000000_transport_trip_pooling.sql:48`), no `20273*` migration creates a trigger, the state machine still advertises it (`pooling_service.go:23`), the void refuses it from the `default:` arm (`admin_pooling.go:900-909`) and the rider copy is `ride-share/invite/[token].tsx:273`. Tests seed it (`pool_sweep_live_db_test.go:613`, live-DB only) |
 | 14 | (flag off removes the exits) | backend + ops | Turning `FEATURE_RIDE_POOLING_ENABLED` off mid-incident stopped half of the money unwinding it was meant to protect. `wireRidePooling` used to return *before* `SetPoolSweepCadence`, so both pooling sweeps (`ExpireStalePools`, `reconcileStrandedPoolSettlements`) were never opted in while the function's own comment claimed the sweep was "the other exit for pools that already exist". **The automated half is closed on this branch** by `32216f915`: the cadence call now sits above the flag return (`ride_pooling_routes.go:76-79`, the check at `:80-82`) with the reason written into the block above it, and `TestRidePoolingSweepsSurviveTheFlagRollback` pins that the dial is still published — and positive, because a zero interval is the same freeze by another name — with the flag off. Measured, not assumed: all four `RidePooling` wiring tests pass on `543ec4cb2` (`internal/app` ok, 4.839s), including the 21-route mount table in both flag positions. What remains is the operator half, unchanged by this branch: the admin trio (`:134-136`) is mounted only under the flag, so in a rolled-back deployment support has the sweeper and nothing else — no queue to read, no void to press. That is not a comment that decayed or a locator that moved, it is the rollback semantics the suite argues for in as many words ("the rollback must unmount the rail, not leave a live money path reachable behind a flag nobody audited", `ride_pooling_routes_test.go:107-108`) while `admin_pooling.go:875-881` reaches the same truth from the money side ("an operator on an instance *where the rail is mounted* must be able to reach a pool that predates the rollout"). Two defensible readings, and the difference between them is what an on-call person is allowed to do during an incident — so the mounts were left alone and the question is filed below rather than answered by whoever last touched the file. | HALF FIXED `32216f915` (cadence hoisted above the flag return, pinned by a wiring test that runs offline) / OPEN (whether a flag-off instance keeps the admin void rail) — an owner decision about incident procedure, deliberately not made here | `backend/internal/app/ride_pooling_routes.go:76-82` (cadence, then the flag return), `:131-136` (admin trio under it), `backend/internal/app/ride_pooling_routes_test.go:105-110`, `:224-262` — read 2026-12-25 on `543ec4cb2` |
-| 15 | (two writers, one unguarded) | backend | `trips.settlement_status` has two writers and only one of them checks the pool. The pooling path `markPoolTripSettled` refuses to flip the trip while any participant lacks a money record and propagates its error (`pool_settlement.go:418-434`). The ride reconciler's crash-safety mirror writes the same column unguarded and discards the failure: `_, _ = s.db.Exec(ctx, "UPDATE trips SET settlement_status='settled' …")` (`service.go:771`). The pooling file names that habit as the thing it exists not to be. Its two comments used to name the wrong line (`service.go:755`); `adb82d15b` re-pointed `pool_settlement.go:410` and `:739` at the real discard (`:771`), and `SettlePooledTrip`'s contract says "errors are returned, never discarded" in its doc block (`pool_settlement.go:872-886`, func `:887`). `service.go:612` is a third writer with the same `_, _ =` shape. Consequence is an integrity gap rather than a leak, and it does not heal: if that write fails, the escrows are already settled so `stuckTripSelect` (`service.go:715-724`, which needs `t.phase='completed'` and `s.status='escrowed'`) never offers the trip another pass, and `trips.settlement_status` stays wrong forever — which is what the admin console is reduced to inferring from prose (rank 24). | OPEN (code) — route the mirror through `markPoolTripSettled` or check its `tag` | locators above |
+| 15 | (two writers, one unguarded) | backend | `trips.settlement_status` has two writers and only one of them checks the pool. The pooling path `markPoolTripSettled` refuses to flip the trip while any participant lacks a money record and propagates its error (`pool_settlement.go:418-434`). The ride reconciler's crash-safety mirror used to write the same column unguarded and discard the failure: `_, _ = s.db.Exec(ctx, "UPDATE trips SET settlement_status='settled' …")` sat at `service.go:771` until `85d198758` deleted it. The pooling file names that habit as the thing it exists not to be. Its two comments used to name the wrong line (`service.go:755`); `adb82d15b` re-pointed `pool_settlement.go:410` and `:739` at the real discard (`:771`, `:781` for the guarded call since `85d198758`), and `SettlePooledTrip`'s contract says "errors are returned, never discarded" in its doc block (`pool_settlement.go:872-886`, func `:887`). `service.go:612` is a third writer with the same `_, _ =` shape. Consequence is an integrity gap rather than a leak, and it does not heal: if that write fails, the escrows are already settled so `stuckTripSelect` (`service.go:715-724`, which needs `t.phase='completed'` and `s.status='escrowed'`) never offers the trip another pass, and `trips.settlement_status` stays wrong forever — which is what the admin console is reduced to inferring from prose (rank 24). | FIXED `85d198758` — the reconciler's mirror write calls `markPoolTripSettled` now (`service.go:781`), a refusal is logged at ERROR and the trip is not counted as reconciled; the `_, _ =` it replaced is gone rather than tag-checked, so there is one guard left. | `backend/internal/transport/pool_reconcile_mirror_test.go` → `TestRideReconcilerRoutesTheSettledMirrorThroughThePoolGuard` (runs offline, failed four ways before the fix); the behavioural half stays with `pool_sweep_live_db_test.go`, which needs `TEST_DATABASE_URL` |
 | 16 | (exception queue) | admin | A pool that was answered but never confirmed looked healthy, and every stuck pool showed the same line | FIXED `2ada827a6` | `poolExceptionRowsSQL` (kind + severity + sentence) |
 | 17 | (queue paging) | admin | The queue rendered one 50-row page and let an operator believe it was the whole backlog | FIXED `23e594448` | cursor walk, `POOL_PAGE_LIMIT=200`, ceiling 25, `truncated` surfaced |
 | 18 | (409 collapse) | admin | Three different facts (settled / already voided / in-trip) shared one code and one sentence, so operators were sent to the refund rail for a pool that was simply already voided | FIXED `23e594448` | `stateConflictKind` reads the server's own sentence |
@@ -243,10 +243,10 @@ files** — 49 of them carry a filename (`git diff -U0` over those files removes
 `\w+\.(go|yaml):[0-9]+` tokens) and 11 are the bare `:NNNN` that ran after them — which is every prefixed
 token into `pooling_service.go` the sixth pass counted, plus the neighbouring locators in the same
 sentences that had decayed with them. The off-file moves
-are `service.go:509`→`:524` and `isPaystackFunded` `service.go:1120`→`:1145`; `pool_settlement.go:403`,
+are `service.go:509`→`:524` and `isPaystackFunded` `service.go:1120`→`:1145` (`:1164` since `85d198758`); `pool_settlement.go:403`,
 `:473`, `:477`→`:482`, `:557`, `:548-561`; `pool_driver_service.go:432`→`:455`;
 `ride_pooling_routes.go:86`→`:106`; the contract's requests-ordering promise `:3128`→`:3235`; and
-`settleCashTrip`'s debit `service.go:1143-1180`→`:1236-1243`. Nothing was arithmetic: each target was
+`settleCashTrip`'s debit `service.go:1143-1180`→`:1236-1243` (`:1255-1262` since `85d198758`). Nothing was arithmetic: each target was
 opened at HEAD and matched to the text its prose names — the seat CAS lands on `:2562-2570` because line
 2569 is `AND (join_deadline_at IS NULL OR join_deadline_at > NOW())`, `poolVehicleCapacity` on
 `:1585-1604` because `SELECT capacity::int` is at 1591, `undoPoolHold` on `:2882` with both of its call
@@ -311,8 +311,8 @@ is inside `settleTrip`'s doc comment; the escrow sweep is the `reference LIKE $1
 seat freeze two files still called `pool_driver_service.go:195-200`→`:214-226` (`:195-200` is the
 already-accepted early return), `admin_pooling.go:903`→`:930` for the `idempotency_key` the void
 records, migration `:74`/`:93-97`→`:78`/`:100-101` for `commission_locked_kobo` and
-`trip_pools_net_ck`, `pool_settlement.go`'s `(service.go:854)`→`:870`, and the ADR's re-run of design
-§D-3's branch census: `service.go` `:703,:947`→`:719,:988` and `pooling_service.go` `:1576`→`:1732`.
+`trip_pools_net_ck`, `pool_settlement.go`'s `(service.go:854)`→`:870` (`:889` since `85d198758`), and the ADR's re-run of design
+§D-3's branch census: `service.go` `:703,:947`→`:719,:988` (`:719` never moved, `:1007` since `85d198758`) and `pooling_service.go` `:1576`→`:1732`.
 Checked and left alone because they are exact: `config.go:1197` for the shadow default, and
 `settlement/service.go:355-356` for `Settle`'s own `SELECT … FOR UPDATE`, in all three files that
 quote it.
@@ -334,14 +334,14 @@ stale, and they are why this pass was worth its lines:
 2. **§6's intro, §6 step 4 and §7 all said the pooling sweep dies with the flag** — "steps 3–5 depend
    on the reconcile job that WP-D has not shipped, so until it exists **rollback does not release
    outstanding holds**". The job shipped, and then `32216f915` moved its dial: `runPools`
-   (`transport/service.go:832-860`) runs `ExpireStalePools` then `ReconcileStrandedPoolSettlements`
-   inside the existing ride-reconciler goroutine (`:802-899`, beside `ReconcileParcelInsurance` at
-   `:822`), `SetPoolSweepCadence` (`pool_settlement.go:1003`) is called from
+   (`transport/service.go:851-879`) runs `ExpireStalePools` then `ReconcileStrandedPoolSettlements`
+   inside the existing ride-reconciler goroutine (`:821-918`, beside `ReconcileParcelInsurance` at
+   `:841`), `SetPoolSweepCadence` (`pool_settlement.go:1003`) is called from
    `ride_pooling_routes.go:76-79` **above** the `FEATURE_RIDE_POOLING_ENABLED` return at `:80-82`, and
    `poolSweepEnabled()` (`pool_settlement.go:1015-1021`) consults the cadence and never the flag. A
    rolled-back instance therefore keeps expiring and keeps draining; the nil-channel branch
-   (`service.go:865-878`) is for a process whose wiring never reached the call, and a database with no
-   pooling schema retires the tick at `:839-841` rather than logging 42P01 forever. The runbook now
+   (`service.go:884-897`) is for a process whose wiring never reached the call, and a database with no
+   pooling schema retires the tick at `:858-860` rather than logging 42P01 forever. The runbook now
    says that, and the three paragraphs that argued the opposite are gone — a rollback section is read
    by someone deciding whether to press the button, and it was telling them the exits close.
 3. **§8 item 4 claimed the console proxy forwards pooling paths without filtering them.**
@@ -376,6 +376,35 @@ again and was re-verified rather than assumed — the chain is still
 `frontend-admin/node_modules -> ../../admin-stale-tests/frontend-admin/node_modules`, realpath still
 `/Users/paymax/Documents/spotlight/main/.worktrees/trading-reconcile/frontend-admin/node_modules`,
 `undici` still 8.12.3 against `node` v22.14.0.
+
+A tenth pass, and the first one a machine caught rather than a reader. `85d198758` closed rank 15 by
+routing the reconciler's crash-safety mirror through `markPoolTripSettled` — written test-first, the
+new guard failing four ways against the old shape before the edit — and it put nineteen lines into
+`internal/transport/service.go` above its money helpers, so the pass-five accident (`a0f70ad76`)
+reproduced itself on purpose and got paid for twice. The first sweep corrected the anchors it knew
+about: the guard's own cite (`:870`→`:889`), the contract's cash-fee debit
+(1236-1243→1255-1262), the ADR's reconciler span (802-899→821-918) and the runbook's `runPools`
+range and cadence fallback. It missed a whole class: **bare continuation cites** — a table cell that
+opens `backend/internal/transport/service.go:1208-1246` and then says `:1236`, `:1238`, `:1242`, or a
+sentence that lands on "the comment is at `:1238`" two clauses after the named file. They carry no
+filename, so any regex keyed on `file:line` is blind to them, and re-deriving the first coordinate of
+a line feels like enough. The test that actually works is neither arithmetic nor the resolver's
+ranking but a content diff at the cited coordinate: for every citation resolving to
+`transport/service.go`, compare `git show 85d198758^` line N with HEAD line N, and treat a difference
+as a moved cite. That found the twelve live citations this commit corrects across four docs — the runbook's
+`ReconcileParcelInsurance` (`:822`→`:841`) and schema-retire branch (`:839-841`→`:858-860`), the
+ADR's two `settleCashTrip` ranges, its gated-debit span (`:1238-1242`→`:1257-1261`), its
+`platformFeeKobo` range, the §D-3 branch census in the ADR and the design doc (`:988`→`:1007`, the
+`canTransition(t.Phase, PhaseSafetyHold)` guard), and the evidence doc's C7 row (`:1236`→`:1255`,
+`:1238`→`:1257`, `:1242`→`:1261`) with the same comment cite in its E35 row — plus this doc's
+rank-15 row,
+which had to go past tense where it described the deleted line as current. It cleared two things that
+needed no edit: `Split.Validate` at `settlement/service.go:788-822` is a different file with a
+colliding number, and `service.go:612`, `:715-724` and every other cite below line 768 never
+moved. Historical `X→Y` chains stay annotated rather than rewritten, so what each pass found remains
+readable. The two comments in `pool_settlement.go` that had to describe the deleted line were written
+*line-neutral* (7 insertions, 7 deletions) on purpose: an eighth line there would have decayed every
+`pool_settlement.go` locator passes six, seven and eight settled.
 
 - `go build ./...`, `go vet ./internal/transport/ ./internal/handlers/ ./internal/app/`,
   `go test ./internal/transport/ ./internal/handlers/ ./internal/app/` → all clean. `gofmt -l` on

@@ -443,14 +443,14 @@ sweep's reach: a pool that ends terminal still holding `reserved_kobo` is a hand
 4. Reconcile outstanding holds: the job exists and shares the existing transport reconciler
    goroutine (`backend/internal/transport/service.go:821-918`) — `runPools` at `:851-879` runs
    `ExpireStalePools` then `ReconcileStrandedPoolSettlements` on its own ticker, next to
-   `ReconcileParcelInsurance` at `:822`. The pooling tick only exists once wiring opts in:
+   `ReconcileParcelInsurance` at `:841`. The pooling tick only exists once wiring opts in:
    `SetPoolSweepCadence` (`backend/internal/transport/pool_settlement.go:1003`) **is** the opt-in,
    and it is called from `backend/internal/app/ride_pooling_routes.go:76-79`, deliberately
    **above** the `FEATURE_RIDE_POOLING_ENABLED` return at `:80-82`. So a rolled-back deployment
    keeps sweeping: the flag closes the routes, not the exits, and `poolSweepEnabled()`
    (`pool_settlement.go:1015-1021`) consults only the cadence, never the flag. The nil-channel
    branch (`service.go:884-897`) applies to a process whose wiring never reached that call —
-   and a database with no `trip_pools` schema retires the branch at `:839-841` rather than
+   and a database with no `trip_pools` schema retires the branch at `:858-860` rather than
    logging forever. §4.2's SQL is therefore the backstop for a pod that is down, not the only
    way out; still void by hand anything that ends terminal with `reserved_kobo > 0`.
 5. **The migration is never dropped.** It is additive and forward-only; the CI guard rejects
