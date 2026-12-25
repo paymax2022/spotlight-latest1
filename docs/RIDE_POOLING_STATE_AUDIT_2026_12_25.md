@@ -135,7 +135,9 @@ remains. Nothing between 1 and 28 was renumbered.
 Every one of these was run on a committed tree, not a working copy, and each is reported as it came
 out: first on `3ebc0b819`, then re-run end to end on `0e5084127`, the head this branch pushes. The
 second pass over them changed no number except the contract's operation count (2376 → **2377**,
-because `contract:check` counts documented operations and `3ebc0b819` corrected a description).
+because `contract:check` counts documented operations and `3ebc0b819` corrected a description). The
+only commit after that pair is this file's own text, so no gate has ever been quoted against an
+unmeasured tree.
 
 - `go build ./...`, `go vet ./internal/transport/ ./internal/handlers/ ./internal/app/`,
   `go test ./internal/transport/ ./internal/handlers/ ./internal/app/` → all clean. `gofmt -l` on
