@@ -1,15 +1,20 @@
 /**
  * The void dialog's 409 path, rendered.
  *
- * The contract says a void against a SETTLED pool is refused with 409 and the answer is
- * the refund rail, not another void. That distinction only exists if the UI actually
- * stops offering the retry — a red toast plus an enabled button trains operators to
- * click until something changes, which is precisely how a settled commission gets
- * poked at. So this test pins three things:
- *   1. the refusal names the refund rail, and does not promise anything will change;
- *   2. the "Void pool" button is GONE afterwards (no retry affordance in the dialog);
- *   3. the reason is required before any request goes out, and exactly one request goes
- *      out for the attempt the operator made.
+ * The contract says a void is refused with 409 / POOL_STATE_CONFLICT — and the handler uses
+ * that ONE code for THREE states (backend/internal/transport/admin_pooling.go `VoidPool`):
+ * SETTLED, an already-voided CANCELLED pool, and anything off the voidable part of the ladder
+ * (IN_TRIP in practice). Only the first two are terminal. So this test pins:
+ *   1. the SETTLED refusal names the refund rail and promises nothing will change;
+ *   2. its retry affordance is GONE (a red toast plus an enabled button trains operators to
+ *      click until something changes, which is how a settled commission gets poked at);
+ *   3. an IN_TRIP refusal says something DIFFERENT and keeps the button, because there the
+ *      next step is a re-read, not a refund;
+ *   4. the reason is required before any request goes out, and exactly one request goes out
+ *      for the attempt the operator made.
+ *
+ * The JSX-free half of the same rule — which retry value blocks what — is specified in
+ * VoidPoolDialog.gate.test.ts, which runs in the node environment.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -26,9 +31,18 @@ vi.mock('@/services/poolingAdminService', async () => ({
 import { PoolAdminError } from '@/services/poolingAdminService';
 import { VoidPoolDialog } from './VoidPoolDialog';
 
-function conflict(): PoolAdminError {
+/** Verbatim from the Go handler, so a paraphrase in the copy table cannot pass this. */
+function settledConflict(): PoolAdminError {
   return new PoolAdminError(
-    'Pool already SETTLED — a settled commission is refunded through the existing refund rail, not void [POOL_STATE_CONFLICT]',
+    'this pool is settled — a captured commission goes back through the refund rail, not a void [POOL_STATE_CONFLICT]',
+    409,
+    'POOL_STATE_CONFLICT',
+  );
+}
+
+function inTripConflict(): PoolAdminError {
+  return new PoolAdminError(
+    'this pool is IN_TRIP and cannot be voided [POOL_STATE_CONFLICT]',
     409,
     'POOL_STATE_CONFLICT',
   );
@@ -37,11 +51,11 @@ function conflict(): PoolAdminError {
 beforeEach(() => { mockVoid.mockReset(); });
 afterEach(() => cleanup());
 
-async function voidWith(reason: string) {
+async function voidWith(reason: string, poolState = 'IN_TRIP') {
   render(
     <VoidPoolDialog
       poolId="pool_9f3a"
-      poolState="IN_TRIP"
+      poolState={poolState}
       stateVersion={4}
       seatsTaken={3}
       onClose={() => {}}
@@ -77,27 +91,55 @@ describe('VoidPoolDialog', () => {
     expect(screen.getByText(/ledger and the audit trail/i)).toBeTruthy();
   });
 
-  it('409: says refund rail, not retry, and removes the retry affordance', async () => {
-    mockVoid.mockImplementation(async () => { throw conflict(); });
+  it('409 SETTLED: says refund rail, not retry, and removes the retry affordance', async () => {
+    mockVoid.mockImplementation(async () => { throw settledConflict(); });
     await voidWith('Driver abandoned the trip mid-route; two commuters had already been picked up.');
 
     expect(await screen.findByText(/already SETTLED — void is not the way out/i)).toBeTruthy();
-    expect(screen.getAllByText(/refunded through the existing refund rail/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/refund rail/i).length).toBeGreaterThan(0);
     // An instruction, not a stack trace: the rail is named and linked (twice — the
     // refusal panel and the settled notice both point at it).
     expect(screen.getAllByRole('link', { name: /Open the refund rail/i }).length).toBeGreaterThan(0);
     // Nothing in the dialog invites a second attempt.
     expect(screen.queryByRole('button', { name: /Void pool/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Try the void again|Void again/i })).toBeNull();
+    // The server's own sentence stays on screen as the evidence for the branch taken.
+    expect(screen.getByText(/this pool is settled — a captured commission/i)).toBeTruthy();
     expect(mockVoid).toHaveBeenCalledTimes(1);
+  });
+
+  it('409 IN_TRIP: a different sentence, and the button survives with a re-read on it', async () => {
+    mockVoid.mockImplementation(async () => { throw inTripConflict(); });
+    await voidWith('Driver reported the ride started without the pool being confirmed.');
+
+    const title = await screen.findByText(/already on the road/i);
+    expect(title).toBeTruthy();
+    // The bug this replaces: the SETTLED banner for a mid-ride pool.
+    expect(screen.queryByText(/void is not the way out/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /Void again after reloading/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Follow the trip on dispatch/i })).toBeTruthy();
+    expect(screen.getByText(/this pool is IN_TRIP and cannot be voided/i)).toBeTruthy();
+  });
+
+  it('409 already CANCELLED: says it was voided once, and does not talk about settlement', async () => {
+    mockVoid.mockImplementation(async () => {
+      throw new PoolAdminError('this pool was already voided [POOL_STATE_CONFLICT]', 409, 'POOL_STATE_CONFLICT');
+    });
+    await voidWith('An earlier shift voided this pool and the note was lost.');
+
+    expect(await screen.findByText(/This pool was already voided/i)).toBeTruthy();
+    expect(screen.queryByText(/SETTLED/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Void pool|Try the void/i })).toBeNull();
   });
 
   it('403: names the missing slug instead of a generic failure', async () => {
     mockVoid.mockImplementation(async () => { throw new PoolAdminError('Missing mobility.pooling.manage', 403, null); });
     await voidWith('Commuter reported the driver never arrived; pool was never formed.');
-    expect(await screen.findByText(/Missing permission: mobility\.pooling\.manage/i)).toBeTruthy();
+    expect(await screen.findByText(/lacks the permission this call needs/i)).toBeTruthy();
+    expect(screen.getByText(/this call needs mobility\.pooling\.manage/i)).toBeTruthy();
     // A permission refusal is retryable in principle (a grant could land), so the button
-    // stays — unlike the 409, where the state itself rules void out forever.
-    expect(screen.getByRole('button', { name: /Void pool/i })).toBeTruthy();
+    // stays — unlike the SETTLED 409, where the state itself rules void out forever.
+    expect(screen.getByRole('button', { name: /Try the void again/i })).toBeTruthy();
   });
 
   it('404: says the pool is not there rather than pretending it voided', async () => {
@@ -124,6 +166,16 @@ describe('VoidPoolDialog', () => {
       <VoidPoolDialog poolId="pool_9f3a" poolState="SETTLED" stateVersion={9} seatsTaken={3} onClose={() => {}} />,
     );
     expect(screen.getByText(/refunded through the existing refund rail, not void/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Void pool/i })).toBeNull();
+    expect(mockVoid).not.toHaveBeenCalled();
+  });
+
+  it('a pool the page already knows is CANCELLED is refused the same way, and sends nobody to the refund rail', () => {
+    render(
+      <VoidPoolDialog poolId="pool_9f3a" poolState="CANCELLED" stateVersion={9} seatsTaken={3} onClose={() => {}} />,
+    );
+    expect(screen.getByText(/already CANCELLED — it was voided once/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /audit card/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Void pool/i })).toBeNull();
     expect(mockVoid).not.toHaveBeenCalled();
   });

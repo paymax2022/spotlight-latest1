@@ -20,20 +20,87 @@
 import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { colors, thCell, tdCell } from '@/components/ui/vuexy';
-import { getPool } from '@/services/poolingAdminService';
-import type { Pool, PoolDetail, PoolParticipantRow } from '@/types/poolingAdmin';
-import { exceptionLabel, exceptionSeverity } from '@/types/poolingAdmin';
+import { getPool, getTransportAudit, poolFailureCopy } from '@/services/poolingAdminService';
+import type {
+  Pool, PoolDetail, PoolParticipantRow, TransportAuditRow,
+} from '@/types/poolingAdmin';
+import {
+  AUDIT_FEED_WINDOW, POOL_PERMS, POOL_VOID_AUDIT_ACTION, auditFeedCapped, exceptionLabel,
+  exceptionSeverity, poolAuditRows,
+} from '@/types/poolingAdmin';
 import { checkPoolBalances, splitParticipants } from '@/lib/poolMath';
 import {
   PageHeader, Card, Badge, StateNote, AuditedNotice, btn, btnPrimary, btnDisabled,
-  Money, KV, StateBadge, dateTime, metres, usePoolingAccess, POOL_PERMS,
+  Money, KV, StateBadge, dateTime, metres, usePoolingAccess,
 } from '../_ui';
-import { VoidPoolDialog } from '../VoidPoolDialog';
+import { VoidPoolDialog, voidTerminalState } from '../VoidPoolDialog';
 
 /** A participant's own hold/release lines, taken from what the API returned. */
 function participantTrail(p: PoolParticipantRow, detail: PoolDetail) {
   const entries = detail.journalEntries ?? [];
   return entries.filter((e) => !e.participantId || e.participantId === p.id);
+}
+
+/**
+ * `old_value` / `new_value` are free-form JSONB, so there is no schema to render against.
+ * The void writes `{state, reserved_kobo}` → `{state, released_kobo, idempotency_key}`;
+ * showing those keys verbatim (and nothing else) is what makes "the reservation went from
+ * 145000 to 0" readable without the console inventing a summary sentence the row does not
+ * contain. An unreadable payload prints its key count, never a guess.
+ */
+function auditDelta(row: TransportAuditRow): string {
+  const pick = (v: unknown): string => {
+    if (v === null || v === undefined) return '—';
+    if (typeof v !== 'object') return String(v);
+    const keys = ['state', 'reserved_kobo', 'released_kobo'];
+    const obj = v as Record<string, unknown>;
+    const shown = keys.filter((k) => obj[k] !== undefined).map((k) => `${k}=${String(obj[k])}`);
+    return shown.length ? shown.join(', ') : `${Object.keys(obj).length} field(s)`;
+  };
+  return `${pick(row.old_value)} → ${pick(row.new_value)}`;
+}
+
+/**
+ * The audit rail, in its own state so a refusal there cannot blank the pool it annotates.
+ *
+ * `GET /admin/transport/audit` answers with every transport entity's newest 200 events and
+ * takes no parameters, so this screen selects this pool's rows out of that window. That is a
+ * filter over real returned rows — never a substitute for a read the endpoint does not
+ * offer: an empty card therefore says "not in the returned window", which is NOT the same
+ * claim as "no audit row was written".
+ */
+type AuditLoad =
+  | { phase: 'loading' }
+  | { phase: 'ok'; rows: TransportAuditRow[]; returned: boolean; total: number }
+  | { phase: 'error'; title: string; body: string; message: string };
+
+function usePoolAudit(id: string, enabled: boolean) {
+  const [audit, setAudit] = useState<AuditLoad>({ phase: 'loading' });
+
+  const load = useCallback(async () => {
+    if (!enabled) return;
+    setAudit({ phase: 'loading' });
+    try {
+      const feed = await getTransportAudit();
+      setAudit({ phase: 'ok', rows: poolAuditRows(feed.rows, id), returned: feed.returned, total: feed.rows.length });
+    } catch (e) {
+      // The feed is gated on `mobility.view`, not on the pooling slugs, so a pooling reader
+      // can legitimately be refused here. Say which permission, and keep the pool visible.
+      const f = poolFailureCopy(e, null, 'mobility.view');
+      setAudit({
+        phase: 'error',
+        title: f.title,
+        body: `${f.body} The pool itself loaded fine — only its audit trail is unavailable.`,
+        message: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }, [enabled, id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return { audit, reload: load };
 }
 
 export default function PoolDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,19 +109,22 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
 
   const [detail, setDetail] = useState<PoolDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<
+    (ReturnType<typeof poolFailureCopy> & { message: string }) | null
+  >(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
 
   const load = useCallback(async () => {
     if (access.state !== 'ok') return;
     setLoading(true);
-    setError(null);
+    setFailure(null);
     try {
       setDetail(await getPool(id));
     } catch (e) {
       setDetail(null);
-      setError(e instanceof Error ? e.message : String(e));
+      const f = poolFailureCopy(e, null, POOL_PERMS.view);
+      setFailure({ ...f, message: e instanceof Error ? e.message : String(e) });
     } finally {
       setLoading(false);
     }
@@ -63,6 +133,9 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
   useEffect(() => {
     void load();
   }, [load]);
+
+  const error = failure ? failure.message : null;
+  const { audit, reload: reloadAudit } = usePoolAudit(id, access.state === 'ok' && !loading && !error);
 
   const shell = (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
@@ -93,12 +166,28 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
       </>
     );
   }
+  if (access.state === 'signed-out') {
+    return (
+      <>
+        {shell}
+        <StateNote kind="restricted">
+          {/* A-13: no cached profile is a sign-in problem, not a grant problem. */}
+          {access.cache === 'unreadable'
+            ? 'This console cannot read its cached admin profile, so the pool was not fetched. Sign in again.'
+            : 'No admin session is cached in this browser, so this pool was not fetched. Sign in first — nothing here is a permission verdict.'}{' '}
+          <Link href="/admin/login" style={{ color: colors.primary }}>Sign in</Link>
+        </StateNote>
+      </>
+    );
+  }
   if (access.state === 'denied') {
     return (
       <>
         {shell}
         <StateNote kind="restricted">
-          Reading a pool needs <code>{POOL_PERMS.view}</code>. Nothing was fetched.
+          Reading a pool needs <code>{POOL_PERMS.view}</code>, which your signed-in role does
+          not have. Nothing was fetched — ask a super admin for the grant, then sign out and
+          back in so this screen stops reading a stale profile.
         </StateNote>
       </>
     );
@@ -115,17 +204,39 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
     return (
       <>
         {shell}
-        <StateNote kind="error">{error ?? 'The API returned no pool payload.'}</StateNote>
+        {/* Same table the void dialog reads from, so a 403 / 404 / proxy 503 says which it is
+            instead of printing a status line (A-14). */}
+        {failure ? (
+          <StateNote kind="error">
+            <strong>{failure.title}</strong> — {failure.body}{' '}
+            {failure.action ? (
+              <Link href={failure.action.href} style={{ color: colors.primary }}>{failure.action.label}</Link>
+            ) : null}
+            <span style={{ display: 'block', fontSize: '.72rem', color: colors.muted, marginTop: '.35rem' }}>
+              The service said: {failure.message}
+            </span>
+          </StateNote>
+        ) : (
+          <StateNote kind="error">The API returned no pool payload.</StateNote>
+        )}
         <button type="button" onClick={() => void load()} style={btn()}>Retry</button>
       </>
     );
   }
 
   const pool: Partial<Pool> = detail.pool ?? {};
-  const participants = detail.participants ?? pool.quote?.participants ?? [];
+  const preTerminal = voidTerminalState(pool.state);
+  /**
+   * `detail.participants` is the manifest — the field `PoolAdminDetail` declares and the Go
+   * view always serialises. The old `?? pool.quote?.participants` fallback is gone (audit
+   * A-11): it pointed at a second copy of the same array on a nested object the list rows
+   * never carry, so it could only ever mask a genuinely missing manifest.
+   */
+  const participants = detail.participants ?? [];
   const quote = detail.quote ?? pool.quote;
   const balances = checkPoolBalances(quote, participants, pool.seatsTaken);
-  const invites = detail.invites ?? pool.invites ?? [];
+  // Same reasoning: `invites` lives on the detail payload, not on `Pool`.
+  const invites = detail.invites ?? [];
   const exceptions = detail.exceptions ?? [];
   const primary = participants.find((p) => p.role === 'primary');
   const joiners = participants.filter((p) => p.role !== 'primary');
@@ -138,10 +249,15 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
         action={(
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
             <button type="button" onClick={() => void load()} style={btn()}>Refresh</button>
-            {pool.state === 'SETTLED' ? (
+            {preTerminal === 'SETTLED' ? (
               <span style={{ fontSize: '.78rem', color: colors.muted }}>
                 SETTLED — a commission here leaves through{' '}
                 <Link href="/admin/finance/disputes" style={{ color: colors.primary }}>the refund rail</Link>, not a void.
+              </span>
+            ) : preTerminal === 'CANCELLED' ? (
+              <span style={{ fontSize: '.78rem', color: colors.muted }}>
+                Already voided — the holds are reversed and the members VOIDED. Who did it, and
+                why, is in the <a href="#pool-audit" style={{ color: colors.primary }}>audit card</a> below.
               </span>
             ) : access.canManage ? (
               <button
@@ -350,10 +466,108 @@ export default function PoolDetailPage({ params }: { params: Promise<{ id: strin
         </p>
       </Card>
 
+      {/* AUDIT (A-8). The console has always WRITTEN the void's reason into
+          transport_audit_log and has never been able to read it back, which made
+          "who voided this, and why" a SQL question. The rail exists —
+          GET /api/finance/admin/transport/audit — so this card reads it. Everything below
+          is what the endpoint actually returns for this pool: no reconstructed reason, no
+          invented actor, and an explicit difference between "no rows in the window" and
+          "the feed refused me". */}
+      <div id="pool-audit">
+        <Card
+          title={`Audit — ${audit.phase === 'ok' ? `${audit.rows.length} event(s) for this pool` : 'this pool'}`}
+          right={(
+            <span style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '.72rem', color: colors.muted }}>entity_type trip_pool</span>
+              <button type="button" onClick={() => void reloadAudit()} style={btn()} disabled={audit.phase === 'loading'}>
+                {audit.phase === 'loading' ? 'Loading…' : 'Reload'}
+              </button>
+            </span>
+          )}
+        >
+          {audit.phase === 'loading' ? <StateNote kind="loading">Reading the transport audit feed…</StateNote> : null}
+          {audit.phase === 'error' ? (
+            <StateNote kind="error">
+              <strong>{audit.title}</strong> — {audit.body}{' '}
+              <span style={{ fontSize: '.72rem', color: colors.muted }}>The service said: {audit.message}</span>
+            </StateNote>
+          ) : null}
+          {audit.phase === 'ok' && !audit.returned ? (
+            <StateNote kind="error">
+              The audit endpoint answered without an <code>audit</code> list, so this deployment
+              is not serving the shape this card expects. Nothing is claimed about this pool —
+              the void reason lives in <code>transport_audit_log</code> and would have to be
+              read there.
+            </StateNote>
+          ) : null}
+          {audit.phase === 'ok' && audit.returned && audit.rows.length === 0 ? (
+            <StateNote kind="empty">
+              No audit rows for this pool in the feed. That is NOT the same as &quot;nothing was
+              written&quot;: the endpoint returns only the {AUDIT_FEED_WINDOW} most recent
+              transport events of EVERY entity type ({audit.total} came back this time) and takes
+              no filter, so a void older than that window — or one pushed out of it by other
+              activity — is simply absent. An operator who needs the full history has to ask for
+              a pool-scoped audit read (see the backend request in this work package&apos;s notes).
+            </StateNote>
+          ) : null}
+          {audit.phase === 'ok' && audit.rows.length > 0 ? (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.8rem' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', background: colors.headBg }}>
+                    <th style={thCell}>When</th>
+                    <th style={thCell}>Action</th>
+                    <th style={thCell}>Admin</th>
+                    <th style={thCell}>Reason (as typed)</th>
+                    <th style={thCell}>Before → after</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audit.rows.map((row, i) => (
+                    <tr key={`${row.id ?? row.created_at ?? 'audit'}-${i}`} style={{ borderTop: `1px solid ${colors.border}` }}>
+                      <td style={tdCell}>{dateTime(row.created_at)}</td>
+                      <td style={tdCell}>
+                        <Badge
+                          status={row.action === POOL_VOID_AUDIT_ACTION ? 'critical' : (row.action ?? 'unknown').toLowerCase()}
+                          label={row.action ?? '—'}
+                        />
+                      </td>
+                      <td style={{ ...tdCell, fontFamily: 'monospace' }} title={row.admin_id ?? undefined}>
+                        {row.admin_id ? row.admin_id.slice(0, 8) : '—'}
+                      </td>
+                      <td style={{ ...tdCell, maxWidth: 360 }}>
+                        {row.reason ? row.reason : <span style={{ color: colors.muted }} title="The row exists but its reason column is null. This console does not reconstruct what an operator typed.">— no reason stored</span>}
+                      </td>
+                      <td style={{ ...tdCell, fontFamily: 'monospace', fontSize: '.7rem', color: colors.muted }}>
+                        {auditDelta(row)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {audit.phase === 'ok' && audit.returned && auditFeedCapped(audit.total) ? (
+            <StateNote kind="empty">
+              The feed returned a full 200-row window, so it is certain to be truncated: this
+              pool&apos;s rows may be incomplete even where the card shows some. This endpoint
+              takes no parameters — a pool-scoped audit read is what would fix that.
+            </StateNote>
+          ) : null}
+          <p style={{ fontSize: '.72rem', color: colors.muted, marginBottom: 0 }}>
+            The feed is the transport audit log, newest first, capped at 200 rows and shared by
+            every transport entity — this card filters those rows to <code>entity_type =
+            trip_pool</code> with an exact <code>entity_id</code> match on this pool. The
+            reason column is free text as the operator typed it; the actor is the admin id the
+            session presented, not a name, because the feed carries no join to a profile.
+          </p>
+        </Card>
+      </div>
+
       <Card
         title={`Invites (${invites.length})`}
-        right={(detail.invites === undefined && pool.invites === undefined) ? (
-          <span style={{ fontSize: '.7rem', color: colors.muted }} title="The admin detail 200 lists { pool, quote, participants, journalEntries, exceptions } — invites are not among them. See /tmp/ride/requests/wpF-detail-invites.md.">
+        right={detail.invites === undefined ? (
+          <span style={{ fontSize: '.7rem', color: colors.muted }} title="PoolAdminDetail declares `invites`; this answer did not carry the key, which means an older backend rather than an empty set. Pool rows have never carried it — there is no pool.invites to fall back to.">
             not in this payload yet
           </span>
         ) : null}

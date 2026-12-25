@@ -11,7 +11,7 @@
  *
  * So: the two declarations this file owns are compared against the sources of truth as
  * PARSED from disk, not against a transcription of them. The one constant list here is
- * the four registry keys, which is acceptable because
+ * the five registry keys, which is acceptable because
  * backend/internal/handlers/admin_overview.go is itself guarded in Go
  * (TestOverviewSpecs_AreLedgedInTheStandardDoc); the point is only that the console can
  * no longer drift silently.
@@ -72,11 +72,20 @@ function contractExceptionKinds(): string[] {
   return inline![1].split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-/** admin_pooling.go names each kind and its severity in one SELECT list per condition. */
-function serverExceptionSeverities(): Record<string, string> {
-  const out: Record<string, string> = {};
+/**
+ * admin_pooling.go names each kind and its severity in one SELECT list per condition, and
+ * one kind is sent under TWO severities: POOL_OPEN_PAST_JOIN_DEADLINE has a `warn` branch
+ * for a pool the expiry sweep simply has not closed yet, and a `critical` branch for a pool
+ * whose joiners are already answered — the sweep skips those on purpose, so only a human
+ * ends them. A map would silently keep the first or the last match and then assert a
+ * number the server never promises, so this collects the whole vector per kind, in file
+ * order.
+ */
+function serverExceptionSeverities(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
   for (const m of POOL_ADMIN_GO.matchAll(/,\s*'(STRANDED_ESCROW|HOLD_WITHOUT_CAPTURE|POOL_OPEN_PAST_JOIN_DEADLINE|POOL_ARITHMETIC_MISMATCH)',\s*'(critical|warn)'/g)) {
-    out[m[1]] = m[2];
+    out[m[1]] ??= [];
+    if (!out[m[1]].includes(m[2])) out[m[1]].push(m[2]);
   }
   return out;
 }
@@ -112,24 +121,43 @@ describe('poolingAdmin names the same things the server names', () => {
     expect([...POOL_EXCEPTION_KINDS].sort()).toEqual(contractExceptionKinds().sort());
   });
 
-  it('every kind has copy, a legal severity, and the severity the backend sends', () => {
+  it('every kind has copy, a legal severity, and a severity the backend sends', () => {
     const server = serverExceptionSeverities();
+    // Pinned, not derived: a guard that recomputes its own expectation cannot notice the
+    // server starting to send a third severity, or dropping the branch an operator relies on.
+    expect(server).toEqual({
+      STRANDED_ESCROW: ['critical'],
+      HOLD_WITHOUT_CAPTURE: ['critical'],
+      POOL_OPEN_PAST_JOIN_DEADLINE: ['warn', 'critical'],
+      POOL_ARITHMETIC_MISMATCH: ['critical'],
+    });
     for (const kind of POOL_EXCEPTION_KINDS) {
       const row = POOL_EXCEPTION_ROWS[kind];
       expect(row, `no row for ${kind}`).toBeDefined();
       expect(row.label.trim().length, `${kind} label`).toBeGreaterThan(2);
       expect(row.why.trim().length, `${kind} why`).toBeGreaterThan(20);
       expect(['critical', 'warn']).toContain(row.severity);
-      expect(row.severity, `${kind} severity vs admin_pooling.go`).toBe(server[kind]);
+      expect(server[kind], `${kind} severity vs admin_pooling.go`).toContain(row.severity);
     }
     expect(Object.keys(POOL_EXCEPTION_ROWS).sort()).toEqual([...POOL_EXCEPTION_KINDS].sort());
+    // The one two-severity kind: exceptionSeverity() prefers the row's own severity, so this
+    // static value is only ever the "the payload did not say" fallback. It stays 'warn'
+    // deliberately — the console cannot tell which branch fired from an empty field, and a
+    // badge that invents urgency it has not been told will train operators to ignore the
+    // critical ones. The discriminating fact (approved seats) is on the same screen.
+    expect(POOL_EXCEPTION_ROWS.POOL_OPEN_PAST_JOIN_DEADLINE.severity).toBe('warn');
   });
 
   it('carries no client-invented overview key, and names only real registry keys', () => {
     expect(CODE).not.toMatch(/overviewKey/);
-    // The four registry keys this file documents in prose must still be the registry's.
+    // The five registry keys this file documents in prose must still be the registry's.
+    // `pooling-confirm` is the newest: an OPEN pool whose join requests are all answered
+    // with at least one approval was invisible to every older queue (approvals wants an
+    // undecided seat, settlement and void-hold want a CONFIRMED/SETTLED row, and
+    // void-hold's close_reason list omits EXPIRED), which is the shape this screen's
+    // Operations tiles must link to.
     expect([...registryPoolingKeys()].sort()).toEqual(
-      ['pooling-approvals', 'pooling-invariant', 'pooling-settlement', 'pooling-void-hold'].sort(),
+      ['pooling-approvals', 'pooling-confirm', 'pooling-invariant', 'pooling-settlement', 'pooling-void-hold'].sort(),
     );
     // Every pooling queue key spelled in this file — comment included — has to exist
     // upstream, so the prose cannot rot the way the deleted field did. The lookbehind

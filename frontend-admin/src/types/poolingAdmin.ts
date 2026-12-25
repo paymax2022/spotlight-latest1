@@ -146,8 +146,13 @@ export type Pool = {
   /** Optimistic concurrency token; the void idempotency key is derived from it. */
   stateVersion?: number;
   quote?: PoolQuote;
-  /** schemas/PoolInvite — no token, and `url` is never rendered. */
-  invites?: PoolInviteRow[];
+  /**
+   * No `invites` here, deliberately (audit A-11 / drift D-4): `schemas/Pool` has no
+   * `invites` property and `PoolView` (backend/internal/transport/pooling_service.go)
+   * serialises no such field — the array exists on `PoolAdminDetail.invites` only, so the
+   * detail page reads it from `detail.invites` and nothing may fall back to a pool-level
+   * one that the wire never carries.
+   */
 };
 
 /** schemas/PoolInvite. */
@@ -222,11 +227,13 @@ export type PoolSettlementSummary = {
  * an unrecognised `kind` from the server still renders (see exceptionLabel()).
  *
  * They are the four per-pool predicates the backend also counts as Needs-attention
- * rows — `overviewSpecs` in backend/internal/handlers/admin_overview.go:280-329
- * registers `pooling-approvals`, `pooling-settlement`, `pooling-void-hold` and
- * `pooling-invariant` (group "Travel"), all four pointing their AttnHref at THIS
+ * rows — `overviewSpecs` in backend/internal/handlers/admin_overview.go registers
+ * `pooling-approvals`, `pooling-confirm`, `pooling-settlement`, `pooling-void-hold` and
+ * `pooling-invariant` (group "Travel"), all of them pointing their AttnHref at THIS
  * screen, and poolExceptionRowsSQL in backend/internal/transport/admin_pooling.go names
- * the same conditions per pool. That request is /tmp/ride/requests/wpF-overview.md.
+ * the same conditions per pool. `pooling-approvals` and `pooling-confirm` are the queues'
+ * halves of one situation — a seat request that still needs an answer, and one that has
+ * every answer but no confirmation — so a pool is in at most one of them.
  * This console RENDERS those rows; it never computes an exception count itself.
  */
 export const POOL_EXCEPTION_KINDS = [
@@ -234,7 +241,8 @@ export const POOL_EXCEPTION_KINDS = [
   'STRANDED_ESCROW',
   /** reserved_kobo / a hold journal exists with no matching capture at completion (D-16). */
   'HOLD_WITHOUT_CAPTURE',
-  /** state = OPEN past join_deadline_at — the expiry worker did not run (D-5 wait timeout). */
+  /** state = OPEN past join_deadline_at — warn if the sweep has not run, critical if
+   *  answered commuters are aboard and only a human can end it. */
   'POOL_OPEN_PAST_JOIN_DEADLINE',
   /** Locked totals disagree with gross = F + Σ bonuses / net = gross − commission (CHECKs). */
   'POOL_ARITHMETIC_MISMATCH',
@@ -260,26 +268,108 @@ export type PoolDetail = {
   invites?: PoolInviteRow[];
 };
 
-/** GET /admin/transport/pools — a Pool row plus the admin-only additions. */
+/**
+ * `GET /admin/transport/pools` — a Pool row plus the admin-only additions.
+ *
+ * This is EXACTLY what `PoolAdminRow` (backend/internal/transport/admin_pooling.go) emits:
+ * the embedded `PoolView`, `settlementSummary`, `exceptionCount`. Two consequences the list
+ * screen has to obey (audit A-2, A-3):
+ *
+ *  1. NO `quote`. The list builds every row with `h.p.poolView(nil)` and `PoolView.Quote`
+ *     is `json:"quote,omitempty"`, so the key is absent from every list row. Locked
+ *     commission and reserved live in `quote`, i.e. on the DETAIL read only — a list
+ *     column that reads `row.quote?.commissionKobo` renders `—` for all 50 rows forever.
+ *  2. NO `exceptions` array. `PoolAdminRow` has no such field (the detail's
+ *     `PoolAdminDetailView.Exceptions` does). `exceptionCount` is the server's own
+ *     Needs-attention number, it IS sent, and `null` there means the exception read
+ *     failed rather than "zero exceptions".
+ */
 export type AdminPoolRow = Pool & {
   settlementSummary?: PoolSettlementSummary;
-  exceptions?: PoolException[];
   exceptionCount?: number | null;
 };
+
+/**
+ * The "Needs attention" cell, as ONE decision so the table cannot invent a count.
+ *
+ * `null`/absent is NOT zero: the backend nulls `exceptionCount` when its own exception
+ * read failed (`excErr != nil` in ListPools), and an ops column that prints 0 there talks
+ * an operator out of escalating. Severity is not part of the list payload, so a positive
+ * count badges as `pending` (needs a look) and never as `critical` — the detail page is
+ * where a kind's severity comes from.
+ */
+export function exceptionCountCell(count: number | null | undefined): {
+  known: boolean;
+  count: number | null;
+  text: string;
+  badge: 'pending' | null;
+  title: string;
+} {
+  if (typeof count !== 'number' || !Number.isFinite(count)) {
+    return {
+      known: false,
+      count: null,
+      text: '—',
+      badge: null,
+      title: 'exceptionCount was not returned — the server\'s own exception read failed for this pool. Unknown, not zero.',
+    };
+  }
+  const n = Math.trunc(count);
+  if (n <= 0) {
+    return { known: true, count: 0, text: '0', badge: null, title: 'The server found no Needs-attention rows on this pool.' };
+  }
+  return {
+    known: true,
+    count: n,
+    text: n === 1 ? '1 exception' : `${n} exceptions`,
+    badge: 'pending',
+    title: 'exceptionCount, as the server computed it. Open the pool for the kinds and their severities.',
+  };
+}
 
 export type PoolList = { pools?: AdminPoolRow[] };
 
 /**
- * Query for GET /admin/transport/pools (param names as spelled in the fragment —
- * `state`, `tripId`, `exceptionOnly` under that path's `parameters:` list). No paging
- * fields, because the fragment declares none: see
- * /tmp/ride/requests/wpF-list-query-params.md.
+ * One page of `GET /admin/transport/pools`. The handler always answers both keys —
+ * `nextCursor: null` means "this was the last page", so the loop terminates on a value
+ * rather than on a missing property.
+ */
+export type PoolListPage = { pools: AdminPoolRow[]; nextCursor: string | null };
+
+/**
+ * What the console shows after following cursors. `truncated` is the honest version of the
+ * old silent 50-row ceiling: rows exist that were not fetched, and the screen has to say so
+ * instead of rendering a short table that reads like a complete answer.
+ *
+ * There is deliberately no `reason` here. The list 200 carries `{ pools, nextCursor }` and
+ * nothing else — the server has no field explaining a truncated read, so the console derives
+ * its one boolean from `nextCursor` and does not pose as quoting a server reason it never got.
+ */
+export type PoolListResult = {
+  pools: AdminPoolRow[];
+  truncated: boolean;
+  /** `pages < POOL_PAGE_CEILING` ⇒ every row the filters matched came back. */
+  pages: number;
+  /** Rows per page the server actually used (it clamps `limit` to its own maximum). */
+  limit: number | null;
+};
+
+/**
+ * Query for GET /admin/transport/pools (param names as spelled in the contract —
+ * `state`, `tripId`, `exceptionOnly`, `limit`, `cursor` under that path's `parameters:`
+ * list). Paging is declared there (`limit` 1..200 default 50, opaque `cursor`) and the
+ * handler implements it, so the console sends it (audit A-7). `limit` is clamped by the
+ * server to 200; the console asks for that maximum and then follows `nextCursor`.
  */
 export type PoolListFilter = {
   state?: PoolState | '';
   tripId?: string;
-  /** Fragment: `exceptionOnly` (boolean). Brief called it `exception_only`. */
+  /** Contract: `exceptionOnly` (boolean). Brief called it `exception_only`. */
   exceptionOnly?: boolean;
+  /** Rows per page the server should return (it clamps to its own maximum of 200). */
+  limit?: number;
+  /** Opaque continuation token from a previous page's `nextCursor`; echo back unchanged. */
+  cursor?: string | null;
 };
 
 /** POST /admin/transport/pools/{id}/void — 200 body. */
@@ -317,7 +407,7 @@ export const PARTICIPANT_STATES: ParticipantState[] = [
  * `-locked-totals`); grep said nothing outside it read the field, and none of those four
  * names is a registry key. A queue name the console invents and nobody consumes is how
  * a console drifts silently: the Operations tiles are built from GET /admin/overview at
- * runtime (src/types/adminOverview.ts), never from a client-side list, and all four
+ * runtime (src/types/adminOverview.ts), never from a client-side list, and all five
  * pooling rows link INTO this screen rather than out of it, so there was nothing honest
  * to wire the value to. The kind → queue correspondence is stated in the comment above
  * and pinned by src/types/poolingAdmin.drift.test.ts, which fails if a `pooling-*` key
@@ -337,7 +427,7 @@ export const POOL_EXCEPTION_ROWS: Record<string, { label: string; severity: 'cri
   POOL_OPEN_PAST_JOIN_DEADLINE: {
     label: 'Pool open past join deadline',
     severity: 'warn',
-    why: 'state = OPEN after join_deadline_at: the expiry worker did not close it, so commuters are still being shown seats on a ride that is leaving.',
+    why: 'state = OPEN after join_deadline_at. Two very different causes, and the server names which one it is: with nobody approved, the expiry worker has not closed it and commuters are being shown seats on a ride that is leaving; with an approved seat, the worker skips it on purpose because it holds money, and only confirming or voiding the pool ends it.',
   },
   POOL_ARITHMETIC_MISMATCH: {
     label: 'Locked totals disagree',
@@ -353,3 +443,271 @@ export function exceptionLabel(kind: PoolExceptionKind): string {
 export function exceptionSeverity(e: PoolException): 'critical' | 'warn' {
   return e.severity ?? POOL_EXCEPTION_ROWS[e.kind]?.severity ?? 'warn';
 }
+
+/**
+ * ── Refusal → operator sentence (audit A-4, A-14) ─────────────────────────────────────
+ *
+ * ONE copy table for both pooling screens (the list's read failures and the void dialog),
+ * because the same 409 used to print "This pool is already SETTLED" whatever the state was.
+ * The backend answers 409 / `POOL_STATE_CONFLICT` for THREE different states with three
+ * different messages (backend/internal/transport/admin_pooling.go, `VoidPool`):
+ *   SETTLED   — "this pool is settled — a captured commission goes back through the refund rail, not a void"
+ *   CANCELLED — "this pool was already voided"
+ *   other     — "this pool is %s and cannot be voided"   (in practice IN_TRIP)
+ * They need three answers: the first two are terminal for a void, the third only means
+ * the operator is looking at a stale read. `retry` says which: `never` removes the affordance,
+ * `after-refresh` keeps it and tells them to re-read first.
+ *
+ * The classifier that picks a kind lives in `src/services/poolingAdminService.ts`
+ * (`poolFailureKind`) because it needs the error class this file must not import.
+ */
+export type PoolFailureKind =
+  | 'pool-settled'
+  | 'pool-cancelled'
+  | 'pool-in-trip'
+  | 'pool-state-unknown'
+  | 'flag-off'
+  | 'forbidden'
+  | 'no-session'
+  | 'not-found'
+  | 'bad-request'
+  | 'stale-version'
+  | 'unreachable'
+  | 'unknown';
+
+export type PoolFailureCopy = {
+  title: string;
+  /** What happened AND what to do next, in that order. No dead ends. */
+  body: string;
+  /** An in-console rail the operator can follow. Rendered as a Link, never as a fake button. */
+  action?: { href: string; label: string };
+  retry: 'never' | 'after-refresh' | 'yes';
+};
+
+/**
+ * `{perm}` in the body is substituted by `poolFailureCopy` with the slug the failing call
+ * actually needs. It cannot be baked into the table: the void needs
+ * `mobility.pooling.manage`, the pool reads need `mobility.pooling.view`, and the transport
+ * audit rail is gated on the general `mobility.view` — one "missing permission" string with
+ * no slug in it is how an operator asks a super admin for the wrong grant. A call site that
+ * genuinely cannot name the slug gets that stated, not a blank or a guessed slug.
+ */
+export function fillPermPlaceholders(copy: PoolFailureCopy, perm: string | null): PoolFailureCopy {
+  const at = perm?.trim() || 'a permission this console does not name';
+  return {
+    ...copy,
+    title: copy.title.split('{perm}').join(at),
+    body: copy.body.split('{perm}').join(at),
+  };
+}
+
+export const POOL_FAILURE_COPY: Record<PoolFailureKind, PoolFailureCopy> = {
+  'pool-settled': {
+    title: 'This pool is already SETTLED — void is not the way out',
+    body: 'The commission was already captured, so it is revenue and a void cannot undo it. Nothing was changed. A settled commission is refunded through the existing refund rail, not void. (The refund rail the contract points at is not named in the fragment, and nothing on it has been proved pool-aware — see /tmp/ride/requests/wpF-void-409.md.)',
+    action: { href: '/admin/finance/disputes', label: 'Open the refund rail' },
+    retry: 'never',
+  },
+  'pool-cancelled': {
+    title: 'This pool was already voided',
+    body: 'It is CANCELLED, so the reservation was already released and the reversal rows are already posted — a second void would try to return money that is back. Nothing was changed by this attempt. Open the pool to see who voided it and why.',
+    action: { href: '/admin/transport/pools', label: 'Back to the pool list' },
+    retry: 'never',
+  },
+  'pool-in-trip': {
+    title: 'This pool is already on the road — a void does not stop a ride',
+    body: 'A void closes a pool BEFORE the ride ends (OPEN or CONFIRMED). Once the pool is IN_TRIP the state machine owns the exit: it settles when the trip completes, so there is nothing to void yet and no second void to try. Reload the pool — if the ride has finished it is SETTLED and belongs to the refund rail, and if it is still running the trip is what needs attention.',
+    action: { href: '/admin/mobility/dispatch', label: 'Follow the trip on dispatch' },
+    retry: 'after-refresh',
+  },
+  'pool-state-unknown': {
+    title: 'The pool is in a state a void cannot act on',
+    body: 'The backend refused because of the pool\'s current state rather than anything about the request. Nothing was changed. Reload the pool and read its state before trying again.',
+    retry: 'after-refresh',
+  },
+  'flag-off': {
+    title: 'Pooling is switched off in this deployment',
+    body: 'The admin proxy refuses pooling traffic while FEATURE_RIDE_POOLING_ENABLED is off, so no money mutation can go through this console here. Nothing was changed.',
+    retry: 'never',
+  },
+  forbidden: {
+    title: 'Your role lacks the permission this call needs',
+    body: 'This call needs {perm}, and the backend said your role does not hold it — the server, not this console, decides that. Nothing was changed. Signing in again will not help; a super admin has to grant the permission.',
+    retry: 'yes',
+  },
+  'no-session': {
+    title: 'Your admin session is not valid',
+    body: 'The console could not authenticate this request, so nothing was read or changed. Sign in again and retry.',
+    action: { href: '/admin/login', label: 'Sign in' },
+    retry: 'after-refresh',
+  },
+  'not-found': {
+    title: 'No pool with that id',
+    body: 'The pool does not exist on this environment, or it was deleted. Check the id you came from; nothing was changed.',
+    retry: 'yes',
+  },
+  'bad-request': {
+    title: 'The request was refused before it ran',
+    body: 'The backend rejected the parameters (for a void, that is the reason field: 3–500 characters, required). Nothing was changed; fix what the message names and send it again.',
+    retry: 'yes',
+  },
+  'stale-version': {
+    title: 'Someone else changed this pool first',
+    body: 'The pool has moved on since this screen read it. Nothing was changed by this attempt — reload the pool so the numbers, and the state version the retry is keyed by, are the current ones.',
+    retry: 'after-refresh',
+  },
+  unreachable: {
+    title: 'Could not reach the pooling service',
+    body: 'The request never got an answer, so the effect is unknown rather than absent. Reload the pool before trying any mutation again; the void is keyed by an idempotency header, but nothing here promises the backend deduped it.',
+    retry: 'after-refresh',
+  },
+  unknown: {
+    title: 'The request was refused',
+    body: 'The service answered with a failure this console has no specific wording for, so the raw answer is printed below rather than a guess. Nothing is assumed to have changed.',
+    retry: 'yes',
+  },
+};
+
+/**
+ * ── Access states (audit A-13) ─────────────────────────────────────────────────────────
+ *
+ * The old hook collapsed "no cached profile at all" and "a profile that lacks the slug"
+ * into one `denied`, so a logged-out operator was told to ask a super admin for a grant
+ * they already had. Five answers now, derived from a PURE function so the branch is a
+ * test rather than a screenshot:
+ *   flag-off   — the console is not deployed here (no fetch is made)
+ *   checking   — nothing has been read yet (never flash a refusal)
+ *   signed-out — no usable cached profile: the instruction is SIGN IN (`cache` says whether
+ *                the key was absent or unreadable, which are different sentences)
+ *   denied     — a real cached profile without `mobility.pooling.view`: ask for the grant
+ *   ok         — cached profile holds the read slug
+ *
+ * THIS IS NOT AUTHZ. `spotlight_admin_user` is a display cache written by
+ * src/features/auth/adminAuth.ts and removable by anyone with devtools; Go is the authority
+ * on every request. A generous cache cannot buy data — the read comes back 403, which the
+ * `poolFailureKind` mapping above turns into the same honest sentence. All this picks is
+ * which instruction the operator reads first.
+ */
+export type PoolAccessState = 'checking' | 'flag-off' | 'signed-out' | 'denied' | 'ok';
+
+/** Exported so a spec can fail when a state is added without copy. */
+export const POOL_ACCESS_STATES: PoolAccessState[] = ['checking', 'flag-off', 'signed-out', 'denied', 'ok'];
+
+export type PoolAccess = {
+  state: PoolAccessState;
+  canView: boolean;
+  canManage: boolean;
+  /** Why a refusal says what it says; only `ok`/`denied` imply a profile was readable. */
+  cache: 'unknown' | 'absent' | 'unreadable' | 'parsed';
+};
+
+export const POOL_PERMS = {
+  view: 'mobility.pooling.view',
+  manage: 'mobility.pooling.manage',
+};
+
+/** The localStorage key the auth module writes; named here so the reader has one source. */
+export const ADMIN_USER_CACHE_KEY = 'spotlight_admin_user';
+
+/** What the cache read produced, before any permission is consulted. */
+export type AdminUserCache = { cache: 'absent' | 'unreadable' | 'parsed'; user: RawAdminUser | null };
+
+/** Loose on purpose: the cache is untrusted input, so its shape is checked, not assumed. */
+export type RawAdminUser = { roles?: unknown; permissions?: unknown };
+
+/** Absent, corrupt, or a shape the auth module never writes all count as "no session". */
+export function readAdminUserCache(raw: string | null | undefined): AdminUserCache {
+  if (raw === null || raw === undefined || raw.trim() === '') return { cache: 'absent', user: null };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { cache: 'unreadable', user: null };
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { cache: 'unreadable', user: null };
+  const u = parsed as RawAdminUser;
+  if (!Array.isArray(u.roles) || !Array.isArray(u.permissions)) return { cache: 'unreadable', user: null };
+  return { cache: 'parsed', user: u };
+}
+
+/** `hasPermission` re-implemented over the loose shape, with the same three rules. */
+function holds(user: RawAdminUser | null, perm: string): boolean {
+  if (!user) return false;
+  if ((user.roles as string[]).includes('super-admin')) return true;
+  if ((user.permissions as string[]).includes('*')) return true;
+  return (user.permissions as string[]).includes(perm);
+}
+
+/** The whole access decision, as a pure function of (flag, cache text). */
+export function poolAccessFromCache(input: { flagOn: boolean; raw: string | null | undefined }): PoolAccess {
+  if (!input.flagOn) return { state: 'flag-off', canView: false, canManage: false, cache: 'unknown' };
+  const { cache, user } = readAdminUserCache(input.raw);
+  if (cache !== 'parsed') return { state: 'signed-out', canView: false, canManage: false, cache };
+  if (!holds(user, POOL_PERMS.view)) return { state: 'denied', canView: false, canManage: false, cache };
+  return { state: 'ok', canView: true, canManage: holds(user, POOL_PERMS.manage), cache };
+}
+
+/**
+ * ── Transport audit feed (audit A-8) ───────────────────────────────────────────────────
+ *
+ * `GET /api/finance/admin/transport/audit` is the console's only way to read back the row
+ * a void writes. Two facts shape the screen, both from the Go side (read-only here:
+ * backend/internal/transport/admin_handler.go `AuditFeed`, backend/internal/transport/admin.go
+ * `AuditFeed`):
+ *   • the rows are SNAKE_CASE (`admin_id`, `entity_type`, `entity_id`, `old_value`,
+ *     `new_value`, `reason`, `created_at`) — this is one of the few admin rails that never
+ *     went camelCase, so the type says so instead of pretending;
+ *   • the read takes NO parameters and is `ORDER BY created_at DESC LIMIT 200` over EVERY
+ *     transport entity. The console therefore selects the pool's own rows client-side and
+ *     must say that an absence here is not proof of an unaudited void.
+ */
+export type TransportAuditRow = {
+  id?: string;
+  admin_id?: string | null;
+  action?: string;
+  entity_type?: string;
+  entity_id?: string | null;
+  old_value?: unknown;
+  new_value?: unknown;
+  /** Free text the operator typed at the time; nullable, and the whole point of the card. */
+  reason?: string | null;
+  created_at?: string | null;
+};
+
+/** The `entity_type` a pool void is written under (`poolAudit(..., "trip_pool", poolID, ...)`). */
+export const POOL_AUDIT_ENTITY_TYPE = 'trip_pool';
+
+/** The action name the void posts; anything else in the feed is another operator's edit. */
+export const POOL_VOID_AUDIT_ACTION = 'pool.admin_void';
+
+/**
+ * A transport-audit read, kept apart from its rows because "no rows" and "no list" are
+ * different sentences to an operator. Go answers `{ audit: [...] }` and serialises an empty
+ * log as `audit: null`, so a present-but-null key IS the answer "nothing here yet", while an
+ * absent key means this build does not serve the shape this screen expects.
+ */
+export type TransportAuditFeed = {
+  rows: TransportAuditRow[];
+  /** The endpoint answered with a list-shaped `audit` key (array or null). */
+  returned: boolean;
+};
+
+/** Newest-first selection of one pool's rows. Exact id match — never a prefix or a contains. */
+export function poolAuditRows(rows: TransportAuditRow[] | null | undefined, poolId: string): TransportAuditRow[] {
+  if (!Array.isArray(rows)) return [];
+  const id = (poolId ?? '').trim();
+  if (!id) return [];
+  return rows.filter((r) => r && r.entity_type === POOL_AUDIT_ENTITY_TYPE && (r.entity_id ?? '').trim() === id);
+}
+
+/**
+ * Did the feed come back full? Go's read is a fixed `LIMIT 200` with no filter, so a window
+ * of exactly the cap means rows exist that this answer does not contain — which is the
+ * difference between "this pool was voided once" and "this pool was voided at least once".
+ */
+export function auditFeedCapped(rowCount: number | null | undefined): boolean {
+  return typeof rowCount === 'number' && Number.isFinite(rowCount) && rowCount >= AUDIT_FEED_WINDOW;
+}
+
+/** The hard window the transport audit endpoint returns. Not a console policy — the Go read's own LIMIT. */
+export const AUDIT_FEED_WINDOW = 200;
