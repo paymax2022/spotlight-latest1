@@ -572,14 +572,25 @@ func TestPoolSettlementAddsNoNewRoundingRule(t *testing.T) {
 			t.Errorf("pool_settlement.go contains %q — money arithmetic belongs in pooling/settlement, not here", forbidden)
 		}
 	}
-	for _, required := range []string{"pooling.Prorate", "pooling.SplitFare", "settlement.ComputeLegs", "s.settlement.Settle"} {
+	for _, required := range []string{"pooling.SplitFare", "settlement.ComputeLegs", "s.settlement.Settle"} {
 		if !strings.Contains(src, required) {
 			t.Errorf("pool_settlement.go no longer calls %s; the ledger numbers would no longer come from the one authoritative path", required)
 		}
 	}
+	// `pooling.Prorate` was in that list because the expiry sweep rounded the locked
+	// commission of a pool nobody joined. That figure is gone: an expired pool carries no
+	// commuter, so it earns nothing, and the sweep writes commission_locked_kobo = 0 like
+	// cancelPoolTx does for a voided one (see expireStalePools). The guard becomes the
+	// stronger form of the same rule — this file may hand commission_bps to pooling.Quote,
+	// but it may not do the bps arithmetic itself.
+	for _, forbidden := range []string{"pooling.Prorate", "BpsDenominator"} {
+		if strings.Contains(src, forbidden) {
+			t.Errorf("pool_settlement.go mentions %s — a commission rounded here is the second rule this guard exists to stop, and the settlement path takes its figure from the engine's Quote", forbidden)
+		}
+	}
 	// The stranded guard must stay a returned error, never a discarded write. That is
 	// the exact shape of the bug D-15 records (`_, _ =` on the mirror flip).
-	for _, discarded := range []string{"_, _ = markPoolTripSettled", "_, _ = settlePoolMirror", "_, _ = recordPoolReceipt", "_, _ = s.settlePool"} {
+	for _, discarded := range []string{"_, _ = markPoolTripSettled", "_, _ = settlePoolMirror", "_, _ = recordPoolReceipt", "_, _ = s.settlePool", "_, _ = s.unwindExpiredPoolReservation"} {
 		if strings.Contains(src, discarded) {
 			t.Errorf("pool_settlement.go discards the result of %s", discarded)
 		}

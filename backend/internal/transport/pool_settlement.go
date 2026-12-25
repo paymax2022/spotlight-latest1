@@ -468,9 +468,9 @@ func settlePoolMirror(ctx context.Context, ex poolExecutor, poolID string, q *po
 // expireStalePools cancels OPEN pools whose join window closed a full grace ago
 // (the margin is what stops the sweep from closing a pool under a join that is
 // mid-flight at the deadline) and declines the requests nobody answered.
-func expireStalePools(ctx context.Context, ex poolExecutor, grace time.Duration) (int, error) {
+func expireStalePools(ctx context.Context, ex poolExecutor, grace time.Duration) (int, []string, error) {
 	rows, err := ex.Query(ctx, `
-		SELECT q.id, q.fare_kobo, q.commission_bps
+		SELECT q.id, q.fare_kobo
 		FROM public.trip_pools q
 		WHERE q.state = 'OPEN'
 		  AND q.join_deadline_at IS NOT NULL
@@ -480,48 +480,50 @@ func expireStalePools(ctx context.Context, ex poolExecutor, grace time.Duration)
 		ORDER BY q.join_deadline_at
 		LIMIT 200`, formatInterval(grace))
 	if err != nil {
-		return 0, fmt.Errorf("transport: pooling: list stale pools: %w", err)
+		return 0, nil, fmt.Errorf("transport: pooling: list stale pools: %w", err)
 	}
 	type stale struct {
-		id        string
-		fare, bps int64
+		id   string
+		fare int64
 	}
 	var candidates []stale
 	for rows.Next() {
 		var s stale
-		if err := rows.Scan(&s.id, &s.fare, &s.bps); err != nil {
+		if err := rows.Scan(&s.id, &s.fare); err != nil {
 			rows.Close()
-			return 0, fmt.Errorf("transport: pooling: scan stale pools: %w", err)
+			return 0, nil, fmt.Errorf("transport: pooling: scan stale pools: %w", err)
 		}
 		candidates = append(candidates, s)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("transport: pooling: stale pools: %w", err)
+		return 0, nil, fmt.Errorf("transport: pooling: stale pools: %w", err)
 	}
 
 	expired := 0
+	var done []string
 	for _, s := range candidates {
-		// Nobody joined, so the pool's locked totals are the solo manifest: F, and
-		// the commission Prorate gives at the snapshot rate. Same rounding primitive
-		// the engine uses — no second rule for the same number.
-		commission, err := pooling.Prorate(s.fare, s.bps, pooling.BpsDenominator)
-		if err != nil {
-			return expired, fmt.Errorf("transport: pooling: commission of pool %s: %w", s.id, err)
-		}
+		// `fare` is the whole manifest nobody joined, so gross = F. The money columns say what cancelPoolTx says for the same fact: a pool that
+		// never carried a commuter earned nothing, so the locked commission is 0 and
+		// net = gross. Locking `commission` here read as revenue the capture rail will
+		// never post — the admin verdict then reports PARTIAL forever, with outstanding
+		// = the whole lock, on a ride nobody took, and poolOutstandingKobo counts money
+		// that no settlement will ever justify. trip_pools_net_ck wants
+		// net = gross - locked, which 0 satisfies.
 		tag, err := ex.Exec(ctx, `
 			UPDATE public.trip_pools
 			   SET state='CANCELLED', close_reason='EXPIRED', gross_kobo=$2,
-			           commission_locked_kobo=$3, net_kobo=$4,
+			           commission_locked_kobo=0, net_kobo=$2,
 			           state_version = state_version + 1, updated_at = NOW()
-			 WHERE id=$1 AND state='OPEN' AND join_deadline_at < NOW() - $5::interval`,
-			s.id, s.fare, commission, s.fare-commission, formatInterval(grace))
+			 WHERE id=$1 AND state='OPEN' AND join_deadline_at < NOW() - $3::interval`,
+			s.id, s.fare, formatInterval(grace))
 		if err != nil {
-			return expired, fmt.Errorf("transport: pooling: expire pool %s: %w", s.id, err)
+			return expired, nil, fmt.Errorf("transport: pooling: expire pool %s: %w", s.id, err)
 		}
 		if tag.RowsAffected() == 0 {
 			continue // closed by the driver, or by another instance, in the meantime
 		}
+		done = append(done, s.id)
 		// The requests nobody answered are now moot. Guarded on state='PENDING' so
 		// a decision that landed between the two statements is never overwritten.
 		if _, err := ex.Exec(ctx, `
@@ -529,19 +531,103 @@ func expireStalePools(ctx context.Context, ex poolExecutor, grace time.Duration)
 			   SET state='DECLINED', decision='declined', decided_by='system', decided_at = NOW(),
 			           state_version = state_version + 1
 			 WHERE pool_id=$1 AND state='PENDING'`, s.id); err != nil {
-			return expired, fmt.Errorf("transport: pooling: decline stale requests of pool %s: %w", s.id, err)
+			return expired, done, fmt.Errorf("transport: pooling: decline stale requests of pool %s: %w", s.id, err)
 		}
 		expired++
 	}
-	return expired, nil
+	return expired, done, nil
 }
 
-// ExpireStalePools is the Service seam the reconciler tick calls.
+// ExpireStalePools is the Service seam the reconciler tick calls: close the stale
+// pools, then unwind the money of the ones THIS pass closed.
 func (s *Service) ExpireStalePools(ctx context.Context, grace time.Duration) (int, error) {
 	if s == nil || s.db == nil {
 		return 0, nil
 	}
-	return expireStalePools(ctx, s.db, grace)
+	n, done, err := expireStalePools(ctx, s.db, grace)
+	for _, poolID := range done {
+		// One pool's ledger refusal must not strand the other 199 in the batch, and the
+		// count already committed is the truth either way. The failure is not swallowed:
+		// unwindExpiredPoolReservation marks the pool for Operations itself, and a failed
+		// unwind leaves reserved_kobo > 0 on a CANCELLED pool, which poolExceptionSQL
+		// reports as critical HOLD_WITHOUT_CAPTURE — visible, not silent.
+		if uErr := s.unwindExpiredPoolReservation(ctx, poolID); uErr != nil {
+			log.Printf("[transport] POOL_EXPIRE_UNWIND_FAILED pool=%s err=%v", poolID, uErr)
+		}
+	}
+	return n, err
+}
+
+// unwindExpiredPoolReservation returns the commission hold an expired pool parked,
+// and only then clears the row's record of it.
+//
+// Why the sweep needs this at all: accept-sharing moves the fare commission from the
+// driver's wallet into AccountCommissionHold and writes the amount to
+// reserved_kobo (pool_commission_hold.go). A pool that expires with nobody aboard
+// settles nothing, so neither captureCommission nor cancelPoolTx's release ever runs —
+// the reservation just sits in the hold account under a key nobody will reverse. That
+// is not hypothetical: staging carried three EXPIRED pools at 102 038 kobo each with
+// reserved_kobo unchanged, commission_locked set to the same figure, and zero release
+// legs on the ledger. cancelPoolTx has always reconciled on the void path; expiry was
+// the one exit that closed a pool and left the money behind.
+//
+// Money moves outside any transaction, exactly as the other releases do (the ledger
+// opens its own), which is why this runs after the sweep committed and why it re-reads
+// the row instead of trusting the caller's projection.
+func (s *Service) unwindExpiredPoolReservation(ctx context.Context, poolID string) error {
+	p, err := s.loadPoolByID(ctx, s.db, poolID)
+	if err != nil {
+		log.Printf("[transport] POOL_EXPIRE_UNWIND_READ_FAILED pool=%s err=%v", poolID, err)
+		return err
+	}
+	if p.State != "CANCELLED" {
+		return nil // someone else moved it (a void, a delete); not ours to unwind
+	}
+	if p.ReservedKobo <= 0 {
+		return nil // nothing was ever funded — the ordinary case for an expired pool
+	}
+	driverUser, err := s.poolDriverUser(ctx, p)
+	if err != nil {
+		log.Printf("[transport] POOL_EXPIRE_UNWIND_DRIVER_FAILED pool=%s err=%v", poolID, err)
+		return err
+	}
+	if p.cashFunded() {
+		if driverUser == "" {
+			// A cash hold with no driver account cannot be reversed by anyone: the wallet
+			// is the counterparty. Leave reserved_kobo as the truth (it is what the ledger
+			// still says) and put it in front of Operations.
+			s.markPoolCompensationFailed(ctx, p.ID, p.TripID, "commission_release", "",
+				p.ReservedKobo, p.StateVersion,
+				errors.New("transport: pooling: expired pool has no driver recorded"), nil)
+			return errors.New("transport: pooling: expired pool has no driver recorded")
+		}
+		// seq is the pool's own version, the same value cancelPoolTx passes for the same
+		// transition: one release key per (pool, version), so a retried tick — or a tick
+		// racing another pod — converges on one reversal instead of paying the driver
+		// back twice.
+		if err := s.releaseCommission(ctx, p.TripID, p.ID, driverUser, p.ReservedKobo, p.StateVersion); err != nil {
+			s.markPoolCompensationFailed(ctx, p.ID, p.TripID, "commission_release", driverUser,
+				p.ReservedKobo, p.StateVersion, err, nil)
+			return err
+		}
+	}
+	// The money is back (or, on the escrow rail, never left the pledge), so the row may
+	// say so. Guarded on the amount read above rather than writing 0 blindly: a writer
+	// that changed the reservation between the read and here loses this UPDATE instead
+	// of being overwritten. state_version deliberately does not move — this is the money
+	// half of the expiry transition the sweep already recorded, not a new state change.
+	tag, err := s.db.Exec(ctx, `
+		UPDATE public.trip_pools SET reserved_kobo = 0, updated_at = NOW()
+		 WHERE id=$1 AND state='CANCELLED' AND reserved_kobo=$2`, p.ID, p.ReservedKobo)
+	if err != nil {
+		s.markPoolCompensationFailed(ctx, p.ID, p.TripID, "commission_release", driverUser,
+			p.ReservedKobo, p.StateVersion, err, nil)
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		log.Printf("[transport] POOL_EXPIRE_UNWIND_LOST pool=%s (the reservation changed under the unwind)", poolID)
+	}
+	return nil
 }
 
 // ─── sweep 2: finished pools whose money never landed ───────────────────────
