@@ -226,12 +226,13 @@ export type PoolSettlementSummary = {
  * The exception kinds the console knows how to label. Forward-compatible on purpose:
  * an unrecognised `kind` from the server still renders (see exceptionLabel()).
  *
- * They are the four per-pool predicates the backend also counts as Needs-attention
+ * They are the five per-pool predicates the backend also counts as Needs-attention
  * rows — `overviewSpecs` in backend/internal/handlers/admin_overview.go registers
- * `pooling-approvals`, `pooling-confirm`, `pooling-settlement`, `pooling-void-hold` and
- * `pooling-invariant` (group "Travel"), all of them pointing their AttnHref at THIS
- * screen, and poolExceptionRowsSQL in backend/internal/transport/admin_pooling.go names
- * the same conditions per pool. `pooling-approvals` and `pooling-confirm` are the queues'
+ * `pooling-approvals`, `pooling-confirm`, `pooling-settlement`, `pooling-void-hold`,
+ * `pooling-dead-ride` and `pooling-invariant` (group "Travel"), all of them pointing
+ * their AttnHref at THIS screen, and poolExceptionRowsSQL in
+ * backend/internal/transport/admin_pooling.go names the same conditions per pool.
+ * `pooling-approvals` and `pooling-confirm` are the queues'
  * halves of one situation — a seat request that still needs an answer, and one that has
  * every answer but no confirmation — so a pool is in at most one of them.
  * This console RENDERS those rows; it never computes an exception count itself.
@@ -246,6 +247,9 @@ export const POOL_EXCEPTION_KINDS = [
   'POOL_OPEN_PAST_JOIN_DEADLINE',
   /** Locked totals disagree with gross = F + Σ bonuses / net = gross − commission (CHECKs). */
   'POOL_ARITHMETIC_MISMATCH',
+  /** The trip is cancelled or a no-show while the pool stayed CONFIRMED/IN_TRIP.
+   *  Settlement refuses it on purpose, so only a void gets the money back. */
+  'POOL_TRIP_NOT_RIDDEN',
 ] as const;
 
 export type PoolExceptionKind = (typeof POOL_EXCEPTION_KINDS)[number] | (string & {});
@@ -407,7 +411,7 @@ export const PARTICIPANT_STATES: ParticipantState[] = [
  * `-locked-totals`); grep said nothing outside it read the field, and none of those four
  * names is a registry key. A queue name the console invents and nobody consumes is how
  * a console drifts silently: the Operations tiles are built from GET /admin/overview at
- * runtime (src/types/adminOverview.ts), never from a client-side list, and all five
+ * runtime (src/types/adminOverview.ts), never from a client-side list, and all six
  * pooling rows link INTO this screen rather than out of it, so there was nothing honest
  * to wire the value to. The kind → queue correspondence is stated in the comment above
  * and pinned by src/types/poolingAdmin.drift.test.ts, which fails if a `pooling-*` key
@@ -433,6 +437,11 @@ export const POOL_EXCEPTION_ROWS: Record<string, { label: string; severity: 'cri
     label: 'Locked totals disagree',
     severity: 'critical',
     why: 'gross ≠ F + Σ bonuses, or net ≠ gross − commission_locked — the trip_pools CHECKs should make this impossible, so it means a write bypassed them.',
+  },
+  POOL_TRIP_NOT_RIDDEN: {
+    label: 'Ride called off',
+    severity: 'critical',
+    why: 'The trip is cancelled or a no-show while the pool stayed CONFIRMED or IN_TRIP, so commuters are holding pledges for a ride that will not happen. Settlement refuses to collect for it deliberately — no commission is captured and no escrow is released to that driver — which means nothing automated will ever move this money. Void the pool to return the holds.',
   },
 };
 
