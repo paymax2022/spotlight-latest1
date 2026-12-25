@@ -407,7 +407,7 @@ func poolTripIsDead(phase string) bool {
 }
 
 // markPoolTripSettled is the pooling-aware replacement for the crash-safety mirror
-// write at service.go:755. Two differences, both deliberate:
+// write at service.go:771. Two differences, both deliberate:
 //
 //   - it REFUSES while any participant row of the pool is unsettled, and
 //   - every error is returned. The line it replaces writes `_, _ =`, so a
@@ -736,7 +736,7 @@ func (s *Service) reconcileStrandedPoolSettlements(ctx context.Context, ex poolE
 	for _, id := range poolIDs {
 		if err := s.settlePool(ctx, ex, id); err != nil {
 			// One stranded pool must not abort the sweep — but say so, and let the
-			// Needs attention row carry it. service.go:755's `_, _ =` is the habit
+			// Needs attention row carry it. service.go:771's `_, _ =` is the habit
 			// this file exists to not copy.
 			log.Printf("[transport] pooling: reconcile pool=%s failed: %v", id, err)
 			continue

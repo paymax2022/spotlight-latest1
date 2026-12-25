@@ -63,7 +63,7 @@ func wireRidePooling(cfg config.Config, rbac services.RBACService, mob, mobPubli
 	// the sweeps are the rollback's exit. With the flag off every pooling route is down, so
 	// an OPEN pool with a commuter's money behind it can only be closed by the expiry sweep,
 	// and a stranded settlement only by the other one. Gating this dial on the flag meant a
-	// rollback left those pools and those holds in place forever — admin_pooling.go:845-857
+	// rollback left those pools and those holds in place forever — admin_pooling.go:875-881
 	// already documents the sweep as "the other exit … what the rollback runbook relies on",
 	// and the mount was silently taking it away. Neither sweep consults poolFeatureEnabled;
 	// both only touch rows a pool already has.
