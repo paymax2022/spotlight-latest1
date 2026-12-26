@@ -1,3 +1,9 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleHelp from 'lucide-react-native/icons/circle-question-mark';
+import Clock from 'lucide-react-native/icons/clock';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useRef, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import ContactPickerModal from '@/features/visitor/components/ContactPickerModal';
@@ -8,7 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, CircleHelp, CheckCircle2, ShieldCheck, X, Clock } from 'lucide-react-native';
 
 const DATA_BANNER_URL = 'https://res.cloudinary.com/paymax/image/upload/v1792924527/Purple_fintech_data_bundle_banner_pyoorm.png';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -253,7 +258,7 @@ export default function DataScreen() {
                     accessibilityState={{ selected: active }}
                     style={[styles.providerCard, active && styles.providerCardActive]}
                   >
-                    <ProviderLogo code={net.code} name={net.name} size={44} logoUri={resolveProviderImage(providerLogos, net.code, net.name)} />
+                    <ProviderLogo code={net.code} name={net.name} fill logoUri={resolveProviderImage(providerLogos, net.code, net.name)} />
                     {active && (
                       <View style={styles.providerCheck}>
                         <CheckCircle2 size={15} color={Colors.onPrimary} strokeWidth={2.6} />
@@ -382,12 +387,18 @@ export default function DataScreen() {
             >
               {selectedNetwork && (
                 <View style={styles.confirmProvider}>
-                  <ProviderLogo
-                    code={selectedNetwork.code}
-                    name={selectedNetwork.name}
-                    size={46}
-                    logoUri={resolveProviderImage(providerLogos, selectedNetwork.code, selectedNetwork.name)}
-                  />
+                  {/* Full-tile logo, matching the network grid: the mark fills
+                      the chip's plate (ProviderLogo fill mode) instead of a
+                      fixed square floating inside it. The wrapper gives the row
+                      a definite square for fill mode to measure against. */}
+                  <View style={styles.confirmLogoBox}>
+                    <ProviderLogo
+                      fill
+                      code={selectedNetwork.code}
+                      name={selectedNetwork.name}
+                      logoUri={resolveProviderImage(providerLogos, selectedNetwork.code, selectedNetwork.name)}
+                    />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.confirmProviderName} numberOfLines={1}>{selectedNetwork.name} Data</Text>
                     {pendingPhone ? (
@@ -465,7 +476,7 @@ const styles = StyleSheet.create({
   card:        { backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.xl, padding: Spacing.cardPadding, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, marginBottom: Spacing.lg },
   sectionTitle:{ ...Typography.titleMd, color: Colors.onSurface },
   providerGrid:{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md, marginBottom: Spacing.lg },
-  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
+  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, padding: Spacing.xs, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
   providerCardActive:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
   providerCheck:{ position: 'absolute', top: 5, right: 5, backgroundColor: Colors.primary, borderRadius: Radius.full, padding: 1.5 },
   planSelected:{ minHeight: 60, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.primary, backgroundColor: Colors.primaryFixed, padding: Spacing.md, marginTop: Spacing.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -492,6 +503,7 @@ const styles = StyleSheet.create({
   modalScroll: { maxHeight: '68%' },
   modalScrollContent: { paddingBottom: Spacing.sm },
   confirmProvider:{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
+  confirmLogoBox:{ width: 52, height: 52 },
   confirmProviderName:{ ...Typography.titleMd, color: Colors.onSurface },
   confirmProviderSub:{ ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: 2 },
   confirmProviderAmount:{ ...Typography.titleMd, color: Colors.primary, fontWeight: '700' },
