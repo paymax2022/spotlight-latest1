@@ -67,11 +67,11 @@ paths:
                 properties:
                   success: { type: boolean }
                   data: { $ref: '#/components/schemas/VetPayoutDecisionResult' }
-        '400': { description: Missing Idempotency-Key, bad id, or decision not approve|reject }
+        '400': { description: "Missing Idempotency-Key, bad id, or decision not approve|reject" }
         '401': { description: Not authenticated }
         '403': { description: Missing health.vet.payouts }
         '404': { description: The provider has no released accrual }
-        '409': { description: This accrual snapshot is already decided, or the key was used for a different decision }
+        '409': { description: "This accrual snapshot is already decided, or the key was used for a different decision" }
 components:
   securitySchemes:
     bearerAuth:

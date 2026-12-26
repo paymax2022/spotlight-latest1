@@ -87,7 +87,7 @@ paths:
                       status: { type: string, enum: [approved, rejected, suspended] }
                       audit_id: { type: string }
                       message: { type: string }
-        '400': { description: Malformed id/body, unsupported action, or approve without NAFDAC ref / on a controlled product }
+        '400': { description: "Malformed id/body, unsupported action, or approve without NAFDAC ref / on a controlled product" }
         '401': { description: Unauthenticated }
         '403': { description: Missing permission }
         '404': { description: Product not found }
