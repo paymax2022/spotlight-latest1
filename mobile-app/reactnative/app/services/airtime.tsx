@@ -1,14 +1,17 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleHelp from 'lucide-react-native/icons/circle-question-mark';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useRef, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, Platform, Modal,
-  ActivityIndicator, TextInput,
+  ActivityIndicator, TextInput, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, CircleHelp, CheckCircle2, ShieldCheck, X } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
@@ -35,6 +38,13 @@ import ContactPickerModal from '@/features/visitor/components/ContactPickerModal
 import { toE164, toNsn } from '@/lib/phone/phone';
 
 const AMOUNTS = [100, 200, 500, 1000, 2000, 5000];
+
+// The screen's one hero. Same shape as the bills hub (app/services/bills.tsx): a
+// versioned Cloudinary URL, so the CDN's immutable cache applies and a redesign
+// ships as a NEW public ID rather than an overwrite that leaves every device on
+// stale artwork. The asset is 1774×887, so the frame below is 2:1 and nothing in
+// the composition gets cropped.
+const HERO_BANNER_URL = 'https://res.cloudinary.com/paymax/image/upload/v1792924522/Premium_Purple_Airtime_Purchase_Banner_vcm6wh.png';
 
 const schema = z.object({
   phoneNumber: z
@@ -218,21 +228,17 @@ export default function AirtimeScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        {/* Hero */}
-        <LinearGradient
-          colors={[Colors.primary, Colors.primaryContainer]}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-          style={[styles.hero, shadow2]}
-        >
-          <View style={styles.heroIcon}>
-            <Text style={{ fontSize: 26 }}>📱</Text>
-          </View>
-          <View style={{ flex: 1, gap: Spacing.xs }}>
-            <Text style={styles.heroEyebrow}>SECURE SERVICE</Text>
-            <Text style={styles.heroTitle}>Buy Airtime</Text>
-            <Text style={styles.heroSub}>Top up any Nigerian mobile line instantly.</Text>
-          </View>
-        </LinearGradient>
+        {/* Hero. The artwork carries the message, so nothing is overlaid on it and
+            the frame is the image's own 2:1 rather than a min-height that would
+            crop the composition at some screen widths. */}
+        <View style={[styles.heroBanner, shadow2]}>
+          <Image
+            source={{ uri: HERO_BANNER_URL }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            accessibilityLabel="Buy airtime for any Nigerian network, delivered instantly."
+          />
+        </View>
 
         {/* Network + details card */}
         <View style={[styles.card, shadow1]}>
@@ -260,7 +266,13 @@ export default function AirtimeScreen() {
                     accessibilityState={{ selected: active }}
                     style={[styles.providerCard, active && styles.providerCardActive]}
                   >
-                    <ProviderLogo code={net.code} name={net.name} size={44} logoUri={resolveProviderImage(providerLogos, net.code, net.name)} />
+                    {/* fill, not size={44}: the mark now scales to the tile instead
+                        of to a fixed square inside it. Every brand art is a
+                        different shape — 9mobile is tall and narrow (~0.6:1), Airtel
+                        is wide (~3:1) — and contain-fit inside a hardcoded 44px plate
+                        left most of the tile empty. The tile keeps a 4px gutter so
+                        the selected state's tint and ring still read around it. */}
+                    <ProviderLogo code={net.code} name={net.name} fill logoUri={resolveProviderImage(providerLogos, net.code, net.name)} />
                     {active && (
                       <View style={styles.providerCheck}>
                         <CheckCircle2 size={15} color={Colors.onPrimary} strokeWidth={2.6} />
@@ -383,12 +395,18 @@ export default function AirtimeScreen() {
             >
               {selectedNetwork && (
                 <View style={styles.confirmProvider}>
-                  <ProviderLogo
-                    code={selectedNetwork.code}
-                    name={selectedNetwork.name}
-                    size={46}
-                    logoUri={resolveProviderImage(providerLogos, selectedNetwork.code, selectedNetwork.name)}
-                  />
+                  {/* Full-tile logo, matching the network grid: the mark fills
+                      the chip's plate (ProviderLogo fill mode) instead of a
+                      fixed square floating inside it. The wrapper gives the row
+                      a definite square for fill mode to measure against. */}
+                  <View style={styles.confirmLogoBox}>
+                    <ProviderLogo
+                      fill
+                      code={selectedNetwork.code}
+                      name={selectedNetwork.name}
+                      logoUri={resolveProviderImage(providerLogos, selectedNetwork.code, selectedNetwork.name)}
+                    />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.confirmProviderName} numberOfLines={1}>{selectedNetwork.name}</Text>
                     {pendingPayload?.phoneNumber ? (
@@ -488,15 +506,22 @@ const styles = StyleSheet.create({
   iconBtn:    { width: 40, height: 40, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceContainerLow },
   topTitle:   { ...Typography.titleLg, color: Colors.primary },
   content:    { paddingHorizontal: Spacing.containerMargin, paddingTop: Spacing.lg, paddingBottom: Platform.OS === 'ios' ? 120 : 96 },
-  hero:       { minHeight: 120, borderRadius: Radius.xl, padding: Spacing.cardPadding, flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.lg, overflow: 'hidden' },
-  heroIcon:   { width: 56, height: 56, borderRadius: Radius.lg, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
-  heroEyebrow:{ ...Typography.labelSm, color: 'rgba(255,255,255,0.75)' },
-  heroTitle:  { ...Typography.headlineMd, color: Colors.onPrimary },
-  heroSub:    { ...Typography.bodySm, color: 'rgba(255,255,255,0.75)' },
+  heroBanner: {
+    // 2:1 because that is the artwork's own ratio (1774×887). A min-height instead
+    // of an aspect ratio crops the composition on the screens where the row is
+    // taller than the design, and the tint underneath is what shows while the
+    // bytes are still in flight.
+    alignSelf:    'stretch',
+    aspectRatio:  2,
+    borderRadius: Radius.xl,
+    overflow:     'hidden',
+    backgroundColor: Colors.surfaceContainerLow,
+    marginBottom: Spacing.lg,
+  },
   card:       { backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.xl, padding: Spacing.cardPadding, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, marginBottom: Spacing.lg },
   sectionTitle:{ ...Typography.titleMd, color: Colors.onSurface },
   providerGrid:{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md, marginBottom: Spacing.lg },
-  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
+  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, padding: Spacing.xs, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
   providerCardActive:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
   providerCheck:{ position: 'absolute', top: 5, right: 5, backgroundColor: Colors.primary, borderRadius: Radius.full, padding: 1.5 },
   amountGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginVertical: Spacing.md },
@@ -526,6 +551,7 @@ const styles = StyleSheet.create({
   modalScroll:{ maxHeight: '68%' },
   modalScrollContent:{ paddingBottom: Spacing.sm },
   confirmProvider:{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
+  confirmLogoBox:{ width: 52, height: 52 },
   confirmProviderName:{ ...Typography.titleMd, color: Colors.onSurface },
   confirmProviderSub:{ ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: 2 },
   confirmProviderAmount:{ ...Typography.titleMd, color: Colors.primary, fontWeight: '700' },

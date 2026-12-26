@@ -1,3 +1,9 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CheckCircle from 'lucide-react-native/icons/circle-check-big';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleHelp from 'lucide-react-native/icons/circle-question-mark';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useRef, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import {
@@ -6,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, CircleHelp, CheckCircle2, ShieldCheck, X, CheckCircle } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
@@ -251,10 +256,10 @@ export default function ElectricityScreen() {
           {discosLoading ? (
             <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.md }} />
           ) : (
-            // Logo only, same treatment as Buy Airtime (fixed 44px mark centred in a
-            // square tile rather than a logo stretched over the whole tile). The
-            // DISCO name still reaches a screen reader through accessibilityLabel
-            // and the chosen one through the meter-number summary.
+            // Full-tile logo: the DISCO mark fills the whole square tile (ProviderLogo
+            // fill mode, aspect preserved, thin plate inset) instead of a small mark
+            // centred in it. The DISCO name still reaches a screen reader through
+            // accessibilityLabel and the chosen one through the meter-number summary.
             <View style={styles.providerGrid}>
               {discos.filter((d) => d.isActive).map((disco) => {
                 const active = selectedDisco?.id === disco.id;
@@ -267,7 +272,7 @@ export default function ElectricityScreen() {
                     accessibilityState={{ selected: active }}
                     style={[styles.providerCard, active && styles.providerCardActive]}
                   >
-                    <ProviderLogo code={disco.code} name={disco.name} size={44} logoUri={resolveProviderImage(providerLogos, disco.code, disco.name)} />
+                    <ProviderLogo code={disco.code} name={disco.name} fill logoUri={resolveProviderImage(providerLogos, disco.code, disco.name)} />
                     {active && (
                       <View style={styles.providerCheck}>
                         <CheckCircle2 size={15} color={Colors.onPrimary} strokeWidth={2.6} />
@@ -416,12 +421,18 @@ export default function ElectricityScreen() {
             >
               {selectedDisco && (
                 <View style={styles.confirmProvider}>
-                  <ProviderLogo
-                    code={selectedDisco.code}
-                    name={selectedDisco.name}
-                    size={46}
-                    logoUri={resolveProviderImage(providerLogos, selectedDisco.code, selectedDisco.name)}
-                  />
+                  {/* Full-tile logo, matching the DISCO grid: the mark fills the
+                      chip's plate (ProviderLogo fill mode) instead of a fixed
+                      square floating inside it. The wrapper gives the row a
+                      definite square for fill mode to measure against. */}
+                  <View style={styles.confirmLogoBox}>
+                    <ProviderLogo
+                      fill
+                      code={selectedDisco.code}
+                      name={selectedDisco.name}
+                      logoUri={resolveProviderImage(providerLogos, selectedDisco.code, selectedDisco.name)}
+                    />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.confirmProviderName} numberOfLines={1}>{selectedDisco.name} Electricity</Text>
                     {pendingForm?.meterNumber ? (
@@ -505,7 +516,7 @@ const styles = StyleSheet.create({
   card:        { backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.xl, padding: Spacing.cardPadding, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, marginBottom: Spacing.lg },
   sectionTitle:{ ...Typography.titleMd, color: Colors.onSurface },
   providerGrid:{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md, marginBottom: Spacing.lg },
-  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
+  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, padding: Spacing.xs, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
   providerCardActive:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
   providerCheck:{ position: 'absolute', top: 5, right: 5, backgroundColor: Colors.primary, borderRadius: Radius.full, padding: 1.5 },
   typeRow:     { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md },
@@ -541,6 +552,7 @@ const styles = StyleSheet.create({
   modalScroll: { maxHeight: '68%' },
   modalScrollContent: { paddingBottom: Spacing.sm },
   confirmProvider:{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
+  confirmLogoBox:{ width: 52, height: 52 },
   confirmProviderName:{ ...Typography.titleMd, color: Colors.onSurface },
   confirmProviderSub:{ ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: 2 },
   confirmProviderAmount:{ ...Typography.titleMd, color: Colors.primary, fontWeight: '700' },

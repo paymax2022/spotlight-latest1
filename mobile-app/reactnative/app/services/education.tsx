@@ -1,10 +1,14 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleHelp from 'lucide-react-native/icons/circle-question-mark';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useRef, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, CheckCircle2, CircleHelp, ShieldCheck, X } from 'lucide-react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -221,10 +225,10 @@ export default function EducationScreen() {
               <Text style={styles.apiError}>Could not load education providers. Tap to retry.</Text>
             </Pressable>
           ) : (
-            // Logo only, same treatment as Buy Airtime: the exam bodies are
-            // recognised by their marks and the caption beneath repeated the logo.
-            // The name still reaches a screen reader through accessibilityLabel and
-            // the chosen one through the summary below.
+            // Full-tile logo: the exam-body mark fills the whole square tile
+            // (ProviderLogo fill mode, aspect preserved, thin plate inset) instead
+            // of a small centred mark. The name still reaches a screen reader
+            // through accessibilityLabel and the chosen one through the summary.
             <View style={styles.providerGrid}>
               {providers.filter((provider) => provider.isActive).map((provider) => {
                 const active = selectedProvider?.id === provider.id;
@@ -240,7 +244,7 @@ export default function EducationScreen() {
                     accessibilityState={{ selected: active }}
                     style={[styles.providerCard, active && styles.providerCardActive]}
                   >
-                    <ProviderLogo code={provider.code} name={provider.name} size={44} logoUri={resolveProviderImage(providerLogos, provider.code, provider.name)} />
+                    <ProviderLogo code={provider.code} name={provider.name} fill logoUri={resolveProviderImage(providerLogos, provider.code, provider.name)} />
                     {active && (
                       <View style={styles.providerCheck}>
                         <CheckCircle2 size={15} color={Colors.onPrimary} strokeWidth={2.6} />
@@ -503,6 +507,10 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: '21%',
     aspectRatio: 1,
+    // Same 4px gutter as every other service grid: ProviderLogo's fill plate is
+    // 100%×100%, so without this the white plate meets the tile's own border and
+    // the selected-state ring has nothing to read against.
+    padding: Spacing.xs,
     borderRadius: Radius.lg,
     borderWidth: 1.5,
     borderColor: Colors.surfaceContainerHigh,

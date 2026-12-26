@@ -1,3 +1,9 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CheckCircle from 'lucide-react-native/icons/circle-check-big';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleHelp from 'lucide-react-native/icons/circle-question-mark';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useRef, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import {
@@ -8,7 +14,6 @@ const CABLE_BANNER_URL = 'https://res.cloudinary.com/paymax/image/upload/v179292
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, CircleHelp, CheckCircle2, ShieldCheck, X, CheckCircle } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
@@ -227,10 +232,10 @@ export default function CableTvScreen() {
           {providersLoading ? (
             <ActivityIndicator size="small" color={Colors.primary} style={{ marginVertical: Spacing.md }} />
           ) : (
-            // Logo only, same treatment as Buy Airtime: the decoders are recognised
-            // by their marks and the caption beneath repeated the logo. The name
-            // still reaches a screen reader through accessibilityLabel and the
-            // chosen one through Payment Summary.
+            // Full-tile logo: the decoder mark fills the whole square tile
+            // (ProviderLogo fill mode, aspect preserved, thin plate inset) instead
+            // of a small centred mark. The name still reaches a screen reader
+            // through accessibilityLabel and the chosen one through Payment Summary.
             <View style={styles.providerGrid}>
               {providers.filter((p) => p.isActive).map((prov) => {
                 const active = selectedProvider?.id === prov.id;
@@ -243,7 +248,7 @@ export default function CableTvScreen() {
                     accessibilityState={{ selected: active }}
                     style={[styles.providerCard, active && styles.providerCardActive]}
                   >
-                    <ProviderLogo code={prov.code} name={prov.name} size={44} logoUri={resolveProviderImage(providerLogos, prov.code, prov.name)} />
+                    <ProviderLogo code={prov.code} name={prov.name} fill logoUri={resolveProviderImage(providerLogos, prov.code, prov.name)} />
                     {active && (
                       <View style={styles.providerCheck}>
                         <CheckCircle2 size={15} color={Colors.onPrimary} strokeWidth={2.6} />
@@ -463,7 +468,7 @@ const styles = StyleSheet.create({
   card:        { backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.xl, padding: Spacing.cardPadding, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, marginBottom: Spacing.lg },
   sectionTitle:{ ...Typography.titleMd, color: Colors.onSurface },
   providerGrid:{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md, marginBottom: Spacing.lg },
-  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
+  providerCard:{ flexGrow: 1, flexBasis: '21%', aspectRatio: 1, padding: Spacing.xs, borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' },
   providerCardActive:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
   providerCheck:{ position: 'absolute', top: 5, right: 5, backgroundColor: Colors.primary, borderRadius: Radius.full, padding: 1.5 },
   validatedBanner:{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, backgroundColor: Colors.iconBgTeal, borderRadius: Radius.md, padding: Spacing.md, marginTop: Spacing.sm },
