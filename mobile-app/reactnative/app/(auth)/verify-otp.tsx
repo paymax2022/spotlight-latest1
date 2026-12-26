@@ -12,7 +12,7 @@ import { setSecureItem } from '@/lib/secureStorage';
 import { useAuthStore } from '@/store/authStore';
 import { getErrorMessage } from '@/utils/errorMapper';
 import { showToast } from '@/store/toastStore';
-import { otpLength, distributeOtpInput, nextOtpFocus } from '@/features/auth/otp';
+import { otpLength, distributeOtpInput, nextOtpFocus, isOtpComplete, shouldAutoVerify } from '@/features/auth/otp';
 
 // Was hardcoded 6 while PRODUCTION issues 8-digit codes, so a production user
 // could not enter the code they were sent. Must match the project's
@@ -31,11 +31,21 @@ export default function VerifyOtpScreen() {
   const [resendMsg, setResendMsg] = useState('');
   const inputs = useRef<(TextInput | null)[]>([]);
 
+  // One predicate for two promises: the button is inactive until every box holds a
+  // digit, and the screen verifies on its own at exactly that moment. Written
+  // separately they drift — a code could be complete but stuck, or sendable but
+  // short enough to fail after a round trip.
+  const complete = isOtpComplete(otp, OTP_LENGTH);
+
   const handleChange = (text: string, index: number) => {
     // and verification failed with nothing on screen to explain why.
     const next = distributeOtpInput(otp, index, text);
     setOtp(next);
     if (text) inputs.current[nextOtpFocus(next, index)]?.focus();
+    // The last digit IS the submit. The code is single-use and already on screen,
+    // so a tap between the final digit and the check buys nothing. `next` is passed
+    // explicitly because `otp` is still the pre-edit state inside this closure.
+    if (shouldAutoVerify(otp, next, OTP_LENGTH, loading)) void handleVerify(next.join(''));
   };
 
   const handleKeyPress = (key: string, index: number) => {
@@ -44,8 +54,8 @@ export default function VerifyOtpScreen() {
     }
   };
 
-  const handleVerify = async () => {
-    const code = otp.join('');
+  const handleVerify = async (codeArg?: string) => {
+    const code = codeArg ?? otp.join('');
     if (code.length < OTP_LENGTH) { setApiError(`Enter all ${OTP_LENGTH} digits.`); return; }
     setApiError(''); setLoading(true);
     try {
@@ -130,7 +140,17 @@ export default function VerifyOtpScreen() {
       {apiError  ? <Text style={styles.error}>{apiError}</Text>   : null}
       {resendMsg ? <Text style={styles.success}>{resendMsg}</Text> : null}
 
-      <PrimaryButton label="Verify Code" onPress={handleVerify} loading={loading} style={{ marginTop: Spacing.md }} />
+      {/* Inactive until the code is whole. It still reads as the next step (same
+          control, same label, just dimmed) so the screen never looks like it is
+          waiting on something else, and it stays pressable once a code has been
+          sent and failed — that is the retry path. */}
+      <PrimaryButton
+        label="Verify Code"
+        onPress={() => handleVerify()}
+        loading={loading}
+        disabled={!complete}
+        style={{ marginTop: Spacing.md }}
+      />
 
       <Pressable onPress={handleResend} disabled={resending} style={styles.resend}>
         <Text style={styles.resendText}>{resending ? 'Sending…' : "Didn't receive it? Resend code"}</Text>
