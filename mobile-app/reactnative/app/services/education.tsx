@@ -358,14 +358,23 @@ export default function EducationScreen() {
             >
               {selectedProvider && (
                 <View style={styles.confirmProvider}>
-                  <ProviderLogo
-                    code={selectedProvider.code}
-                    name={selectedProvider.name}
-                    size={46}
-                    logoUri={resolveProviderImage(providerLogos, selectedProvider.code, selectedProvider.name)}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.confirmProviderName} numberOfLines={1}>{selectedProduct?.name ?? `${selectedProvider.name} PIN`}</Text>
+                  {/* Full-tile logo, matching the provider grid: the mark fills
+                      the chip's plate (ProviderLogo fill mode) instead of a
+                      fixed square floating inside it. The wrapper gives the row
+                      a definite square for fill mode to measure against. */}
+                  <View style={styles.confirmLogoBox}>
+                    <ProviderLogo
+                      fill
+                      code={selectedProvider.code}
+                      name={selectedProvider.name}
+                      logoUri={resolveProviderImage(providerLogos, selectedProvider.code, selectedProvider.name)}
+                    />
+                  </View>
+                  <View style={styles.confirmTextCol}>
+                    {/* Two lines: the row's text column tops out around 150px, while an
+                        18px/600 product name runs to 222px, so a single line can never
+                        show the label in full no matter how the column is widened. */}
+                    <Text style={styles.confirmProviderName} numberOfLines={2}>{selectedProduct?.name ?? `${selectedProvider.name} PIN`}</Text>
                     {pendingForm?.customerReference ? (
                       <Text style={styles.confirmProviderSub}>{pendingForm.customerReference}</Text>
                     ) : null}
@@ -597,10 +606,18 @@ const styles = StyleSheet.create({
   modalTitle: { ...Typography.titleLg, color: Colors.onSurface },
   modalScroll: { maxHeight: 460 },
   modalScrollContent: { paddingBottom: Spacing.md },
-  confirmProvider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
+  // gap sm, not md: the education product label is the longest of the three bill
+  // chips ("WAEC Result Checker PIN" needs 222px on one line), and the row only has
+  // ~318px of content box. Every pixel taken from the gap goes to the text column.
+  confirmProvider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md, backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
+  confirmLogoBox: { width: 52, height: 52 },
+  // minWidth 0 lets the column actually shrink to its share instead of refusing to
+  // go below the label's natural single-line width, which is what pushed the price out.
+  confirmTextCol: { flex: 1, minWidth: 0 },
   confirmProviderName: { ...Typography.titleMd, color: Colors.onSurface },
   confirmProviderSub: { ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: 2 },
-  confirmProviderAmount: { ...Typography.titleMd, color: Colors.primary, fontWeight: '700' },
+  // The amount never yields width to the label; it wraps nothing and must stay readable.
+  confirmProviderAmount: { ...Typography.titleMd, color: Colors.primary, fontWeight: '700', flexShrink: 0 },
   paystackPanel: {
     marginTop: Spacing.md,
     backgroundColor: Colors.surfaceContainerLow,
