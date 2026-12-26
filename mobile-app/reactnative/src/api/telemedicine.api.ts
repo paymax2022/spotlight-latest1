@@ -16,6 +16,11 @@ import {
   mapLiveReview,
   mapLiveSpecialty,
 } from '@/features/telemedicine/mapping';
+import {
+  doctorPage,
+  doctorPageSize,
+  doctorQueryParams,
+} from '@/features/telemedicine/paging';
 import type {
   Specialty,
   Doctor,
@@ -197,20 +202,43 @@ export interface DoctorFilters {
   availableNow?:  boolean;
   /** Only editorially featured doctors. An empty result is a valid answer. */
   featured?:      boolean;
+  /** Highest-rated first, ordered by the SERVER so consecutive pages stay in the
+   *  displayed order instead of each page being its own alphabetical slice. */
+  topRated?:      boolean;
+  /** Rows to fetch. Clamped to `MAX_DOCTOR_PAGE` — see paging.ts for why. */
+  limit?:         number;
+  /** Zero-based row offset: the only paging cursor this endpoint understands. */
+  offset?:        number;
 }
 
 /**
- * List doctors.
+ * One page of the catalogue. There is deliberately no `total`: the handler answers
+ * `{"data": [...]}` and nothing else, so `hasMore` means "this page came back full,
+ * more rows may follow" and a short page is the last page.
+ */
+export interface DoctorPage {
+  items: Doctor[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+/**
+ * List one page of doctors.
  *
  * Params are sent in the SERVER's snake_case. There is no case-transforming
  * interceptor on this axios client (see src/api/client.ts) and the Next.js proxy
  * forwards `url.search` verbatim, so a camelCase param never reaches a Go
- * `c.Query("...")` lookup. A bare `{ specialtyId }` is therefore silently
- * dropped by the backend and every call returns the UNFILTERED list — a filter
- * that looks applied and is not.
+ * `c.Query("...")` lookup. A bare `{ specialtyId }` is therefore silently dropped
+ * by the backend and every call returns the UNFILTERED list — a filter that looks
+ * applied and is not. The same rule applies to `limit`/`offset`, which is why both
+ * are always sent: omitting them is what made the browse screens show the server's
+ * default first 20 rows as the whole catalogue.
  */
-export async function getDoctors(filters?: DoctorFilters | string): Promise<Doctor[]> {
+export async function getDoctorsPage(filters?: DoctorFilters | string): Promise<DoctorPage> {
   const f: DoctorFilters = typeof filters === 'string' ? { specialtyId: filters } : (filters ?? {});
+  const limit  = doctorPageSize(f.limit);
+  const offset = Math.max(f.offset ?? 0, 0);
 
   if (TELEMEDICINE_USE_MOCK) {
     let list = DEMO_DOCTORS;
@@ -224,21 +252,24 @@ export async function getDoctors(filters?: DoctorFilters | string): Promise<Doct
       list = list.filter((d) => d.name.toLowerCase().includes(q)
         || d.specialties.join(' ').toLowerCase().includes(q));
     }
-    return wait(list);
+    if (f.topRated) list = [...list].sort((a, b) => b.rating - a.rating);
+    // Sliced with the SAME page shape as the live path, so a mock browse pages
+    // exactly like a live one instead of hiding a paging bug until the flag flips.
+    return wait(doctorPage(list.slice(offset, offset + limit), limit, offset));
   }
 
-  const params: Record<string, string> = {};
-  if (f.specialtyId)      params.specialty_id   = f.specialtyId;
-  if (f.search?.trim())   params.search         = f.search.trim();
-  if (f.minRating)        params.min_rating     = String(f.minRating);
-  if (f.minExperience)    params.min_experience = String(f.minExperience);
-  if (f.availableNow)     params.available_now  = 'true';
-  if (f.featured)         params.featured       = 'true';
-
   const raw = unwrap<unknown[]>(await api.get(`${BASE}/doctors`, {
-    params: Object.keys(params).length ? params : undefined,
+    params: doctorQueryParams({ ...f, limit, offset }),
   }));
-  return (raw ?? []).map(mapLiveDoctor);
+  return doctorPage((raw ?? []).map(mapLiveDoctor), limit, offset);
+}
+
+/**
+ * The first page of doctors. Screens that render a list the user can scroll on
+ * should page instead — see `useDoctors`, which accumulates these.
+ */
+export async function getDoctors(filters?: DoctorFilters | string): Promise<Doctor[]> {
+  return (await getDoctorsPage(filters)).items;
 }
 
 export async function getDoctor(id: string): Promise<Doctor | undefined> {

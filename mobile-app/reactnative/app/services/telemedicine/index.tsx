@@ -11,8 +11,9 @@ import { Spacing } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { shadow1, shadow2 } from '@/constants/tokens';
 import {
-  getSpecialties, getDoctors, PLACEHOLDER_SPECIALTIES, PLACEHOLDER_DOCTORS,
+  getSpecialties, PLACEHOLDER_SPECIALTIES,
 } from '@/api/telemedicine.api';
+import { useDoctors } from '@/features/telemedicine/useDoctors';
 import { TeleHeader, SpecialtyChip, DoctorCard } from '@/features/telemedicine/components';
 import { ProviderOnboardingCard } from '@/features/health/components';
 
@@ -23,13 +24,17 @@ export default function TelemedicineHome() {
     placeholderData: PLACEHOLDER_SPECIALTIES,
   });
 
-  const { data: doctors = [] } = useQuery({
-    queryKey: ['tele-doctors', 'featured'],
-    queryFn:  () => getDoctors(),
-    placeholderData: PLACEHOLDER_DOCTORS,
-  });
-
-  const online = doctors.filter((d) => d.isOnline);
+  // "Available now" is filtered by the SERVER (`available_now=true`), not in the
+  // list below: service.go maps that param to `d.is_online = TRUE`, which is the
+  // same predicate this screen used to apply to whichever 20 rows came back. Moving
+  // it lets the section page through every online doctor instead of showing the
+  // first page's share of them.
+  const {
+    doctors: online,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useDoctors({ availableNow: true });
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -83,13 +88,29 @@ export default function TelemedicineHome() {
           <Text style={styles.sectionTitle}>Available now</Text>
           <View style={styles.onlineTag}>
             <View style={styles.onlineDot} />
-            <Text style={styles.onlineText}>{online.length} online</Text>
+            {/* "Showing" while a further page exists: the endpoint returns no total,
+                so until the last (short) page arrives this is a loaded count, not
+                the number of doctors online. */}
+            <Text style={styles.onlineText}>
+              {hasNextPage ? `Showing ${online.length} online` : `${online.length} online`}
+            </Text>
           </View>
         </View>
         <View style={{ gap: Spacing.sm }}>
           {online.map((d) => (
             <DoctorCard key={d.id} doctor={d} onPress={() => router.push(`/services/telemedicine/doctor/${d.id}`)} />
           ))}
+          {hasNextPage && (
+            <Pressable
+              onPress={() => void fetchNextPage()}
+              disabled={isFetchingNextPage}
+              accessibilityRole="button"
+              accessibilityLabel="Load more online doctors"
+              style={({ pressed }) => [styles.loadMore, (pressed || isFetchingNextPage) && styles.loadMoreDim]}
+            >
+              <Text style={styles.loadMoreText}>{isFetchingNextPage ? 'Loading…' : 'Load more'}</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* My appointments shortcut */}
@@ -131,6 +152,9 @@ const styles = StyleSheet.create({
   onlineTag:   { flexDirection: 'row', alignItems: 'center', gap: 6 },
   onlineDot:   { width: 8, height: 8, borderRadius: Radius.full, backgroundColor: '#16A34A' },
   onlineText:  { ...Typography.labelSm, color: '#16A34A' },
+  loadMore:    { alignSelf: 'stretch', height: 44, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLowest, alignItems: 'center', justifyContent: 'center' },
+  loadMoreDim: { opacity: 0.6 },
+  loadMoreText:{ ...Typography.labelMd, color: Colors.primary },
   apptShortcut:{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.lg, padding: Spacing.md, borderRadius: Radius.lg, backgroundColor: Colors.surfaceContainerLowest, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
   apptIcon:    { width: 44, height: 44, borderRadius: Radius.md, backgroundColor: Colors.iconBgBlue, alignItems: 'center', justifyContent: 'center' },
   apptTitle:   { ...Typography.labelLg, color: Colors.onSurface },
