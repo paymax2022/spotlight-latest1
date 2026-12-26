@@ -263,10 +263,13 @@ var overviewSpecs = []moduleSpec{
 		AttnHref: "/admin/mobility/bus", Severity: "warn"},
 	// --------------------------- Ride pooling (WP-D) --------------------------
 	//
-	// A pool is a money state machine with THREE places a commuter can be left
-	// holding nothing while the platform believes they are done, so it gets three
-	// rows rather than one "pooling problems" row: the counts are answered by
-	// different screens and the remediation is different each time. Every predicate
+	// A pool is a money state machine with five places a commuter, a driver or an
+	// operator can be left holding nothing while the platform believes they are
+	// done, so it gets one row each rather than one "pooling problems" row: the
+	// counts are answered by different screens and the remediation is different
+	// every time — answer the request, re-drive the settlement, or void the pool,
+	// which is what an unanswered window, an answered pool that never confirmed and
+	// a pool behind a called-off ride each end up needing. Every predicate
 	// here is checked against the live CHECK constraints by
 	// TestOverviewSpecs_PredicatesMatchTheRealSchema and executed for real by
 	// TestLiveDB_OverviewPoolingPredicates (pool_overview_live_db_test.go).
@@ -286,6 +289,25 @@ var overviewSpecs = []moduleSpec{
 		Attn:     "Window shut, requests unanswered",
 		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='OPEN' AND join_deadline_at IS NOT NULL AND join_deadline_at < NOW() AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decided_at IS NULL)`,
 		AttnHref: "/admin/transport/pools", Severity: "warn"},
+	// --------------------- the pool that nobody will ever confirm ---------------------
+	//
+	// decide confirms a pool when its last outstanding request is answered
+	// (pooling_service.go's `confirm := left == 0`), so an OPEN pool with an
+	// approved commuter and no undecided request cannot get to CONFIRMED by
+	// itself any more: the edge it needed has already been walked. Nothing closes
+	// it either — expireStalePools deliberately skips any pool holding money, and
+	// pooling-approvals above only matches pools that still have an unanswered
+	// request. Staging has one today: seats 2/2, one approved commuter, window
+	// shut two days, 102038 kobo of driver commission parked, close_reason NULL.
+	//
+	// The remediation is a human with the void dialog, which is why this is an
+	// attention row and not a sweeper: a pool whose pickup time passed days ago
+	// must not be revived into a live ride by a background job.
+	{Key: "pooling-confirm", Label: "Pool answered but never confirmed", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Pools confirmed", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='CONFIRMED'`,
+		Attn:     "Answered pool stuck OPEN",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='OPEN' AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decision='approved') AND NOT EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decided_at IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
 	{Key: "pooling-settlement", Label: "Pool settlement release", Group: "Travel", Href: "/admin/transport/pools",
 		Volume: "Trips with a pool", VolSQL: `SELECT count(*) FROM public.trips WHERE EXISTS (SELECT 1 FROM public.trip_pools q WHERE q.trip_id = trips.id)`,
 		// The ride ended and at least one commuter still has no money record. This is
@@ -303,16 +325,72 @@ var overviewSpecs = []moduleSpec{
 		// only here.
 		//
 		// The seat filter is decision='approved', not state IN ('APPROVED','VOIDED'):
-		// a request stores the projection it was shown (pooling_service.go:2419 prices
-		// the candidate AS IF approved), so due_kobo is non-NULL on rows that never
-		// held money — an unanswered or refused request would flood this queue. And
-		// 'approved' survives the state churn: a WITHDRAWN or VOIDED commuter's money
+		// a request stores the projection it was shown (pooling_service.go's `previewOf`
+		// prices the candidate "as if APPROVED"), so due_kobo is non-NULL on rows that
+		// never held money — an unanswered or refused request would flood this queue.
+		// And 'approved' survives the state churn: a WITHDRAWN or VOIDED commuter's money
 		// was taken too, so it belongs here; a state list is what would miss them.
 		// (Writing it as a state list is also unverifiable here — this row's outer table
 		// is trip_pools, so the registry guard reads any state literal against
 		// trip_pools.state; see the group comment above.)
 		Attn:     "Voided pool still owes a commuter",
 		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state='CANCELLED' AND close_reason IN ('CANCELLED','DRIVER_REPLACED','OWNER_CLOSED') AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.decision = 'approved' AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL)`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
+	// --------------------- the pool whose ride was called off ---------------------
+	//
+	// Cancelling a ride leaves trip_pools alone, so the pool keeps its state and its
+	// pledge behind a journey nobody made. pool_settlement.go's settlePool REFUSES to
+	// drive that money (ErrPoolTripNotRidden) rather than capture a commission and
+	// pay out escrow for a ride that never happened — which is right, and which
+	// leaves a live hold with no automatic exit: the reconciler retries every tick,
+	// is refused every tick, and says so only in a log line.
+	//
+	// No other row in this group matches it, so without one the state is invisible:
+	// a healthy CONFIRMED pool has intact locked totals and no receipt gap, and
+	// pooling-void-hold only looks at state='CANCELLED'. The remediation is the same
+	// human action pooling-confirm asks for — the void dialog, which returns the
+	// holds — and it is a person's call because voiding someone's ride is not
+	// something a sweeper gets to guess.
+	//
+	// trips.phase is read inside an EXISTS, so the live guard judges that literal
+	// against trip_pools — which has no phase column, by design (the pooling
+	// migration notes that pool state is deliberately not folded into trips.phase) —
+	// and logs it as unverifiable instead of failing. The two pool-state literals
+	// beside it are the ones this row can get wrong, and they are checked.
+	{Key: "pooling-dead-ride", Label: "Pool on a cancelled ride", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Pools awaiting a ride", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP')`,
+		Attn:     "Ride called off, pool still live",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP') AND EXISTS (SELECT 1 FROM public.trips t WHERE t.id = trip_pools.trip_id AND t.phase IN ('cancelled','no_show'))`,
+		AttnHref: "/admin/transport/pools", Severity: "critical"},
+	// --------------------- the seat nobody reserved money for ---------------------
+	//
+	// WP-C's half of the settlement design never shipped. pool_settlement.go:26 declares
+	// the escrow namespace a joiner's money is meant to sit in — `pool:<pool>:p:<participant>`
+	// — findPoolSettlement reads it at :920, and no production code ever inserts a row under
+	// it; admin_pooling.go says so of its own accord ("The second is empty today — no
+	// pooling code writes a settlement row under it"). So settlePool's switch falls to
+	// :846 for every approved joiner of a non-cash pool and returns "money was never
+	// reserved for it": the ride is driven, the fare is never collected, the pool stays
+	// CONFIRMED, and the reconciler retries that refusal every tick with nothing but a log
+	// line to show for it. The wallet rail is the DEFAULT booking rail
+	// (20260623000000_transport_mobility.sql:34), so this is not an edge configuration.
+	//
+	// No older row covers a pool in this state: pooling-void-hold and pooling-settlement
+	// want the ride finished or the pool closed, and pooling-invariant wants state='SETTLED'.
+	//
+	// The seat filter cannot name what the code checks, and this is the reason rather than
+	// a style choice: a row may read exactly one table (countSQL in admin_overview_test.go)
+	// and the live guard judges every `col = 'literal'` against THAT table, so with
+	// trip_pools outermost a participant `state = 'APPROVED'` is read as trip_pools.state,
+	// where it is not a legal value. decision='approved' AND left_at IS NULL selects the
+	// same rows — decide writes 'approved' only by moving the seat to APPROVED, and both
+	// exits from APPROVED (pooling_service.go:3487 withdraw, :3779 void) stamp left_at —
+	// while due_kobo alone would flood the queue with unanswered requests, whose projection
+	// the preview already priced as if approved.
+	{Key: "pooling-escrow-gap", Label: "Pool seat with no escrow", Group: "Travel", Href: "/admin/transport/pools",
+		Volume: "Live pools carrying a second fare", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP') AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decision='approved' AND m.left_at IS NULL)`,
+		Attn:     "Seat approved, money never reserved",
+		AttnSQL:  `SELECT count(*) FROM public.trip_pools WHERE state IN ('CONFIRMED','IN_TRIP') AND EXISTS (SELECT 1 FROM public.trips t WHERE t.id = trip_pools.trip_id AND t.payment_method <> 'cash' AND t.phase NOT IN ('cancelled','no_show')) AND EXISTS (SELECT 1 FROM public.trip_pool_participants m WHERE m.pool_id = trip_pools.id AND m.role='joiner' AND m.decision='approved' AND m.left_at IS NULL AND m.paid_at IS NULL AND NOT EXISTS (SELECT 1 FROM public.settlements se WHERE se.reference = 'pool:' || trip_pools.id::text || ':p:' || m.id::text))`,
 		AttnHref: "/admin/transport/pools", Severity: "critical"},
 	{Key: "pooling-invariant", Label: "Pool money integrity", Group: "Travel", Href: "/admin/transport/pools",
 		Volume: "Pools settled", VolSQL: `SELECT count(*) FROM public.trip_pools WHERE state='SETTLED'`,

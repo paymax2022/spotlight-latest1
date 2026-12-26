@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Alert, Modal, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Phone, X, Clock3, Check } from 'lucide-react-native';
+import { Phone, X, Clock3, Check, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -23,10 +23,36 @@ import { errKind } from '@/features/mobility/utils/errKind';
 import { useTrip, useFareNegotiation, useCancelRide, useSafety } from '@/features/mobility/hooks/useMobility';
 import { useTripRealtime } from '@/features/mobility/hooks/useTripRealtime';
 import { formatNairaWhole, formatEta } from '@/features/mobility/utils/mobilityFormatters';
-import { PHASE_LABEL } from '@/features/mobility/constants/mobility.constants';
+import { PHASE_LABEL, POOLING_ENABLED } from '@/features/mobility/constants/mobility.constants';
 import type { LatLng } from '@/features/mobility/types/mobility.types';
 
 const SHARE_LOC: LatLng = { lat: 6.44, lng: 3.46 };
+
+/**
+ * `trips.payment_method` is a TEXT column with no CHECK (migration 20260623000000_transport_mobility.sql:34),
+ * and the card-direct ride rail stores the literal "paystack" when an instant fare is funded at
+ * checkout (mobility_service.go:135-137, service.go:1118). The client union `PaymentMethod` never
+ * listed it, so the old `=== 'card' ? 'Card' : 'Cash'` ternary told a rider who paid by card at
+ * checkout that they had booked a CASH ride — on the one screen they check before disputing a fare.
+ * An unlisted spelling now reads as an honest fallback instead of a wrong promise.
+ */
+const PAYMENT_LABEL: Record<string, string> = {
+  wallet: 'Paymax wallet',
+  card: 'Card',
+  paystack: 'Card — paid at checkout',
+  cash: 'Cash in the vehicle',
+  external: 'Paid outside the wallet',
+};
+
+/**
+ * A Paystack-funded trip cannot be pooled: the consent gate refuses it (pooling_service.go:1776 via
+ * isPaystackFunded, service.go:1145). Compared through a function rather than inline because
+ * `PaymentMethod` does not list "paystack" — an inline `t.paymentMethod !== 'paystack'` is flagged as
+ * a comparison with no overlap (TS2367), which is the wrong signal: the runtime value is real and the
+ * union is the incomplete half.
+ */
+const CARD_DIRECT_RAIL = 'paystack';
+const cardDirectFunded = (method: string) => method === CARD_DIRECT_RAIL;
 
 // Rider-side cancellation reasons. The chosen reason rides on the existing
 // cancel API (`reason` string) — ops uses it for driver quality + refund calls.
@@ -213,6 +239,42 @@ export default function TripScreen() {
           <TripPinDisplay pin={t.tripPin} />
         )}
 
+        {/* ── Share this ride (pooling) ──
+            The ONLY in-app door to Rider A's organiser screen. Until now /mobility/trip/[id]/share
+            existed with no navigation entry anywhere in the app, so the whole "book a ride, fill the
+            spare seats" journey could only be reached by typing a deep link: consent, invite links,
+            the roster and the leave/close actions were all unreachable (rider audit B1).
+
+            Gated on phase, not on a pool read: the server accepts consent in any non-terminal phase
+            (PoolConsent refuses only completed / cancelled / no-show at pooling_service.go:1769-1771)
+            and `usePool` is deliberately not polled on this screen — it is the hottest read in the
+            app and a 5 s pooling poll would run on every solo ride.
+
+            Hidden, not disabled, for a card-direct trip: consent answers 422
+            POOL_PAYMENT_METHOD_UNSUPPORTED because a checkout intent has a frozen quote and
+            adjustEscrow refuses a fare raise (D-14), so there is no action the rider could take from
+            that screen and a dead button teaches less than its absence. */}
+        {POOLING_ENABLED && (arriving || inProgress) && !cardDirectFunded(t.paymentMethod) ? (
+          <Pressable
+            style={[styles.card, shadow1]}
+            onPress={() => router.push(`/mobility/trip/${id}/share`)}
+            accessibilityRole="button"
+            accessibilityLabel="Share this ride with other riders"
+            testID="pooling-share-entry"
+          >
+            <View style={styles.shareRow}>
+              <Users size={18} color={Colors.primary} strokeWidth={2.2} />
+              <View style={styles.shareText}>
+                <Text style={styles.cardTitle}>Share this ride</Text>
+                <Text style={styles.shareSub}>
+                  Offer your spare seats to riders heading your way. Your own share of the fare drops
+                  as they join.
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+        ) : null}
+
         {/* ── Fare summary ── */}
         <FareBreakdownCard
           fareKobo={t.fareKobo}
@@ -221,7 +283,7 @@ export default function TripScreen() {
           surgeMultiplier={t.surgeMultiplier}
           rows={[
             { label: 'Base fare', valueText: t.pricingMode === 'offer' ? 'Agreed offer' : 'Standard fare' },
-            { label: 'Payment', valueText: t.paymentMethod === 'wallet' ? 'Paymax wallet' : t.paymentMethod === 'card' ? 'Card' : 'Cash' },
+            { label: 'Payment', valueText: PAYMENT_LABEL[t.paymentMethod] ?? 'Paid at booking' },
           ]}
           showTrustNote
         />
@@ -296,6 +358,9 @@ export default function TripScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   scroll: { paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.lg, gap: Spacing.md },
+  shareRow: { flexDirection: 'row', gap: Spacing.md, alignItems: 'flex-start' },
+  shareText: { flex: 1, gap: 4 },
+  shareSub: { ...Typography.labelSm, color: Colors.onSurfaceVariant, lineHeight: 19 },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
   etaPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primaryFixed, borderRadius: Radius.full, paddingHorizontal: 12, paddingVertical: 6 },
   etaText: { ...Typography.labelSm, color: Colors.primary, fontWeight: '700' as const },

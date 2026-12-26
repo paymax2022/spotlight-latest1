@@ -180,7 +180,7 @@ export default function CourierJobScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Enter pickup PIN</Text>
             <Text style={styles.cardBody}>Ask the sender for their 4-digit pickup PIN.</Text>
-            <View style={styles.pinWrap}><TripPinInput value={pickupPin} onChange={setPickupPin} autoFocus error={pinError ?? undefined} /></View>
+            <View style={styles.pinWrap}><TripPinInput value={pickupPin} onChange={setPickupPin} autoFocus error={pinError ?? undefined} mode="verify" /></View>
             <PrimaryButton label="Verify pickup" onPress={onVerifyPickup} loading={verifyPickup.isPending} disabled={pickupPin.length < 4} />
           </View>
         )}
@@ -212,7 +212,7 @@ export default function CourierJobScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Enter delivery PIN</Text>
             <Text style={styles.cardBody}>Ask the receiver for their 4-digit delivery PIN.</Text>
-            <View style={styles.pinWrap}><TripPinInput value={dropoffPin} onChange={setDropoffPin} autoFocus error={pinError ?? undefined} /></View>
+            <View style={styles.pinWrap}><TripPinInput value={dropoffPin} onChange={setDropoffPin} autoFocus error={pinError ?? undefined} mode="verify" /></View>
             {photoButton(proof, 'Capture proof of delivery', 'Proof captured · tap to retake', () => capture(setProof))}
             {!!uploadError && <Text style={styles.error}>{uploadError}</Text>}
             <PrimaryButton

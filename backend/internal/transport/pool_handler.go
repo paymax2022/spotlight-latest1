@@ -11,7 +11,10 @@ package transport
 //     structs, and each response uses the envelope key contracts/transport.openapi.yaml
 //     declares — `{pooling}`, `{pool, quote}`, `{pools}`, bare PoolQuote, `{invite}`,
 //     `{requests}`, `{verified, participant}`. Where the contract says "bare", this file
-//     does not wrap it.
+//     does not wrap it. The two answers that hand a commuter their own handover code add
+//     one sibling key beside the envelope, `handoverPin`, and mark the response
+//     `Cache-Control: no-store`: a credential never travels inside an object that other
+//     members are shown too.
 //  2. the TRUST BOUNDARY. The caller identity comes from ginutil.UserID, which the
 //     finance group's auth middleware set. Nothing here takes a rider id, a fare, a seat
 //     count, a commission or an eligibility answer from a body: `seats_offered` is a
@@ -69,19 +72,37 @@ func poolBindingErr(c *gin.Context, err error) {
 	c.JSON(http.StatusBadRequest, gin.H{keyError: httperr.Msg(c, http.StatusBadRequest, err)})
 }
 
+// keyHandoverPin is the only envelope key in this package that carries a live credential,
+// and it is deliberately a SIBLING of the pool object rather than a field inside it. Every
+// pooling read is projected by structs that expose no such field
+// (TestPoolingReadViewsExposeNoHandoverCredential), so a handover code cannot reach a client
+// except by name, here, to the one caller who owns the seat — and the two routes that write
+// it answer `Cache-Control: no-store` so a shared proxy cannot keep it.
+const keyHandoverPin = "handoverPin"
+
 // ─── rider: the trip-scoped reads ────────────────────────────────────────────
 
-// RidePooling is GET /mobility/rides/:id/pooling → { pooling: Pool | null }.
+// RidePooling is GET /mobility/rides/:id/pooling → { pooling: Pool | null, handoverPin? }.
 //
 // "null" is the honest answer for a ride that was never offered for sharing, and the
 // mobile client branches on it, so this must not become an empty object or a 404.
+//
+// `handoverPin` is a sibling of `pooling`, never a field inside it, and it is present only
+// when the caller holds an ACTIVE seat on this pool (see GetPoolingForTrip). It is what lets
+// a joiner who left the join screen and came back still read the code they must tell the
+// driver — the same courtesy solo grants its rider via includePin.
 func (h *Handler) RidePooling(c *gin.Context) {
-	pool, err := h.svc.GetPoolingForTrip(c.Request.Context(), c.Param("id"), ginutil.UserID(c))
+	pool, handover, err := h.svc.GetPoolingForTrip(c.Request.Context(), c.Param("id"), ginutil.UserID(c))
 	if err != nil {
 		respondPoolErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"pooling": pool})
+	c.Header("Cache-Control", "no-store")
+	body := gin.H{"pooling": pool}
+	if handover != "" {
+		body[keyHandoverPin] = handover
+	}
+	c.JSON(http.StatusOK, body)
 }
 
 // poolConsentBody is contracts' consent request. `consented:false` is a real answer the
@@ -150,6 +171,22 @@ func (h *Handler) NearbyPools(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"pools": pools})
 }
 
+// MyPoolSeats is GET /mobility/pools/mine → { seats: [{ pool, seat }] }.
+//
+// The rider's own seat list, and the only pooling read that answers before the caller knows
+// a pool id — which is why the commuter app can offer "Your seat" after a restart or on a
+// second device. It carries no quote, no roster and therefore no handover code: the code is
+// read per ride from RidePooling, which scopes it to the seat's owner.
+func (h *Handler) MyPoolSeats(c *gin.Context) {
+	limit, _ := poolIntParam(c.Query("limit"))
+	seats, err := h.svc.MyPoolSeats(c.Request.Context(), ginutil.UserID(c), limit)
+	if err != nil {
+		respondPoolErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"seats": seats})
+}
+
 // PoolPreviewHandler is GET /mobility/pools/:id/preview → a bare PoolQuote.
 //
 // Four coordinates, all required: the projection needs the caller's own pair of stops,
@@ -174,12 +211,18 @@ type poolJoinBody struct {
 	InviteToken     string `json:"invite_token"`
 }
 
-// PoolJoin is POST /mobility/pools/:id/join → { participant, pool, quote }.
+// PoolJoin is POST /mobility/pools/:id/join → { participant, pool, quote, handoverPin? }.
 //
 // 402 (the commission cannot be funded), 409 (full / stale / expired), 410 (the invite is
 // gone) and 422 (route infeasible, unsupported payment method) all come from the service
 // and are preserved by respondPoolErr — the money rail itself runs inside the same
 // transaction WP-B built, so a refusal here never leaves a hold behind.
+//
+// `handoverPin` is the new seat's own code, minted by the INSERT and read back off the
+// committed row. It sits beside `participant` rather than inside it so the roster the driver
+// and the other commuters read stays PIN-free, and it rides on a replay too, so a client
+// that lost the first answer can send the same idempotency key again and get the same code
+// rather than a second credential.
 func (h *Handler) PoolJoin(c *gin.Context) {
 	var body poolJoinBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -194,7 +237,7 @@ func (h *Handler) PoolJoin(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{keyError: "dest is required"})
 		return
 	}
-	participant, pool, quote, err := h.svc.JoinPool(c.Request.Context(), c.Param("id"), ginutil.UserID(c), PoolJoinRequest{
+	participant, pool, quote, handover, err := h.svc.JoinPool(c.Request.Context(), c.Param("id"), ginutil.UserID(c), PoolJoinRequest{
 		Pickup:          body.Pickup,
 		Dest:            body.Dest,
 		ExpectedVersion: body.ExpectedVersion,
@@ -205,7 +248,12 @@ func (h *Handler) PoolJoin(c *gin.Context) {
 		respondPoolErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"participant": participant, "pool": pool, "quote": quote})
+	c.Header("Cache-Control", "no-store")
+	out := gin.H{"participant": participant, "pool": pool, "quote": quote}
+	if handover != "" {
+		out[keyHandoverPin] = handover
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // ─── rider: invites ──────────────────────────────────────────────────────────
@@ -250,6 +298,11 @@ func (h *Handler) PoolRevokeInvite(c *gin.Context) {
 // consumed/expired/revoked token answers 410 POOL_INVITE_INVALID rather than 404, so a
 // rider who taps an old link learns "this invitation is gone" instead of "wrong URL".
 func (h *Handler) PoolResolveInvite(c *gin.Context) {
+	// The token travels in a URL a rider pastes into WhatsApp, so the response must never be
+	// kept by an intermediary: it names a real trip's coarse route, its seats and its price.
+	// Set before any write so it covers the 410/409 answers too, which are the ones a shared
+	// link is most likely to be cached against.
+	c.Header("Cache-Control", "no-store")
 	pool, inv, err := h.svc.ResolvePoolInvite(c.Request.Context(), strings.TrimSpace(c.Param("token")), ginutil.UserID(c))
 	if err != nil {
 		respondPoolErr(c, err)

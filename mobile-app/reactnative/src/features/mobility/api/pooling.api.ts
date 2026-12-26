@@ -12,6 +12,9 @@
 //    only place that assumption is encoded.
 //  • no participant's exact address, phone or PIN survives mapping (§79), even
 //    if a future server build sends more than the contract says it may.
+//  • the caller's OWN handover code is the one value the contract does send, and it
+//    arrives as a top-level `handoverPin` beside the pool — never inside a participant object,
+//    which is what stripRaw (utils/poolingWire.ts) keeps true even if a build regresses.
 
 import { mockAllowed } from '@/config/mockPolicy';
 import { api } from '@/api/client';
@@ -38,12 +41,15 @@ import type {
   InviteResolveResult,
   JoinBody,
   JoinResult,
+  MyPoolSeatsResult,
   NearbyQuery,
   NearbyResult,
   Pool,
   PoolInvite,
   PoolParticipant,
   PoolQuote,
+  PoolRead,
+  PoolSeatEntry,
   PoolShareSummary,
   PreviewQuery,
   VerifyParticipantPinResult,
@@ -75,6 +81,19 @@ export {
   isPoolFullError,
   isPoolRefetchError,
   poolErrorMessage,
+  poolDecideErrorMessage,
+  poolThrottleCopy,
+  poolClockLabel,
+  poolEligibilityCopy,
+  poolMoneyLabel,
+  poolParticipantName,
+  poolStopOrder,
+  poolStopLabel,
+  poolStateLabel,
+  poolInviteLabel,
+  poolJoinBlocker,
+  poolRideMovedWords,
+  poolSeatNote,
   mapParticipant,
   mapQuote,
   mapPool,
@@ -87,14 +106,37 @@ export {
 
 // ─── Rider A: consent, invites, roster, withdraw ──────────────────────────────
 
-/** Additive read: `pooling` is null for a solo trip (older clients ignore it). */
+/**
+ * Additive read: `pooling` is null for a solo trip (older clients ignore it). The organiser's
+ * view — it deliberately drops the caller's seat credential that `getPoolSeat` keeps, because a
+ * screen showing a roster has no business rendering a handover code.
+ */
 export async function getPoolForTrip(tripId: string): Promise<Pool | null> {
+  const { pooling } = await getPoolSeat(tripId);
+  return pooling;
+}
+
+/**
+ * The same route, read as a commuter who holds a seat: the pool plus THEIR handover PIN.
+ *
+ * The code is copied off the envelope and nothing else — the pool underneath goes through the
+ * same PIN-stripping mapper, so one commuter can never be handed another's code from here.
+ */
+export async function getPoolSeat(tripId: string): Promise<PoolRead> {
   if (USE_MOCK) {
     await delay();
-    return mapPool(mock.mockGetPoolByTrip(tripId).pooling);
+    const res = mock.mockGetPoolSeat(tripId);
+    return {
+      pooling: mapPool(res.pooling),
+      ...(res.handoverPin ? { handoverPin: res.handoverPin } : {}),
+    };
   }
-  const body = unwrap<{ pooling?: Pool | null }>(await api.get(`${ridePath(tripId)}/pooling`));
-  return mapPool(body?.pooling ?? null);
+  const body = unwrap<PoolRead>(await api.get(`${ridePath(tripId)}/pooling`));
+  const pin = typeof body?.handoverPin === 'string' ? body.handoverPin.trim() : '';
+  return {
+    pooling: mapPool(body?.pooling ?? null),
+    ...(pin ? { handoverPin: pin } : {}),
+  };
 }
 
 /**
@@ -164,6 +206,40 @@ export async function nearbyPools(query: NearbyQuery): Promise<NearbyResult> {
   return { pools: (res?.pools ?? []).map(mapNearby) };
 }
 
+/**
+ * The caller's live seats — the recovery read.
+ *
+ * `nearbyPools` cannot serve this: it only lists OPEN pools with a free seat, so a commuter loses
+ * their way back to their own handover code the moment the host admits them or closes the join
+ * window. Each entry is the same PIN-stripped `Pool` projection the feed renders, plus exactly the
+ * four seat fields the type declares; a seat the server no longer lists is not shown at all.
+ */
+export async function myPoolSeats(limit = 10): Promise<MyPoolSeatsResult> {
+  if (USE_MOCK) {
+    await delay();
+    return { seats: mock.mockMySeats().seats.map((s) => ({ pool: mapPool(s.pool) as Pool, seat: s.seat })) };
+  }
+  const res = unwrap<MyPoolSeatsResult>(
+    await api.get(`${BASE}/mobility/pools/mine`, { params: { limit } }),
+  );
+  const seats: PoolSeatEntry[] = [];
+  for (const raw of res?.seats ?? []) {
+    const pool = mapPool(raw?.pool);
+    const seat = raw?.seat;
+    if (!pool || !seat || !seat.id) continue;
+    seats.push({
+      pool,
+      seat: {
+        id: String(seat.id),
+        role: seat.role === 'primary' ? 'primary' : 'joiner',
+        state: seat.state === 'APPROVED' ? 'APPROVED' : 'PENDING',
+        joinedAt: String(seat.joinedAt ?? ''),
+      },
+    });
+  }
+  return { seats };
+}
+
 /** What joining would cost *you*, before any commitment. Writes no row. */
 export async function poolPreview(poolId: string, query: PreviewQuery): Promise<PoolQuote> {
   if (USE_MOCK) {
@@ -179,18 +255,34 @@ export async function joinPool(poolId: string, input: JoinBody): Promise<JoinRes
   const body: JoinBody = {
     pickup: { lat: input.pickup.lat, lng: input.pickup.lng },
     dest: { lat: input.dest.lat, lng: input.dest.lng },
-    expected_version: input.expected_version,
+    // Rebuilt rather than copied so an absent version is a MISSING KEY, never `expected_version:
+    // null`: the handler binds *int64, and while a null parses, an explicit null in a replayed
+    // idempotent body is a different request from an omitted one to anything that hashes the body.
+    ...(typeof input.expected_version === 'number' ? { expected_version: input.expected_version } : {}),
     ...(input.invite_token ? { invite_token: input.invite_token } : {}),
   };
   if (USE_MOCK) {
     await delay();
     const res = mock.mockJoin(poolId, body);
-    return { participant: mapParticipant(res.participant), pool: mapPool(res.pool)!, quote: mapQuote(res.quote) };
+    return {
+      participant: mapParticipant(res.participant),
+      pool: mapPool(res.pool)!,
+      quote: mapQuote(res.quote),
+      ...(res.handoverPin ? { handoverPin: res.handoverPin } : {}),
+    };
   }
   const res = unwrap<JoinResult>(
     await api.post(`${poolPath(poolId)}/join`, body, idemHeader(newIdempotencyKey('pool-join'))),
   );
-  return { participant: mapParticipant(res.participant), pool: mapPool(res.pool)!, quote: mapQuote(res.quote) };
+  // `res.handoverPin` is read off the envelope, not off `res.participant`: the server sends it
+  // as a sibling for exactly this reason, and mapParticipant would (correctly) strip a PIN.
+  const pin = typeof res?.handoverPin === 'string' ? res.handoverPin.trim() : '';
+  return {
+    participant: mapParticipant(res.participant),
+    pool: mapPool(res.pool)!,
+    quote: mapQuote(res.quote),
+    ...(pin ? { handoverPin: pin } : {}),
+  };
 }
 
 export async function resolveInvite(token: string): Promise<InviteResolveResult> {

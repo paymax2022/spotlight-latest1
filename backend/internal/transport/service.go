@@ -505,32 +505,48 @@ func (s *Service) settleTrip(ctx context.Context, t *tripRow) error {
 		ProviderPct: comm.ProviderPct,
 		PlatformPct: comm.PlatformPct,
 	}
-	// Settle every escrowed settlement linked to this trip (base + deltas).
-	rows, err := s.db.Query(ctx, `SELECT id FROM settlements WHERE reference LIKE $1 AND status='escrowed'`, "trip:"+t.ID+"%")
+	// A POOLED trip's money belongs to the pool, not to the solo trip rails below.
+	// SettlePooledTrip drives it through settlePool: the escrow rail releases one
+	// settlement per participant with that participant's own Split, and the cash rail
+	// captures the commission hold that reserveCommission moved out of the driver's wallet
+	// when the last seat confirmed (D-16). Both solo blocks would otherwise do damage:
+	// settling A's trip:<id> escrow with the SOLO split spends the row the pool plan needs
+	// (so A's released share never comes back and the platform takes a percentage of her
+	// fare instead of her allocated share of the manifest commission), and settleCashTrip
+	// debits the driver a second commission under a key the hold cannot dedupe against —
+	// the double collection pool_commission_hold.go:190-196 names as forbidden.
+	pooled, err := s.SettlePooledTrip(ctx, t.ID)
 	if err != nil {
-		return fmt.Errorf("transport: load settlements: %w", err)
+		return fmt.Errorf("transport: pooling: settle trip %s: %w", t.ID, err)
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
+	if !pooled {
+		// Settle every escrowed settlement linked to this trip (base + deltas).
+		rows, err := s.db.Query(ctx, `SELECT id FROM settlements WHERE reference LIKE $1 AND status='escrowed'`, "trip:"+t.ID+"%")
+		if err != nil {
+			return fmt.Errorf("transport: load settlements: %w", err)
 		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	for _, id := range ids {
-		if err := s.settlement.Settle(ctx, id, split); err != nil {
-			return fmt.Errorf("transport: settle %s: %w", id, err)
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
 		}
-	}
-	// Cash trips have no escrow (the ids loop above is empty for them) — the
-	// platform's commission instead comes straight out of the driver's own
-	// wallet, since the rider already paid the driver directly, out of band.
-	if isCashPayment(t.PaymentMethod) {
-		if err := s.settleCashTrip(ctx, t); err != nil {
-			return fmt.Errorf("transport: settle cash fee: %w", err)
+		rows.Close()
+		for _, id := range ids {
+			if err := s.settlement.Settle(ctx, id, split); err != nil {
+				return fmt.Errorf("transport: settle %s: %w", id, err)
+			}
+		}
+		// Cash trips have no escrow (the ids loop above is empty for them) — the
+		// platform's commission instead comes straight out of the driver's own
+		// wallet, since the rider already paid the driver directly, out of band.
+		if isCashPayment(t.PaymentMethod) {
+			if err := s.settleCashTrip(ctx, t); err != nil {
+				return fmt.Errorf("transport: settle cash fee: %w", err)
+			}
 		}
 	}
 	// Record realized Spotlight profit into the central Commission & Profit registry.
@@ -715,7 +731,10 @@ const stuckTripSelect = `
 // row is 'escrowed' (already-settled rows no-op) and posts every ledger leg with
 // ON CONFLICT (idempotency_key) DO NOTHING. Overlapping sweeps (or a sweep racing
 // a client retry) converge to exactly one payout via the FOR UPDATE lock inside
-// Settle. On success it flips the trips.settlement_status mirror back to 'settled'.
+// Settle. On success it flips the trips.settlement_status mirror back to 'settled'
+// through markPoolTripSettled, so a trip that belongs to a pool with a participant
+// still missing its money record keeps the old flag and is NOT counted: only a trip
+// whose whole money picture is complete is reported as reconciled.
 // Returns the count of trips fully reconciled.
 func (s *Service) ReconcileStuckSettlements(ctx context.Context, graceInterval time.Duration) (int, error) {
 	grace := timeutil.IntervalSeconds(graceInterval)
@@ -749,11 +768,27 @@ func (s *Service) ReconcileStuckSettlements(ctx context.Context, graceInterval t
 			log.Printf("[transport] reconcile settle trip=%s failed: %v", id, err)
 			continue
 		}
+		// Clear the crash-safety mirror through the same guard the pooling sweep uses
+		// (rank 15). Before this it was `_, _ = s.db.Exec(… 'settled' …)` here, which
+		// labelled a pooled trip settled while its commuters still had no money record,
+		// and could not tell anyone when the write itself failed: stuckTripSelect needs
+		// the escrowed settlement row this pass just released, so the trip never comes
+		// back for a second look. The settlements table is still the money truth, so a
+		// refusal costs nothing but honesty — and the refusal is what a pooled trip
+		// SHOULD get, because settleTrip released the trip escrow without touching any
+		// participant leg. A trip with no pool answers 0 unsettled participants and
+		// flips as before.
+		wrote, err := markPoolTripSettled(ctx, s.db, id)
+		if err != nil {
+			log.Printf("ERROR transport: reconcile trip=%s released its escrow but the settled mirror was refused: %v", id, err)
+			continue
+		}
 		reconciled++
-		// Clear the crash-safety mirror now that escrow is released. Best-effort:
-		// the settlements table already reflects the truth. A legal CHECK value.
-		_, _ = s.db.Exec(ctx, `UPDATE trips SET settlement_status='settled', updated_at=NOW() WHERE id=$1`, id)
-		log.Printf("[transport] reconcile settled stranded escrow trip=%s", id)
+		if wrote {
+			log.Printf("[transport] reconcile settled stranded escrow trip=%s", id)
+		} else {
+			log.Printf("[transport] reconcile settled stranded escrow trip=%s (mirror already reads settled)", id)
+		}
 	}
 	return reconciled, nil
 }
@@ -813,19 +848,34 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 	// then re-drive the money of the pools whose ride is over. The pool grace is
 	// its own tunable — a settlement that is 30 s late is normal, a seat that is
 	// 30 s past its window is already a rider standing in the road.
-	runPools := func(poolGrace time.Duration) {
+	runPools := func(poolGrace time.Duration) bool {
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
+		// Returns false only when the tick must stop: this database has no trip_pools
+		// schema, which is permanent for the life of the process and would otherwise log
+		// the same 42P01 every POOL_EXPIRY_SWEEP_INTERVAL_SECONDS forever.
 		if n, err := svc.ExpireStalePools(cctx, poolGrace); err != nil {
+			if poolSchemaMissing(err) {
+				log.Printf("[transport] pool sweeps retired: this database has no pooling schema (%v)", err)
+				return false
+			}
 			log.Printf("[transport] pool-expiry sweep error: %v", err)
 		} else if n > 0 {
 			log.Printf("[transport] pool-expiry sweep: expired=%d", n)
 		}
 		if n, err := svc.ReconcileStrandedPoolSettlements(cctx, poolGrace); err != nil {
+			if poolSchemaMissing(err) {
+				// The expiry query is the one that normally answers 42P01 first; this is
+				// the same fact reached from the other side, e.g. a database whose pooling
+				// tables were dropped after the migration that created trip_pools.
+				log.Printf("[transport] pool sweeps retired: this database has no pooling schema (%v)", err)
+				return false
+			}
 			log.Printf("[transport] pool-settlement sweep error: %v", err)
 		} else if n > 0 {
 			log.Printf("[transport] pool-settlement sweep: settled=%d", n)
 		}
+		return true
 	}
 	go func() {
 		run()
@@ -835,11 +885,15 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 		// without pooling keeps the ride ticks and drops the pool ticks. Wiring must
 		// therefore call SetPoolSweepCadence BEFORE starting this reconciler.
 		var pc <-chan time.Time
+		var pt *time.Ticker
 		if poolInterval, poolGrace, ok := poolSweepEnabled(); ok {
-			pt := time.NewTicker(poolInterval)
+			pt = time.NewTicker(poolInterval)
 			defer pt.Stop()
 			pc = pt.C
-			runPools(poolGrace)
+			if !runPools(poolGrace) {
+				pt.Stop()
+				pc = nil
+			}
 		}
 		for {
 			select {
@@ -849,7 +903,13 @@ func StartStuckSettlementReconciler(ctx context.Context, svc *Service, interval,
 				run()
 			case <-pc:
 				if _, poolGrace, ok := poolSweepEnabled(); ok {
-					runPools(poolGrace)
+					if !runPools(poolGrace) {
+						// Retire this tick's pool branch, not the reconciler: the ride and
+						// parcel ticks above keep running unchanged, and the one log line in
+						// runPools is the whole story.
+						pt.Stop()
+						pc = nil
+					}
 				}
 			}
 		}

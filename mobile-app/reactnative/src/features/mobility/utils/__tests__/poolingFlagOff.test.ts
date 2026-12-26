@@ -23,6 +23,7 @@ const SCREENS = [
   'app/mobility/trip/[id]/share.tsx',
   'app/mobility/ride-share/index.tsx',
   'app/mobility/ride-share/[offerId].tsx',
+  'app/mobility/ride-share/invite/[token].tsx',
   'app/mobility/driver/pool/[id].tsx',
 ];
 
@@ -84,6 +85,34 @@ test('the production env template states both pooling flags explicitly', () => {
   assert.match(src, /^EXPO_PUBLIC_POOLING_USE_MOCK=false$/m, 'must be explicitly false, not commented out');
   assert.match(src, /^EXPO_PUBLIC_POOLING_ENABLED=false$/m, 'deploy ships the feature dark');
   assert.ok(!/^#\s*EXPO_PUBLIC_POOLING_USE_MOCK/m.test(src), 'a commented flag satisfies nothing');
+});
+
+test('no env template leaves EXPO_PUBLIC_POOLING_ENABLED unstated and undocumented', () => {
+  // The flag-off guard above only reads .env.production.example, which is how a
+  // staging template with NO pooling line survived: mobility.constants.ts:20 fails
+  // closed on an unset value, so a build cut from such a template renders a solo
+  // "Nothing to see here" on every pooling screen and a QA pass proves nothing.
+  // Each template must therefore either state the flag or record its absence.
+  const templates = [
+    '.env.example',
+    '.env.development.example',
+    '.env.staging.example',
+    '.env.production.example',
+  ];
+  for (const file of templates) {
+    assert.ok(existsSync(join(appRoot, file)), `${file} is missing`);
+    const src = read(file);
+    const stated = /^EXPO_PUBLIC_POOLING_ENABLED=(true|false)$/m.test(src);
+    assert.ok(!/^#\s*EXPO_PUBLIC_POOLING_ENABLED/m.test(src), `${file}: a commented flag satisfies nothing`);
+    if (stated) continue;
+    assert.match(
+      src,
+      /EXPO_PUBLIC_POOLING_ENABLED[^\n]*intentional/i,
+      `${file}: either state the flag or say in a comment why it is deliberately absent`,
+    );
+  }
+  // Staging is the plane that has to prove the journey end to end (DRV-02).
+  assert.match(read('.env.staging.example'), /^EXPO_PUBLIC_POOLING_ENABLED=true$/m);
 });
 
 test('the pooling mock is unreachable from a screen', () => {

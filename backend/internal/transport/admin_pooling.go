@@ -30,6 +30,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -138,9 +139,14 @@ const (
 	poolAdminSettleUnknown  = "UNKNOWN"
 )
 
-// poolMemberAgg is one pool's participant-side settlement aggregate.
+// poolMemberAgg is one pool's participant-side settlement aggregate. `approved` is the
+// population that owes money: only an APPROVED seat carries a fare the platform must
+// collect, so the settlement state is measured against it, while `total` stays every seat
+// ever requested — the console's members column answers "how many asked", not "how many
+// owe", and the two differ for every pool where someone asked and was never accepted.
 type poolMemberAgg struct {
 	total       int
+	approved    int
 	settled     int
 	settledKobo int64
 	lastSettled *time.Time
@@ -154,12 +160,14 @@ type poolExceptionRow struct {
 
 // ─── the exception predicates, in one place ──────────────────────────────────
 
-// poolExceptionSQL is the boolean form of the four Needs-attention kinds, written
+// poolExceptionSQL is the boolean form of the six Needs-attention kinds, written
 // against the alias `q` (public.trip_pools). The list uses it to FILTER, the detail
-// uses poolExceptionRowsSQL to NAME each row, and both derive from the same four
+// uses poolExceptionRowsSQL to NAME each row, and both derive from the same six
 // conditions on purpose, so a queue an operator can see and a pool they are shown
-// cannot drift. The predicates mirror internal/handlers/admin_overview.go's pooling
-// rows; that file is not this one's to edit.
+// cannot drift. Each condition is also registered as a `pooling-*` row in
+// internal/handlers/admin_overview.go's overviewSpecs — the contract's PoolException
+// description makes that a requirement ("a screen nobody can see is not a guard"), and
+// docs/ops/admin-needs-attention-standard.md ledges the same keys.
 const poolExceptionSQL = `(
 		   (q.state = 'OPEN' AND q.join_deadline_at IS NOT NULL AND q.join_deadline_at < NOW())
 		OR (q.state IN ('SETTLED','CANCELLED') AND q.reserved_kobo > 0)
@@ -170,9 +178,32 @@ const poolExceptionSQL = `(
 		        SELECT 1 FROM public.trip_pool_participants m
 		         WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.decision = 'approved'
 		           AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL))
+		-- The ride behind a live pool was called off. Nothing else here matches this shape:
+		-- a healthy CONFIRMED pool has intact totals, no receipt gaps and is not OPEN, so
+		-- without this disjunct the settlement guard's refusal (pool_settlement.go's
+		-- ErrPoolTripNotRidden) would be the only evidence it ever happened, in a log.
+		OR (q.state IN ('CONFIRMED','IN_TRIP') AND EXISTS (
+		        SELECT 1 FROM public.trips t
+		         WHERE t.id = q.trip_id AND t.phase IN ('cancelled','no_show')))
+		-- A live pool of a ride that WAS taken, on a rail that reserves money, carrying an
+		-- approved commuter no escrow was ever opened for. The disjunct states the whole
+		-- condition rather than a looser shape of it: poolAdminListSQL filters on this text
+		-- and poolExceptionRowsSQL below labels the rows, so if the filter were the
+		-- "CONFIRMED pool with an approved joiner" summary, every wallet pool would arrive in
+		-- the exception-only list with no exception named under it — a count the operator
+		-- cannot explain is the drift this pair exists to prevent.
+		OR (q.state IN ('CONFIRMED','IN_TRIP') AND EXISTS (
+		        SELECT 1 FROM public.trip_pool_participants m
+		         WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED'
+		           AND m.paid_at IS NULL
+		           AND NOT EXISTS (SELECT 1 FROM public.settlements se
+		                    WHERE se.reference = 'pool:' || q.id::text || ':p:' || m.id::text)
+		           AND EXISTS (SELECT 1 FROM public.trips tt
+		                    WHERE tt.id = q.trip_id AND tt.phase NOT IN ('cancelled','no_show')
+		                      AND tt.payment_method <> 'cash')))
 	)`
 
-// poolExceptionRowsSQL names the same four conditions per row so the console can render
+// poolExceptionRowsSQL names the same six conditions per row so the console can render
 // a kind, a severity and a human sentence. $1 is the page's pool ids.
 const poolExceptionRowsSQL = `
 		SELECT q.id::text, 'POOL_OPEN_PAST_JOIN_DEADLINE', 'warn',
@@ -182,6 +213,26 @@ const poolExceptionRowsSQL = `
 		  FROM public.trip_pools q
 		 WHERE q.id = ANY($1::uuid[]) AND q.state = 'OPEN'
 		   AND q.join_deadline_at IS NOT NULL AND q.join_deadline_at < NOW()
+		   AND NOT EXISTS (SELECT 1 FROM public.trip_pool_participants m
+		                    WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED')
+		UNION ALL
+		-- The same window-closed fact, but this pool has commuters who were ALREADY
+		-- approved, so the expiry worker did run and deliberately left it alone: it never
+		-- closes a pool with money behind it. Saying "the worker has not run" here sends the
+		-- operator to a cron job instead of to the void button, and the pool sits unrideable
+		-- with its driver hold parked. Same kind, different sentence and severity — the
+		-- contract's enum is not this row's to extend.
+		SELECT q.id::text, 'POOL_OPEN_PAST_JOIN_DEADLINE', 'critical',
+		       'the join window shut at ' || to_char(q.join_deadline_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') ||
+		       ' with ' || (SELECT count(*)::int FROM public.trip_pool_participants m
+		                      WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED') ||
+		       ' approved seat(s) and the pool never confirmed: the expiry worker skips pools that hold money, so void it or the ride is lost',
+		       q.reserved_kobo, NULL::text, q.updated_at
+		  FROM public.trip_pools q
+		 WHERE q.id = ANY($1::uuid[]) AND q.state = 'OPEN'
+		   AND q.join_deadline_at IS NOT NULL AND q.join_deadline_at < NOW()
+		   AND EXISTS (SELECT 1 FROM public.trip_pool_participants m
+		                 WHERE m.pool_id = q.id AND m.role = 'joiner' AND m.state = 'APPROVED')
 		UNION ALL
 		SELECT q.id::text, 'HOLD_WITHOUT_CAPTURE', 'critical',
 		       'reserved_kobo is ' || q.reserved_kobo || ' on a ' || lower(q.state) ||
@@ -207,6 +258,60 @@ const poolExceptionRowsSQL = `
 		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('SETTLED','CANCELLED')
 		   AND m.role = 'joiner' AND m.decision = 'approved'
 		   AND m.due_kobo IS NOT NULL AND m.receipt_ref IS NULL
+		UNION ALL
+		-- The ride behind a live pool was called off, and settlement will not touch it.
+		-- pool_settlement.go's settlePool refuses a 'cancelled'/'no_show' trip on purpose
+		-- (ErrPoolTripNotRidden): captureCommission would book the driver's commission as
+		-- revenue for a journey nobody made, and the escrow release would pay each
+		-- commuter's pledge out to that driver. The refusal keeps the pool exactly as it is
+		-- — CONFIRMED, pledged, retried every sweep tick, loudly logged — which means the
+		-- only way OUT is a human with the void dialog. No other kind matches it: a healthy
+		-- CONFIRMED pool has intact totals, no receipt gap, and is not OPEN.
+		SELECT q.id::text, 'POOL_TRIP_NOT_RIDDEN', 'critical',
+		       'the trip is ' || t.phase || ' while this pool stayed ' || lower(q.state) || ' with ' ||
+		       q.reserved_kobo || ' kobo pledged: settlement refuses to collect for a ride nobody rode, ' ||
+		       'so void the pool to return the holds',
+		       q.reserved_kobo, NULL::text, q.updated_at
+		  FROM public.trip_pools q
+		  JOIN public.trips t ON t.id = q.trip_id
+		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('CONFIRMED','IN_TRIP')
+		   AND t.phase IN ('cancelled','no_show')
+		UNION ALL
+		-- The other way a live pool can never settle: the ride happened, and the money for
+		-- a stranger's seat was never reserved. settlePool resolves each contributing
+		-- participant's escrow BY REFERENCE — pool:<pool>:p:<participant>
+		-- (pool_settlement.go:60), looked up in findPoolSettlement at :1003 against
+		-- public.settlements, status 'escrowed' or 'settled'. No production code inserts a
+		-- row under that reference: pool_settlement.go:899-900 calls it "the pool-namespaced
+		-- escrow WP-C opened at approval", and WP-C never shipped; the journal comment
+		-- at poolJournalSQL below admits the namespace "is empty today". So on any
+		-- rail that is not cash, the lookup misses, findPoolSettlement's primary-rider
+		-- fallback at :935 cannot help a joiner, and settlePool returns "money was never
+		-- reserved for it" (:911) — the pool keeps its state, the sweep retries forever,
+		-- and the only trace is a log line. cashFunded() (== payment_method = 'cash',
+		-- :116) takes the receipt branch at :881 instead and needs no settlement row, so a
+		-- cash seat is not an exception; dead rides are POOL_TRIP_NOT_RIDDEN above, and are
+		-- excluded here so one pool is never two lines of work for the same ride.
+		SELECT q.id::text, 'POOL_JOINER_WITHOUT_ESCROW', 'critical',
+		       'this seat was approved for ' || m.due_kobo || ' kobo and no settlement row named ' ||
+		       'pool:' || q.id || ':p:' || m.id || ' was ever opened, so nothing is reserved to ' ||
+		       'collect at completion: ' ||
+		       CASE WHEN q.state = 'CONFIRMED'
+		            THEN 'a void from this console is the only exit, and it returns every hold'
+		            ELSE 'this pool is already riding, and a void does not stop a ride that was never '
+		                 || 'called off — finishing it needs the escrow rail WP-C was '
+		                 || 'meant to ship, or the refund rail after completion'
+		       END,
+		       m.due_kobo, m.id::text, COALESCE(m.decided_at, m.joined_at)
+		  FROM public.trip_pool_participants m
+		  JOIN public.trip_pools q ON q.id = m.pool_id
+		  JOIN public.trips t ON t.id = q.trip_id
+		 WHERE q.id = ANY($1::uuid[]) AND q.state IN ('CONFIRMED','IN_TRIP')
+		   AND t.phase NOT IN ('cancelled','no_show')
+		   AND t.payment_method <> 'cash'
+		   AND m.role = 'joiner' AND m.state = 'APPROVED' AND m.paid_at IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM public.settlements se
+		                    WHERE se.reference = 'pool:' || q.id::text || ':p:' || m.id::text)
 		 ORDER BY 1, 2`
 
 // poolJournalSQL reads one pool's ledger trail out of the append-only entries table.
@@ -357,6 +462,7 @@ func (a *AdminService) poolParticipantAggregates(ctx context.Context, ex poolExe
 	const q = `
 		SELECT m.pool_id::text,
 		       count(*)::int,
+		       count(*) FILTER (WHERE m.state = 'APPROVED')::int,
 		       count(*) FILTER (WHERE m.paid_at IS NOT NULL)::int,
 		       COALESCE(SUM(m.due_kobo) FILTER (WHERE m.paid_at IS NOT NULL), 0)::bigint,
 		       MAX(m.paid_at)
@@ -373,7 +479,7 @@ func (a *AdminService) poolParticipantAggregates(ctx context.Context, ex poolExe
 		var id string
 		var m poolMemberAgg
 		var last *time.Time
-		if err := rows.Scan(&id, &m.total, &m.settled, &m.settledKobo, &last); err != nil {
+		if err := rows.Scan(&id, &m.total, &m.approved, &m.settled, &m.settledKobo, &last); err != nil {
 			return nil, false
 		}
 		m.lastSettled = utcPtr(last)
@@ -394,6 +500,18 @@ type poolCaptureRef struct {
 // poolCapturedKobo reads each pool's capture leg. The reference is spelled out in
 // full (`trip:<tripId>:pool:<poolId>:capture`), so this read involves no wildcard at
 // all and no other trip's row can be pulled in — D-13's discipline applied to a page.
+//
+// It counts the DEBIT leg only. `ledger_entries.amount_kobo` is always positive and the
+// direction comes from `type` (ledger/service.go:486), and PostJournal writes TWO rows per
+// capture — DEBIT on AccountCommissionHold and CREDIT on paymax_revenue, both under this
+// reference — so an unfiltered SUM returns twice the kobo that was captured. The figures
+// this feeds are `settlementState` and `outstandingKobo = locked − captured`. Without the
+// filter a completed pool reads captured = 2 × locked, which today hides itself twice over:
+// poolOutstandingKobo clamps the resulting negative to 0, and the SETTLED verdict asks
+// `captured >= locked`, which a doubled figure satisfies even when nothing was captured at
+// all. So the visible symptom is nothing, and that is exactly why the filter belongs here
+// rather than in a clamp: the number is a money figure that the console shows and a future
+// verdict may compare, and it would be wrong the whole time.
 func (a *AdminService) poolCapturedKobo(ctx context.Context, ex poolExecutor, refs []poolCaptureRef) (map[string]int64, bool) {
 	byRef := map[string]string{}
 	plain := make([]string, 0, len(refs))
@@ -412,6 +530,7 @@ func (a *AdminService) poolCapturedKobo(ctx context.Context, ex poolExecutor, re
 		SELECT e.reference, COALESCE(SUM(e.amount_kobo), 0)::bigint
 		  FROM public.ledger_entries e
 		 WHERE e.reference = ANY($1::text[])
+		   AND e.type = 'DEBIT'
 		 GROUP BY e.reference`
 	rows, err := ex.Query(ctx, q, plain)
 	if err != nil {
@@ -518,7 +637,7 @@ func (a *AdminService) PoolDetail(ctx context.Context, poolID string) (*PoolAdmi
 	}
 	// identified=true: the admin plane is the one reader that gets rider ids, which is
 	// what makes a support conversation about a specific seat possible at all.
-	view := quoteViewOf(p, q, members, poolViewer{userID: "admin", identified: true, paymentMethod: p.paymentMethod}, nil)
+	view := quoteViewOf(p, q, members, poolViewer{userID: "admin", identified: true, fullNames: true, paymentMethod: p.paymentMethod}, nil)
 	pool := p.poolView(view)
 
 	invites, err := a.poolInvites(ctx, a.svc.db, p.ID)
@@ -754,7 +873,12 @@ func poolSettlementSummary(in poolSummaryInput) PoolSettlementSummaryView {
 		// The ride has not been settled yet, by definition.
 		state = poolAdminSettleNone
 	case in.captured > 0 && in.agg.settled > 0:
-		if in.agg.settled >= in.agg.total &&
+		// Every seat that OWES money is settled and the whole locked commission is
+		// captured. Measured against `approved`, not `total`: a request that was never
+		// accepted owes nothing, so a pool that rode out with an unanswered request on it
+		// is fully settled — comparing against every seat ever requested would hold such a
+		// pool at PARTIAL forever, which is the ordinary case, not the exceptional one.
+		if in.agg.settled >= in.agg.approved &&
 			(in.p.CommissionLockedKobo == nil || in.captured >= *in.p.CommissionLockedKobo) {
 			state = poolAdminSettleSettled
 		} else {
@@ -786,6 +910,82 @@ func poolOutstandingKobo(p *poolRow, captured int64) *int64 {
 
 // ─── POST /admin/transport/pools/{id}/void ───────────────────────────────────
 
+// poolUnreadableRideRefusal is the void's answer when the ride behind a riding pool cannot be
+// read. It is one constant because two places have to say it: the gate, for a caller that hands
+// in the empty phase, and the handler, for the read that actually failed. The sentence carries no
+// trip id and no state token — respondPoolErr writes `reason` straight into the body's `error`
+// field, so anything interpolated here is printed to an operator (rank 13) and, on a uuid, would
+// print an identifier that means nothing without the database open.
+const poolUnreadableRideRefusal = "the ride behind this pool could not be read, so nothing is being voided"
+
+// errPoolTripUnreadable marks a loadTripPhase failure as "the ride was not readable" rather than
+// "the request was malformed". Wrapped, so the pgx cause still reaches the log and errors.Is still
+// answers; unwrapped, respondPoolErr would answer 500 with httperr's generic sentence, and an
+// operator clicking void on a riding pool would read "something went wrong" for what is really
+// "we cannot see the ride this pool belongs to".
+var errPoolTripUnreadable = errors.New("transport: pooling: the ride behind this pool could not be read")
+
+// poolVoidGate is the void's state policy as one pure decision, so it can be pinned without a
+// database: it returns the pool states cancelPoolTx may lawfully move FROM, or the sentence the
+// operator reads instead. An empty fromStates means "refuse with refusal".
+//
+// tripPhase is only consulted for IN_TRIP, and it is the SAME predicate settlement uses to
+// refuse (poolTripIsDead, pool_settlement.go:438) rather than a second list of phases invented
+// here: the void is admissible for a riding pool exactly when the money rail has already decided
+// the ride will never settle. A pool in any state this function has not been told about is
+// refused rather than guessed at, because a void moves money.
+func poolVoidGate(state, tripPhase string) (fromStates []string, refusal string) {
+	switch state {
+	case "OPEN", "CONFIRMED":
+		return poolPreRideStates, ""
+	case "IN_TRIP":
+		if poolTripIsDead(tripPhase) {
+			return poolDeadRideStates, ""
+		}
+		// The ride went ahead. Say which half of "wait" the operator is in, because the two need
+		// different patience: a ride still under way settles when it finishes, and a finished trip
+		// whose pool is still riding means the settlement step has not landed. The second is the
+		// shape POOL_JOINER_WITHOUT_ESCROW raises (see poolExceptionRowsSQL), and it is why this
+		// branch stays a refusal even though the console's own sentence for it names a void: on
+		// any rail that is not cash, the escrow row a completion needs was never shipped (WP-C),
+		// so the sweep retries forever — and widening the void to cover it would let an operator
+		// cancel a commission the ride has already earned, seconds before the sweep captures it.
+		// That decision belongs to the money owner, not to this gate.
+		switch tripPhase {
+		case string(PhaseCompleted):
+			return nil, "the trip has finished, so this pool settles with it — a void would take back money the ride earned, and the reconciliation sweep owns this step"
+		case "":
+			return nil, poolUnreadableRideRefusal
+		default:
+			return nil, "this ride is still on the road, so a void is not the way out — the pool settles when the trip completes"
+		}
+	case "SETTLED":
+		return nil, "this pool is settled — a captured commission goes back through the refund rail, not a void"
+	case "CANCELLED":
+		return nil, "this pool was already voided"
+	default:
+		return nil, fmt.Sprintf("this pool's state (%s) is not one a void can act on", state)
+	}
+}
+
+// loadTripPhase reads the one trips column the void needs. The FK at
+// 20273000000000_transport_trip_pooling.sql:34 is `trip_id NOT NULL … ON DELETE CASCADE`, so a
+// pool with no trip row cannot exist; a miss here is a broken read, not a missing ride, and it
+// is returned as an error rather than answered with a guess that would authorise a money move.
+//
+// The error joins errPoolTripUnreadable because VoidPool's caller renders refusals by error type:
+// a pooling.Error answers with its own sentence, anything else is a generic 500. The gate's third
+// IN_TRIP answer ("could not be read") therefore needs this join to be reachable at all, and the
+// admin console's pool-trip-unreadable copy keys on that sentence (frontend-admin
+// src/services/poolingAdminService.ts, stateConflictKind).
+func (s *Service) loadTripPhase(ctx context.Context, ex poolExecutor, tripID string) (string, error) {
+	var phase string
+	if err := ex.QueryRow(ctx, `SELECT phase FROM public.trips WHERE id=$1`, tripID).Scan(&phase); err != nil {
+		return "", fmt.Errorf("%w: trip %s: %w", errPoolTripUnreadable, tripID, err)
+	}
+	return phase, nil
+}
+
 // VoidPool is the human exit for a pool the state machine cannot leave by itself. It
 // runs the SAME edge as A's close and the driver's decline — s.cancelPoolTx — because a
 // voided pool must look identical to an expired one in the settlement sweep, the admin
@@ -800,6 +1000,23 @@ func poolOutstandingKobo(p *poolRow, captured int64) *int64 {
 // A SETTLED pool is refused: its commission has already moved to revenue, and the way
 // back from there is the existing refund rail, not a void. A CANCELLED pool is refused
 // too, because a second void would post a second release for money already returned.
+//
+// An IN_TRIP pool is refused WHILE ITS RIDE IS LIVE and voided when it is dead, because the
+// two cases need opposite answers. A riding pool has commuters in the car: nothing here may
+// dismantle the ride they are on, and the pool settles on its own when the trip completes.
+// A pool whose trip is cancelled or no_show can never complete, so settlement refuses it
+// forever (poolTripIsDead → ErrPoolTripNotRidden, pool_settlement.go:438 and :829) and the
+// hold stays parked — which is the exact row this console already raises as the critical
+// exception POOL_TRIP_NOT_RIDDEN and the exact advice it prints under it: "void the pool to
+// return the holds" is what admin_pooling.go's own exception sentence says (see
+// poolExceptionRowsSQL at :269-278). Before rank 13 of the 2026-12-25 audit put the
+// IN_TRIP edge into the handover rail no pool could reach this state, so that sentence and
+// this guard could not disagree; now they can, and they must not.
+//
+// A riding pool whose trip CANNOT BE READ is the third answer, and it is a 409 rather than the 500
+// an unmapped error gets, because the two send an operator to different places: a 500 says retry the
+// console, a 409 with this sentence says go and look at the ride. It is never answered with the live
+// or completed sentence, either — those assert something about the trip this read could not establish.
 //
 // The pooling feature flag gates this route's MOUNT, not its logic (design §7:
 // FEATURE_RIDE_POOLING_ENABLED "gates route mounting"). Nothing in the admin rail calls
@@ -826,15 +1043,29 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 		if err != nil {
 			return err
 		}
-		switch p.State {
-		case "OPEN", "CONFIRMED":
-		case "SETTLED":
-			return pooling.NewError(pooling.CodeStateConflict,
-				"this pool is settled — a captured commission goes back through the refund rail, not a void")
-		case "CANCELLED":
-			return pooling.NewError(pooling.CodeStateConflict, "this pool was already voided")
-		default:
-			return pooling.NewError(pooling.CodeStateConflict, "this pool is %s and cannot be voided", p.State)
+		// A riding pool's answer depends on the ride, so read it — inside the pool's advisory lock,
+		// and on a phase table where 'cancelled' and 'no_show' have no outgoing edges at all
+		// (model.go:47-55), which means a dead ride cannot come back to life between this read and
+		// the CAS below. The worst a race can do is make this attempt refuse, which the operator
+		// re-reads.
+		phase := ""
+		if p.State == "IN_TRIP" {
+			phase, err = a.svc.loadTripPhase(ctx, tx, p.TripID)
+			if err != nil {
+				// Not a 500 with a generic sentence, and not a guess that the ride is live: this is the
+				// gate's own third answer, so the operator gets the one fact they can act on — the read
+				// failed, nothing was voided, go and look at the ride. The pgx cause is kept by the join
+				// and reaches the log below.
+				if errors.Is(err, errPoolTripUnreadable) {
+					log.Printf("[transport] POOL_VOID_RIDE_UNREADABLE pool=%s err=%v", poolID, err)
+					return pooling.NewError(pooling.CodeStateConflict, "%s", poolUnreadableRideRefusal)
+				}
+				return err
+			}
+		}
+		from, refusal := poolVoidGate(p.State, phase)
+		if len(from) == 0 {
+			return pooling.NewError(pooling.CodeStateConflict, "%s", refusal)
 		}
 		members, err := a.svc.poolParticipants(ctx, tx, poolID)
 		if err != nil {
@@ -848,7 +1079,7 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 		// contract shares, and it is the one value that means "an operator stopped it".
 		// The operator's own words go to the audit row, verbatim, which is what the
 		// contract asks for and why a void with no reason is refused, not defaulted.
-		got, err := a.svc.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, "CANCELLED", adminID, reason)
+		got, err := a.svc.cancelPoolTx(ctx, tx, p, q, p.ReservedKobo, "CANCELLED", adminID, reason, from)
 		if err != nil {
 			return err
 		}
@@ -873,7 +1104,7 @@ func (a *AdminService) VoidPool(ctx context.Context, adminID, poolID, reason, id
 	if err != nil {
 		return nil, 0, err
 	}
-	view := quoteViewOf(p2, q2, m2, poolViewer{userID: adminID, identified: true, paymentMethod: p2.paymentMethod}, nil)
+	view := quoteViewOf(p2, q2, m2, poolViewer{userID: adminID, identified: true, fullNames: true, paymentMethod: p2.paymentMethod}, nil)
 	pool := p2.poolView(view)
 	return &pool, released, nil
 }

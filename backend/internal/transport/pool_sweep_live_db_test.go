@@ -240,9 +240,13 @@ func TestPoolExpirySweep_LiveDB(t *testing.T) {
 	// deadline; the sweep must leave it alone.
 	fresh := seedPool(ctx, t, tx, "OPEN", time.Now().Add(-time.Minute), 0, 1)
 
-	n, err := expireStalePools(ctx, tx, grace)
+	n, done, err := expireStalePools(ctx, tx, grace)
 	if err != nil {
 		t.Fatalf("expireStalePools: %v", err)
+	}
+	if !containsID(done, stale.poolID) {
+		t.Errorf("expireStalePools returned %d pool(s) %v, want this fixture's %s in the list — "+
+			"the Service seam unwinds exactly these, so a missing id is a stranded hold", n, done, stale.poolID)
 	}
 	if n < 1 {
 		t.Fatalf("expired = %d, want at least the one stale pool this fixture created", n)
@@ -259,15 +263,14 @@ func TestPoolExpirySweep_LiveDB(t *testing.T) {
 	if state != "CANCELLED" || reason != "EXPIRED" {
 		t.Errorf("expired pool is %s/%s, want CANCELLED/EXPIRED", state, reason)
 	}
-	// Nobody joined, so the locked totals are the solo manifest: F, with the
-	// commission from the engine's own rounding primitive at the snapshot rate.
-	wantFee, err := pooling.Prorate(stale.q.FareKobo, stale.q.CommissionBps, pooling.BpsDenominator)
-	if err != nil {
-		t.Fatalf("Prorate: %v", err)
-	}
-	if gross != stale.q.FareKobo || fee != wantFee || net != gross-fee {
-		t.Errorf("expired totals gross/fee/net = %d/%d/%d, want %d/%d/%d",
-			gross, fee, net, stale.q.FareKobo, wantFee, stale.q.FareKobo-wantFee)
+	// Nobody joined, so there was no ride and no revenue: gross is the solo fare, the
+	// locked commission is 0, net = gross - 0. Locking the prorated cut here — the old
+	// shape — told the admin rail this pool was owed money no capture would ever post,
+	// which reads as PARTIAL with outstanding = the whole fee, forever. cancelPoolTx
+	// writes the same trio for a voided pool; expiry is the same fact.
+	if gross != stale.q.FareKobo || fee != 0 || net != gross {
+		t.Errorf("expired totals gross/fee/net = %d/%d/%d, want %d/0/%d",
+			gross, fee, net, stale.q.FareKobo, stale.q.FareKobo)
 	}
 	// The requests nobody answered are declined by the system — and only they are.
 	// A's approved row must survive, or the receipt has nothing to point at.
@@ -308,9 +311,13 @@ func TestPoolExpirySweep_LiveDB(t *testing.T) {
 	if err := tx.QueryRow(ctx, `SELECT state_version FROM public.trip_pools WHERE id=$1`, stale.poolID).Scan(&v1); err != nil {
 		t.Fatalf("read state_version: %v", err)
 	}
-	again, err := expireStalePools(ctx, tx, grace)
+	again, againDone, err := expireStalePools(ctx, tx, grace)
 	if err != nil {
 		t.Fatalf("second expireStalePools: %v", err)
+	}
+	if len(againDone) != 0 {
+		t.Errorf("second pass returned %v, want none — the unwind list is how money gets returned, so a "+
+			"pool listed twice is a pool released twice", againDone)
 	}
 	if again != 0 {
 		t.Errorf("second pass expired %d pools, want 0 — the guarded UPDATE is not the arbiter", again)
@@ -695,4 +702,14 @@ func TestStrandedSweepKeepsGoingAndScopesByAge(t *testing.T) {
 			t.Errorf("%s: trip settlement_status = %s after a failed sweep, want settlement_pending", tc.label, tripStatus)
 		}
 	}
+}
+
+// containsID reports whether one of the sweep's returned pool ids is the wanted one.
+func containsID(ids []string, want string) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
 }
