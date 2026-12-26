@@ -519,6 +519,8 @@ a live response disproved, corrected in the same pass it was filed.
 | 48 | (pass twenty-six) | backend + ops + app (rider) | **A commuter was approved onto a ride that then never happened, and nothing routes anyone to the exit.** Live on staging as that pass wrote (the row no longer exists — pass twenty-seven purged the fixture family): `c3de6eea-341b-4062-81ad-baf9d8786769` was `OPEN`, seats 2/2, carrying one `APPROVED` joiner row (`due_kobo 357133`) and one `APPROVED` primary, its `join_deadline_at` 2026-12-23T19:05:59Z — 49.7 hours past — on a trip still in phase `requested`, with `reserved_kobo 102038` sitting in the hold account. This is not a sweep that failed to run: `expireStalePools` selects `state='OPEN' AND join_deadline_at < NOW() - grace` **and** `NOT EXISTS (… m.state='APPROVED' AND m.role='joiner')` (`pool_settlement.go:557-567`), so an approved commuter is precisely the reason the pool is left to *settlement* — and settlement needs the ride to have run. Rank 1's fix therefore has a sibling shape it does not cover, and the same 102 038 figure rank 1 reports as "three pools nobody joined" turns out to be this one, with a joiner aboard. No money is wrong yet; what is wrong is that the only rails that release it (the organiser's close, an admin void) are invisible from the screen that still calls the pool OPEN, and `nearby` hides it because it is full. | OPEN (ops + display — the release itself is measured working) — either the expiry sweep grows a dead-trip branch, or `/pools/mine` has to say *your joining window shut, close this* | Measured, not read: `select count(*) from trip_pools where state='OPEN' and join_deadline_at < now()` = **1** on staging, and its two participant rows read `APPROVED`/`APPROVED`, `updated_at 2026-12-23T19:02:18Z`. The release was then proven on a fixture this pass created rather than by touching this row: wallet 55848 → 25848 → 55848 with a `DEBIT 30000` / `REVERSAL_DEBIT 30000` pair, pool written `CANCELLED`, `commission_locked_kobo=0`, `reserved_kobo=0`, `state_version=7` (walk-28, re-checked at walk-28c step 5). Artefacts: `/tmp/ride/audit/walk-27-matrix.tsv`, `/tmp/ride/audit/walk-28c-matrix.tsv`, `/tmp/ride/audit/walk-28c-raw/`. **Not touched by that walk:** this pool — no UPDATE, no void, no close — because it is not that run's fixture and cancelling a ride with a live pool is the owner decision rank 4 already records. Pass twenty-seven deleted it with the rest of the fixture family on the owner's instruction, so rank 48's exemption is now a reading of `pool_settlement.go:557-625` rather than a row anyone can open on staging. |
 | 49 | (a field the docs promise and the wire never carries) | contract + backend prose | **Two contract descriptions and a route comment named a response field the server does not send.** All three said the unauthenticated invite resolve answers `identified: false`. The live 200 has exactly two top-level members — `pool` and `invite` — no `identified` appears anywhere in the body, and nothing tags it: `grep -rn 'json:"identified"' backend/` returns 0 hits (the repo's only such match is an unrelated analytics column). The claim's conclusion was right, a stranger really does see a strict subset, but the mechanism it pointed at is not on the wire, so a client written from the contract branches on a key that never arrives — and `Pool`'s schema offers no such property to branch on. | FIXED this pass, line-neutral in all three places: `contracts/transport.openapi.yaml:3238-3240`, `contracts/openapi.yaml:20311-20313` and `backend/internal/app/ride_pooling_routes.go:112-114` now describe the gate that exists — `poolViewer{identified:false}` is a server-side projection switch (`pooling_service.go:947-962`), another rider's id is not emitted at `:987`, and names are clamped through `poolPublicName` at `:976-981` — and say outright that no `identified` key is serialised. Verified on the deployed build by resolving one token three ways (anonymous, non-member, host): three 200s, identical pool projection, no such key | `node scripts/contract-check.mjs` → 46 files / **2379** operations (unchanged), `python3 -I scripts/ci/check-contract-pooling-sync.py` → "22 wired rails agree", PyYAML parse 210 / 739 paths, `wc -l` still 3552 / 20579 so no citation below either line moved; three resolvers in `/tmp/ride/audit/walk-27-raw/03b-resolve-*`, `03c-*`, `03d-*`. **Not proven:** no generated client exists to be broken by it, which is why this is a prose rank and not a schema change |
 | 50 | (the seat a driver offers is the seat a driver sits in) | contract + app + mobile | **Offer one seat and the pool has none to give.** `poolOfferedSeats` freezes the driver's `seats_offered` straight into `trip_pools.seats_total` (`pool_driver_service.go:297-320`), while `seats_taken` counts the host's own `primary` row, so joinable is `seats_total − seats_taken` and an offer of `1` yields `maxSeatsOffered 0`: the pool advertises, every invite is refused `POOL_FULL`, and the driver's own screen reads "1 of 1 seats taken · 0 still offered". Measured live in both directions — walk-28b sent `1` and could not get a single invitation minted; walk-28c sent the opened `seats_total`, the value the driver app sends, and joins worked. The contract calls the field "fewer **passenger** seats than the vehicle could hold … the value frozen into `trip_pools.seats_total` (D-17)" at `contracts/transport.openapi.yaml:3417`, which is the opposite reading of the arithmetic the server runs. Two wordings of the same refusal also surfaced: "every seat on this pool is already reserved" (join) against "every seat on this pool is reserved" (preview). | OPEN (owner decision — rename the field's meaning in the contract, or change the arithmetic) — **not introduced here**: the host-inclusive rule is `resolvePoolSeats` on main via #1303 (D-17), and the mobile accept path mirrors the opened total, so a driver using the app is safe today. The trap is for a third-party integrator, or for any future client that lets a driver type a number | Live: `/tmp/ride/audit/walk-28b.log` (the `POOL_FULL` pair, and `seats_offered:1` → `seats_total=1`), walk-28c steps 1d–2 with `seats_total` and `(seats_total - seats_taken) as joinable` read back from the row after each accept. Code: `pooling_service.go:150-180` (`seats_total = min(class_default, capacity_raw)`, minus one when `capacity_includes_driver`, clamped to `[1, MaxJoiners+1]`), `contracts/transport.openapi.yaml:3417`, `mobile-app/reactnative/app/mobility/driver/pool/[id].tsx:133-136`, `:186-187`, `:300-308` |
+| 51 | (the door, not the rail) | ops + web + app (dev surface) | **Nobody on a laptop can sign in to staging, so no screen built on this branch has ever been rendered in a browser.** `frontend-web/src/middleware.ts:38-41` reflects a localhost origin *only* when `NODE_ENV !== 'production'` — the comment at `:34` says so outright ("dev only — never reflected in production") — and the staging gateway is a production `next build`, so `corsHeaders` (`:48-59`) returns an empty set and `OPTIONS /api/auth/login` from `http://localhost:8085` answers **204 with security headers and no `Access-Control-Allow-Origin` at all**. The browser then kills the call as `net::ERR_FAILED` before the route handler runs. Same verdict for `:8083`, `:8081` and the staging origin against itself, so changing the port fixes nothing and this is a config decision rather than a dev-server bug. Native clients send no `Origin`, so iOS and Android are untouched, which is why the hole has never produced a user report. | OPEN (owner config on a shared plane; no code is owed) — one variable plus a redeploy, and it must not be left set on production | measured 2026-12-26 against `https://frontend-web-staging-new.up.railway.app`: four origins × `OPTIONS /api/auth/login` → 204, zero `access-control-*` headers on any of them. The middleware is *provably alive*, which is what makes the verdict an origin-list one: a credentialed `POST` to the same path comes back 401 **with** `cache-control: no-store`, a header only `handleApiCors` sets (`:95`, gated on `isCredentialedApiRequest`), and the unauthenticated twin comes back 401 without it — the silent-CORS shape `frontend-web/tests/unit/config/middleware-placement.spec.ts` exists to prevent. Recorded with the row because it will otherwise cost someone an hour: the gateway reads `CORS_ALLOWED_ORIGINS` (`:41`) and the Go backend reads `CORS_ALLOW_ORIGINS` (`backend/internal/config/config.go:1058`, default `http://localhost:3000,http://localhost:4030,http://localhost:8081`), and Go's own loopback/LAN reflection is production-gated too (`backend/internal/middleware/middleware.go:84-136`) |
+| 52 | (the gate that makes rank 51 cost a demo) | app (rider) + docs | **Mocks cannot produce a browser screenshot of the rail, so runbook item 6 needs a device rather than a flag.** `app/_layout.tsx:135-151` redirects *any* module route to `/(auth)/login` while `!user`, before a query is consulted: on a build with `POOLING_ENABLED=true`, `POOLING_USE_MOCK=true` and `EXPO_PUBLIC_APP_ENV=development`, `/mobility` lands on `/login?returnTo=%2Fmobility` and the deep link `/mobility/ride-share` on `/login?returnTo=%2Fmobility%2Fride-share`, so the mocked feed never draws. The interceptor is the second path to the same wall and it needs a real status code — `src/api/client.ts:67` fires only on `status === 401`, while a CORS-blocked call surfaces as `new Error('Network Error')`, which `src/lib/authError.ts:13-17` reports as *not* unauthorized (its own test pins exactly that at `src/lib/__tests__/authError.test.ts:32`). | OPEN — correct behaviour for a rider with no session, and the reason item 6 and rank 51 are one sequence rather than two tasks | the two redirects above, measured on port 8086; `src/config/mockPolicy.ts:10` is what makes mocks legal there (`staging`, `production`, `prod` are the mockless set), so the same build on the deployed plane would show real emptiness rather than invented pools; no device has drawn either branch of the tile list, so this stays a source-and-server row |
 
 
 ### The fixtures go, the ledger stays (pass twenty-seven, 2026-12-26)
@@ -628,6 +630,101 @@ naming because it nearly produced a false green here: `md-census.py` defaults it
 `ride-sharing-pooling` worktree when called with no arguments, so a bare run from this tree reported
 `scanned 264 lines` for the evidence file — 28 short of the copy on disk — and never opened the audit file at
 all. The paths have to be passed as arguments, which is the same vacuous-pass class E46 records.
+
+### The browser path closes on CORS, and a 401 proved less than I read into it (pass twenty-eight, 2026-12-26)
+
+Nothing in the rail moved this pass; the *door* is what got measured. A reader asked why
+`http://localhost:8083/mobility/ride-share` shows Expo Router's "Unmatched Route / Page could not be found."
+screen, and the answer turned out to be two things this file did not carry (ranks 51, 52) plus a claim of mine
+that a control probe killed. No staging or production variable was set, no deploy was fired, no merge happened.
+
+**The fallback is itself evidence, and no flag explains it away.** That server (`:8083`) is `expo start --web`
+off `feat/mobile-menu-visibility` @ `cd21127df` — merge-base with `origin/main` is `032f74736` (2026-05-20),
+3,867 commits behind — and `app/mobility/` in that tree is
+`bus business carhire destination.tsx driver estimate.tsx events history.tsx index.tsx movers parcel paystack
+safety scheduled searching.tsx settings.tsx towing trip`: there is no `ride-share/` to register, so the router
+falls through to `node_modules/expo-router/build/views/Unmatched.js:52-58`. On this branch's tree the same path
+mounts and *then* redirects to `/login`. Unmatched fallback versus mount-then-redirect is the route-registration
+differential, which also retires a wording I used earlier in the same investigation: the page does not render
+"nothing at all", and I sampled `#root` mid-`lazy=true` compile to say so.
+
+**What the gateway answers, measured rather than inferred** (all against
+`https://frontend-web-staging-new.up.railway.app`, the origin `EXPO_PUBLIC_API_BASE_URL` points the app at):
+
+| probe | result |
+|---|---|
+| `OPTIONS /api/auth/login` with `Origin: http://localhost:8085` | **204**, security headers, **no `access-control-*`** |
+| same with `Origin: http://localhost:8083` / `:8081` / the staging origin itself | identical — four origins, zero CORS headers |
+| `POST /api/auth/login`, `Origin: :8085`, `Authorization: Bearer junk` | 401 **and** `cache-control: no-store` |
+| same POST with no `Authorization` | 401, **no** `cache-control` |
+| `GET /api/v1/mobility/pools/nearby`, no session | 401 `{"success":false,"error":"Unauthorized"}` |
+| `GET /api/v1/mobility/definitely-not-a-rail`, no session | **401, byte-identical body** |
+
+Rows 3 and 4 are the fingerprint that decides the diagnosis: `cache-control: no-store` is written only inside
+`handleApiCors` (`frontend-web/src/middleware.ts:95`), so the middleware demonstrably ran, and a missing
+`Access-Control-Allow-Origin` is therefore an origin-list verdict, not a dead handler. The list rule is `:38-41`
+plus the `corsHeaders` gate at `:48-59`, and because staging is a production build the localhost branch cannot
+fire — so the observation says these four origins are absent from `CORS_ALLOWED_ORIGINS`, not that the variable
+is unset. Rank 51 carries the fix; rank 52 carries the reason the fix would still not be enough in a browser.
+
+**A claim that died: "the gateway's 401 on `/api/v1/mobility/pools/nearby` proves staging mounts the pooling
+rail."** It proves nothing of the kind, and the last row of the table is the control that says so — a path that
+cannot exist, under the same prefix, answers the identical 401 with the identical body. Now here is the reason,
+read out of the file rather than guessed: `frontend-web/app/api/v1/mobility/[...path]/route.ts` is a catch-all that
+calls `await requireRequestUser(request)` at `:12` **before** it joins the sub-path and forwards anything, and
+`src/lib/auth/request.ts:11-18` throws `Error('UNAUTHORIZED')` purely from the `Authorization` header — it never
+looks at the path, which is exactly why `pools/nearby` and `definitely-not-a-rail` are indistinguishable. The
+throw becomes the observed body at `src/lib/api/responses.ts:49-50` (`'UNAUTHORIZED'` → `errorResponse('Unauthorized',
+401)`), and only a passing guard reaches `:14`, which forwards `/api/finance/mobility/<sub>` to Go. So the 401 came
+from the gateway, upstream of every question about mounting. The rule, stated so a later pass applies it without
+re-deriving it: **a status code used as a mount signal must be probed against a nonsense path on the same layer** —
+401-versus-404 separates an auth guard from *nothing*, and never separates a mounted route from an invented one.
+The same file adds two readings worth keeping. `:10` answers **503 "Transport is not available."** for the whole
+mobility proxy when `featureFlags.transport()` is off — `FEATURE_TRANSPORT_ENABLED`, read with strict `=== 'true'`
+(`src/lib/feature-flags.ts:22` and `:224`), a *third* flag name alongside Go's `FEATURE_RIDE_POOLING_ENABLED` and the
+app's `EXPO_PUBLIC_POOLING_ENABLED` — and because that branch is evaluated before the auth guard, the observed 401
+proves the gateway flag is on while proving nothing whatever about pooling being mounted. A 503 from that prefix is now
+a named, distinguishable state rather than an outage. The claim was mine in an out-of-tree report,
+not a row in this file; it is recorded here because the inference class is one a reader of rank 45 or pass twenty-six's
+404→200 row could repeat, and because this file is where the correction has to live to be found.
+
+**What that does *not* change about mount state.** This document's own evidence is of the better class and stands,
+and now with the reason spelled out: pass twenty-six recorded `GET /mobility/pools/mine` and
+`GET /mobility/public/pool-invites/:token` going **404 → 200** on a deployed plane, and the invite leg rides
+`app/api/v1/mobility/public/pool-invites/[token]/route.ts`, which deliberately has **no** session guard — its own
+comment (`:7-9`) says the sibling catch-all's `requireRequestUser` was the thing answering 401 on a link meant for a
+stranger. So that response came from Go, not from the guard, and it is a mount signal of the right kind; rank 45's
+host-versus-stranger `nearby` result is a *payload*, not a status, and it too survives. Neither needed the gateway's
+401. And the gateway is not a usable oracle in either direction: it reaches Go through
+`GO_BACKEND_URL = http://backend.railway.internal:8080`, a private Railway host, so no outside probe can settle
+mount state through it. One host is now formally ruled out as a probe target so nobody files a rank from it:
+`backend-staging-new.up.railway.app` answers 404 "No API route matches" for every `/api/v1/*` — `/api/v1/auth/login`
+included — while its own `/readyz` reports `{"db":"up","redis":"up"}`. That is a live Go process on a different
+route surface than the one the clients use, not a pooling rollback and not an outage. Production's reading is
+unchanged and clean: `backend-production-1b33d.up.railway.app` → 404 on `/api/v1/mobility/pools/nearby` with
+`/readyz` up, which is `FEATURE_RIDE_POOLING_ENABLED`, not a fault — and the train that would carry code there,
+`51043022143`, still sits `waiting` on the production environment approval (`docs/devops/staging-environment-setup.md:145`).
+
+**How a human actually sees the tile**, cheapest first, with nothing on a shared plane executed here: (a) a native
+build from this worktree — iOS and Android send no `Origin`, so rank 51 does not apply, and a real sign-in clears
+rank 52 (`EXPO_PUBLIC_POOLING_ENABLED=true npx expo start --port 8087`, then `i`); (b) the owner adds a dev-only
+origin to `CORS_ALLOWED_ORIGINS` on the staging `frontend-web` service and redeploys, after which the `OPTIONS`
+probe above must echo that origin before a browser login works; (c) a locally-run `next dev` gateway, which reflects
+any localhost port because `NODE_ENV=development`, but then needs a local Go that mounts the rail *and* a local
+database, since the staging backend is private. (b) is the only one worth an explicit decision: it opens a shared
+plane's CORS to a laptop, and this audit does not make that call.
+
+**Side effect on this tree, disclosed because it affects reproducibility:** `.env` was copied into
+`mobile-app/reactnative/` so the two dev builds could boot. It is gitignored at that path, nothing from it is
+quoted in this file, and `rm` removes the side effect. Both builds were later stopped; the reporter's own `:8083`
+server was never touched.
+
+**Census after this pass, recounted off the table rather than carried over:**
+`python3 -I /tmp/ride/tabcheck.py docs/RIDE_POOLING_STATE_AUDIT_2026_12_25.md` → `data rows: 52`,
+`rows with wrong pipe count: []`, `rank range: 1 52 dups: []`, status census
+`FIXED 30, HALF 3, OPEN 14, CLOSED 2, PARTLY 3`, sum 52 — two rows arrived, both OPEN, and no existing row moved,
+because this pass measured a door instead of the rail. Neither new row is a pooling defect; both are reasons a
+pooling defect cannot yet be *shown* to a person.
 
 ## User-friendliness, separate from defects
 
@@ -1170,6 +1267,13 @@ is filed as rank 47 rather than quietly patched.
   on `2b882a644` the host's own nearby call answered `matches=0` and a stranger's answered one OPEN row, so the
   skip is measured on a deployed plane; no device has drawn either branch of the seat screen.
 
+- **Pass twenty-eight's CORS row is behavioural, not config-read.** The finding is that four origins are refused
+  by a live production gateway; what is *not* proven is the contents of `CORS_ALLOWED_ORIGINS` on that service,
+  because nobody dumped staging's variables — the origin-list conclusion comes from the middleware-alive
+  fingerprint plus the `NODE_ENV` branch. And after that pass the sentence "no browser has rendered any pooling
+  screen" is stronger than a caveat: it is now known to be unachievable against staging without an owner config
+  change, so every screen claim in this file remains source- or test-backed until someone builds the app.
+
 ## Runbook to make the invite leg real on staging
 
 1. **Done at pass twenty-six.** Deploy the backend from `fix/pooling-completion-rail` to staging — it carries the public resolve mount (`ride_pooling_routes.go:114`, added in `7c05ba2bd`). Staging answers `2b882a644` and that resolve returns 200 anonymously.
@@ -1177,7 +1281,7 @@ is filed as rank 47 rather than quietly patched.
 3. **Done at pass twenty-seven.** `frontend-web` was mutated to `2b882a64402d9524de7778ffe3b31f284534a7f6` (row `dfcead3e`, SUCCESS) and `/ride/pool/invite/<token>` answers 200 on `frontend-web-staging-new.up.railway.app`.
 4. **Half done, and the seeded corpus no longer exists.** Server legs of the link (resolve anonymous 200, join 200, replay/revoked/used tokens 409/410) were measured four times over on pass twenty-six; pass twenty-seven deleted every one of those pools, trips, invites and participants, so repeating the walk means seeding again. Still not measured: opening the resulting link in the app on the `paymaxrn` scheme, because no device was driven.
 5. **One of two halves moved.** `frontend-admin` now runs `2b882a644` (row `e51ab4c3`, SUCCESS, root `frontend-admin`) and its `/` answers 200, so the console is no longer on a four-day-old build. Still not done: **no operator session exists and none was minted**, so the void rail and the queue's `truncated` flag remain unmeasured — and the "seeded set" those two checks needed is now empty by design, which is its own useful observation but not the one this item asked for.
-6. **Not done:** needs a built app. With the rider app against the staging backend, open the mobility hub with `EXPO_PUBLIC_POOLING_ENABLED` unset and then set: the "Share a ride" tile must be absent, not greyed, in the first case (`77dfd5e9d`).
+6. **Not done:** needs a built app. With the rider app against the staging backend, open the mobility hub with `EXPO_PUBLIC_POOLING_ENABLED` unset and then set: the "Share a ride" tile must be absent, not greyed, in the first case (`77dfd5e9d`). Pass twenty-eight records *why* a laptop cannot close this item — rank 51 (staging's gateway sends no CORS headers for any localhost origin, so a browser session is unobtainable) and rank 52 (the root auth gate redirects a mocked build before the feed renders) — which leaves a device build as the honest path.
 7. **The read half is answered: 0 rows** (pass twenty-six) — and the whole pooling corpus sits on `requested` trips, so rank 4 has not occurred on this plane. What is not safe, and stays out of this runbook, is *cancelling* a QA ride with a live pool against the shared database: it is a write to a shared plane the owner has not authorised, and until the decision below is made it is also unclear which outcome is the correct one to observe. Rank 4's mechanism has still never been *observed*, only read, and this branch changes what observing it would mean: on `291f9798f` the harm is a `SETTLED` pool with paid receipts behind a cancelled trip; on this branch it is a pool that stays `CONFIRMED` and shows up in `pooling-dead-ride`, which is a read, not a write. The query that proves the deployed half is `SELECT q.state, t.phase, count(*) FILTER (WHERE m.paid_at IS NOT NULL) FROM trip_pools q JOIN trips t ON t.id=q.trip_id JOIN trip_pool_participants m ON m.pool_id=q.id WHERE t.phase='cancelled' GROUP BY 1,2`.
 8. **Precondition met, one leg measured, the rest still needs a device and a decision.** `6ac285786` is an ancestor of the `2b882a644` staging now serves, and the second-device read of the code is measured server-side — on the trip rail, not `GET /mobility/pools/mine`, as pass twenty-six found. A wrong guess was thrown on purpose and answered 422 `PIN_MISMATCH` with `attempts_before_cooldown` counting 4 → 3 (walk-27 7c). Not reached: rendering `TripPinDisplay`, the cooldown answer, and the fifteenth guess that produces the 423 whose support promise rank 6 says nobody can keep — getting there means spending 15 attempts on a shared row, which is exactly the write this branch has not been given leave to make.
 
@@ -1266,3 +1370,12 @@ is filed as rank 47 rather than quietly patched.
   change on a rail whose shape both clients and the console already pin — so it is a question rather than a diff.
   It is also the version a *future* surface needs: any client that renders `nearby` without the app's seat cache
   has to invent this predicate a third time.
+- Whether staging's gateway should reflect a localhost origin at all (rank 51). The mechanical answer is one
+  variable on one service — add a dev-only origin to `CORS_ALLOWED_ORIGINS` on staging's `frontend-web`, redeploy,
+  re-run the `OPTIONS` probe until it echoes the header, and remove the entry afterwards. The decision behind it is
+  that a shared plane starts accepting a machine that is not in the fleet, and the audit does not take that on
+  anyone's behalf. Two costs worth naming before it is answered: the variable's *name* is most of the failure risk,
+  since the gateway wants `CORS_ALLOWED_ORIGINS` (`frontend-web/src/middleware.ts:41`) and the backend wants
+  `CORS_ALLOW_ORIGINS` (`backend/internal/config/config.go:1058`), so an owner can set the wrong one and observe no
+  change; and even with it set, a browser still needs a session (rank 52), so the outcome is a signable laptop, not
+  a free screenshot. The no-infra-change path is a device build, which is also the only way to close runbook item 6.
