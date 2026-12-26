@@ -35,6 +35,8 @@ import type {
 // Re-export the shared money formatter so Section B screens can import it here.
 export { formatKobo } from '@/api/doctor.api';
 import { DOCTOR_USE_MOCK, doctorGet, doctorPost, doctorPut, doctorUploadFile } from '@/api/doctor.client';
+import { getProfile } from '@/api/profile.api';
+import { preferredPhone } from '@/features/doctor/mapping';
 import { createSupabaseClient, getSupabaseConfigStatus } from '@/lib/supabase';
 
 // Simulate network latency so loading states are exercised in the UI.
@@ -177,14 +179,24 @@ export async function getProfileDraft(draftId?: string): Promise<DoctorProfileDr
   const wire = await doctorGet<ProfileDraftWire>('/profile/draft', { draftId });
   const saved = wire.profileDraft?.draft ?? {};
   // The builder renders email/phone read-only, so drafts made there store them
-  // empty forever. Backfill from the doctor_profiles columns, then the auth
-  // session, so the preview / published views show real contact info.
+  // empty forever. Backfill from the doctor_profiles columns, then the account,
+  // so the preview / published views show real contact info.
   const personalInfo = { ...(saved.personalInfo ?? { firstName: '', lastName: '', title: '', email: '', phone: '' }) };
-  if (!personalInfo.email || !personalInfo.phone) {
-    if (getSupabaseConfigStatus().hasConfig) {
-      const { data: { session } } = await createSupabaseClient().auth.getSession();
-      personalInfo.email = personalInfo.email || wire.email || session?.user?.email || '';
-      personalInfo.phone = personalInfo.phone || wire.phone || session?.user?.phone || '';
+  if ((!personalInfo.email || !personalInfo.phone) && getSupabaseConfigStatus().hasConfig) {
+    const { data: { session } } = await createSupabaseClient().auth.getSession();
+    personalInfo.email = personalInfo.email || wire.email || session?.user?.email || '';
+    if (!personalInfo.phone) {
+      // The old fallback here was `session.user.phone`, and ADR-053 says that column
+      // is written by no signup path in this codebase
+      // (backend/internal/app/health_triage_routes.go resolveUserIDByPhone: "Stored
+      // phones are not normalised"; marketplace/repository_account.go: "user_profiles
+      // is the only place a phone actually lives"). So the number given at
+      // registration was never reachable and the Contact card started empty —
+      // while the email card, reading a column GoTrue DOES populate, looked fine.
+      // getProfile() is the app's existing read of that column; it is best-effort
+      // because a profile lookup must never be able to fail the draft.
+      const account = await getProfile().catch(() => null);
+      personalInfo.phone = preferredPhone(wire.phone, account?.phone, session?.user?.phone);
     }
   }
   return {

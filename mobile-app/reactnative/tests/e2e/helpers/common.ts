@@ -27,6 +27,26 @@ export async function mockAmbientRequests(page: Page) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
 
+  // Provider capabilities — fetched by ProviderRouteGuard in app/(doctor)/_layout.tsx
+  // (and the other provider groups) on EVERY screen under that layout, including the
+  // profile-builder steps, which the guard itself lets through without waiting. The
+  // answer decides nothing for an open path, so an unmocked call is pure risk: against
+  // a reachable backend the seeded fake token gets 401, and src/api/client.ts turns any
+  // 401 into a sign-out. Proven from a retained trace: two 401s from
+  // /api/finance/health/provider-portal/me, then POST /auth/v1/logout?scope=local, then
+  // the page snapshot showed the sign-in form where /profile/setup/personal should be.
+  //
+  // Empty means "this fixture user owns no approved provider business", which is true.
+  // A spec that needs a portal overrides it — routes registered later win.
+  await page.route('**/api/finance/health/provider-portal/me**', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { capabilities: [] } }),
+    });
+  });
+
   // Saved payout beneficiaries — fetched by any PaymentActionScreen.
   await page.route('**/api/v1/beneficiaries', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
