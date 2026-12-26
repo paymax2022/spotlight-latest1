@@ -115,7 +115,9 @@ branch's backend since pass twenty-six** (`2b882a644`), and since pass twenty-se
 and `frontend-admin` run the same sha with `WEB_APP_BASE_URL` pointing at the staging web origin; **production
 runs none of it**, and nothing from #1306/#1307 has shipped. Actions on this account is billing-locked, so the
 deploy pipelines that normally carry a branch to staging do not run — every staging change named here was made
-by an explicit sha mutation and reverses the same way.
+by an explicit sha mutation and reverses the same way. Rank 53 puts dates and a radius on that clause: since
+2026-12-22T20:29:26Z no runner job belonging to this account has started at all — not a PR check on any of the
+21 open PRs, not one leg of the release train — Dependabot's own service-side update runs excepted.
 
 What a user can do today, live:
 
@@ -521,6 +523,7 @@ a live response disproved, corrected in the same pass it was filed.
 | 50 | (the seat a driver offers is the seat a driver sits in) | contract + app + mobile | **Offer one seat and the pool has none to give.** `poolOfferedSeats` freezes the driver's `seats_offered` straight into `trip_pools.seats_total` (`pool_driver_service.go:297-320`), while `seats_taken` counts the host's own `primary` row, so joinable is `seats_total − seats_taken` and an offer of `1` yields `maxSeatsOffered 0`: the pool advertises, every invite is refused `POOL_FULL`, and the driver's own screen reads "1 of 1 seats taken · 0 still offered". Measured live in both directions — walk-28b sent `1` and could not get a single invitation minted; walk-28c sent the opened `seats_total`, the value the driver app sends, and joins worked. The contract calls the field "fewer **passenger** seats than the vehicle could hold … the value frozen into `trip_pools.seats_total` (D-17)" at `contracts/transport.openapi.yaml:3417`, which is the opposite reading of the arithmetic the server runs. Two wordings of the same refusal also surfaced: "every seat on this pool is already reserved" (join) against "every seat on this pool is reserved" (preview). | OPEN (owner decision — rename the field's meaning in the contract, or change the arithmetic) — **not introduced here**: the host-inclusive rule is `resolvePoolSeats` on main via #1303 (D-17), and the mobile accept path mirrors the opened total, so a driver using the app is safe today. The trap is for a third-party integrator, or for any future client that lets a driver type a number | Live: `/tmp/ride/audit/walk-28b.log` (the `POOL_FULL` pair, and `seats_offered:1` → `seats_total=1`), walk-28c steps 1d–2 with `seats_total` and `(seats_total - seats_taken) as joinable` read back from the row after each accept. Code: `pooling_service.go:150-180` (`seats_total = min(class_default, capacity_raw)`, minus one when `capacity_includes_driver`, clamped to `[1, MaxJoiners+1]`), `contracts/transport.openapi.yaml:3417`, `mobile-app/reactnative/app/mobility/driver/pool/[id].tsx:133-136`, `:186-187`, `:300-308` |
 | 51 | (the door, not the rail) | ops + web + app (dev surface) | **Nobody on a laptop can sign in to staging, so no screen built on this branch has ever been rendered in a browser.** `frontend-web/src/middleware.ts:38-41` reflects a localhost origin *only* when `NODE_ENV !== 'production'` — the comment at `:34` says so outright ("dev only — never reflected in production") — and the staging gateway is a production `next build`, so `corsHeaders` (`:48-59`) returns an empty set and `OPTIONS /api/auth/login` from `http://localhost:8085` answers **204 with security headers and no `Access-Control-Allow-Origin` at all**. The browser then kills the call as `net::ERR_FAILED` before the route handler runs. Same verdict for `:8083`, `:8081` and the staging origin against itself, so changing the port fixes nothing and this is a config decision rather than a dev-server bug. Native clients send no `Origin`, so iOS and Android are untouched, which is why the hole has never produced a user report. | OPEN (owner config on a shared plane; no code is owed) — one variable plus a redeploy, and it must not be left set on production | measured 2026-12-26 against `https://frontend-web-staging-new.up.railway.app`: four origins × `OPTIONS /api/auth/login` → 204, zero `access-control-*` headers on any of them. The middleware is *provably alive*, which is what makes the verdict an origin-list one: a credentialed `POST` to the same path comes back 401 **with** `cache-control: no-store`, a header only `handleApiCors` sets (`:95`, gated on `isCredentialedApiRequest`), and the unauthenticated twin comes back 401 without it — the silent-CORS shape `frontend-web/tests/unit/config/middleware-placement.spec.ts` exists to prevent. Recorded with the row because it will otherwise cost someone an hour: the gateway reads `CORS_ALLOWED_ORIGINS` (`:41`) and the Go backend reads `CORS_ALLOW_ORIGINS` (`backend/internal/config/config.go:1058`, default `http://localhost:3000,http://localhost:4030,http://localhost:8081`), and Go's own loopback/LAN reflection is production-gated too (`backend/internal/middleware/middleware.go:84-136`) |
 | 52 | (the gate that makes rank 51 cost a demo) | app (rider) + docs | **Mocks cannot produce a browser screenshot of the rail, so runbook item 6 needs a device rather than a flag.** `app/_layout.tsx:135-151` redirects *any* module route to `/(auth)/login` while `!user`, before a query is consulted: on a build with `POOLING_ENABLED=true`, `POOLING_USE_MOCK=true` and `EXPO_PUBLIC_APP_ENV=development`, `/mobility` lands on `/login?returnTo=%2Fmobility` and the deep link `/mobility/ride-share` on `/login?returnTo=%2Fmobility%2Fride-share`, so the mocked feed never draws. The interceptor is the second path to the same wall and it needs a real status code — `src/api/client.ts:67` fires only on `status === 401`, while a CORS-blocked call surfaces as `new Error('Network Error')`, which `src/lib/authError.ts:13-17` reports as *not* unauthorized (its own test pins exactly that at `src/lib/__tests__/authError.test.ts:32`). | OPEN — correct behaviour for a rider with no session, and the reason item 6 and rank 51 are one sequence rather than two tasks | the two redirects above, measured on port 8086; `src/config/mockPolicy.ts:10` is what makes mocks legal there (`staging`, `production`, `prod` are the mockless set), so the same build on the deployed plane would show real emptiness rather than invented pools; no device has drawn either branch of the tile list, so this stays a source-and-server row |
+| 53 | (the channel, not the rail) | ops (CI + release lane) | **Every verification channel on the repository is shut, and the production release train has not executed a job since 2026-12-22T20:29:26Z.** All 21 open PRs are caught, in two different ways: six (#1310, #1309, #1308, #1289, #1306, #1307) carry rollups that were re-run *after* the lock, so every job reads `steps=0` and finishes in 6–31 s with the annotation *"The job was not started because your account is locked due to a billing issue"*; the other fifteen were last run before it, so their checks are genuine history (jobs of up to 52 minutes, real assertions) that no merge argument can rest on — GitHub re-runs nothing until a push or a manual re-run happens, and the moment one does the PR joins the first group. `pending=0` on all 21: nothing is queued and nothing is in progress. `mergeStateStatus` is BLOCKED on five, UNSTABLE on #1307, UNKNOWN or UNSTABLE on the rest. The train is not red, it is unreachable: the last four attempts — push `51153061053` and hand dispatches `51162996218`, `51171445107`, `51171767031`, all at tip `291f9798f` — have **every** job at `steps=0`, starting with `release gate`. The brakes are not the cause: `gh api …/actions/variables` answers `RAILWAY_DEPLOY_ENABLED=true`, `DB_MIGRATE_ENABLED=true`, `DB_MIGRATE_STAGING_ENABLED=true`, `PROD_BACKEND_AUTO_DEPLOY_ENABLED=true`, and an `if:` that evaluated false yields *skipped*, not *failure* | OPEN (owner-only: account spend limit / payment; no repo change is owed, and re-dispatching inherits the lock) — filed because it silently converts **every CI claim in this document** into an unexecutable one, including #1307's ten red checks, none of which are pooling's | run census 2026-12-24→26 (`gh api …/actions/runs`, 197 rows): 120 `pull_request` all failure, 39 `workflow_dispatch` all failure, 18 `schedule` skipped, and 20 Dependabot `dynamic` runs **all success with real steps** (`51857985203` → `steps=6`), which bounds the freeze to runner jobs this account owns rather than to GitHub's own service jobs. Onset reconfirmed as the window 19:46:53Z → 20:29:26Z on 2026-12-22 — last job *started* before (`gitleaks`, run `51153061049`) and first refusal (`release outcome`, job `158009910764`, inside train `51043022143`) — with no run scheduled in between to narrow it, which is itself a symptom. Per-PR step counts verified individually rather than by rollup colour: run `51858352579` (dependabot, all five jobs `steps=0`) and job `158895367203` (#1306). Pass twenty-nine carries the timeline, the armed tripwire left pointing at the unlock, and the reason a lift is necessary but not sufficient |
 
 
 ### The fixtures go, the ledger stays (pass twenty-seven, 2026-12-26)
@@ -703,7 +706,9 @@ included — while its own `/readyz` reports `{"db":"up","redis":"up"}`. That is
 route surface than the one the clients use, not a pooling rollback and not an outage. Production's reading is
 unchanged and clean: `backend-production-1b33d.up.railway.app` → 404 on `/api/v1/mobility/pools/nearby` with
 `/readyz` up, which is `FEATURE_RIDE_POOLING_ENABLED`, not a fault — and the train that would carry code there,
-`51043022143`, still sits `waiting` on the production environment approval (`docs/devops/staging-environment-setup.md:145`).
+`51043022143`, which this paragraph said "still sits `waiting`" on the production environment approval, was in fact
+closed as `completed / cancelled` at 2026-12-22T20:29:35Z; pass twenty-nine found it, and rank 53 is what
+retires both that sentence and the one at `docs/devops/staging-environment-setup.md:145` it was copied from.
 
 **How a human actually sees the tile**, cheapest first, with nothing on a shared plane executed here: (a) a native
 build from this worktree — iOS and Android send no `Origin`, so rank 51 does not apply, and a real sign-in clears
@@ -725,6 +730,84 @@ server was never touched.
 `FIXED 30, HALF 3, OPEN 14, CLOSED 2, PARTLY 3`, sum 52 — two rows arrived, both OPEN, and no existing row moved,
 because this pass measured a door instead of the rail. Neither new row is a pooling defect; both are reasons a
 pooling defect cannot yet be *shown* to a person.
+
+### The freeze is the account's, and the release train is inside it (pass twenty-nine, 2026-12-26)
+
+No code moved this pass and no plane was touched. The question was narrower than rank 53's row suggests: *is #1307's
+red rollup this branch's problem, or is everything red?* The answer is that the billing lock this file has mentioned in
+passing since pass twenty-six is the whole repository's condition, and reading it properly cost one sentence this
+document carries.
+
+**Twenty-one open PRs, two different diseases.** The distinction matters because the two look identical in the UI and
+mean opposite things to a reviewer.
+
+| group | PRs | what their checks actually are |
+|---|---|---|
+| re-run inside the lock | #1310, #1309, #1308, #1289 (12-25 22:34–22:36Z), #1306 (12-23 19:47Z), #1307 (12-26 10:29Z) | every job `steps=0`, done in 6–31 s, billing annotation on the check-run — verified per job rather than inferred from the rollup colour (`51858352579`, all five jobs zero; `158895367203` likewise) |
+| last run before the lock | #1299, #1298, #1297, #1296, #1295, #1282, #1281, #1280, #1274, #1273, #1272, #1271, #1270, #1269, #1268 | real executions, durations up to 3,137 s, failures that are real assertions (3–4 each) — accurate about their head SHA at the time and **worthless as current evidence**, because nothing re-runs until a push or a manual re-run, and either one now produces group one |
+
+`pending=0` across all 21 and no run anywhere is `queued` or `in_progress`: the account is not slow, it is refused.
+Merge state follows — BLOCKED on #1310/#1309/#1308/#1289/#1306, UNSTABLE on #1307, UNKNOWN or UNSTABLE on the rest.
+
+**The release train, dated rather than assumed.** Every timestamp below is 2026-12-22 UTC, read out of
+`actions/runs/<id>/jobs`:
+
+| when | what | steps |
+|---|---|---|
+| 11:13:33 | push → train `51043022143` | dev and staging legs **execute**: 7–16 steps each, 11:15:15 → 11:53:39 |
+| 11:53:40 | its `migrate production database` job appears | parks for 8 h 36 m, never starts |
+| 12:02:37 | push → train `51052422499` | `pending`, *no job rows at all* — `concurrency.group: release-main` with `cancel-in-progress: false` means a parked run holds the group |
+| 19:46:29 | main tip becomes `291f9798f` (#1305) | push → train `51153061053`, also `pending`; that push's CI jobs *start* 19:46:40–19:46:53 |
+| 20:29:25 | the parked train is cancelled (with #1305's merge, on the owner's instruction) | `51043022143` → `completed / cancelled` |
+| 20:29:26 | `release outcome`, job `158009910764`, tries to start | **`steps=0`** with the billing annotation — the lock's first bite, inside the train itself |
+| 20:29:35 | the queued train finally runs | `release gate` fails at `steps=0`; every leg downstream reports skipped |
+| 20:33:25, 21:13:46, 21:15:19 | three hand dispatches of `release.yml` at tip | dead in 16 s, 19 s, 16 s — all jobs `steps=0` |
+
+Nothing has been dispatched since, and nothing has been pushed to main since 19:46:29Z, so there is no live train to
+approve: **the audit's own claim that `51043022143` "still sits `waiting`" is false as of this pass**, which is why the
+pass-twenty-eight paragraph that made it now says so instead of repeating it.
+`docs/devops/staging-environment-setup.md:145` carries the same stale sentence; this pass left that file alone rather
+than editing another lane's document, and notes it here so the next reader of it is not misled.
+
+**A claim that died: "fix the billing and main ships."** Necessary, not sufficient, for three measured reasons.
+(1) The brakes are already off — `RAILWAY_DEPLOY_ENABLED`, `DB_MIGRATE_ENABLED`, `DB_MIGRATE_STAGING_ENABLED` and
+`PROD_BACKEND_AUTO_DEPLOY_ENABLED` all read `true` in `actions/variables` — so the lock is the *only* thing standing
+between main's tip and production, which is the opposite of the comfortable reading of "everything is red anyway".
+(2) Once jobs execute again, the same train parks again at `environment: production` (`release.yml:515`), and a parked
+run holds the concurrency group so every later release queues behind it; that approval is not a formality, it is the
+thing that froze two trains on 12-22. (3) The gate will not go green by waiting: both 12-22 evening trains target a
+**docs-only** tip, `release-gates.py` accepts `noop_docs_only` for a push and not for a dispatch, and the last real
+`security` run on main (started 19:46:40Z) failed four live assertions — `npm audit (frontend-web)`,
+`npm audit (mobile-app/reactnative)`, `trivy`, `govulncheck (Go) (mobile-app/reactnative/backend)` — with
+`govulncheck (Go) (backend)` cancelled in the cascade. The honest sentence is therefore: lifting the lock restores the
+*ability* to release, and the first release after it still needs an explicit `skip_gates` decision by the owner. This
+audit made that decision for nobody and fired no deploy, no dispatch and no DB push.
+
+**An armed tripwire is pointed at the unlock, and it predates this pass.** `/tmp/ride/auto-release.sh` was still
+running when read (PID `75839`, up 8 h 47 m at 10:45Z today); its log carries 745 lines since 21:29:49Z on 12-22 and
+150 unique canary run ids recorded in them, every one `steps=0`. Cross-referencing those ids against this pass's run
+census settled something the numbers had looked like: **all 39 `workflow_dispatch` runs since 12-24 are on the canary
+list**, so that dispatch traffic is the script, not the owner probing by hand. Its detector
+(`auto-release.sh:168-170`) execs `/tmp/ride/release-tip.sh` the first time any run shows even one executed step, and
+that script dispatches `release.yml` at main's tip with
+`skip_gates=true`, guarded only by a check that the tip adds no non-docs file — true today. This pass neither stopped
+it, extended it, nor relied on it; it is recorded because a reader who asks "who releases when Actions comes back"
+should know the answer may be a shell script four days old rather than a person. `kill 75839` is the owner's call, and
+stopping it costs nothing, since it has never fired.
+
+**What the lock does *not* cover, so nobody over-generalises it.** Dependabot's own `dynamic` update runs kept
+succeeding throughout — 20 since 12-24, all `success`, sampled at `steps=6` (`51857985203`). Those are GitHub's
+service-side jobs, not minutes drawn on the locked account. So "Actions is down" is the wrong summary: *jobs this
+account is billed for* are refused, and a green Dependabot run is not evidence that the lock lifted. The only recovery
+evidence is `steps > 0` on a run this account owns.
+
+**Census after this pass, recounted off the table rather than carried over:**
+`python3 -I /tmp/ride/tabcheck.py docs/RIDE_POOLING_STATE_AUDIT_2026_12_25.md` → `data rows: 53`,
+`rows with wrong pipe count: []`, `rank range: 1 53 dups: []`, status census
+`FIXED 30, HALF 3, OPEN 15, CLOSED 2, PARTLY 3`, sum 53, and `python3 -I /tmp/ride/md-census.py` on the same file
+→ `CENSUS_BAD_BLOCKS= 0`. One row arrived (rank 53, OPEN) and no existing row moved, because nothing in the rail was
+fixed here; the row is the third reason — after ranks 51 and 52 — that pooling findings cannot be closed by evidence a
+third party can check, and unlike those two it is not this module's to repair.
 
 ## User-friendliness, separate from defects
 
@@ -1235,7 +1318,7 @@ is filed as rank 47 rather than quietly patched.
   decision about whether a nil check should be omitted from the payload at all, and that is an owner
   call about the contract's shape, not a line number. Filed open, with `contracts/transport.openapi.yaml`
   left as the arbiter of what the field is allowed to be.
-- GitHub Actions on this account is billing-locked — the run this branch's push fired reports `verify: steps=0` — so no gate above was executed by CI, and none will be until the lock is lifted.
+- GitHub Actions on this account is billing-locked — the run this branch's push fired reports `verify: steps=0` — so no gate above was executed by CI, and none will be until the lock is lifted. Pass twenty-nine sized that sentence and found it understated: it is every open PR (rank 53), not this branch, and it reaches the release train as well, which has not scheduled a job since 2026-12-22T20:29:26Z.
 - There is no Go test exercising `poolExceptionRowsSQL` severities; only the admin vitest drift guard pins them, so a Go-side severity change surfaces in the admin gate rather than in `go test`.
 - **A bullet this file used to carry is now false, and correcting it is the honest part of the
   fix.** It claimed "nothing in the suite has ever cancelled a ride that had a pool: no
@@ -1273,6 +1356,16 @@ is filed as rank 47 rather than quietly patched.
   fingerprint plus the `NODE_ENV` branch. And after that pass the sentence "no browser has rendered any pooling
   screen" is stronger than a caveat: it is now known to be unachievable against staging without an owner config
   change, so every screen claim in this file remains source- or test-backed until someone builds the app.
+
+- **Pass twenty-nine measured refusals, not the billing account.** What rank 53 proves is that jobs are not being
+  scheduled — annotations, `steps=0`, and a census of 197 runs — and what it does *not* prove is why: nobody re-read
+  the spend limits or the payment state this pass, on either the personal account or the organisation's, and the two
+  are separate. So the row must not be read as "the owner has not paid": a "fixed" claim recorded at ~21:12Z on 12-22
+  was contradicted 45 minutes later by runs that still refused. Onset is bounded, not pinned: the last job *started*
+  was 19:46:53Z and the first refusal 20:29:26Z on 2026-12-22, and no run was scheduled in that 42-minute gap, so no
+  measurement made from this side can narrow it further. Likewise the fifteen stale rollups describe their head SHAs at
+  pre-lock time — main has moved since — so this pass deliberately records them as *history* rather than converting
+  them into current pass or fail claims.
 
 ## Runbook to make the invite leg real on staging
 
@@ -1379,3 +1472,13 @@ is filed as rank 47 rather than quietly patched.
   `CORS_ALLOW_ORIGINS` (`backend/internal/config/config.go:1058`), so an owner can set the wrong one and observe no
   change; and even with it set, a browser still needs a session (rank 52), so the outcome is a signable laptop, not
   a free screenshot. The no-infra-change path is a device build, which is also the only way to close runbook item 6.
+- Whether the unlock is allowed to release by itself (rank 53). `/tmp/ride/auto-release.sh` (PID `75839` at 10:45Z
+  today) has been polling since 12-22 on a 45-second loop, dispatching at most one read-only canary per 15 minutes when
+  the account offers nothing to read; the first run whose jobs execute ≥1 step makes it exec
+  `/tmp/ride/release-tip.sh`, which dispatches `release.yml` at main's tip with
+  `skip_gates=true` — correct for a docs-only tip, refused by its own guard the moment the tip carries deployable files,
+  and *still* a production-path release decided by a script rather than a person. Two owner calls sit here, and they are
+  separate: leave the tripwire armed and treat the unlock as pre-authorised, or `kill 75839` and let the first train
+  after billing is a deliberate act. Either way the release itself stays reserved: this audit fires nothing, and the
+  evidence that the lock has lifted is `steps > 0` on a run this account owns, never a fresh run number and never a
+  green Dependabot job.
