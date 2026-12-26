@@ -25,7 +25,8 @@ export default function ProviderLogo({
   size?: number;
   /** Authoritative logo URL (e.g. the VTPass service `image`). Tried first. */
   logoUri?: string | null;
-  /** Stretch over the whole parent tile instead of a fixed square. */
+  /** Fill the parent tile instead of a fixed square. Aspect ratio is still
+   *  preserved — the mark is contained, and the plate's padding is the gutter. */
   fill?: boolean;
 }) {
   // Hooks first (unconditional, per the Rules of Hooks) — before any early return.
@@ -82,7 +83,19 @@ export default function ProviderLogo({
 const styles = StyleSheet.create({
   box: { alignItems: 'center', justifyContent: 'center' },
   logoWrap: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: Colors.surfaceContainerHigh, overflow: 'hidden' },
-  fillBox: { width: '100%', height: '100%', padding: Spacing.xs },
+  // Fill mode is the same plate, just sized by its parent tile instead of a fixed
+  // square. It keeps the rounded frame and the clip: without them a 100%×100%
+  // white box pokes out of the caller's rounded tile at the corners, and the
+  // padding is what stops a wide mark (Airtel is ~3:1) from touching the border.
+  fillBox: {
+    width: '100%',
+    height: '100%',
+    padding: Spacing.xs,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.surfaceContainerHigh,
+    overflow: 'hidden',
+  },
   fillWrap: { backgroundColor: '#FFFFFF' },
   fillImage: { width: '100%', height: '100%' },
   abbr: { ...Typography.labelMd, fontWeight: '800' },

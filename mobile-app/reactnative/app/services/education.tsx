@@ -358,12 +358,18 @@ export default function EducationScreen() {
             >
               {selectedProvider && (
                 <View style={styles.confirmProvider}>
-                  <ProviderLogo
-                    code={selectedProvider.code}
-                    name={selectedProvider.name}
-                    size={46}
-                    logoUri={resolveProviderImage(providerLogos, selectedProvider.code, selectedProvider.name)}
-                  />
+                  {/* Full-tile logo, matching the provider grid: the mark fills
+                      the chip's plate (ProviderLogo fill mode) instead of a
+                      fixed square floating inside it. The wrapper gives the row
+                      a definite square for fill mode to measure against. */}
+                  <View style={styles.confirmLogoBox}>
+                    <ProviderLogo
+                      fill
+                      code={selectedProvider.code}
+                      name={selectedProvider.name}
+                      logoUri={resolveProviderImage(providerLogos, selectedProvider.code, selectedProvider.name)}
+                    />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.confirmProviderName} numberOfLines={1}>{selectedProduct?.name ?? `${selectedProvider.name} PIN`}</Text>
                     {pendingForm?.customerReference ? (
@@ -598,6 +604,7 @@ const styles = StyleSheet.create({
   modalScroll: { maxHeight: 460 },
   modalScrollContent: { paddingBottom: Spacing.md },
   confirmProvider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
+  confirmLogoBox: { width: 52, height: 52 },
   confirmProviderName: { ...Typography.titleMd, color: Colors.onSurface },
   confirmProviderSub: { ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: 2 },
   confirmProviderAmount: { ...Typography.titleMd, color: Colors.primary, fontWeight: '700' },
