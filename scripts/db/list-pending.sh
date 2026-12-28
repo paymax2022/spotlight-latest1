@@ -20,7 +20,10 @@ if [ -n "$TABLE" ]; then
   TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
   # Column 2 only. A LOCAL-ONLY row pads Remote with a space between backticks,
   # so sweeping every 14-digit run instead counts pending versions as applied.
-  awk -F'|' '/`20[0-9]{12}`[ ]*\|/ { v = $2; gsub(/[` ]/, "", v); if (v ~ /^20[0-9]{12}$/) print v }' \
+  # isv() rather than a {12} interval: mawk, the Debian/Ubuntu default awk, has no interval
+  # expressions, and a pattern that silently matches nothing here reads as "nothing is applied"
+  # — the same fail-open class as #1017, one layer down.
+  awk -F'|' 'function isv(x) { return x ~ /^20[0-9]+$/ && length(x) == 14 } { v = $1; gsub(/[` ]/, "", v); if (!isv(v)) next; r = $2; gsub(/[` ]/, "", r); if (isv(r)) print r }' \
     "$TABLE" | sort -u > "$TMP/remote.txt"
   REMOTE="$TMP/remote.txt"
 fi
