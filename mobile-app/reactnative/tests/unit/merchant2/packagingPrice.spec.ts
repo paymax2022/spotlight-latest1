@@ -72,9 +72,16 @@ describe('parsePackagingPrice', () => {
   });
 
   it('rejects non-numeric input', () => {
-    for (const s of ['abc', '20a', '.', '-', '1.2.3']) {
-      assert.match(err(s), /number/i);
+    // The copy is written for the owner (money.ts parseNaira): it names the
+    // format they should type instead of saying "not a number", so the
+    // assertion tracks the shipped string rather than a developer phrase.
+    for (const s of ['abc', '20a', '.', '1.2.3']) {
+      assert.match(err(s), /amount in naira/i);
     }
+    // '-' is the one entry that parses as a sign rather than garbage, so the
+    // negative branch answers it; keeping it in this list without that split
+    // asserts a message the code never intends to show.
+    assert.match(err('-'), /negative/i);
   });
 
   it('rejects sub-kobo precision', () => {
