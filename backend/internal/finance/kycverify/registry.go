@@ -208,10 +208,16 @@ var (
 // every provider in the chain is unavailable (missing port, open breaker, or
 // error), or ErrProviderTimeout when a hop ran out of its slice. The request's
 // Threshold is set from the routing rule when unset.
+//
+// Both failures name every hop it visited with the reason it did not answer
+// ("dojah=error,youverify=not-configured"). That detail is deliberately not the
+// adapter's own error text: a vendor message can echo the identifier it was asked
+// about, and the BVN/NIN must not ride into a log line or a ticket.
 func (g *Gateway) Run(ctx context.Context, ct provider.KycCheckType, req provider.KycVerifyRequest) (*GatewayResult, error) {
 	chain := g.table.Resolve(ct)
 	if len(chain) == 0 {
-		return nil, ErrNoProvider
+		// A routing gap, not an outage: the check type has no chain to walk at all.
+		return nil, fmt.Errorf("%w: routing has no providers for %s", ErrNoProvider, ct)
 	}
 	threshold := g.table.ThresholdFor(ct)
 	if req.Threshold <= 0 {
@@ -222,6 +228,7 @@ func (g *Gateway) Run(ctx context.Context, ct provider.KycCheckType, req provide
 	defer cancel()
 
 	var failedOver []string
+	hops := make([]string, 0, len(chain))
 	sawTimeout := false
 	now := time.Now()
 	for _, name := range chain {
@@ -229,6 +236,14 @@ func (g *Gateway) Run(ctx context.Context, ct provider.KycCheckType, req provide
 		port, hasPort := g.reg.PortFor(name, ct)
 		dec := decideHop(hasPort, g.breaker.open(name, ct, now))
 		if !dec.Try {
+			// Two different skips, and they used to be indistinguishable and silent:
+			// one needs credentials configured, the other needs the cooldown to pass.
+			reason := hopNotConfigured
+			if hasPort {
+				reason = hopBreakerOpen
+			}
+			log.Printf("audit kycverify event=gateway.hop_skipped provider=%s type=%s reason=%s", name, ct, reason)
+			hops = append(hops, name+"="+reason)
 			failedOver = append(failedOver, name)
 			continue
 		}
@@ -242,12 +257,13 @@ func (g *Gateway) Run(ctx context.Context, ct provider.KycCheckType, req provide
 			// Adapter error (or a provider that used up its slice) → trip the
 			// breaker for this (provider,checktype) and fail over.
 			g.breaker.trip(name, ct, time.Now())
-			reason := "error"
+			reason := hopError
 			if timedOut {
-				reason = "timeout"
+				reason = hopTimeout
 				sawTimeout = true
 			}
 			log.Printf("audit kycverify event=gateway.failover provider=%s type=%s reason=%s", name, ct, reason)
+			hops = append(hops, name+"="+reason)
 			failedOver = append(failedOver, name)
 			if ctx.Err() != nil {
 				break // the whole budget is gone; starting another hop would only stall
@@ -260,11 +276,25 @@ func (g *Gateway) Run(ctx context.Context, ct provider.KycCheckType, req provide
 		res.Status = gateResult(ct, res, threshold)
 		return &GatewayResult{Provider: name, Result: res, FailedOver: failedOver}, nil
 	}
+	detail := strings.Join(hops, ",")
 	if sawTimeout || ctx.Err() != nil {
-		return nil, fmt.Errorf("%w: providers=%s", ErrProviderTimeout, strings.Join(failedOver, ","))
+		return nil, fmt.Errorf("%w: hops=%s", ErrProviderTimeout, detail)
 	}
-	return nil, ErrNoProvider
+	// The chain came back empty-handed. One line naming every hop is what turns
+	// "something went wrong reaching the verification service" into a diagnosis.
+	log.Printf("audit kycverify event=gateway.no_provider type=%s hops=%s", ct, detail)
+	return nil, fmt.Errorf("%w: hops=%s", ErrNoProvider, detail)
 }
+
+// Hop reasons are the fixed vocabulary for why a chain hop did not answer. They
+// reach both the error text and the audit log, so they stay short, stable and free
+// of anything the member typed.
+const (
+	hopNotConfigured = "not-configured" // credentials absent → its port was never registered
+	hopBreakerOpen   = "breaker-open"   // failed recently; left resting until the cooldown ends
+	hopError         = "error"          // called; the adapter returned an error
+	hopTimeout       = "timeout"        // called; used up its slice of the budget
+)
 
 // invoke dispatches to the correct port method for the check type. The port is
 // the `any` returned by Registry.PortFor; a wrong-type assertion cannot happen
