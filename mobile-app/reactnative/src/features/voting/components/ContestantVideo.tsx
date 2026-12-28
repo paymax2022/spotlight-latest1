@@ -12,7 +12,7 @@
 
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Image } from 'react-native';
-import { Play } from 'lucide-react-native';
+import Play from 'lucide-react-native/icons/play';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

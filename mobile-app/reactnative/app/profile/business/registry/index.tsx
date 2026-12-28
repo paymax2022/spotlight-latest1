@@ -2,9 +2,14 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Building2, ChevronRight, FileSearch, ScanSearch, Users, CalendarClock, FileText, Layers,
-} from 'lucide-react-native';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileSearch from 'lucide-react-native/icons/file-search';
+import FileText from 'lucide-react-native/icons/file-text';
+import Layers from 'lucide-react-native/icons/layers';
+import ScanSearch from 'lucide-react-native/icons/scan-search';
+import Users from 'lucide-react-native/icons/users';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

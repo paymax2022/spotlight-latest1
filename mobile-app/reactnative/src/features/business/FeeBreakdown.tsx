@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ReceiptText, Wallet } from 'lucide-react-native';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Wallet from 'lucide-react-native/icons/wallet';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

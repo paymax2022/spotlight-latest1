@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { iconByName } from '@/lib/icons/byName';
 import type { LucideIcon } from 'lucide-react-native';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
 import Check from 'lucide-react-native/icons/check';
 import CreditCard from 'lucide-react-native/icons/credit-card';
 import Info from 'lucide-react-native/icons/info';
-import React, { useState } from 'react';
+import X from 'lucide-react-native/icons/x';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -181,10 +182,10 @@ export default function ContributeSummaryScreen() {
 
       {cardError && (
         <View style={styles.errRow} accessibilityLiveRegion="polite">
-          <Icons.AlertTriangle size={16} color={Colors.error} strokeWidth={2} />
+          <AlertTriangle size={16} color={Colors.error} strokeWidth={2} />
           <Text style={styles.errText}>{cardError}</Text>
           <Pressable onPress={() => setCardError(null)} hitSlop={10} accessibilityLabel="Dismiss">
-            <Icons.X size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
+            <X size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
           </Pressable>
         </View>
       )}

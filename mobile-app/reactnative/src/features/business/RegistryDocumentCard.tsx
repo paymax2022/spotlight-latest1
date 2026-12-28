@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Linking, Platform, ActivityIndicator, Pressable } from 'react-native';
-import { FileDown, FileText } from 'lucide-react-native';
+import FileDown from 'lucide-react-native/icons/file-down';
+import FileText from 'lucide-react-native/icons/file-text';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -4,10 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { iconByName } from '@/lib/icons/byName';
 import type { LucideIcon } from 'lucide-react-native';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
 import Receipt from 'lucide-react-native/icons/receipt';
-import React, { useMemo } from 'react';
-import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import X from 'lucide-react-native/icons/x';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -115,10 +114,10 @@ export default function DuesScreen() {
       </View>
       {cardError && (
         <View style={styles.errRow} accessibilityLiveRegion="polite">
-          <Icons.AlertTriangle size={16} color={Colors.error} strokeWidth={2} />
+          <AlertTriangle size={16} color={Colors.error} strokeWidth={2} />
           <Text style={styles.errText}>{cardError}</Text>
           <Pressable onPress={() => setCardError(null)} hitSlop={10} accessibilityLabel="Dismiss">
-            <Icons.X size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
+            <X size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
           </Pressable>
         </View>
       )}

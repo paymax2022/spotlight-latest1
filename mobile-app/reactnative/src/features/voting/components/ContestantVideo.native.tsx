@@ -16,7 +16,8 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Image, Linking, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Play, ExternalLink } from 'lucide-react-native';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Play from 'lucide-react-native/icons/play';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
