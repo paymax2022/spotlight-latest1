@@ -127,14 +127,30 @@ func mergeEntrants(roster []rosterEntry, tallies map[string]tally) []ContestEntr
 	return out
 }
 
+// Vote COUNTS are read from public.contest_vote_tally (migration 20273100000000),
+// the same derived source the phone's roster, results table and campaign tile use,
+// so staff and contestants never look at two numbers for one contest. Summing
+// connect_votes alone hides every vote the tally trigger did not project — a free
+// vote cast on the website, a purchase whose buyer had no connect identity.
+//
+// REVENUE STAYS ON connect_votes, deliberately. amount_kobo exists only in the
+// connect ledger; the universal engine prices purchases on vote_transactions in a
+// different column, unit and shape, and reconciling the two is a money change with
+// its own audit, not part of a tally fix. So a vote whose projection was skipped
+// appears here as a vote without its kobo. That is the honest half: hiding a vote
+// that happened is the bug, and inventing a figure this plane cannot trace to a
+// ledger row would be a worse one.
 const contestSelect = `SELECT c.id::text, c.title, ` + contestStatusSQL + `, c.opens_at, c.closes_at,
-	COALESCE(v.paid, 0)::bigint, COALESCE(v.free, 0)::bigint, COALESCE(v.kobo, 0)::bigint
+	COALESCE(t.paid, 0)::bigint, COALESCE(t.free, 0)::bigint, COALESCE(v.kobo, 0)::bigint
 	FROM connect_contests c
 	LEFT JOIN LATERAL (
-	  SELECT SUM(quantity) FILTER (WHERE paid) AS paid, SUM(quantity) FILTER (WHERE NOT paid) AS free,
-	         SUM(amount_kobo) FILTER (WHERE paid) AS kobo
+	  SELECT SUM(amount_kobo) FILTER (WHERE paid) AS kobo
 	    FROM connect_votes WHERE contest_id = c.id
-	) v ON true`
+	) v ON true
+	LEFT JOIN LATERAL (
+	  SELECT SUM(paid_votes) AS paid, SUM(free_votes) AS free
+	    FROM public.contest_vote_tally WHERE contest_id = c.id
+	) t ON true`
 
 func scanContest(row pgx.Row) (contestRow, error) {
 	var r contestRow
@@ -178,10 +194,19 @@ func (s *Service) GetContest(ctx context.Context, id string) (*ContestDetail, er
 		return nil, fmt.Errorf("connect: get contest: %w", err)
 	}
 	tallies := map[string]tally{}
-	trows, err := s.db.Query(ctx, `SELECT option_ref, COALESCE(SUM(quantity) FILTER (WHERE paid), 0)::bigint,
-		COALESCE(SUM(quantity) FILTER (WHERE NOT paid), 0)::bigint, COALESCE(SUM(amount_kobo) FILTER (WHERE paid), 0)::bigint
-		FROM connect_votes WHERE contest_id = $1::uuid GROUP BY option_ref
-		ORDER BY SUM(quantity) DESC, option_ref LIMIT $2`, id, maxEntrants+1)
+	// One row per (option, contest) straight from the unified tally, with the
+	// connect-plane kobo correlated onto it — see contestSelect for why the counts
+	// and the money come from different places. ORDER BY total_votes keeps the
+	// ranking the truncation below depends on: cutting at maxEntrants must drop the
+	// options with FEWEST votes, so ordering by a column the view computes (rather
+	// than re-deriving free+paid here) is what makes the cap mean the same thing the
+	// numbers do.
+	trows, err := s.db.Query(ctx, `SELECT t.option_ref, t.paid_votes::bigint, t.free_votes::bigint,
+		COALESCE((SELECT SUM(cv.amount_kobo) FILTER (WHERE cv.paid) FROM connect_votes cv
+		           WHERE cv.contest_id = t.contest_id AND cv.option_ref = t.option_ref), 0)::bigint
+		FROM public.contest_vote_tally t
+		WHERE t.contest_id = $1::uuid
+		ORDER BY t.total_votes DESC, t.option_ref ASC LIMIT $2`, id, maxEntrants+1)
 	if err != nil {
 		return nil, fmt.Errorf("connect: contest tallies: %w", err)
 	}

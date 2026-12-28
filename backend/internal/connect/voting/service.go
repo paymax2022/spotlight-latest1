@@ -715,9 +715,14 @@ type Contest struct {
 	// show the ladder.
 	Prizes []ContestPrize `json:"prizes,omitempty"`
 
-	// Roster/tally summary, populated by the list + detail queries so a client
-	// rendering a contest card does not have to fetch the whole roster to show
-	// "N contestants / M votes" (which would be an N+1 across the list).
+	// Roster/tally summary, populated by the LIST queries only (scanContestWithCounts)
+	// so a client rendering a contest card does not have to fetch the whole roster to
+	// show "N contestants / M votes" (which would be an N+1 across the list). The
+	// detail read leaves both zero: it answers one contestant's tile through
+	// GetRosterEntry, and the app derives the contest total by summing that roster, so
+	// a second number for the same contest on the same payload is a disagreement
+	// waiting to happen. Both are summed from public.contest_vote_tally, never from
+	// connect_votes — see THE TALLY SOURCE in repo.go and migration 20273100000000.
 	ContestantCount int   `json:"contestant_count"`
 	TotalVotes      int64 `json:"total_votes"`
 

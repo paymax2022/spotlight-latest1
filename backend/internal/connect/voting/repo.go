@@ -49,6 +49,41 @@ const contestColumns = `id, title, description, status, paid_vote_kobo,
 const prizeTextColumn = `COALESCE((SELECT c.prize_pool FROM contests c
 	WHERE c.id = connect_contests.id), '') AS prize_text`
 
+// ── THE TALLY SOURCE ───────────────────────────────────────────────────────────
+//
+// Every vote COUNT this repository reports is read from public.contest_vote_tally
+// (migration 20273100000000), never summed off connect_votes alone.
+//
+// connect_votes is the append-only log of votes cast THROUGH THE APP. A paid
+// purchase reaches it only when trg_connect_tally_follows_credit projected the
+// credit (ADR-PR-connect-tally-mirror), and that trigger deliberately refuses
+// some of them — an anonymous buyer has no connect voter id, and a contestant not
+// linked to the contest is not in the connect plane — recording
+// 'votes.paid.tally_skipped' in bridge_outbox instead of raising. Free votes cast
+// on the website (20260730120000_vote_bridge_free_vote.sql), bonus and admin-
+// adjusted votes, and sponsor bundles are written to the universal engine
+// (public.votes) and never appear here at all. So "SUM(quantity) over
+// connect_votes" is a complete sum over an incomplete log: a contestant with one
+// web free vote and one card-bought vote showed "1" while the admin console — which
+// reads vote_totals — showed "2".
+//
+// The view derives the answer from BOTH logs for the (contest, option) asked about,
+// and subtracts nothing twice: a projected purchase is recognised by the trigger's
+// own key, idempotency_key = 'connect-tally:' || payment_reference, so the engine
+// row behind it is skipped. Being derived, it needs no backfill — the votes already
+// cast before this migration were wrong on the phone and are right after it, for
+// every contest, with no writer having to remember to project anything.
+//
+// Reads that list VOTES rather than count them (MyVotes, Supporters, Notifications)
+// stay on connect_votes: they need per-row voter identity, amounts and timestamps
+// that a tally view does not carry.
+//
+// Note the join key every site below uses: (contest_id, option_ref). The view is
+// per-contest, so an option that collected votes under two contests gets two rows.
+// GetRosterEntry used to aggregate connect_votes by option_ref with NO contest
+// filter at all, which is the same defect in the other direction — it reported a
+// contestant's votes from every contest they ever appeared in.
+
 // ListContests returns open/closed contests, newest first.
 func (r *Repository) ListContests(ctx context.Context, limit int) ([]Contest, error) {
 	return r.ListContestsByStatus(ctx, limit, []string{"open", "closed"})
@@ -79,11 +114,13 @@ func contestListLimit(limit int) int {
 // parameter, never concatenated.
 func (r *Repository) ListContestsByStatus(ctx context.Context, limit int, statuses []string) ([]Contest, error) {
 	limit = contestListLimit(limit)
+	// total_votes comes from the unified view, so a contest card on the phone adds
+	// up to the same number its own roster rows do (see THE TALLY SOURCE above).
 	const q = `SELECT ` + contestColumns + `,
 			(SELECT COUNT(*) FROM contestants ct
 			  WHERE ct.connect_contest_id = connect_contests.id AND ct.is_active) AS contestant_count,
-			(SELECT COALESCE(SUM(quantity), 0) FROM connect_votes cv
-			  WHERE cv.contest_id = connect_contests.id) AS total_votes
+			(SELECT COALESCE(SUM(t.total_votes), 0) FROM public.contest_vote_tally t
+			  WHERE t.contest_id = connect_contests.id) AS total_votes
 		FROM connect_contests
 		WHERE status = ANY($2) ORDER BY created_at DESC LIMIT $1`
 	rows, err := r.db.Query(ctx, q, limit, statuses)
@@ -276,14 +313,16 @@ func (r *Repository) InsertVote(ctx context.Context, v *Vote) (*Vote, error) {
 }
 
 // Results tallies free vs paid vote units per option for a contest.
+//
+// Read off the unified view rather than SUM(quantity) over connect_votes, so the
+// published table matches what each roster row and the admin console count (see THE
+// TALLY SOURCE). The view already holds total_votes, so the ordering is the
+// ranking: no re-deriving free+paid in SQL and again in Go.
 func (r *Repository) Results(ctx context.Context, contestID string) ([]ResultRow, error) {
-	const q = `SELECT option_ref,
-			COALESCE(SUM(CASE WHEN paid = false THEN quantity ELSE 0 END), 0) AS free_votes,
-			COALESCE(SUM(CASE WHEN paid = true  THEN quantity ELSE 0 END), 0) AS paid_votes
-		FROM connect_votes
+	const q = `SELECT option_ref, free_votes, paid_votes
+		FROM public.contest_vote_tally
 		WHERE contest_id = $1
-		GROUP BY option_ref
-		ORDER BY (COALESCE(SUM(quantity),0)) DESC`
+		ORDER BY total_votes DESC, option_ref ASC`
 	rows, err := r.db.Query(ctx, q, contestID)
 	if err != nil {
 		return nil, fmt.Errorf("voting: results: %w", err)
@@ -474,14 +513,10 @@ func (r *Repository) ListRoster(ctx context.Context, contestID string, includeIn
 		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $3),
 		       COALESCE(song.id, ''), COALESCE(song.status, '')
 		FROM contestants c
-		LEFT JOIN (
-			SELECT option_ref,
-			       SUM(CASE WHEN paid = false THEN quantity ELSE 0 END) AS free_votes,
-			       SUM(CASE WHEN paid = true  THEN quantity ELSE 0 END) AS paid_votes
-			FROM connect_votes
-			WHERE contest_id = $1
-			GROUP BY option_ref
-		) v ON v.option_ref = c.id::text
+		-- Scoped on (contest, option): the view is per-contest, so this contestant's
+		-- votes HERE are this contest's votes only. See THE TALLY SOURCE.
+		LEFT JOIN public.contest_vote_tally v
+		       ON v.contest_id = $1 AND v.option_ref = c.id::text
 		LEFT JOIN (
 			SELECT contestant_id, COUNT(*) AS like_count FROM contestant_likes GROUP BY contestant_id
 		) cl ON cl.contestant_id = c.id
@@ -493,7 +528,7 @@ func (r *Repository) ListRoster(ctx context.Context, contestID string, includeIn
 		rosterSongJoin("$4") + `
 		WHERE c.connect_contest_id = $1
 		  AND ($2 OR c.is_active = true)
-		ORDER BY (COALESCE(v.free_votes, 0) + COALESCE(v.paid_votes, 0)) DESC, c.name ASC`
+		ORDER BY COALESCE(v.total_votes, 0) DESC, c.name ASC`
 
 	rows, err := r.db.Query(ctx, q, contestID, includeInactive, viewerID, publiclyPlayableSongStatuses)
 	if err != nil {
@@ -553,13 +588,15 @@ func (r *Repository) GetRosterEntry(ctx context.Context, contestantID, viewerID 
 		       EXISTS (SELECT 1 FROM contestant_likes WHERE contestant_id = c.id AND user_id::text = $2),
 		       COALESCE(song.id, ''), COALESCE(song.status, '')
 		FROM contestants c
-		LEFT JOIN (
-			SELECT option_ref,
-			       SUM(CASE WHEN paid = false THEN quantity ELSE 0 END) AS free_votes,
-			       SUM(CASE WHEN paid = true  THEN quantity ELSE 0 END) AS paid_votes
-			FROM connect_votes
-			GROUP BY option_ref
-		) v ON v.option_ref = c.id::text
+		-- The join carries the CONTEST as well as the option. Keying only on
+		-- option_ref (as this query used to, over raw connect_votes) reported a
+		-- contestant's whole career instead of their standing in one contest: an
+		-- applicant evicted from one show and re-entered another had both tallies
+		-- summed on the campaign tile. c.connect_contest_id is the same value this
+		-- query selects two columns later, so the scope cannot drift from the
+		-- contest the caller is told about.
+		LEFT JOIN public.contest_vote_tally v
+		       ON v.contest_id = c.connect_contest_id AND v.option_ref = c.id::text
 		LEFT JOIN (
 			SELECT contestant_id, COUNT(*) AS like_count FROM contestant_likes GROUP BY contestant_id
 		) cl ON cl.contestant_id = c.id
@@ -589,17 +626,18 @@ func (r *Repository) GetRosterEntry(ctx context.Context, contestantID, viewerID 
 	e.ContestID = contestID
 
 	// Rank is a property of the whole roster, so derive it from the contestant's
-	// own contest rather than reporting a meaningless 0.
+	// own contest rather than reporting a meaningless 0. Same view as the entry
+	// above: a rank computed off connect_votes alone would place a contestant
+	// against an ordering nobody can see, because the tally it compares to is the
+	// one the tile shows.
 	if contestID != "" {
 		if err := r.db.QueryRow(ctx, `
 			SELECT COUNT(*) + 1
 			FROM contestants c2
-			LEFT JOIN (
-				SELECT option_ref, SUM(quantity) AS total
-				FROM connect_votes WHERE contest_id = $1 GROUP BY option_ref
-			) v2 ON v2.option_ref = c2.id::text
+			LEFT JOIN public.contest_vote_tally v2
+			       ON v2.contest_id = $1 AND v2.option_ref = c2.id::text
 			WHERE c2.connect_contest_id = $1 AND c2.is_active
-			  AND COALESCE(v2.total, 0) > $2`, contestID, e.TotalVotes).Scan(&e.Rank); err != nil {
+			  AND COALESCE(v2.total_votes, 0) > $2`, contestID, e.TotalVotes).Scan(&e.Rank); err != nil {
 			return nil, fmt.Errorf("voting: rank roster entry: %w", err)
 		}
 	}
