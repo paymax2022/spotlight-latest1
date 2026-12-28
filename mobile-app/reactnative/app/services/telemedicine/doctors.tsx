@@ -8,7 +8,9 @@ import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
-import { getSpecialties, getDoctors } from '@/api/telemedicine.api';
+import { getSpecialties } from '@/api/telemedicine.api';
+import { useDoctors } from '@/features/telemedicine/useDoctors';
+import { useDebouncedValue } from '@/features/food/useDebouncedValue';
 import { TeleHeader, SpecialtyChip, DoctorCard } from '@/features/telemedicine/components';
 
 type SortKey = 'rating' | 'price' | 'availability';
@@ -27,33 +29,41 @@ export default function FindDoctorScreen() {
     queryFn:  getSpecialties,
   });
 
-  // Rating / experience / availability are applied by the SERVER (min_rating,
-  // min_experience, available_now) rather than in the list below, so the filter
-  // holds across the whole catalogue instead of only the current page of results.
-  // Every filter is part of the query key, or react-query would serve a cached
-  // list belonging to different filters.
-  const { data: doctors = [], isLoading } = useQuery({
-    queryKey: ['tele-doctors', specialtyId, minRating, minExperience, availableNow],
-    queryFn:  () => getDoctors({
-      specialtyId: specialtyId ?? undefined,
-      minRating:   minRating || undefined,
-      minExperience: minExperience || undefined,
-      availableNow: availableNow || undefined,
-    }),
+  // Search is debounced rather than filtered in memory: the list below is paged, so
+  // the screen no longer holds the rows it would search. Same reason the food
+  // discovery screen moved its filters server-side — filtering one downloaded page
+  // locally would quietly hide every match on a later one.
+  const debouncedSearch = useDebouncedValue(search.trim());
+
+  // Rating / experience / availability / search / order are applied by the SERVER
+  // (min_rating, min_experience, available_now, search, top_rated) rather than in
+  // the list below, so each holds across the whole catalogue instead of only the
+  // page of results already fetched. Every filter is part of the query key, or
+  // react-query would serve a cached list belonging to different filters.
+  const {
+    doctors, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage,
+  } = useDoctors({
+    specialtyId:   specialtyId ?? undefined,
+    search:        debouncedSearch || undefined,
+    minRating:     minRating || undefined,
+    minExperience: minExperience || undefined,
+    availableNow:  availableNow || undefined,
+    // "Top rated" is the one sort the backend can order by (rating DESC, review_count
+    // DESC), and asking it to means page 2 continues that order instead of arriving
+    // as another alphabetical slice for the client to re-shuffle.
+    topRated:      sort === 'rating' || undefined,
   });
 
+  // Price and availability have no server order, so they sort the loaded pages.
+  // That is a window sort, not a catalogue sort — and no worse than the single
+  // unpaginated page this screen showed before.
   const filtered = useMemo(() => {
-    let list = doctors;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter((d) => d.name.toLowerCase().includes(q) || d.specialties.join(' ').toLowerCase().includes(q));
-    }
-    const sorted = [...list];
+    const sorted = [...doctors];
     if (sort === 'rating') sorted.sort((a, b) => b.rating - a.rating);
     if (sort === 'price') sorted.sort((a, b) => a.feeKobo - b.feeKobo);
     if (sort === 'availability') sorted.sort((a, b) => Number(b.isOnline) - Number(a.isOnline));
     return sorted;
-  }, [doctors, search, sort]);
+  }, [doctors, sort]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -113,7 +123,11 @@ export default function FindDoctorScreen() {
       </ScrollView>
 
       <View style={styles.sortRow}>
-        <Text style={styles.resultCount}>{filtered.length} doctors</Text>
+        {/* The endpoint returns no total, so while a further page exists this is a
+            loaded count rather than the size of the result set. */}
+        <Text style={styles.resultCount}>
+          {hasNextPage ? `Showing ${filtered.length} doctors` : `${filtered.length} doctors`}
+        </Text>
         <View style={styles.sortChips}>
           {(['rating', 'price', 'availability'] as SortKey[]).map((key) => (
             <Text
@@ -136,6 +150,17 @@ export default function FindDoctorScreen() {
           ))}
           {filtered.length === 0 && (
             <Text style={styles.empty}>No doctors match your search or filters.</Text>
+          )}
+          {hasNextPage && (
+            <Pressable
+              onPress={() => void fetchNextPage()}
+              disabled={isFetchingNextPage}
+              accessibilityRole="button"
+              accessibilityLabel="Load more doctors"
+              style={({ pressed }) => [styles.loadMore, (pressed || isFetchingNextPage) && styles.loadMoreDim]}
+            >
+              <Text style={styles.loadMoreText}>{isFetchingNextPage ? 'Loading…' : 'Load more'}</Text>
+            </Pressable>
           )}
         </ScrollView>
       )}
@@ -160,4 +185,7 @@ const styles = StyleSheet.create({
   sortChipActive:{ color: Colors.onPrimary, backgroundColor: Colors.primary },
   list:         { paddingHorizontal: Spacing.containerMargin, paddingBottom: Platform.OS === 'ios' ? 120 : 96, gap: Spacing.sm },
   empty:        { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center', marginTop: Spacing.xl },
+  loadMore:    { alignSelf: 'stretch', height: 44, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, backgroundColor: Colors.surfaceContainerLowest, alignItems: 'center', justifyContent: 'center' },
+  loadMoreDim: { opacity: 0.6 },
+  loadMoreText:{ ...Typography.labelMd, color: Colors.primary },
 });

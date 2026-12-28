@@ -5,6 +5,7 @@
 // `--import ./tests/unit/register-ts-paths.mjs` (npm run test:doctor-mapping).
 
 import { avatarColorFor, initialsFromName, mapConsultType, mapStatus, referenceFor } from '@/features/telemedicine/mapping';
+import { toE164 } from '@/lib/phone/phone';
 import type {
   QueuePriority, AppointmentBilling, AppointmentRequest, AppointmentRequestStatus, PlatformAnnouncement,
 } from '@/types/doctor.batch1';
@@ -269,4 +270,32 @@ export function dashboardTilesFromWire(wire: DashboardTilesWire): DashboardTiles
 export function isTodaySlot(slotDate?: string | null, todayDate?: string | null): boolean {
   if (!todayDate) return true;
   return str(slotDate) === todayDate;
+}
+
+/**
+ * The phone to put in the profile builder's Contact card, from the candidates the
+ * account can offer, highest priority first.
+ *
+ * Order: what this draft already holds, then the `doctor_profiles` column, then the
+ * number the account SIGNED UP WITH (`user_profiles.phone`). The last one exists
+ * because a doctor who registered by phone should not be asked to type it again —
+ * and because `auth.users.phone`, which the draft used to fall back to, is never
+ * populated on this deployment (ADR-053; mirrored in
+ * backend/internal/marketplace/repository_account.go), so that fallback resolved to
+ * '' for every account while the email fallback worked.
+ *
+ * A complete Nigerian number is returned as E.164 — the same `toE164(x) || x` rule
+ * app/services/airtime.tsx uses — so the field holds one shape whatever route it
+ * arrived by. Registration stores the number verbatim, so anything that is not a
+ * full Nigerian number is passed through untouched rather than re-stitched onto
+ * +234: showing the user's own digits is better than inventing a country code.
+ */
+export function preferredPhone(...candidates: Array<string | null | undefined>): string {
+  for (const candidate of candidates) {
+    const raw = (typeof candidate === 'string' ? candidate : '').trim();
+    if (!raw) continue;
+    if (raw.startsWith('+') && !raw.startsWith('+234')) return raw;
+    return toE164(raw) || raw;
+  }
+  return '';
 }
