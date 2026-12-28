@@ -1,6 +1,6 @@
 module spotlight/backend
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.63.0
