@@ -4,6 +4,7 @@ import { useContests } from './useContests';
 import { useLeaderboardState } from './useLeaderboard';
 import { useFreeVoteAllocation } from './useVote';
 import { getContestants } from '../api/voting.api';
+import { pickFeaturedContest } from '../utils/featuredContest';
 import type { Contest, Contestant } from '../types/voting.types';
 
 /** One portrait on the "contestants to watch" shelf, with the contest it is in. */
@@ -23,9 +24,9 @@ const WATCH_LIMIT = 6;
  *
  * Request budget: one contest list, the featured roster (through the
  * leaderboard hook, which is the same endpoint), a free-vote allowance, and up
- * to two extra rosters. The featured contest is deliberately the first LIVE one
- * that actually has contestants — a live contest still filling its roster would
- * otherwise starve the hero, the shelf and the board at once.
+ * to two extra rosters. The featured contest comes from pickFeaturedContest —
+ * the same rule the Leaderboard tab uses, so the home and the tab cannot disagree
+ * about which campaign is running (see utils/featuredContest.ts).
  */
 export function useVotingLanding() {
   // No `?status=` filter: the landing needs live AND closed rows (trending),
@@ -38,10 +39,7 @@ export function useVotingLanding() {
   const upcoming = useMemo(() => contests.filter((c) => c.status === 'UPCOMING'), [contests]);
   const closed = useMemo(() => contests.filter((c) => c.status === 'CLOSED'), [contests]);
 
-  const featured = useMemo<Contest | null>(
-    () => live.find((c) => (c.contestantCount ?? 0) > 0) ?? live[0] ?? upcoming[0] ?? closed[0] ?? null,
-    [live, upcoming, closed],
-  );
+  const featured = useMemo(() => pickFeaturedContest(contests), [contests]);
 
   const board = useLeaderboardState(featured?.id ?? '');
   const freeVotes = useFreeVoteAllocation(featured?.id ?? '');

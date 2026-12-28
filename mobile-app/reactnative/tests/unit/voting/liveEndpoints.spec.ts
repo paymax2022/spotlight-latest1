@@ -146,6 +146,37 @@ test('leaderboard screen checks the live hidden flag, not only the contest flag'
   );
 });
 
+// MB-016: the Leaderboard TAB is a parameterless route, so the screen has to resolve
+// the campaign itself and must never assert "voting has not begun" from an empty list
+// it never fetched. Reported as: home shows who is leading, the tab says no contest has
+// started. Guards the wiring, not the copy — copy lives in utils/leaderboardView.ts.
+test('leaderboard screen resolves its contest and reads the board for that contest', () => {
+  const src = readFileSync(join(process.cwd(), 'app/voting/leaderboard.tsx'), 'utf8');
+  assert.match(src, /pickFeaturedContest\(/, 'must fall back to the shared featured-contest rule when ?contestId= is absent');
+  assert.match(src, /const activeId = contestId \|\| featured\?\.id/, 'the resolved id, not the raw param, drives the screen');
+  assert.match(src, /useContestDetails\(activeId\)/, 'details must be read for the resolved contest');
+  assert.match(src, /useLeaderboardState\(activeId\)/, 'the board must be read for the resolved contest');
+  assert.match(src, /useVotingRealtime\(activeId/, 'realtime must re-rank the contest actually on screen');
+  assert.match(src, /contestId=\$\{activeId\}/, 'row links must carry the resolved contest, not the empty param');
+  assert.doesNotMatch(
+    src,
+    /Leaderboard will appear once voting begins/,
+    'a single unconditional claim is what made running campaigns look unstarted',
+  );
+});
+
+// FlatList draws ListHeaderComponent even with empty data, and `data` here is the tail
+// past the podium: without this guard a 1–3 entrant contest shows "Top 3" next to an
+// empty-state message.
+test('leaderboard empty state cannot appear beside a podium that has entries', () => {
+  const src = readFileSync(join(process.cwd(), 'app/voting/leaderboard.tsx'), 'utf8');
+  assert.match(
+    src,
+    /ListEmptyComponent=\{leaderboard\.length === 0 \? emptyState : null\}/,
+    'the empty state must key off the whole board, not off the beyond-top-3 slice',
+  );
+});
+
 // MB-012: notifications center — read-only against live, derived data.
 test('getVotingNotifications reads the live derived feed', () => {
   const fn = apiSrc.slice(apiSrc.indexOf('export async function getVotingNotifications'));
