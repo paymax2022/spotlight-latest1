@@ -9,8 +9,18 @@ export { startCardTopup, getTopupStatus, waitForTopup } from './api';
 export type { TopupStatus } from './api';
 // Direct Paystack gateway (Inline SDK) — charges an amount, not a wallet top-up.
 export { usePaystackGateway } from './usePaystackGateway';
-export { PAYSTACK_PUBLIC_KEY, extractAccessCode } from './paystackGateway';
-export type { PaystackChargeArgs, PaystackGatewayController, PaystackMetaField } from './paystackGateway';
+export {
+  PAYSTACK_PUBLIC_KEY,
+  PAYSTACK_ALL_CHANNELS,
+  buildPaystackChargePayload,
+  extractAccessCode,
+} from './paystackGateway';
+export type {
+  PaystackChargeArgs,
+  PaystackChannel,
+  PaystackGatewayController,
+  PaystackMetaField,
+} from './paystackGateway';
 // Server-initialized in-app checkout (resume) + auto-return to a status screen.
 export { useGatewayCheckout } from './useGatewayCheckout';
 export type {

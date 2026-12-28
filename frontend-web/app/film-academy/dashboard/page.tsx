@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Layout from '@/components/layout/Layout';
 import { authHeaders } from '@/src/lib/auth/client';
 import { loadPaystackClient } from '@/src/lib/payments';
+import { academyCheckoutConfig } from '@/src/lib/payments/academy-checkout';
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(n);
@@ -169,17 +170,20 @@ export default function AcademyDashboardPage() {
       const PaystackPop = await loadPaystackClient();
       const handler = new PaystackPop();
 
+      // Instalments take the same options as the application fee — a student
+      // settling tuition from their bank should not have to reach for a card.
       handler.newTransaction({
-        key: publicKey,
-        email: app.email,
-        amount: payment.amount_ngn * 100,
-        currency: 'NGN',
-        metadata: {
-          custom_fields: [
-            { display_name: 'Plan', variable_name: 'plan_id', value: plan.id },
-            { display_name: 'Installment', variable_name: 'installment_number', value: String(payment.installment_number) },
-          ],
-        },
+        ...academyCheckoutConfig({
+          publicKey,
+          email: app.email,
+          amountKobo: payment.amount_ngn * 100,
+          metadata: {
+            custom_fields: [
+              { display_name: 'Plan', variable_name: 'plan_id', value: plan.id },
+              { display_name: 'Installment', variable_name: 'installment_number', value: String(payment.installment_number) },
+            ],
+          },
+        }),
         onSuccess: async (tx) => {
           try {
             const verRes = await fetch('/api/academy/installments/pay', {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { authHeaders } from '@/src/lib/auth/client';
 import { createClient } from '@/src/lib/supabase/client';
 import { loadPaystackClient } from '@/src/lib/payments';
+import { academyCheckoutConfig } from '@/src/lib/payments/academy-checkout';
 import { formatNaira, formatProgrammeDate, intakePhase, scheduleLabel } from './format';
 import { ACADEMY_PAYMENTS } from './contact';
 import styles from './apply.module.css';
@@ -402,18 +403,23 @@ export default function ApplyForm({ prefillBatch, onClose }: Props) {
 
       const PaystackPop = await loadPaystackClient();
       const handler = new PaystackPop();
+      // Every Paystack option, not just cards: the checkout builder adds the
+      // channel list, the NGN currency and the server-minted reference that keys
+      // the frozen fee intent. Callbacks stay here because this screen submits the
+      // application on success.
       handler.newTransaction({
-        key: publicKey,
-        email: form.email,
-        amount: amountKobo,
-        reference: feeReference,
-        currency: 'NGN',
-        metadata: {
-          custom_fields: [
-            { display_name: 'Payment Type', variable_name: 'payment_type', value: 'Film Academy Registration Fee' },
-            { display_name: 'Batch', variable_name: 'batch_name', value: batch?.batch_name ?? '' },
-          ],
-        },
+        ...academyCheckoutConfig({
+          publicKey,
+          email: form.email,
+          amountKobo,
+          reference: feeReference,
+          metadata: {
+            custom_fields: [
+              { display_name: 'Payment Type', variable_name: 'payment_type', value: 'Film Academy Registration Fee' },
+              { display_name: 'Batch', variable_name: 'batch_name', value: batch?.batch_name ?? '' },
+            ],
+          },
+        }),
         onSuccess: (transaction) => {
           setPaidFeeReference(transaction.reference);
           void submitApplication(transaction.reference);
@@ -1065,7 +1071,7 @@ export default function ApplyForm({ prefillBatch, onClose }: Props) {
             </button>
             <span className={styles.secure}>
               <LockIcon />
-              {registrationFeeRequired ? 'Card payment secured by Paystack' : 'Reviewed by the admissions team'}
+              {registrationFeeRequired ? 'Pay by card, transfer, USSD or QR — secured by Paystack' : 'Reviewed by the admissions team'}
             </span>
           </div>
         </form>
