@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Lock from 'lucide-react-native/icons/lock';
+import Package from 'lucide-react-native/icons/package';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, Lock, Package } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -37,7 +40,7 @@ export default function ExamStore() {
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
           {bundles.data?.map((b) => {
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[b.icon] ?? Package;
+            const Icon = iconByName(b.icon) ?? Package;
             const meta = EXAM_META[b.examSlug];
             return (
               <Pressable key={b.id} style={[styles.card, shadow1]} onPress={() => router.push(`/learn/academy/store/${b.id}`)}>

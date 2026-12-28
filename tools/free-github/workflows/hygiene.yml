@@ -1,0 +1,52 @@
+# One scheduled lane, and it is bookkeeping — not a gate, not a deploy.
+#
+# The repo this replaces carried 11 cron entries (two of them at */5 and */15
+# minutes). Measured effect: ~384 scheduled triggers/day of design intent,
+# ~161 real runs per 3 weeks after GitHub throttling, and none of it was a
+# release gate. Crons are the cheapest way to turn a free repo into a metered
+# one, so this file is the only schedule allowed, it runs weekly, and its total
+# budget is 15 minutes.
+#
+# Not in the required-check set. If it is red, nothing is blocked.
+
+name: Hygiene (free)
+
+on:
+  schedule:
+    - cron: "30 4 * * 1" # Monday 04:30 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write # needed to delete old caches
+
+concurrency:
+  group: hygiene
+  cancel-in-progress: false
+
+jobs:
+  housekeeping:
+    name: cache + billing readout
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Report Actions usage against the plan ceiling
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORG: ${{ github.repository_owner }}
+          CEILING_USD: "12"
+        run: python3 tools/free-github/scripts/free_guard.py --report
+
+      - name: Trim caches older than 7 days (unaccessed entries are evicted anyway)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/free-github/scripts/prune_caches.py --older-than-days 7 --apply
+
+      - name: Warn when this repo approaches the 10 GB cache cap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/free-github/scripts/free_guard.py --check-cache --limit-gb 8

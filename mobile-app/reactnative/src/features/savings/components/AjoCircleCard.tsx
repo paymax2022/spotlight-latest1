@@ -1,6 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Repeat from 'lucide-react-native/icons/repeat';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Users, Repeat, ChevronRight } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

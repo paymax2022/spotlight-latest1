@@ -1,7 +1,10 @@
+import Ban from 'lucide-react-native/icons/ban';
+import Mic from 'lucide-react-native/icons/mic';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Image, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Mic, MicOff, Ban, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

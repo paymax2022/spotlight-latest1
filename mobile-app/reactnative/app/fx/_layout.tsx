@@ -1,7 +1,10 @@
+import Home from 'lucide-react-native/icons/house';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import User from 'lucide-react-native/icons/user';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
-import { Home, Wallet, LayoutGrid, User } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

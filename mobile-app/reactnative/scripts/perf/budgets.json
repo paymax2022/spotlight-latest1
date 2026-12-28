@@ -1,0 +1,162 @@
+{
+  "$comment": [
+    "Machine-readable form of docs/performance/PERFORMANCE_BUDGETS.md §2.1 and §2.3.",
+    "Rule: deterministic things (bytes from a production export, artifact sizes) are a",
+    "fail; flaky things (Lighthouse timings) stay warn-only until three consecutive green",
+    "baselines exist. A budget never moves up without a written reason in the PR.",
+    "baselineBytes are measured values, not aspirations: see docs/performance/data/.",
+    "Run: npm run perf:check -- --web <exportDir>"
+  ],
+  "web": {
+    "initialJsBytes": {
+      "baseline": 6266144,
+      "ratchetTolerance": 1.02,
+      "severity": "fail",
+      "note": "Largest emitted web chunk = the shared `__common` chunk every route defers. Measured 2026-12-16 after lucide + asyncRoutes + Sentry off the boot path. History: 19,972,224 monolithic -> 17,908,842 (icons) -> 7,875,113 (asyncRoutes) -> 6,266,144 (Sentry)."
+    },
+    "bootJsGzipBytes": {
+      "baseline": 1878771,
+      "ratchetTolerance": 1.05,
+      "severity": "fail",
+      "unmeasuredSeverity": "warn",
+      "note": "The honest boot transfer: the gzip sum of the scripts index.html defers (runtime + __common + entry), i.e. what a phone downloads before it can paint. Measured 1,878,771 B gz / 7,546,387 B raw / 1,400,082 B br on 2026-12-16; the monolithic bundle was 4,058 KiB, so turning asyncRoutes back off breaks this loudly. Reported as `warn`, not `fail`, when index.html names no script that exists on disk."
+    },
+    "routeChunks": {
+      "min": 50,
+      "severity": "warn",
+      "requires": "asyncRoutes",
+      "note": "One chunk means no route splitting. 1,649 chunks with asyncRoutes on (web-only by construction: babel-preset-expo forces false for platform!=='web' in production)."
+    },
+    "lucideBarrelImports": {
+      "max": 0,
+      "severity": "fail",
+      "note": "Runtime `import { X } from 'lucide-react-native'` / `import * as Icons` in app/ or src/. Enforced by tests/unit/perf/lucideBarrel.spec.ts; 1,764 before the 2026-12-16 codemod."
+    },
+    "axiosDependency": {
+      "present": false,
+      "severity": "warn",
+      "note": "75,610 B of the bundle; the app already has its own fetch layer."
+    },
+    "$compression": {
+      "measured": "2026-12-17, over a real socket against the production export served by scripts/perf/serve-export.mjs",
+      "bootJsRawBytes": 7546387,
+      "bootJsGzipBytes": 1878771,
+      "bootJsBrotliBytes": 1400082,
+      "brotliVsGzipPercent": 74.5,
+      "wholeExportRawBytes": 19566601,
+      "wholeExportGzipBytes": 6017191,
+      "wholeExportBrotliBytes": 4937892,
+      "chunksWithBrotliSibling": 1649,
+      "enforced": false,
+      "whyNotEnforced": "Nothing in CI deploys the Expo web export: Dockerfile:36 serves it with `serve -s public` and the deployment matrix labels it a preview. The numbers are identical to bootJsGzipBytes.note because precompress.mjs calls the same zlib defaults as measure-web.mjs:60-61, so a drift here means the two tools disagree about what a byte is."
+    }
+  },
+  "native": {
+    "hbcBytes": {
+      "baseline": 29494888,
+      "ratchetTolerance": 1.01,
+      "severity": "fail",
+      "note": "Android Hermes bytecode from `npx expo export --platform android`. Measured 2026-12-16 on the tree with Steps 1-4 landed: 31,637,022 B before, 29,494,888 B after (-6.77 %), and the export's own asset manifest went 14 TTF -> 5. Steps 2 and 4 are web-only, so this row moves on Steps 1 and 3 alone. History: 18,978,500 B in the Nov 3 shipped APK, so the tree grew +66.7 % unattended before it was measured."
+    },
+    "apkBytes": {
+      "limit": 68157440,
+      "severity": "fail",
+      "note": "Reference APK 64,985,503 B. 65 MiB = 68,157,440 B is the store-warning band the brief sets as the ceiling. The newest measured container is 65,024,079 B (2026-11-10): 3,133,361 B below the ceiling, i.e. the row is 95.40 % spent. (38,576 B is the gap between the two builds, +0.06 %, and was earlier mis-written here as headroom against the limit.) 3.13 MB is less than one native library — react-native-webrtc alone is 12,290,928 raw bytes — so any native addition lands as a fail rather than a note. Measured against this same ceiling, the bundletool split set installs at 64,475,046 to 73,664,664 B of APK FILE BYTES = 94.60 % to 108.08 %, so the SDK-29-and-newer shapes are over; `bundletool get-size total` calls the same bundle a 36,058,295–36,307,135 B download (52.90 %–53.27 %), and which of the two the ceiling means is OPEN — see $artifact.downloadMetric."
+    },
+    "nativeLibsRawBytes": {
+      "baseline": 44777936,
+      "ratchetTolerance": 1.01,
+      "severity": "fail",
+      "note": "Sum of the uncompressed size of every `lib/**/*.so` in the artifact: 24 files, 44,777,936 B, measured 2026-12-17 in release-artifacts/app-release-production.apk (sha256 7bbca8b3841d1f35, mtime 2026-11-10T21:58:48Z). All 24 are Stored, because useLegacyPackaging=false sets android:extractNativeLibs=false (verified with aapt2 dump badging), so this number IS the on-device install cost and the size of the container a phone is handed. It is NOT the transfer figure: measured per-entry on 2026-12-18, the four feature libraries inside it (28,861,560 raw) deflate to 11,711,976 B, and `bundletool get-size total` — which reproduces as the sum of `gzip -6` of each matched APK, byte-exact on three device shapes — puts the whole download at 36,058,295–36,307,135 B, not 64,475,046–73,664,664 B. See $artifact.installBandRow for which row the gate scores. The same 24 libraries inside app-release-production-vc21.aab (sha256 eea52629f220d1b0) carry the identical raw total but 17,539,589 compressed bytes: an AAB is an upload, never a download."
+    },
+    "featurePayloadRawBytes": {
+      "baseline": 29742448,
+      "ratchetTolerance": 1.01,
+      "severity": "fail",
+      "note": "The splittable third of the native payload: webrtc 12,290,928 (liblkjingle_peerconnection_so.so) + maplibre 11,591,368 (libmaplibre.so) + mlkit 5,860,152 (libbarhopper_v3.so 4,946,720, libimage_processing_util_jni.so 32,544, and the three .tflite models at 880,888). Measured 2026-12-17 with scripts/perf/apk-inventory.mjs on the production APK = 66.4 % of all native bytes. Audit §Step 8 claimed 28,829,016 B for the same three features and omitted libimage_processing_util_jni.so and the models: the corrected figure is 913,432 B higher. Growing this row without moving bytes into an on-demand module needs a written reason. Split-set placement measured 2026-12-18 per-entry: the four libraries (28,861,560 raw) are all in base-arm64_v8a.apk and deflate to 11,711,976, while the three models (880,888 raw / 620,530 deflated) live in the MASTER at assets/mlkit_barcode_models/ — an ABI split cannot defer them, so module work has to relocate them as a separate change. The scanner's consumer census is QR-only: app/guard/scan.tsx:65, app/events/steward/scan.tsx:99, app/mobility/bus/provider/scan.tsx:85 each set barcodeTypes ['qr'], and app/association/join/scan.tsx ships no camera at all (its own line 19 says so), which makes the two oned_* models (490,432 raw / 330,259 deflated) dead bytes."
+    },
+    "bundleBytesInArtifact": {
+      "baseline": 19054516,
+      "ratchetTolerance": 1.01,
+      "severity": "warn",
+      "note": "assets/index.android.bundle *inside the shipped APK*, raw 19,054,516 B / 8,522,572 B deflated. Warn, not fail, on purpose: the export this tree produces today is a 29,494,888 B entry-*.hbc (see native.hbcBytes), so the next build breaches this row by +54.7 % — a jump no gate has ever seen because no lane measures an artifact. The row records what shipped; re-baselining it onto a real build is the act that makes the growth accountable. Measured across the three containers on disk: 19,054,516 B in the 2026-11-10 APK, 19,067,844 B (+13,328) in both the 2026-11-15 vc21 AAB and the .apks built from it — two builds five days apart, so the delta is a real build difference and not a reader disagreement."
+    },
+    "fontsInArtifact": {
+      "max": 14,
+      "severity": "warn",
+      "note": "14 .ttf files, 1,342,944 B raw, in the production APK. They appear as res/4B.ttf and friends because AGP shortens asset paths in release builds — a census keyed on `assets/fonts/` reports zero for a build that ships fourteen. The same 14 files keep their long generated names (`node_modules_expogooglefonts_plusjakartasans_200extralight_…ttf`) inside the AAB and its base-master.apk, so the shortened form is an APK-path artifact, not a packaging rule; matching on extension rather than directory is what makes the row read the same across all three containers. The 2026-12-16 export manifest carries 5 (Step 4), so this tightens to 5 the day a build is measured; it stays warn until then because the ceiling describes an artifact, not the source tree."
+    },
+    "artifactParses": {
+      "severity": "fail",
+      "note": "An artifact passed on the command line that cannot be read is a gate failure rather than a skipped row: an empty census and a clean census print the same table."
+    },
+    "$artifact": {
+      "measured": "2026-12-17, scripts/perf/apk-inventory.mjs (dependency-free ZIP central-directory reader), re-run after the split-rollup fix",
+      "apk": "release-artifacts/app-release-production.apk · 65,024,079 B container · 1,276 entries · sha256 7bbca8b3841d1f35 · gate rc=0 (6 pass · 0 warn · 0 fail · 2 not-measured)",
+      "aab": "release-artifacts/app-release-production-vc21.aab · 43,455,330 B · 1,289 entries · sha256 eea52629f220d1b0 · gate rc=0",
+      "aabPrevious": "release-artifacts/app-release-production-vc20.aab · 58,823,398 B · 1,316 entries · 2 ABIs · 48 .so / 74,637,140 B raw · gate rc=1 with 3 fails (ABI census, native libraries, feature payload) — the pre-arm64-only upload, measured rather than described",
+      "apks": "/tmp/vc21.apks (bundletool 1.18.3 build-apks of that AAB) · 93,924,399 B · 10 splits · sha256 cdaf9ee35443415f · gate rc=0 with 1 WARN (5 pass · 1 warn · 0 fail · 3 not-measured) — the WARN is the install-band row, and before 2026-12-17 the same container printed `informational / pass`, so an upload no phone can fit read green. Its rolled-up census equals the standalone APK row-for-row: 24 .so / 44,777,936 B / 24 Stored, webrtc 12,290,928 + maplibre 11,591,368 + mlkit 5,860,152, 14 fonts / 1,342,944 B",
+      "installBandRow": "`Split set downloads` is scored against native.apkBytes.limit as a band, not a number: FAIL when band.minBytes (smallest master + the ABI split + smallest density) is over the ceiling — no device shape fits — WARN when only band.maxBytes (largest of each, plus any split in no known dimension) is over, PASS inside it. Measured on vc21: 64,475,046 B (SDK 24–28 / mdpi) to 73,664,664 B (SDK 29+ / xxxhdpi) against 68,157,440 B = 94.60 %–108.08 %. THE UNIT IS APK FILE BYTES, not a transfer figure — see $artifact.downloadMetric. It is a band because the script folds a menu rather than picking a device; the pick itself is deterministic and WAS verified on this machine instead of assumed: `bundletool extract-apks --device-spec` with a partial spec returned base-master.apk for sdkVersion 27 and base-master_2.apk for sdkVersion 34 in every density tested (27/mdpi 64,475,046 · 27/xxhdpi 64,597,490 · 27/xxxhdpi 64,676,968 · 34/mdpi 73,462,742 · 34/xxhdpi 73,585,186 · 34/xxxhdpi 73,664,664), matching this row byte-for-byte. The row still prints both alternative masters and any unclassified split so the log shows what the band was folded from.",
+      "downloadMetric": "`bundletool get-size total --apks=/tmp/vc21.apks` (1.18.3) answers a different question and gets a much smaller number: MIN 36,058,295 / MAX 36,307,135 B = 52.90 %–53.27 % of the same 68,157,440 B ceiling, every shape inside it with 31,850,305 B to spare. Its definition was pinned by reproduction, not guessed: for three shapes the sum of `gzip -6` over exactly the matched APK files equals bundletool's output byte-for-byte (27/mdpi 36,058,295 · 34/mdpi 36,119,858 · 34/xxxhdpi 36,307,135), so it deflates each APK as a stream and credits back the bytes useLegacyPackaging=false refuses to compress inside the container. That flips the sign of the bundle story on its own terms: `gzip -6 release-artifacts/app-release-production.apk` = 36,620,888 B, so the split set is 313,753 B (−0.86 %) better as a download while it is 5,507,224 B (108.08 %) worse in file bytes for SDK-29-and-newer devices. Which figure Play charges the 65 MiB warning band against is unresolved from this machine (no Play Console access) and decides whether today's bundle is a WARN or a PASS.",
+      "bundletoolRun": "bundletool is not on PATH here and the cached jar cannot be run the obvious way: `java -jar` refuses it (thin jar, \"no main manifest attribute\") and there is no `--help` flag (`build-apks --help` dies with \"Missing the required --bundle flag.\"; the command is `help build-apks`). Working form: `java -cp \"$(cat /tmp/bt-cp2.txt)\" com.android.tools.build.bundletool.BundleToolMain version` -> 1.18.3, over the 17-entry Gradle-cache classpath. A classpath built from the jar's own manifest Class-Path dies with NoClassDefFoundError: com/google/protobuf/InvalidProtocolBufferException because the manifest names versions this cache does not hold (aapt2-proto-7.3.0-alpha07-8248216 vs the cached 8.11.0-12782657, error_prone_annotations 2.18.0 vs 2.28.0) — 1 of 16 jars resolves. DeviceSpec fields are flat and proto-named: sdkVersion, screenDensity, supportedAbis, supportedLocales (strings); the nested `screenConfiguration` / `supportedLocale` object forms are both rejected.",
+    "budgetsFlag": "`check-budgets.mjs --budgets <file>` is how a proposed ratchet is dry-run before anyone edits the shipped file, and it is what makes budgets.json — not a `|| 'fail'` fallback in the script — the thing under test. A path that is not a file exits 2, and unparseable JSON exits 2: scoring an artifact against budgets nobody asked for is worse than not scoring it.",
+      "rollupRule": "A split set is folded as a UNION over entry paths — largest raw size wins, never both — because the ten members are a menu, not a payload. Measured proof: `base-master.apk` (19,468,161 B) and `base-master_2.apk` (28,455,857 B) carry the identical 989 paths with the identical 40,201,827 raw bytes, and differ in exactly three entries — classes.dex/2/3 are Deflated (6,147,746 container B) in one and Stored (15,135,436) in the other. An additive fold over that container reported 28 fonts and two MLKit model sets: a WARN and a FAIL no device can receive.",
+      "downloadArithmetic": "One arm64 / xxhdpi device installs base-arm64_v8a.apk 44,931,791 + ONE master + base-xxhdpi.apk 197,538. Which master it gets is now a measured fact rather than a guess: `bundletool extract-apks --device-spec` picks base-master.apk for sdkVersion 27 and base-master_2.apk for sdkVersion 34, so the file-byte figure is 64,597,490 B on SDK 24–28 and 73,585,186 B on SDK 29+ — i.e. −0.7 % to +13.2 % against the single 65,024,079 B APK. On the APK-file metric the AAB is therefore not a saving for any modern device: the ABI split carries every native byte, and only the pre-29 shape beats the APK. (An earlier note here claimed one point value and a 28 MB metadata share; both were wrong — see bundleMetadata. An earlier sentence here said the master choice could not be observed on this machine; bundletool 1.18.3 observes it — see installBandRow and bundletoolRun.) On the deflated download metric the ordering reverses at both ends — see downloadMetric, where the bundle beats the APK by 313,753 B. The gate's band spans densities as well, because 7 of the 10 splits are density splits and an ldpi phone is not an xxhdpi phone: lightest = base-master 19,468,161 + base-arm64_v8a 44,931,791 + base-mdpi 75,094 = 64,475,046 B, heaviest = base-master_2 28,455,857 + the same 44,931,791 + base-xxxhdpi 277,016 = 73,664,664 B, i.e. 94.60 % to 108.08 % of the 68,157,440 B ceiling. The two ranges answer different questions — −0.7 %/+13.2 % is like-for-like against the APK, 94.60 %/108.08 % is against the budget — and only the second is what the WARN row prints.",
+      "bundleMetadata": "BUNDLE-METADATA inside vc21 is 9 files holding 49,613,075 raw bytes but only 6,214,336 compressed — 14.3 % of the 43,455,330 B container (vc20: 12 files, 52,458,986 raw / 7,199,772 compressed). Upload-only: the ProGuard map and native .sym files. No device ever receives them, which is why `check-budgets.mjs` puts them in their own bucket and refuses to let them satisfy or breach a download budget.",
+      "whyUntracked": "These three files are local build output, not repository content, and no lane produces them: mobile-eas.yml ends at `eas build --no-wait` gated on vars.EAS_ENABLED (unset) with no EXPO_TOKEN. Until the release lane downloads the artifact and runs this census, the rows above are hand-run numbers."
+    },
+    "abis": {
+      "allowed": [
+        "arm64-v8a"
+      ],
+      "severity": "fail",
+      "note": "Adding an ABI needs an ADR; plugins/withAndroidSizeOptimizations.js enforces arm64-only. Until 2026-12-17 nothing verified the second half of that sentence at the artifact layer — the row was written and never read. check-budgets.mjs now lists every `lib/<abi>/` directory in the passed artifact and fails on any ABI outside this array. Measured: the production APK, the vc21 AAB and its bundletool .apks all read [arm64-v8a]; the vc20 AAB (2026-11-10, 58,823,398 B) reads [arm64-v8a, armeabi-v7a] — 48 .so, 74,637,140 B raw — and `check-budgets.mjs --artifact` exits 1 on it with three fail rows. That is the gate's proof on a real upload, not a fixture: arm64-only was adopted between those two builds and it is worth 29,859,204 raw native bytes."
+    }
+  },
+  "lighthouse": {
+    "$comment": "Soft until three consecutive green baselines (PERFORMANCE_BUDGETS.md rule 1). Mobile preset, simulated Slow 4G + 4x CPU. `measured` is the final tree (Steps 1-4 landed, /tmp/perf-sentry): scoreHome/LCP/TBT/unused from `/`, scoreLogin from `/login`. Pre-fix values for the same rows were 30, 26, 25,900 ms, 3,540 ms, 78.3 % and 4,537 KiB. Provenance: lcpMs 17361 and tbtMs 3035 are runs[\"final-index\"].simulatedMs.LCP / .TBT (17,360.7 / 3,035) in docs/performance/data/mobile-lighthouse-2026-12-16.json, reproduced by scripts/perf/extract-lighthouse.mjs; the displayValue strings in the same record round to 17.4 s and 3,040 ms, which is what audit §12.3 tabulates. That run's unthrottled trace LCP is 2,298 ms (observedUnthrottledMs.LCP) - do not quote simulatedMs as an unthrottled measurement. Scores are 0-100 here; the data file stores Lighthouse 0-1 fractions.",
+    "scoreHome": {
+      "milestone1": 45,
+      "milestone2": 70,
+      "measured": 32
+    },
+    "scoreLogin": {
+      "milestone1": 55,
+      "milestone2": 75,
+      "measured": 32
+    },
+    "lcpMs": {
+      "milestone1": 12000,
+      "milestone2": 5000,
+      "measured": 17361
+    },
+    "tbtMs": {
+      "milestone1": 1500,
+      "milestone2": 600,
+      "measured": 3035
+    },
+    "unusedJsPercent": {
+      "milestone1": 60,
+      "milestone2": 30,
+      "measured": 77.3
+    },
+    "totalTransferKiB": {
+      "milestone1": 3000,
+      "milestone2": 1500,
+      "measured": 2448
+    }
+  },
+  "render": {
+    "$comment": "Step 6. Enforced by tests/unit/perf/renderRatchet.spec.ts (npm run test:perf), not by check-budgets.mjs, because these are source invariants rather than export bytes. Produced by scripts/perf/scan-rn-keys.mjs, which parses with @babel/parser — an earlier regex pass over the same tree reported 5 missing keyExtractors and all 5 were useRef<FlatList<T>> generics, so a text match is not admissible here.",
+    "measured": "2026-12-17 over app/ + src/: 3,202 files, 0 parse failures",
+    "listElements": 223,
+    "missingKeyExtractor": 0,
+    "nestedIndexCollisions": 0,
+    "indexKeys": {
+      "count": 119,
+      "files": 94,
+      "note": "Ratcheted down only. Sampled high-count files (Skeletons, DateRangeCalendar, RatingStars, fx/send/bulk) are fixed-length or stateless rows, where an index key cannot misattribute state."
+    },
+    "notClaimed": "No FPS, cold-launch or scroll-jank figure. The brief requires release builds; this session had no simulator, no attached Android device, and vars.EAS_ENABLED is unset, so React.memo/FlashList adoption stays a hypothesis rather than a budget."
+  }
+}

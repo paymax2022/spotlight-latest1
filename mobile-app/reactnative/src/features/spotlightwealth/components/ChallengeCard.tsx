@@ -1,7 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Gift from 'lucide-react-native/icons/gift';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { Gift, ChevronRight, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -19,7 +23,7 @@ interface Props {
 /** Active-challenge card — kind chip, reward (as wallet credit), deadline. */
 export default function ChallengeCard({ challenge, onPress }: Props) {
   const meta = CHALLENGE_KIND_META[challenge.kind];
-  const KindIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.BookOpen;
+  const KindIcon = iconByName(meta.icon) ?? BookOpen;
   return (
     <Pressable
       onPress={onPress}

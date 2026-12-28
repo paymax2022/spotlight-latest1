@@ -7,9 +7,12 @@
 //   file                               → FileField (this file, expo pickers)
 //   password                           → not rendered (account handled by auth)
 
+import Check from 'lucide-react-native/icons/check';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { Check, Paperclip, FileCheck2, X } from 'lucide-react-native';
 import TextInputField from '@/components/TextInputField';
 import SelectField from '@/components/SelectField';
 import DatePickerField from '@/components/DatePickerField';

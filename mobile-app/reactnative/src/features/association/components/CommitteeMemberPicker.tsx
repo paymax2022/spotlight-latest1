@@ -1,7 +1,8 @@
+import Check from 'lucide-react-native/icons/check';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Modal, Pressable, FlatList, Image, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, X } from 'lucide-react-native';
 import { Colors, Typography, Spacing, Radius } from '@/constants/tokens';
 import SearchBar from '@/components/SearchBar';
 import StateView from '@/components/StateView';

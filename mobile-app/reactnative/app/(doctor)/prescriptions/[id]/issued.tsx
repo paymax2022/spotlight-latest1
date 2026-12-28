@@ -1,9 +1,15 @@
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import History from 'lucide-react-native/icons/rotate-ccw-clock';
+import Pill from 'lucide-react-native/icons/pill';
+import Share2 from 'lucide-react-native/icons/share-2';
+import X from 'lucide-react-native/icons/x';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Share2, History, XCircle, Pill, ChevronRight, X, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

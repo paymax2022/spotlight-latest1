@@ -1,12 +1,22 @@
 // The in-app inbox of delivered notifications (distinct from account/notifications
 // which is the opt-in preference toggles). Each row deep-links to the listing,
 // chat thread, or seller it concerns, and is marked read on tap.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bell from 'lucide-react-native/icons/bell';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Search from 'lucide-react-native/icons/search';
+import Star from 'lucide-react-native/icons/star';
+import Store from 'lucide-react-native/icons/store';
+import Tag from 'lucide-react-native/icons/tag';
+import TrendingDown from 'lucide-react-native/icons/trending-down';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Bell, Tag, HandCoins, MessageCircle, TrendingDown, Search, Zap, Star, CheckCheck, Store } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

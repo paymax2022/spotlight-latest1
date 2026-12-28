@@ -1,8 +1,8 @@
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import {
   View, Text, Modal, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

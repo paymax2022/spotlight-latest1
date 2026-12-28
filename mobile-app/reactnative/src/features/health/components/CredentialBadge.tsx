@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -20,7 +22,7 @@ export default function CredentialBadge({
   showLicense?: boolean;
 }) {
   const meta = CREDENTIAL_STATUS_META[credential.status];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.BadgeCheck;
+  const Icon = iconByName(meta.icon) ?? BadgeCheck;
 
   return (
     <View style={[styles.pill, { backgroundColor: meta.bg }]} accessibilityRole="text">

@@ -1,8 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useState } from 'react';
 import { View, Text, Image, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { UserPlus, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

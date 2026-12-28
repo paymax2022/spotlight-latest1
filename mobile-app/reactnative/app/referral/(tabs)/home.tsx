@@ -1,10 +1,18 @@
+import Activity from 'lucide-react-native/icons/activity';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Share2 from 'lucide-react-native/icons/share-2';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Trophy from 'lucide-react-native/icons/trophy';
+import UserCheck from 'lucide-react-native/icons/user-check';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  ChevronRight, Share2, QrCode, Users, UserCheck, Trophy, ArrowUpRight, Wallet, Clock, TrendingUp, Activity,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

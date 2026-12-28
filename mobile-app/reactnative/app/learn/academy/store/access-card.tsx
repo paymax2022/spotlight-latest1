@@ -1,9 +1,14 @@
+import Check from 'lucide-react-native/icons/check';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Package from 'lucide-react-native/icons/package';
+import ScanLine from 'lucide-react-native/icons/scan-line';
+import Wifi from 'lucide-react-native/icons/wifi';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { X, CreditCard, Check, ScanLine, Package, Wifi } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,7 +1,10 @@
+import Gift from 'lucide-react-native/icons/gift';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Vote from 'lucide-react-native/icons/vote';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Gift, Vote, Wallet, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

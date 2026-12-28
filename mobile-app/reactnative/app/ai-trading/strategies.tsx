@@ -2,12 +2,16 @@
 // validated maturity on the promotion ladder. Read-only — promotion is internal
 // governance (separation of duties). Honest framing: nothing touches real capital
 // until it climbs the validated ladder, and this build executes nothing live.
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Info from 'lucide-react-native/icons/info';
+import Lock from 'lucide-react-native/icons/lock';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, ShieldCheck, Info, Lock, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

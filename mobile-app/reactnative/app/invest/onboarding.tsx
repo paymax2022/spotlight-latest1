@@ -1,8 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Check, ShieldCheck, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

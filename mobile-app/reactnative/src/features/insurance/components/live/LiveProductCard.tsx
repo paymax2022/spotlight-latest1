@@ -2,10 +2,13 @@
 // how long the cover runs, and what it costs — with flat and percentage pricing
 // rendered differently (see PriceLabel).
 
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { CalendarDays, ChevronRight, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -29,7 +32,7 @@ export default function LiveProductCard({
   const meta = categoryMeta(product.productLine);
   const tone = toneTokens(meta.tone);
   const Icon =
-    (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? ShieldCheck;
+    iconByName(meta.icon) ?? ShieldCheck;
   const blurb = stripTags(product.description) || meta.blurb;
 
   return (

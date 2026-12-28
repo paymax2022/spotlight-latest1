@@ -1,9 +1,14 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Download from 'lucide-react-native/icons/download';
+import FileText from 'lucide-react-native/icons/file-text';
+import Layers from 'lucide-react-native/icons/layers';
+import Lock from 'lucide-react-native/icons/lock';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { CheckCircle2, Download, Lock, FileText, Layers, Wallet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

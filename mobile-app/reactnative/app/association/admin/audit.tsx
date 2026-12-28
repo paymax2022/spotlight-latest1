@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Dot from 'lucide-react-native/icons/dot';
 import React, { useState } from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -60,7 +62,7 @@ export default function AdminAuditLog() {
           contentContainerStyle={styles.list}
           renderItem={({ item, index }) => {
             const meta = ACTION_META[item.action];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Dot;
+            const Icon = iconByName(meta.icon) ?? Dot;
             const last = index === (audit.data?.length ?? 0) - 1;
             return (
               <View style={styles.row}>

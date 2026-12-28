@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Video from 'lucide-react-native/icons/video';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -56,7 +58,7 @@ export default function ProviderAvailabilityScreen() {
         ) : (
           blocks.map((b) => {
             const m = APPT_TYPE_META[b.type];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[m.icon] ?? Icons.Video;
+            const Icon = iconByName(m.icon) ?? Video;
             return (
               <View key={b.id} style={[styles.card, shadow1]}>
                 <View style={[styles.iconBox, { backgroundColor: m.bg }]}>

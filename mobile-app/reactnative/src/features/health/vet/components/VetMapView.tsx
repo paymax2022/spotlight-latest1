@@ -1,6 +1,7 @@
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Navigation from 'lucide-react-native/icons/navigation';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { MapPin, Navigation } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

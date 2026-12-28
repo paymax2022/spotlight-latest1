@@ -1,7 +1,10 @@
+import Link2 from 'lucide-react-native/icons/link-2';
+import Link2Off from 'lucide-react-native/icons/link-2-off';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { RefreshCw, TriangleAlert, Link2, Link2Off } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"spotlight/backend/go-common/fsm"
+	"spotlight/backend/internal/calls"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/settlement"
 	"spotlight/backend/internal/platform/r2"
@@ -145,6 +146,7 @@ type Service struct {
 	feeRepo       *DeliveryConfigRepo // distance-based delivery-fee config (nil-safe → defaults)
 	notifier      Notifier            // nil-safe via s.notify; defaults to LogNotifier
 	rt            *Realtime           // optional; nil → no WS fan-out
+	callRail      *calls.Service      // shared LiveKit call rail (WithCalls); nil → live calls fail closed
 	commission    CommissionRecorder  // optional; nil ⇒ realized-profit recording is a no-op
 	tiers         TierLimiter         // REQUIRED; fail-closed gate on order escrow + withdrawal debit
 	withdrawalsOn bool                // FEATURE_RESTAURANT_WITHDRAWALS_ENABLED
@@ -1401,6 +1403,9 @@ func (s *Service) transitionInternal(ctx context.Context, orderID, actorID strin
 	// Persist the transition audit event (best-effort — never fails the
 	// transition). order.Status is the state read above, i.e. the FROM side.
 	s.recordOrderEvent(ctx, orderID, actorID, order.Status, newStatus)
+	// An order that reached an end state ends its call too: nobody should still
+	// be talking in a room for food that has been delivered or refunded.
+	s.closeCallForStatus(ctx, orderID, newStatus)
 
 	// On delivery, settle: 80% restaurant owner, 10% rider (stubbed to owner if no rider), 10% platform.
 	// Pickup settles on customer collection (picked_up), dine-in on served — no rider leg:
@@ -1729,6 +1734,7 @@ func (s *Service) cancelAndRefund(ctx context.Context, orderID, actorID string) 
 	// caller of the cancel path (UpdateStatus, CancelOrder, the unaccepted-order
 	// sweep) is covered without each recording separately.
 	s.recordOrderEvent(ctx, orderID, actorID, OrderStatus(status), OrderCancelled)
+	s.closeCallForStatus(ctx, orderID, OrderCancelled)
 
 	customer, _, rider, _ := s.orderParties(ctx, orderID)
 	if customer != "" && customer != actorID {
@@ -1844,6 +1850,7 @@ func (s *Service) refundAndClose(ctx context.Context, orderID, actorID string, t
 	}
 
 	s.recordOrderEvent(ctx, orderID, actorID, OrderStatus(status), toStatus)
+	s.closeCallForStatus(ctx, orderID, toStatus)
 	customer, _, rider, _ := s.orderParties(ctx, orderID)
 	if customer != "" && customer != actorID {
 		s.notify(ctx, Notification{UserID: customer, Event: EventOrderCancelled, Title: "Order refunded",
@@ -2221,6 +2228,7 @@ func (s *Service) MarkDeliveryFailed(ctx context.Context, orderID, riderID, reas
 		return ErrOrderTransitionConflict
 	}
 	s.recordOrderEvent(ctx, orderID, riderID, OrderStatus(status), OrderDeliveryFailed)
+	s.closeCallForStatus(ctx, orderID, OrderDeliveryFailed)
 	if customer != "" {
 		s.notify(ctx, Notification{UserID: customer, Event: EventOrderCancelled, Title: "Delivery problem",
 			Body: "We couldn't complete your delivery — support will reach out.", Data: map[string]any{"order_id": orderID, keyReason: reason}})

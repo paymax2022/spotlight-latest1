@@ -1,8 +1,14 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Ambulance from 'lucide-react-native/icons/ambulance';
+import FileText from 'lucide-react-native/icons/file-text';
+import Hospital from 'lucide-react-native/icons/hospital';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import PhoneCall from 'lucide-react-native/icons/phone-call';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, Hospital, Ambulance, PhoneCall, MapPin, FileText, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

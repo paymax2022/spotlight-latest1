@@ -2,10 +2,13 @@
 // same shape as the marketplace Sell composer's image upload. Grid layout (not
 // a horizontal strip) because a property listing wants to show many photos at
 // once, not a single hero row.
+import Camera from 'lucide-react-native/icons/camera';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Star from 'lucide-react-native/icons/star';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Image, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Star, Trash2, ImagePlus, Camera } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

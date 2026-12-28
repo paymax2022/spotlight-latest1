@@ -1,7 +1,10 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Info from 'lucide-react-native/icons/info';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react-native';
 import { useToastStore } from '@/store/toastStore';
 import type { ToastVariant } from '@/store/toastStore';
 import { Colors } from '@/constants/tokens';

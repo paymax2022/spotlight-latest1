@@ -1,9 +1,14 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Send from 'lucide-react-native/icons/send';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Star from 'lucide-react-native/icons/star';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Star, Pencil, Trash2, Send, BadgeCheck, ShieldAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

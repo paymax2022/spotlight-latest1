@@ -6,6 +6,14 @@
 // curriculum is still draft, the honest answer is "not eligible yet" — the
 // screen says so with the counts rather than promising a certificate.
 
+import Award from 'lucide-react-native/icons/award';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Copy from 'lucide-react-native/icons/copy';
+import Download from 'lucide-react-native/icons/download';
+import Lock from 'lucide-react-native/icons/lock';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl,
@@ -15,9 +23,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronLeft, Award, ShieldCheck, ShieldAlert, CircleCheck, Lock, Copy, Download,
-} from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import { Colors } from '@/constants/tokens';

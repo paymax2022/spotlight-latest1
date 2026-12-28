@@ -1,8 +1,9 @@
+import Share2 from 'lucide-react-native/icons/share-2';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Share2, Sparkles } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

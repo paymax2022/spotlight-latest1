@@ -1,8 +1,15 @@
+import Bell from 'lucide-react-native/icons/bell';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Eye from 'lucide-react-native/icons/eye';
+import Mail from 'lucide-react-native/icons/mail';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Wallet from 'lucide-react-native/icons/wallet';
+import Zap from 'lucide-react-native/icons/zap';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CalendarDays, MessageSquare, Wallet, Bell, Mail, MessageCircle, Eye, Zap } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

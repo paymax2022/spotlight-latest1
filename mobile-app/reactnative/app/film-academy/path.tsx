@@ -7,6 +7,13 @@
 // outstanding. Mastery is exact integer arithmetic on the server: a topic opens
 // its successor only at >= 85%, and a hold keeps a passed topic short of MASTERED.
 
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl,
@@ -15,9 +22,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ChevronLeft, ChevronRight, Lock, CircleCheck, Clock, AlertTriangle, BookOpen,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,14 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import Star from 'lucide-react-native/icons/star';
+import X from 'lucide-react-native/icons/x';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Modal, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { ShoppingBag, ShieldCheck, Star, Share2, X, CheckCircle2, XCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

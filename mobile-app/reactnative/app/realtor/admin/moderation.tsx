@@ -1,8 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Image, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, X, TriangleAlert, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

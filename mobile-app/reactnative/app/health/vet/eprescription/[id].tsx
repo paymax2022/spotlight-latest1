@@ -1,8 +1,11 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Info from 'lucide-react-native/icons/info';
+import Pill from 'lucide-react-native/icons/pill';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, Pill, CalendarClock, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

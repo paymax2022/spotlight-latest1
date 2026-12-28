@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Grid3x3 from 'lucide-react-native/icons/grid-3x3';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Share2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -29,7 +31,7 @@ export default function VerticalPickerScreen() {
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <DisclosureCard tone="info" body="Refer people to what they actually need. Rewards still depend on their real, verified activity in that service." />
           {data.map((v) => {
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[v.icon] ?? Icons.Grid3x3;
+            const Icon = iconByName(v.icon) ?? Grid3x3;
             return (
               <Pressable key={v.id} style={styles.card} onPress={() => Share.share({ message: v.message }).catch(() => {})} accessibilityRole="button">
                 <View style={styles.iconWrap}><Icon size={20} color={Colors.primary} strokeWidth={2} /></View>

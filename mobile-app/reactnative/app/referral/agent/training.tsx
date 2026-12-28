@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -36,7 +38,7 @@ export default function AgentTrainingScreen() {
           />
           {data && data.length > 0 ? (
             data.map((r) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[r.icon] ?? Icons.FileText;
+              const Icon = iconByName(r.icon) ?? FileText;
               return (
                 <Pressable key={r.id} style={styles.card} accessibilityRole="button">
                   <View style={[styles.icon, r.compliance && styles.iconCompliance]}>

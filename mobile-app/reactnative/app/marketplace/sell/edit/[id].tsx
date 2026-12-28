@@ -4,6 +4,9 @@
 // attrs) of a LIVE (active) listing sends it back to review on the backend
 // (edit-after-approve re-moderation, M1) so a seller can't bait-and-switch an
 // approved ad; a price-only edit stays live. The screen surfaces that up front.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Info from 'lucide-react-native/icons/info';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -11,7 +14,6 @@ import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, ShieldAlert, Info } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,6 +1,8 @@
+import ArrowDownToLine from 'lucide-react-native/icons/arrow-down-to-line';
+import ArrowUpFromLine from 'lucide-react-native/icons/arrow-up-from-line';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ArrowDownToLine, ArrowUpFromLine, ChevronRight } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

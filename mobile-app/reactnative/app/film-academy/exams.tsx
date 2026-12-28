@@ -11,6 +11,12 @@
 // examEligibility, so the button a learner sees disabled is disabled for the exact
 // reason the server would refuse the start — the app never invents its own gate.
 
+import Award from 'lucide-react-native/icons/award';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl,
@@ -19,9 +25,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronLeft, Lock, FileText, Clock, Award, CircleCheck,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,13 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Mail from 'lucide-react-native/icons/mail';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Plus from 'lucide-react-native/icons/plus';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Ticket from 'lucide-react-native/icons/ticket';
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { MapPin, CheckCircle2, Ticket, Plus, Share2, Mail } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

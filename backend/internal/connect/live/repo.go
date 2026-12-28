@@ -261,10 +261,19 @@ type PKBattle struct {
 // The token itself is minted by an RTCTokenIssuer implementation that reads its
 // provider secret from config — this struct never carries the secret.
 type RTCToken struct {
-	SessionID string    `json:"session_id"`
-	UserID    string    `json:"user_id"`
-	Channel   string    `json:"channel"`
-	Role      string    `json:"role"`
+	SessionID string `json:"session_id"`
+	UserID    string `json:"user_id"`
+	Channel   string `json:"channel"`
+	Role      string `json:"role"`
+	// Provider and URL say which media server the token is for and where to use it.
+	// They are empty on the legacy HMAC path, which names no server at all.
+	Provider string `json:"provider,omitempty"`
+	URL      string `json:"url,omitempty"`
+	// Room is the media room the token is scoped to. It is the key every other
+	// LiveKit path in the app already uses (the free-call ticket and the consult
+	// engine's RTC), so a client reads one contract whichever rail served it. It
+	// is empty on the legacy HMAC path, which points at no server.
+	Room      string    `json:"room,omitempty"`
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
 }

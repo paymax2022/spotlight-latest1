@@ -1,7 +1,9 @@
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { ScrollView, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Users, HandCoins, Sparkles } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

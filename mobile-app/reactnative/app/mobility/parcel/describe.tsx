@@ -1,9 +1,13 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Camera from 'lucide-react-native/icons/camera';
+import Check from 'lucide-react-native/icons/check';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Camera, Check, ShieldAlert, ShieldCheck, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

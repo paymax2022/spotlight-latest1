@@ -1,6 +1,8 @@
+import Circle from 'lucide-react-native/icons/circle';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { TriangleAlert, CircleCheck, Circle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

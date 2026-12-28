@@ -407,32 +407,22 @@ func (s *Service) DecideApplication(ctx context.Context, adminID, appID string, 
 	return tx.Commit(ctx)
 }
 
-// GetOrganisations lists published organisations, optionally filtered by search
-// term. Ordered newest-first so a freshly published organisation is immediately
-// discoverable; `id` breaks created_at ties (a bare created_at sort makes
-// pagination drop or repeat rows when several orgs share a timestamp).
-func (s *Service) GetOrganisations(ctx context.Context, search string, limit, offset int) ([]OrganisationSummary, error) {
+// GetOrganisations lists published organisations, optionally narrowed by a
+// search term and by one or more selected locations. Ordered newest-first so a
+// freshly published organisation is immediately discoverable; `id` breaks
+// created_at ties (a bare created_at sort makes pagination drop or repeat rows
+// when several orgs share a timestamp).
+//
+// locations accepts either repeated `location` params or one comma-joined value;
+// orgListQuery owns the predicate, the placeholder numbering and the cap.
+func (s *Service) GetOrganisations(ctx context.Context, search string, locations []string, limit, offset int) ([]OrganisationSummary, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	q := `
-		SELECT o.id, o.name, o.acronym, o.category, o.logo_url, o.cover_url,
-		       o.group_type, o.verified, o.location,
-		       (SELECT count(*) FROM assoc_memberships m WHERE m.organisation_id=o.id AND m.status='ACTIVE') AS member_count,
-		       (SELECT count(*) FROM assoc_chapters c WHERE c.organisation_id=o.id) AS chapter_count
-		FROM assoc_organisations o
-		WHERE o.published = true
-		  AND o.group_type <> 'INVITE_ONLY'`
-	args := []any{}
-	if search != "" {
-		args = append(args, "%"+search+"%")
-		q += fmt.Sprintf(` AND (o.name ILIKE $%d OR o.acronym ILIKE $%d OR o.category ILIKE $%d)`, len(args), len(args), len(args))
-	}
-	args = append(args, limit, offset)
-	q += fmt.Sprintf(` ORDER BY o.created_at DESC, o.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
+	q, args := orgListQuery(search, locations, limit, offset)
 	rows, err := s.db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("association: list orgs: %w", err)

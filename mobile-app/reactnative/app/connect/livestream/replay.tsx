@@ -1,7 +1,9 @@
+import Eye from 'lucide-react-native/icons/eye';
+import Gift from 'lucide-react-native/icons/gift';
+import Play from 'lucide-react-native/icons/play';
 import React from 'react';
 import { View, Text, Image, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Play, Eye, Gift } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

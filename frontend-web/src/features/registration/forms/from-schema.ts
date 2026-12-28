@@ -5,6 +5,7 @@
 //   • the fixed platform steps (account login, contest selection, legal + submit)
 //   • the catalog fields the admin enabled (`includedFields`), with any required
 //     overrides, in the two configurable steps
+//   • the state-of-origin dependency when the admin enables local government
 //   • the optional video profile, offered by every contest regardless of when
 //     its schema was saved
 //   • any custom questions the admin added
@@ -16,6 +17,7 @@ import {
   getCatalogFieldsForStep,
   PROFILE_VIDEO_KEY,
 } from '../field-catalog';
+import { LOCAL_GOVERNMENT_KEY, STATE_OF_ORIGIN_KEY } from '../locality-picker';
 import type {
   ConfigurableStepKey,
   ContestCustomField,
@@ -56,6 +58,10 @@ function buildConfigurableStep(
   // adds an optional upload; an admin's explicit requiredOverride (true or false)
   // is still honoured below.
   if (stepKey === 'category_specific') included.add(PROFILE_VIDEO_KEY);
+  const addOriginDependency = stepKey === 'personal_information'
+    && included.has(LOCAL_GOVERNMENT_KEY)
+    && !included.has(STATE_OF_ORIGIN_KEY);
+  if (addOriginDependency) included.add(STATE_OF_ORIGIN_KEY);
   const requiredOverrides = schema.requiredOverrides || {};
   const minor = isMinor(draft);
 
@@ -65,7 +71,11 @@ function buildConfigurableStep(
     .map((entry) =>
       catalogFieldToRegistrationField(
         entry,
-        Object.prototype.hasOwnProperty.call(requiredOverrides, entry.key) ? requiredOverrides[entry.key] : undefined,
+        entry.key === STATE_OF_ORIGIN_KEY && addOriginDependency
+          ? false
+          : Object.prototype.hasOwnProperty.call(requiredOverrides, entry.key)
+            ? requiredOverrides[entry.key]
+            : undefined,
       ),
     );
 

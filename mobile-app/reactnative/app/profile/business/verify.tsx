@@ -1,8 +1,10 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CheckCircle2, XCircle, ShieldCheck } from 'lucide-react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';

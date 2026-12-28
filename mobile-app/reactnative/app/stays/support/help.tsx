@@ -1,8 +1,12 @@
+import BadgeAlert from 'lucide-react-native/icons/badge-exclamation-point';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import Headset from 'lucide-react-native/icons/headset';
+import MessageCircleQuestion from 'lucide-react-native/icons/message-circle-question-mark';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronDown, ChevronUp, MessageCircleQuestion, BadgeAlert, Headset } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

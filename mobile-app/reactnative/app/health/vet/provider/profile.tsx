@@ -1,8 +1,14 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Star from 'lucide-react-native/icons/star';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CalendarClock, Wallet, Star, ChevronRight, Check, MapPin, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

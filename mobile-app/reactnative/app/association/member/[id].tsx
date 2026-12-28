@@ -1,8 +1,14 @@
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Lock from 'lucide-react-native/icons/lock';
+import Mail from 'lucide-react-native/icons/mail';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Phone from 'lucide-react-native/icons/phone';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Image, ScrollView, StyleSheet, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Phone, Mail, MapPin, Briefcase, CalendarDays, Users, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

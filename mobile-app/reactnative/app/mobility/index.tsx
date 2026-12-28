@@ -1,11 +1,23 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Car from 'lucide-react-native/icons/car';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import LocateFixed from 'lucide-react-native/icons/locate-fixed';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Plus from 'lucide-react-native/icons/plus';
+import Settings from 'lucide-react-native/icons/settings';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
-import * as Icons from 'lucide-react-native';
-import { ArrowLeft, Wallet, ShieldCheck, ChevronRight, Clock, Star, LocateFixed, MapPin, ArrowRight, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -85,7 +97,7 @@ export default function MobilityHomeScreen() {
             <Clock size={20} color={Colors.onSurface} strokeWidth={2} />
           </Pressable>
           <Pressable onPress={() => router.push('/mobility/settings')} hitSlop={10} style={styles.iconBtn} accessibilityLabel="Ride settings">
-            <Icons.Settings size={20} color={Colors.onSurface} strokeWidth={2} />
+            <Settings size={20} color={Colors.onSurface} strokeWidth={2} />
           </Pressable>
           <HomeMenuButton />
         </View>
@@ -221,7 +233,7 @@ export default function MobilityHomeScreen() {
 }
 
 function QuickTileItem({ tile, onPress }: { tile: QuickTileMeta; onPress: () => void }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[tile.icon] ?? Icons.Car;
+  const Icon = iconByName(tile.icon) ?? Car;
   return (
     <Pressable style={[styles.tile, !tile.enabled && styles.tileDisabled]} onPress={onPress} disabled={!tile.enabled}>
       <View style={styles.tileIcon}><Icon size={22} color={tile.enabled ? Colors.primary : Colors.outline} strokeWidth={2} /></View>
@@ -232,7 +244,7 @@ function QuickTileItem({ tile, onPress }: { tile: QuickTileMeta; onPress: () => 
 }
 
 function ModeTileRow({ mode, onPress }: { mode: ModeTile; onPress: () => void }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[mode.icon] ?? Icons.Car;
+  const Icon = iconByName(mode.icon) ?? Car;
   return (
     <Pressable style={[styles.placeRow, !mode.enabled && styles.tileDisabled]} onPress={onPress} disabled={!mode.enabled} accessibilityRole="button" accessibilityLabel={mode.label}>
       <View style={styles.placeIcon}><Icon size={20} color={mode.enabled ? Colors.primary : Colors.outline} strokeWidth={2} /></View>

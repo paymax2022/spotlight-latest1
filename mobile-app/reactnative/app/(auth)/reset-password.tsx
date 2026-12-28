@@ -1,6 +1,6 @@
+import Lock from 'lucide-react-native/icons/lock';
 import React, { useEffect, useState } from 'react';
 import { Text, StyleSheet } from 'react-native';
-import { Lock } from 'lucide-react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';

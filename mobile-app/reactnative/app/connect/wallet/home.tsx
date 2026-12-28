@@ -1,8 +1,12 @@
+import Banknote from 'lucide-react-native/icons/banknote';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Gift from 'lucide-react-native/icons/gift';
+import Plus from 'lucide-react-native/icons/plus';
+import Receipt from 'lucide-react-native/icons/receipt';
 import React from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Plus, Gift, Banknote, Receipt, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

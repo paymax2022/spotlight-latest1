@@ -1,6 +1,6 @@
+import Coins from 'lucide-react-native/icons/coins';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Coins } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

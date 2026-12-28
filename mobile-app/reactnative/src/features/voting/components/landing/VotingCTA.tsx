@@ -1,7 +1,8 @@
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowRight, Sparkles } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

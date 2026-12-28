@@ -1,9 +1,17 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
+import Clock from 'lucide-react-native/icons/clock';
+import Receipt from 'lucide-react-native/icons/receipt';
+import Settings2 from 'lucide-react-native/icons/settings-2';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Users from 'lucide-react-native/icons/users';
+import Vote from 'lucide-react-native/icons/vote';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
-import { Vote, Users, CheckCircle2, Circle, ShieldAlert, Clock, ChevronRight, Settings2, Receipt } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

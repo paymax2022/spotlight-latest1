@@ -1,6 +1,7 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import MapPin from 'lucide-react-native/icons/map-pin';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { MapPin, BadgeCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

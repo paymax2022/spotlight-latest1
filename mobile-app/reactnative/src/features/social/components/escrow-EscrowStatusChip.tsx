@@ -1,6 +1,9 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Lock from 'lucide-react-native/icons/lock';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Lock, CheckCircle2, RotateCcw, ShieldAlert } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { SocialColors } from '../constants/social.constants';

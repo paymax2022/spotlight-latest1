@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import Upload from 'lucide-react-native/icons/upload';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -21,7 +23,7 @@ interface Props {
  * once provided.
  */
 export default function CaptureRow({ icon, label, hint, done, onPress }: Props) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.Upload;
+  const Icon = iconByName(icon) ?? Upload;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, done && styles.rowDone, pressed && styles.pressed]}>
       <View style={[styles.iconBox, done && styles.iconBoxDone]}>

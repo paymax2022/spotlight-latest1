@@ -1,6 +1,8 @@
+import Check from 'lucide-react-native/icons/check';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check, CreditCard, Wallet } from 'lucide-react-native';
 import TopUpWalletButton from '@/components/TopUpWalletButton';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

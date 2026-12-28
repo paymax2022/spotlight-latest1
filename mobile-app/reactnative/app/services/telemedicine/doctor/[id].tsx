@@ -1,8 +1,11 @@
+import Award from 'lucide-react-native/icons/award';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Languages from 'lucide-react-native/icons/languages';
+import MessageSquareQuote from 'lucide-react-native/icons/message-square-quote';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Award, Languages, MessageSquareQuote, Briefcase } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

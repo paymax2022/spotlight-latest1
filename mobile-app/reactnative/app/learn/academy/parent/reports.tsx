@@ -1,8 +1,14 @@
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Clock from 'lucide-react-native/icons/clock';
+import Download from 'lucide-react-native/icons/download';
+import FileText from 'lucide-react-native/icons/file-text';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Target from 'lucide-react-native/icons/target';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { FileText, Download, Share2, Sparkles, Clock, BookOpen, Target } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

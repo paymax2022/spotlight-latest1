@@ -1,8 +1,11 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Calendar from 'lucide-react-native/icons/calendar';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Image, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Calendar, MapPin, Users, Building2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

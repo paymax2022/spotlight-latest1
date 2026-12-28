@@ -170,7 +170,7 @@ func (h *Handler) DecideApplication(c *gin.Context) {
 // GET /associations
 func (h *Handler) ListOrganisations(c *gin.Context) {
 	limit, offset := ginutil.LimitOffset(c)
-	orgs, err := h.svc.GetOrganisations(c.Request.Context(), c.Query("search"), limit, offset)
+	orgs, err := h.svc.GetOrganisations(c.Request.Context(), c.Query("search"), c.QueryArray("location"), limit, offset)
 	if err != nil {
 		errMap.Write(c, err)
 		return

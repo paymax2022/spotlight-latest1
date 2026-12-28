@@ -1,8 +1,13 @@
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Minus from 'lucide-react-native/icons/minus';
+import Plus from 'lucide-react-native/icons/plus';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import Wallet from 'lucide-react-native/icons/wallet';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Minus, Plus, ArrowRight, Wallet, TriangleAlert, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

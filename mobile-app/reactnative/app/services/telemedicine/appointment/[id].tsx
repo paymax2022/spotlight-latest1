@@ -1,11 +1,17 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FileText from 'lucide-react-native/icons/file-text';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import Phone from 'lucide-react-native/icons/phone';
+import Video from 'lucide-react-native/icons/video';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Modal, Pressable, Platform, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  Video, Phone, MessageCircle, FileText, X, CalendarClock, NotebookPen,
-} from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -19,7 +25,6 @@ import { IntakeStatusBadge } from '@/features/health/components';
 import { useApptIntake } from '@/features/health/hooks';
 import type { ConsultType } from '@/types/telemedicine';
 import PrimaryButton from '@/components/PrimaryButton';
-import { ClipboardList, ChevronRight } from 'lucide-react-native';
 
 const TYPE_META: Record<ConsultType, { label: string; Icon: typeof Video }> = {
   video: { label: 'Video', Icon: Video },

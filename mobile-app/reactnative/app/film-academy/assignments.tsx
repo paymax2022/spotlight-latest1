@@ -11,6 +11,13 @@
 // (assignment, learner) submission row meant the second upload overwrote the
 // first. An assignment with NO parts renders and submits exactly as before.
 
+import Award from 'lucide-react-native/icons/award';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Lock from 'lucide-react-native/icons/lock';
 import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
@@ -20,7 +27,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, CircleCheck, Clock, Lock, Award, ExternalLink, CalendarDays } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

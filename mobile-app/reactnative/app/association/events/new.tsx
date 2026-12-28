@@ -1,3 +1,4 @@
+import ImagePlus from 'lucide-react-native/icons/image-plus';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +20,6 @@ import AddressAutocompleteInput from '@/components/AddressAutocompleteInput';
 import { pickDocument } from '@/features/association/utils';
 import { uploadLogo, LogoUploadsUnavailableError } from '@/features/association/api/logoUpload.api';
 import { describeLogoUploadFailure } from '@/features/association/api/logoUploadError';
-import { ImagePlus } from 'lucide-react-native';
 
 function toIso(date: string, time: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) return null;

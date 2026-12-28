@@ -1,8 +1,17 @@
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Pill from 'lucide-react-native/icons/pill';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldQuestion from 'lucide-react-native/icons/shield-question-mark';
+import ShieldX from 'lucide-react-native/icons/shield-x';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, ShieldX, ShieldQuestion, Check, Pill, FlaskConical, Stethoscope, FileCheck, MessageSquare, ChevronRight } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,10 +1,10 @@
+import Camera from 'lucide-react-native/icons/camera';
 import React, { useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import { View, Text, ScrollView, Image, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Camera } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

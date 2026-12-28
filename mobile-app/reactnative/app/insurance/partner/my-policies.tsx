@@ -1,9 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
@@ -52,7 +54,7 @@ export default function PartnerMyPolicies() {
 }
 
 function PolicyRow({ policy }: { policy: PartnerPolicy }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[policy.icon] ?? Icons.ShieldCheck;
+  const Icon = iconByName(policy.icon) ?? ShieldCheck;
   return (
     <Pressable
       accessibilityRole="button"

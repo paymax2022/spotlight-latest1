@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -21,7 +23,7 @@ interface Props {
 export default function AccessCodeCard({ code, onPress }: Props) {
   const meta = codeTypeMeta(code.codeType);
   const status = effectiveStatus(code);
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.UserRound;
+  const Icon = iconByName(meta.icon) ?? UserRound;
 
   return (
     <Pressable

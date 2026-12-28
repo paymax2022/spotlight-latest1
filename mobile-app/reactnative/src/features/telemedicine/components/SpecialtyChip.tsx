@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
 import React from 'react';
 import { Text, Pressable, StyleSheet, View } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -15,7 +17,7 @@ interface Props {
 }
 
 export default function SpecialtyChip({ specialty, active, onPress, variant = 'tile' }: Props) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[specialty.icon] ?? Icons.Stethoscope;
+  const Icon = iconByName(specialty.icon) ?? Stethoscope;
 
   if (variant === 'chip') {
     return (

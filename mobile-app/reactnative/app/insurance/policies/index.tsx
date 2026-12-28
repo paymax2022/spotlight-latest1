@@ -4,11 +4,12 @@
 // with "No data" in it. It explains what a policy wallet is for, what would be
 // here, and offers the one action that changes the situation.
 
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { FolderOpen, ShieldCheck } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import PrimaryButton from '@/components/PrimaryButton';
 import SegmentedControl from '@/components/SegmentedControl';

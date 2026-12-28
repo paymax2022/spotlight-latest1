@@ -1,12 +1,15 @@
 // Operational snapshot (KPI grid) + the role-gated section menu. The role chip
 // in the header opens a switcher that drives RBAC across the whole console.
 
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Circle from 'lucide-react-native/icons/circle';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -65,7 +68,7 @@ export default function AdminDashboardScreen() {
         <Text style={styles.roleSwitcherLabel}>Acting as</Text>
         <View style={styles.roleSwitcherRight}>
           <RoleBadge role={role} />
-          <Icons.ChevronDown size={18} color={Colors.outline} strokeWidth={2} />
+          <ChevronDown size={18} color={Colors.outline} strokeWidth={2} />
         </View>
       </Pressable>
 
@@ -119,7 +122,7 @@ export default function AdminDashboardScreen() {
             ) : (
               <ListCard flush>
                 {sections.map((s, i, arr) => {
-                  const Glyph = (Icons as unknown as Record<string, Icons.LucideIcon>)[s.icon] ?? Icons.Circle;
+                  const Glyph = iconByName(s.icon) ?? Circle;
                   return (
                     <DataRow
                       key={s.id}

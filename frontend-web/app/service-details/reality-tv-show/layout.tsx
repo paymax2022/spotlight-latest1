@@ -12,7 +12,10 @@ export const metadata: Metadata = {
     description,
     images: [
       {
-        url: '/assets/reality-tv-show/music.webp',
+        // The same file the hero uses. This route used to keep its own copy under
+        // /assets/reality-tv-show/; that directory is gone, and an OG image pointing at
+        // a deleted file fails silently for every crawler that never sees the page HTML.
+        url: '/assets/img/landing/music.webp',
         width: 1536,
         height: 1024,
         alt: 'A Spotlight performer sings into a microphone on stage.',

@@ -1,9 +1,9 @@
+import ImagePlus from 'lucide-react-native/icons/image-plus';
 import React, { useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ImagePlus } from 'lucide-react-native';
-import * as Sentry from '@sentry/react-native';
+import { reportError } from '@/lib/errorTracking';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -68,7 +68,7 @@ export default function WizardBranding() {
       } else {
         const where = describeLogoUploadFailure(err);
         if (err instanceof LogoUploadError) {
-          Sentry.captureException(err, {
+          reportError(err, {
             tags: { feature: 'association-banner-upload', step: err.step, status: String(err.status ?? 'none') },
             extra: { code: err.code, cause: String(err.cause ?? '') },
           });
@@ -110,7 +110,7 @@ export default function WizardBranding() {
         // look identical to the user and have completely different fixes.
         const where = describeLogoUploadFailure(err);
         if (err instanceof LogoUploadError) {
-          Sentry.captureException(err, {
+          reportError(err, {
             tags: { feature: 'association-logo-upload', step: err.step, status: String(err.status ?? 'none') },
             extra: { code: err.code, cause: String(err.cause ?? '') },
           });

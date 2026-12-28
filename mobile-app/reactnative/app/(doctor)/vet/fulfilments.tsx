@@ -1,7 +1,10 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Package from 'lucide-react-native/icons/package';
+import Truck from 'lucide-react-native/icons/truck';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Truck, X, ChevronRight, Package } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -29,7 +31,7 @@ export default function ArenaHub() {
         <ScrollView contentContainerStyle={styles.scroll}>
           {arenas.data?.map((a) => {
             const meta = EXAM_META[a.slug];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.GraduationCap;
+            const Icon = iconByName(meta.icon) ?? GraduationCap;
             const days = daysUntil(a.nextSittingDate);
             return (
               <Pressable key={a.id} style={[styles.card, shadow1]} onPress={() => router.push(`/learn/academy/exam/${a.id}`)}>

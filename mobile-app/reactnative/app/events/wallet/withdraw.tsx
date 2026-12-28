@@ -1,8 +1,10 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowDownLeft, CheckCircle2, Wallet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

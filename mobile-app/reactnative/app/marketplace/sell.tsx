@@ -2,18 +2,32 @@
 // per-listing stats, quick actions: renew / pause·resume / mark sold / boost).
 // If not → the zero-friction Sell entry CTA into the camera-first composer.
 // States: skeletons (not spinners) on cold load; empty → Sell entry.
+import Camera from 'lucide-react-native/icons/camera';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
+import Eye from 'lucide-react-native/icons/eye';
+import Heart from 'lucide-react-native/icons/heart';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Pause from 'lucide-react-native/icons/pause';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Play from 'lucide-react-native/icons/play';
+import Plus from 'lucide-react-native/icons/plus';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Tag from 'lucide-react-native/icons/tag';
+import Trash2 from 'lucide-react-native/icons/trash';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import X from 'lucide-react-native/icons/x';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Camera, Plus, Eye, Heart, Zap, Play, Pause, RefreshCw, CheckCircle2, Tag, Pencil, ListChecks, Circle, Trash2, X, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import PrimaryButton from '@/components/PrimaryButton';
 import StateView from '@/components/StateView';
-import PromoBanner from '@/components/PromoBanner';
 import { MarketColors, formatNaira, conditionLabel } from '@/features/marketplace';
 import type { Listing, ListingStatus } from '@/features/marketplace';
 import { confirmAsync } from '@/lib/confirm';
@@ -76,12 +90,6 @@ function SellEntry() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.sellEntryScroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.bannerWrap}>
-          <PromoBanner
-            imageUri="https://res.cloudinary.com/paymax/image/upload/v1792939131/Nigerian_marketplace_seller_hero_banner_1_fwem0k.png"
-            onPress={() => {}}
-          />
-        </View>
         <View style={styles.entryWrap}>
           <Text style={styles.entryTitle}>Sell on Paymax</Text>
           <Text style={styles.entryBody}>List an item in minutes — snap a few photos and our composer does the rest. Escrow-ready by default, so buyers trust you faster.</Text>
@@ -451,7 +459,6 @@ const styles = StyleSheet.create({
   actionText: { ...Typography.labelSm, fontWeight: '600' },
   // entry
   sellEntryScroll: { flexGrow: 1 },
-  bannerWrap: { paddingHorizontal: Spacing.containerMargin, paddingTop: Spacing.lg, paddingBottom: Spacing.sm },
   entryWrap: { alignItems: 'center', paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.lg, gap: Spacing.sm },
   entryIcon: { width: 80, height: 80, borderRadius: 22, backgroundColor: MarketColors.okBg, alignItems: 'center', justifyContent: 'center' },
   entryTitle: { ...Typography.headlineMd, color: Colors.onSurface },

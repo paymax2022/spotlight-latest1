@@ -1,0 +1,22 @@
+# actionlint's built-in runner-label allowlist lags the platform.
+#
+# It ships ubuntu-latest and the numbered images but not `ubuntu-slim`, the 1-core
+# image GitHub provides for cheap lanes (SKU `actions_linux_slim` at $0.002/min against
+# `actions_linux` at $0.006 — tools/free-github/README.md §1). Without this file the
+# `runner-label` check fires on every job in the redesign and ci.yml's own hygiene lane
+# goes red on a label GitHub accepts, which is exactly the kind of advisory false
+# negative that cost a merge gate in December.
+#
+# The section is named "self-hosted-runner" because that is how actionlint models any
+# label outside its list; `ubuntu-slim` is GitHub-hosted. The entry that really is
+# self-hosted is `paymax`, the label bootstrap.sh step 7 registers release.yml's ship
+# leg onto when the repository variable SHIP_RUNNER is set.
+#
+# Verified locally with actionlint v1.7.7 run with NO file arguments, from the repository
+# root — which is what ci.yml does. Measured on the same version: passing the workflow
+# files as arguments makes actionlint skip this file entirely, so every `ubuntu-slim` job
+# reports an unknown label.
+self-hosted-runner:
+  labels:
+    - ubuntu-slim
+    - paymax

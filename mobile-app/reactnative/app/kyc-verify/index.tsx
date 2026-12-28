@@ -1,8 +1,10 @@
+import Lock from 'lucide-react-native/icons/lock';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, TrendingUp, Lock } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -1,6 +1,12 @@
+import Minus from 'lucide-react-native/icons/minus';
+import Pill from 'lucide-react-native/icons/pill';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
+import Star from 'lucide-react-native/icons/star';
+import Store from 'lucide-react-native/icons/store';
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
-import { Pill, Star, ShieldCheck, Store, Plus, Minus, ShoppingCart } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

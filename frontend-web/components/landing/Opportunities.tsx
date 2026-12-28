@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowIcon } from './Icons';
 import { LANDING_IMG } from './content';
@@ -57,13 +58,14 @@ export default function Opportunities({ academyFrom }: { academyFrom: string | n
         </article>
 
         <article className="opportunity-card academy-card">
-          <img
-            src={`${LANDING_IMG}/film-academy.jpg`}
+          <Image
+            src="/assets/img/film-academy/on-set.jpg"
             alt="Illustrative director guiding actors on a Nigerian film set"
             loading="lazy"
             decoding="async"
             width={1536}
             height={1024}
+            sizes="(min-width: 1376px) 627px, (min-width: 1181px) calc(50vw - 61px), (min-width: 641px) calc(50vw - 45px), calc(100vw - 40px)"
           />
           <div className="card-shade" />
           <span className="card-top">

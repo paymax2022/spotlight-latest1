@@ -1,9 +1,17 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Archive from 'lucide-react-native/icons/archive';
+import ArchiveRestore from 'lucide-react-native/icons/archive-arrow-up';
+import Bell from 'lucide-react-native/icons/bell';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import Pin from 'lucide-react-native/icons/pin';
+import PinOff from 'lucide-react-native/icons/pin-off';
+import Search from 'lucide-react-native/icons/search';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Archive, ArchiveRestore, CheckCheck, Pin, PinOff, Search, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -66,7 +74,7 @@ export default function EstateNotificationsScreen() {
 
   const renderItem = ({ item }: { item: EstateNotification }) => {
     const meta = CATEGORY_META[item.category as NotificationCategory] ?? CATEGORY_META.general;
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Bell;
+    const Icon = iconByName(meta.icon) ?? Bell;
     const read = !!item.readAt;
     const busy = archive.isPending || pin.isPending;
     return (

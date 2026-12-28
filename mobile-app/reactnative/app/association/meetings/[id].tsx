@@ -1,8 +1,14 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import Users from 'lucide-react-native/icons/users';
+import Video from 'lucide-react-native/icons/video';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { MapPin, Video, Users, FileText, Clock, CheckCircle2, ScrollText } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

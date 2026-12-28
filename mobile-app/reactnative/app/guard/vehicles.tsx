@@ -1,7 +1,9 @@
+import Car from 'lucide-react-native/icons/car';
+import LogIn from 'lucide-react-native/icons/log-in';
+import LogOut from 'lucide-react-native/icons/log-out';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Car, LogIn, LogOut } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

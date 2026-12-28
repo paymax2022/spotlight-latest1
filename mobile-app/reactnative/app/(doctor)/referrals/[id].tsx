@@ -1,8 +1,10 @@
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { FileText, FlaskConical, ClipboardList } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

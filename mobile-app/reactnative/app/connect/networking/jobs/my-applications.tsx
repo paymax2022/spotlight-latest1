@@ -1,8 +1,10 @@
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Info from 'lucide-react-native/icons/info';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Briefcase, Info, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

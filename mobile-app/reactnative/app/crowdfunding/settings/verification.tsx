@@ -1,9 +1,11 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Clock from 'lucide-react-native/icons/clock';
+import ShieldQuestion from 'lucide-react-native/icons/shield-question-mark';
 import React from 'react';
 import { ScrollView, View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Clock, ShieldQuestion } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

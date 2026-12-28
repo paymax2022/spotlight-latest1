@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -61,7 +63,7 @@ export default function NotificationsScreen() {
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={{ height: Spacing.sm }} />}
           renderItem={({ item }) => {
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[item.icon] ?? Icons.Bell;
+            const Icon = iconByName(item.icon) ?? Bell;
             return (
               <View style={[styles.row, item.unread && styles.rowUnread]} onTouchEnd={() => open(item)}>
                 <View style={[styles.iconBox, { backgroundColor: TONE[item.tone] }]}>

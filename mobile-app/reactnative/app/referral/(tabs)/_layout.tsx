@@ -1,7 +1,11 @@
+import House from 'lucide-react-native/icons/house';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Send from 'lucide-react-native/icons/send';
+import Target from 'lucide-react-native/icons/target';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { View, Platform, StyleSheet } from 'react-native';
-import { House, Send, Wallet, Target, Megaphone } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

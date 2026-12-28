@@ -1,6 +1,6 @@
+import Calculator from 'lucide-react-native/icons/calculator';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Calculator } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

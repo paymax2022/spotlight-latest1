@@ -1,6 +1,7 @@
+import Camera from 'lucide-react-native/icons/camera';
+import Store from 'lucide-react-native/icons/store';
 import React, { useState } from 'react';
 import { View, Text, Image, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
-import { Camera, Store } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -3,17 +3,21 @@
 //
 // Connection validation is NOT duplicated: parseConnection refuses a response
 // that is not a LiveKit JWT + wss URL, the same gate the Academy live room uses.
+//
+// The join argument is the structural MediaJoin ({token, rtc}) rather than a
+// ConsultJoin because the free call rail (ride, food, pharmacy, lab, connect)
+// answers with those same two fields; a consult session is a MediaJoin plus itself.
 
 import { useEffect, useRef, useState } from 'react';
 import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 
 import { describeConnectionFailure, parseConnection } from '@/features/academy/live/connection';
 import type {
-  ConsultJoin,
   ConsultMedia,
   ConsultMediaState,
   ConsultMode,
   ConsultVideoTrack,
+  MediaJoin,
 } from './types';
 
 const idle: ConsultMediaState = {
@@ -41,7 +45,7 @@ function pickVideo(room: Room): Pick<ConsultMediaState, 'localVideo' | 'remoteVi
   return { localVideo, remoteVideo };
 }
 
-export function useConsultMedia(join: ConsultJoin | null, mode: ConsultMode, live: boolean): ConsultMedia {
+export function useConsultMedia(join: MediaJoin | null, mode: ConsultMode, live: boolean): ConsultMedia {
   const [state, setState] = useState<ConsultMediaState>(idle);
   const roomRef = useRef<Room | null>(null);
 
@@ -85,7 +89,7 @@ export function useConsultMedia(join: ConsultJoin | null, mode: ConsultMode, liv
           patch({ status: 'reconnecting' });
         }
       })
-      .on(RoomEvent.Disconnected, () => patch({ status: 'failed', error: 'The consult connection ended. Rejoin to continue.' }))
+      .on(RoomEvent.Disconnected, () => patch({ status: 'failed', error: 'The room connection ended. Rejoin to continue.' }))
       .on(RoomEvent.ParticipantConnected, refresh)
       .on(RoomEvent.ParticipantDisconnected, refresh)
       .on(RoomEvent.TrackSubscribed, refresh)
@@ -116,7 +120,7 @@ export function useConsultMedia(join: ConsultJoin | null, mode: ConsultMode, liv
           camOn: room.localParticipant.isCameraEnabled,
         }));
       } catch (e) {
-        patch({ status: 'failed', error: e instanceof Error ? e.message : 'Could not connect to the consult.' });
+        patch({ status: 'failed', error: e instanceof Error ? e.message : 'Could not connect to the room.' });
       }
     })();
 

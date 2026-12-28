@@ -1,16 +1,16 @@
 // rails (Near you / Price drops / Escrow-eligible). Skeletons (not spinners),
 // error we keep the last-known cache and show a subtle "saved results" banner.
+import Menu from 'lucide-react-native/icons/menu';
+import WifiOff from 'lucide-react-native/icons/wifi-off';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { WifiOff, Menu } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import SearchBar from '@/components/SearchBar';
-import PromoBanner from '@/components/PromoBanner';
 import SectionHeader from '@/components/SectionHeader';
 import StateView from '@/components/StateView';
 import { useDeviceCoords } from '@/features/location/useDeviceCoords';
@@ -141,16 +141,6 @@ export default function MarketplaceHome() {
         <View style={{ flex: 1 }} />
         <HomeMenuButton />
       </View>
-
-      {/* Hero above the search bar: the first thing on the tab says what the
-          Marketplace is for and hands the seller straight to the composer. */}
-      <PromoBanner
-        badge="MARKETPLACE"
-        title="Buy and sell near you"
-        subtitle="List an item in minutes, get paid with escrow protection"
-        cta="Start selling"
-        onPress={() => router.push('/marketplace/sell' as never)}
-      />
 
       {/* SearchBar owns its own tap target — an outer Pressable never fires,
           because the readonly TextInput claims the touch and only the bar's

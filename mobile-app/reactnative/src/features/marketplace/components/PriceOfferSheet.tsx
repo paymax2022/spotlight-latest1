@@ -1,9 +1,10 @@
 // A bottom-sheet price capture reused for BOTH the Make Offer sheet (prefilled at
 // asking price) and the counter-offer sheet. Naira input, optional message, and
 // a plain reminder that an accepted offer moves to escrow checkout.
+import Tag from 'lucide-react-native/icons/tag';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, TextInput } from 'react-native';
-import { X, Tag } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

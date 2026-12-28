@@ -1,5 +1,6 @@
 import Layout from "@/components/layout/Layout";
 import Link from "next/link";
+import Image from "next/image";
 import SponsorMeetingBookingModal from "@/components/sponsor/SponsorMeetingBookingModal";
 import { activationExamples } from '@/src/data/websiteExpansion';
 
@@ -253,10 +254,24 @@ export default function SponsorPage() {
       <section className="relative overflow-hidden bg-[#f7f0e4] text-[#07371f]">
         <div className="absolute inset-y-0 left-0 w-full lg:w-[58%] bg-[radial-gradient(circle_at_18%_20%,rgba(255,255,255,0.82),transparent_42%),linear-gradient(90deg,#fbf6ea_0%,#f7f0e4_72%,rgba(247,240,228,0)_100%)]" />
         <div className="absolute inset-y-0 right-0 hidden lg:block w-[56%] overflow-hidden z-0">
-          <img
+          {/* sponsor1.png is 1,808,305 B raw at 1060x938 (measured 2026-12-18 with
+              curl -I, and confirmed as the fetched size on 18 crawled routes). A bare
+              <img> handed all of it to the browser. The rail is 56 % of the viewport
+              wide on desktop, which is what `sizes` states; `fill` is safe here
+              because the parent is absolute inset-y-0 w-[56%] — a positioned, sized
+              box, which is exactly what next/image fill needs. `priority` keeps the
+              fetch as eager as the old <img> was for this above-the-fold hero, and
+              `fetchPriority="high"` has to be stated too: Next 16.4.6 only forwards
+              an explicit prop (get-img-props.js:465), it does not derive the hint
+              from `priority`. */}
+          <Image
             src="/assets/img/slider/sponsor1.png"
             alt=""
-            className="h-full w-full object-contain object-right"
+            fill
+            priority
+            fetchPriority="high"
+            sizes="(min-width: 1024px) 56vw, 100vw"
+            className="object-contain object-right"
           />
           <div className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-[#f7f0e4] via-[#f7f0e4]/55 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/20" />
@@ -295,10 +310,14 @@ export default function SponsorPage() {
               </div>
             </div>
             <div className="relative mt-8 lg:hidden rounded-md overflow-hidden min-h-[420px]">
-              <img
+              {/* Same file, mobile rail. The parent is relative + min-h-[420px] and the
+                  old tag was already absolute inset-0, so fill reproduces the box. */}
+              <Image
                 src="/assets/img/slider/sponsor1.png"
                 alt="Spotlight stage performance"
-                className="absolute inset-0 h-full w-full object-contain object-center"
+                fill
+                sizes="(max-width: 1023px) 100vw, 56vw"
+                className="object-contain object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
             </div>
@@ -486,7 +505,21 @@ export default function SponsorPage() {
               <div key={sector.title} className="overflow-hidden rounded-xl border border-[#e2cfad] bg-white/82 shadow-[0_14px_30px_rgba(64,42,18,0.12)]">
                 <div className="relative h-40">
                   <div className="absolute inset-0 overflow-hidden">
-                    <img src={sector.image} alt="" className="h-full w-full object-cover" />
+                    {/* sector.image is one of fourteen ~9 KB JPEGs and one 1,808,305 B
+                        PNG (line 212 reuses sponsor1.png), and a raw <img> fetched the
+                        whole megabyte for a 238x160 tile at 1440 / 340x160 at 390 —
+                        measured with /tmp/img-geom.mjs. fill is exact here: the parent
+                        is absolute inset-0 inside a fixed h-40 box. 340px is the wider
+                        of the two measurements and covers the sm/lg column counts, so
+                        the in-between viewports over-declare by a few pixels rather
+                        than risk a soft crop. */}
+                    <Image
+                      src={sector.image}
+                      alt=""
+                      fill
+                      sizes="(min-width: 1280px) 238px, 340px"
+                      className="h-full w-full object-cover"
+                    />
                     <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-transparent to-[#fbf5e9]/20" />
                   </div>
                   <div className="absolute bottom-0 left-1/2 z-10 flex h-16 w-16 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border-[3px] border-[#d5a13b] bg-[#04391f] text-[#f0c865] shadow-[0_10px_20px_rgba(3,35,20,0.22)]">

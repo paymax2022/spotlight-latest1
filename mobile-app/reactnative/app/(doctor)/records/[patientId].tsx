@@ -1,9 +1,25 @@
+import Activity from 'lucide-react-native/icons/activity';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Download from 'lucide-react-native/icons/download';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import Lock from 'lucide-react-native/icons/lock';
+import Pill from 'lucide-react-native/icons/pill';
+import ScanLine from 'lucide-react-native/icons/scan-line';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Users from 'lucide-react-native/icons/users';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Modal, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
-import { Download, Share2, X, ScrollText, ShieldAlert, Lock } from 'lucide-react-native';
-import * as Icons from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -31,18 +47,18 @@ import {
 import type { RecordCategory, RecordExportFormat, RecordRestriction } from '@/types/doctor.batch6';
 
 const CATEGORY_ICON: Record<RecordCategory, LucideIcon> = {
-  consultations: Icons.Stethoscope,
-  prescriptions: Icons.ClipboardList,
-  lab_results:   Icons.FlaskConical,
-  documents:     Icons.FileText,
-  imaging:       Icons.ScanLine,
-  allergies:     Icons.AlertTriangle,
-  medications:   Icons.Pill,
-  diagnoses:     Icons.Activity,
-  care_plans:    Icons.ClipboardCheck,
-  referrals:     Icons.Share2,
-  hmo:           Icons.ShieldCheck,
-  dependents:    Icons.Users,
+  consultations: Stethoscope,
+  prescriptions: ClipboardList,
+  lab_results:   FlaskConical,
+  documents:     FileText,
+  imaging:       ScanLine,
+  allergies:     AlertTriangle,
+  medications:   Pill,
+  diagnoses:     Activity,
+  care_plans:    ClipboardCheck,
+  referrals:     Share2,
+  hmo:           ShieldCheck,
+  dependents:    Users,
 };
 
 const EXPORT_LABELS = RECORD_EXPORT_FORMAT_OPTIONS.map((o) => o.label);
@@ -152,7 +168,7 @@ export default function PatientRecordIndexScreen() {
           {/* Category index */}
           <Text style={styles.sectionTitle}>Record categories</Text>
           {index.entries.length === 0 ? (
-            <StateView variant="empty" icon={Icons.FolderOpen} title="No records" message="This patient has no records on file." />
+            <StateView variant="empty" icon={FolderOpen} title="No records" message="This patient has no records on file." />
           ) : (
             <View style={styles.list}>
               {index.entries.map((e) => {
@@ -191,7 +207,7 @@ export default function PatientRecordIndexScreen() {
           <Text style={styles.sectionTitle}>More</Text>
           <View style={styles.list}>
             <RecordCategoryRow icon={ScrollText} label="Access log" count={0} onPress={() => router.push(`/(doctor)/records/${pid}/access-log`)} />
-            <RecordCategoryRow icon={Icons.Users} label="Dependent records" count={index.entries.find((e) => e.category === 'dependents')?.count ?? 0} onPress={() => router.push(`/(doctor)/records/${pid}/category/dependents`)} />
+            <RecordCategoryRow icon={Users} label="Dependent records" count={index.entries.find((e) => e.category === 'dependents')?.count ?? 0} onPress={() => router.push(`/(doctor)/records/${pid}/category/dependents`)} />
           </View>
         </ScrollView>
       )}

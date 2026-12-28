@@ -1,8 +1,12 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
+import Receipt from 'lucide-react-native/icons/receipt';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CheckCircle2, Wallet, CalendarClock, Receipt, PiggyBank } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

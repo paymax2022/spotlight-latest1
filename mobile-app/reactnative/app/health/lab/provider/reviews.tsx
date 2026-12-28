@@ -1,7 +1,7 @@
+import Star from 'lucide-react-native/icons/star';
 import React, { useMemo } from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Star } from 'lucide-react-native';
 
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

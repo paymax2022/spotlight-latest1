@@ -1,0 +1,42 @@
+# LiveKit server config for Render.
+#
+# Render facts that shape this file (render.com/docs/web-services):
+#   * "Render forwards inbound traffic to only one HTTP port per web service."
+#     The service therefore binds the port Render routes to; the Render service
+#     sets PORT=7880 so it matches `port` below.
+#   * "Render's load balancer terminates SSL for inbound HTTPS requests, then
+#     forwards those requests to your web service over HTTP." Clients speak
+#     wss://<service>.onrender.com; the edge re-encrypts to plain HTTP here.
+#   * Extra ports are reachable over Render's private network only, and there
+#     is no public UDP ingress.
+#
+# LiveKit facts that shape this file (docs.livekit.io/transport/self-hosting/
+# ports-firewall): the signalling port is for the load balancer only, while the
+# ICE ports (50000-60000/udp, 7881/tcp) must be reachable by clients. On
+# Render they are not, so this deployment serves signalling + the room API and
+# NOT the audio/video media path.
+
+port: 7880
+bind_addresses:
+  - 0.0.0.0
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  # Render's edge does not forward media ports, so no client can use these
+  # candidates; the values stay at the defaults to keep the config honest if
+  # this server is later moved to a host with UDP ingress.
+  use_external_ip: true
+
+# No Redis block: this is a single-node deployment. LiveKit needs Redis only
+# when several nodes share rooms. A multi-node Render deployment would set
+# redis.address to the private-network hostname of the `spotlight-redis`
+# instance (and redis.password from its connection string).
+
+room:
+  auto_create: false
+  empty_timeout: 300
+  max_participants: 200
+
+logging:
+  level: info

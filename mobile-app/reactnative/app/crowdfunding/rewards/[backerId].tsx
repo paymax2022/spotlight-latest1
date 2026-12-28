@@ -1,8 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import Package from 'lucide-react-native/icons/package';
+import Truck from 'lucide-react-native/icons/truck';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Check, Truck, Package } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

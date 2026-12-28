@@ -1,8 +1,9 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Smartphone from 'lucide-react-native/icons/smartphone';
 import React, { useState } from 'react';
 import { View, Text, Switch, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Smartphone, ChevronRight } from 'lucide-react-native';
 import { Pressable } from 'react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

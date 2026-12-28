@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import User from 'lucide-react-native/icons/user';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, User } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
@@ -54,7 +57,7 @@ export default function AgentRecommend() {
 }
 
 function ProductRow({ product, onPress }: { product: InsuranceProduct; onPress: () => void }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[product.icon] ?? Icons.ShieldCheck;
+  const Icon = iconByName(product.icon) ?? ShieldCheck;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={styles.topRow}>

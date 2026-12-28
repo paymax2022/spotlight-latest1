@@ -1,8 +1,11 @@
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import CloudUpload from 'lucide-react-native/icons/cloud-upload';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Users, CloudUpload, ClipboardCheck, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

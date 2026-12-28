@@ -1,8 +1,9 @@
+import Download from 'lucide-react-native/icons/download';
+import Search from 'lucide-react-native/icons/search';
 import React, { useState } from 'react';
 import { View, Text, TextInput, FlatList, StyleSheet, Share, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Search, Download } from 'lucide-react-native';
 import { formatMoneyObj, formatDateTime } from '@/features/fx/utils/fxFormatters';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

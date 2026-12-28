@@ -1,9 +1,15 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bus from 'lucide-react-native/icons/bus';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Ticket from 'lucide-react-native/icons/ticket';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Ticket, MapPin, Clock, Users, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -97,7 +103,7 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
 }
 
 function OfferCard({ o, onPress }: { o: EventTransportOffer; onPress: () => void }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[typeIcon(o.type)] ?? Icons.Bus;
+  const Icon = iconByName(typeIcon(o.type)) ?? Bus;
   const seatsLeft = Math.max(0, o.capacity - o.bookedCount);
   return (
     <Pressable style={styles.card} onPress={onPress}>

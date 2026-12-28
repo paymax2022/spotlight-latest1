@@ -1,8 +1,11 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleDashed from 'lucide-react-native/icons/circle-dashed';
+import Clock from 'lucide-react-native/icons/clock';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { PiggyBank, CheckCircle2, Clock, CircleDashed } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

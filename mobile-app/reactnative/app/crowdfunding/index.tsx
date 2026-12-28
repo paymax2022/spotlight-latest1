@@ -1,9 +1,18 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bell from 'lucide-react-native/icons/bell';
+import Bookmark from 'lucide-react-native/icons/bookmark';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
+import Plus from 'lucide-react-native/icons/plus';
+import Settings from 'lucide-react-native/icons/settings';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, FlatList, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Bookmark, Plus, ArrowLeft, Bell, LayoutDashboard, HandCoins, Wallet, Settings } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -18,7 +27,6 @@ import { useCampaigns, useCategories, useToggleSave } from '@/features/crowdfund
 import { INVESTMENT_ENABLED, CSR_ENABLED } from '@/features/crowdfunding/constants/crowdfunding.constants';
 import { HomeMenuButton } from '@/components/HomeMenu';
 import { RemoteBanner } from '@/features/media/banners';
-import { TrendingUp, Building2 } from 'lucide-react-native';
 
 export default function CrowdfundingHome() {
   const categories = useCategories();

@@ -1,7 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import Copy from 'lucide-react-native/icons/copy';
+import Link2 from 'lucide-react-native/icons/link-2';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link2, Copy, Check, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { showToast } from '@/store/toastStore';
 import { Typography } from '@/constants/tokens';

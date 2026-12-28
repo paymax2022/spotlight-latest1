@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Inbox from 'lucide-react-native/icons/inbox';
+import MessagesSquare from 'lucide-react-native/icons/messages-square';
+import Plus from 'lucide-react-native/icons/plus';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Share2, ChevronRight, Plus, Inbox, MessagesSquare } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

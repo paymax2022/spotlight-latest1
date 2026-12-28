@@ -1,10 +1,13 @@
+import CalendarCheck from 'lucide-react-native/icons/calendar-check';
+import HeartPulse from 'lucide-react-native/icons/heart-pulse';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Stethoscope, CalendarCheck, Wallet, ShieldCheck, HeartPulse, Sparkles,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import UserX from 'lucide-react-native/icons/user-x';
+import Video from 'lucide-react-native/icons/video';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Modal, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { X, Video, Phone, MessageCircle, UserX } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

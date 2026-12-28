@@ -1,18 +1,16 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Bookmark from 'lucide-react-native/icons/bookmark';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Gift from 'lucide-react-native/icons/gift';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Users from 'lucide-react-native/icons/users';
+import Wifi from 'lucide-react-native/icons/wifi';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Briefcase,
-  MapPin,
-  Users,
-  Wifi,
-  Bookmark,
-  ClipboardList,
-  BadgeCheck,
-  Gift,
-  ChevronRight,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

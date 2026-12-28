@@ -4,11 +4,11 @@
 // No dedicated Paymax messaging shell exists for the marketplace yet, so threads
 // are modelled around their listing + offers (see offers.mock.ts). TODO(messaging)
 // noted there — swap in the shared shell when it lands without touching this UI.
+import Package from 'lucide-react-native/icons/package';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Package } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

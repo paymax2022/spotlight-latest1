@@ -3,8 +3,10 @@ import Link from 'next/link';
 import Layout from "@/components/layout/Layout"
 import { talentSamples } from '@/src/data/websiteExpansion';
 
-export default function TalentProfilePage({ params }: { params: { slug: string } }) {
-  const talent = talentSamples.find((item) => item.slug === params.slug);
+export default async function TalentProfilePage({ params }: { params: Promise<{ slug: string }> }) {
+  // Awaited: `params` is a Promise under Next 16 (see tests/unit/routing/dynamic-params.spec.ts).
+  const { slug } = await params;
+  const talent = talentSamples.find((item) => item.slug === slug);
   if (!talent) notFound();
 
   return (

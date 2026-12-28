@@ -8,10 +8,11 @@
 //     run's counts. Those counts must be labelled as a replay — reading them as
 //     fresh invoices would tell an admin they had just double-billed.
 
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import History from 'lucide-react-native/icons/rotate-ccw-clock';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import { CheckCircle2, History } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

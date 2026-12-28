@@ -1,7 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Gift from 'lucide-react-native/icons/gift';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ShoppingBag, Gift, CreditCard, Check, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

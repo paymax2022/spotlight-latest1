@@ -1,6 +1,7 @@
+import Clapperboard from 'lucide-react-native/icons/clapperboard';
+import Play from 'lucide-react-native/icons/play';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet, Platform, Linking } from 'react-native';
-import { Play, Clapperboard } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

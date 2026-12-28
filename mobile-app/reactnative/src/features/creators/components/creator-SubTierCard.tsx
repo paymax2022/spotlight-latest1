@@ -1,6 +1,7 @@
+import Check from 'lucide-react-native/icons/check';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Check, Star } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

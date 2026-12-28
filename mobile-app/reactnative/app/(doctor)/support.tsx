@@ -1,8 +1,11 @@
+import BookOpen from 'lucide-react-native/icons/book-open';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import Search from 'lucide-react-native/icons/search';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { LifeBuoy, Search, BookOpen, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

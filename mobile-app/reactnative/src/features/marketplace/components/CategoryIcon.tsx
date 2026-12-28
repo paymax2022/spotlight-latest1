@@ -12,10 +12,12 @@
 //   · a drop shadow tinted with the CATEGORY's own hue rather than black, which
 //     is what stops nineteen coloured pucks reading as stickers on grey card.
 // The glyph sits white on saturated colour, so contrast holds in both themes.
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Package from 'lucide-react-native/icons/package';
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Icons from 'lucide-react-native';
 import { Radius } from '@/constants/tokens';
 
 type Spec = { icon: string; from: string; to: string };
@@ -101,7 +103,7 @@ function ownSpec(category: CategoryLike): Spec {
   const key = BY_NAME[(category.name ?? '').trim().toLowerCase()];
   if (key && SPECS[key]) return SPECS[key];
   // it supplies the glyph for the 72 subcategories the curated map does not name.
-  if (category.icon && (Icons as Record<string, unknown>)[category.icon]) {
+  if (category.icon && iconByName(category.icon)) {
     return { ...FALLBACK, icon: category.icon };
   }
   return FALLBACK;
@@ -118,8 +120,8 @@ export default function CategoryIcon({
   size?: number;
 }) {
   const spec = specFor(category, parent);
-  const Glyph = ((Icons as unknown as Record<string, Icons.LucideIcon>)[spec.icon]
-    ?? Icons.Package) as Icons.LucideIcon;
+  const Glyph = (iconByName(spec.icon)
+    ?? Package) as LucideIcon;
 
   return (
     <View

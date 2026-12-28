@@ -1,8 +1,13 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import HistoryIcon from 'lucide-react-native/icons/rotate-ccw-clock';
+import Pill from 'lucide-react-native/icons/pill';
+import Send from 'lucide-react-native/icons/send';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Pill, Send, X, CheckCircle2, History as HistoryIcon, Building2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,12 @@
+import Check from 'lucide-react-native/icons/check';
+import Copy from 'lucide-react-native/icons/copy';
+import Link2 from 'lucide-react-native/icons/link-2';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Send from 'lucide-react-native/icons/send';
+import Share2 from 'lucide-react-native/icons/share-2';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Modal, Pressable, StyleSheet, Platform, Share, Linking } from 'react-native';
-import { X, Copy, MessageCircle, Send, Link2, Share2, Check } from 'lucide-react-native';
 import { Facebook } from '@/components/icons/socialBrandIcons';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

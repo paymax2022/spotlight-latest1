@@ -1,0 +1,3213 @@
+{
+ "title": "Spotlight mobile app (Expo / React Native) - Lighthouse + bundle evidence",
+ "generatedAtUtc": "2026-12-16T13:19:09Z",
+ "tool": {
+  "lighthouse": "12.8.2",
+  "chrome": "local Google Chrome (headless=new)",
+  "node": "v22.14.0",
+  "throttling": "Lighthouse simulated mobile preset: Slow 4G 1.6 Mbps / 150 ms RTT + 4x CPU throttle",
+  "target": "production web export of mobile-app/reactnative (npx expo export --platform web), served locally with gzip + immutable cache + SPA fallback (mirrors the app Dockerfile 'serve -s public')"
+ },
+ "caveats": [
+  "Measured logged-out routes only; the authenticated dashboard needs a real Supabase login and was not measured.",
+  "Local static server: TTFB ~1 ms, so these numbers isolate client payload/boot and exclude real CDN/network latency.",
+  "The /api/v1/modules/visibility call is CORS-refused from 127.0.0.1, so the app ran its documented fail-open path (no module filtering).",
+  "Simulated mobile CPU is a proxy for a mid-range Android handset; no real-device or iOS numbers here."
+ ],
+ "runs": [
+  {
+   "name": "mobile-index",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.9\u00a0s",
+    "SpeedIndex": "13.6\u00a0s",
+    "TBT": "3,540\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "28.1\u00a0s",
+    "scriptEval": "5.6\u00a0s",
+    "mainThread": "6.3\u00a0s",
+    "maxPotentialFID": "1,690\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3307.2,
+    "LCP": 25867.2,
+    "SpeedIndex": 13623.7,
+    "TBT": 3539,
+    "TTI": 28144.5
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1875,
+    "LCP": 2114,
+    "Load": 1239
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 1.36,
+   "longTasksMs": [
+    1685,
+    1233,
+    450,
+    270,
+    174
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3254220,
+    "wastedKiB": 3178,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,178\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78.3,
+    "unusedShareOfAuditedPct": 78.3
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:18:23.561Z"
+  },
+  {
+   "name": "mobile-index-2",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.7\u00a0s",
+    "SpeedIndex": "13.3\u00a0s",
+    "TBT": "3,220\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.8\u00a0s",
+    "scriptEval": "5.2\u00a0s",
+    "mainThread": "5.7\u00a0s",
+    "maxPotentialFID": "1,540\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3302.5,
+    "LCP": 25719.5,
+    "SpeedIndex": 13266.6,
+    "TBT": 3216.5,
+    "TTI": 27814.1
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1702,
+    "LCP": 1916,
+    "Load": 1117
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 0.49,
+   "longTasksMs": [
+    1540,
+    1120,
+    406,
+    258,
+    164
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3254220,
+    "wastedKiB": 3178,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,178\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78.3,
+    "unusedShareOfAuditedPct": 78.3
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:21:56.099Z"
+  },
+  {
+   "name": "mobile-index-3",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.7\u00a0s",
+    "SpeedIndex": "13.3\u00a0s",
+    "TBT": "3,210\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.8\u00a0s",
+    "scriptEval": "5.2\u00a0s",
+    "mainThread": "5.8\u00a0s",
+    "maxPotentialFID": "1,550\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3302.2,
+    "LCP": 25728.7,
+    "SpeedIndex": 13304.6,
+    "TBT": 3207.5,
+    "TTI": 27802.7
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1731,
+    "LCP": 1942,
+    "Load": 1145
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 0.4,
+   "longTasksMs": [
+    1553,
+    1139,
+    389,
+    237,
+    160
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3254220,
+    "wastedKiB": 3178,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,178\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78.3,
+    "unusedShareOfAuditedPct": 78.3
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:22:15.200Z"
+  },
+  {
+   "name": "mobile-onboard",
+   "url": "http://127.0.0.1:8099/onboarding",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.7\u00a0s",
+    "SpeedIndex": "13.1\u00a0s",
+    "TBT": "3,000\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.6\u00a0s",
+    "scriptEval": "4.9\u00a0s",
+    "mainThread": "5.5\u00a0s",
+    "maxPotentialFID": "1,460\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3302,
+    "LCP": 25695.5,
+    "SpeedIndex": 13144.3,
+    "TBT": 3003.5,
+    "TTI": 27600.6
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1655,
+    "LCP": 1871,
+    "Load": 1140
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 0.49,
+   "longTasksMs": [
+    1458,
+    1118,
+    416,
+    172,
+    125
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "forced-reflow-insight",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3249887,
+    "wastedKiB": 3174,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,174\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78.2,
+    "unusedShareOfAuditedPct": 78.2
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:20:34.187Z"
+  },
+  {
+   "name": "mobile-login",
+   "url": "http://127.0.0.1:8099/login",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.26,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "24.3\u00a0s",
+    "LCP": "25.7\u00a0s",
+    "SpeedIndex": "24.3\u00a0s",
+    "TBT": "2,940\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.6\u00a0s",
+    "scriptEval": "4.8\u00a0s",
+    "mainThread": "5.3\u00a0s",
+    "maxPotentialFID": "1,500\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 24316.6,
+    "LCP": 25667.6,
+    "SpeedIndex": 24316.6,
+    "TBT": 2940.5,
+    "TTI": 27552.2
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1800,
+    "LCP": 1800,
+    "Load": 1107
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 0.45,
+   "longTasksMs": [
+    1496,
+    1132,
+    318,
+    160,
+    120
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3259316,
+    "wastedKiB": 3183,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,183\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78.4,
+    "unusedShareOfAuditedPct": 78.4
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:20:56.858Z"
+  },
+  {
+   "name": "mobile-voting",
+   "url": "http://127.0.0.1:8099/voting",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.26,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "24.8\u00a0s",
+    "LCP": "26.0\u00a0s",
+    "SpeedIndex": "24.8\u00a0s",
+    "TBT": "2,650\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.7\u00a0s",
+    "scriptEval": "5.2\u00a0s",
+    "mainThread": "5.8\u00a0s",
+    "maxPotentialFID": "1,510\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 24789.7,
+    "LCP": 25983.2,
+    "SpeedIndex": 24789.7,
+    "TBT": 2653.5,
+    "TTI": 27746.2
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1685,
+    "LCP": 1941,
+    "Load": 1150
+   },
+   "transferBytes": {
+    "total": 4659684,
+    "script": 4155872,
+    "font": 474827,
+    "image": 28099,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4674373,
+   "domElements": 76,
+   "serverResponseMs": 0.38,
+   "longTasksMs": [
+    1507,
+    1131,
+    487,
+    175,
+    116
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3234436,
+    "wastedKiB": 3159,
+    "estSavingsMs": 15750,
+    "display": "Est savings of 3,159\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 77.8,
+    "unusedShareOfAuditedPct": 77.8
+   },
+   "requestCount": 11,
+   "consoleErrors": 4,
+   "measuredAtUtc": "2026-12-16T11:21:15.806Z"
+  },
+  {
+   "name": "mobile-wallet",
+   "url": "http://127.0.0.1:8099/wallet",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.8\u00a0s",
+    "SpeedIndex": "13.3\u00a0s",
+    "TBT": "3,160\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.8\u00a0s",
+    "scriptEval": "5.2\u00a0s",
+    "mainThread": "5.7\u00a0s",
+    "maxPotentialFID": "1,510\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3302.3,
+    "LCP": 25755.3,
+    "SpeedIndex": 13277.4,
+    "TBT": 3163,
+    "TTI": 27768.2
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1662,
+    "LCP": 1931,
+    "Load": 1122
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 0.55,
+   "longTasksMs": [
+    1508,
+    1131,
+    508,
+    165,
+    122
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3243075,
+    "wastedKiB": 3167,
+    "estSavingsMs": 15750,
+    "display": "Est savings of 3,167\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78,
+    "unusedShareOfAuditedPct": 78
+   },
+   "requestCount": 10,
+   "consoleErrors": 4,
+   "measuredAtUtc": "2026-12-16T11:21:35.215Z"
+  },
+  {
+   "name": "desktop-index",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "desktop",
+   "scores": {
+    "performance": 0.46,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "0.6\u00a0s",
+    "LCP": "4.4\u00a0s",
+    "SpeedIndex": "3.3\u00a0s",
+    "TBT": "610\u00a0ms",
+    "CLS": "0.006",
+    "TTI": "4.9\u00a0s",
+    "scriptEval": "1.3\u00a0s",
+    "mainThread": "1.4\u00a0s",
+    "maxPotentialFID": "380\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 603.5,
+    "LCP": 4394,
+    "SpeedIndex": 3332.9,
+    "TBT": 607.5,
+    "TTI": 4913
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1712,
+    "LCP": 1924,
+    "Load": 1129
+   },
+   "transferBytes": {
+    "total": 4631585,
+    "script": 4155872,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646274,
+   "domElements": 76,
+   "serverResponseMs": 0.4,
+   "longTasksMs": [
+    382,
+    283,
+    95,
+    58
+   ],
+   "failingAudits": [
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3254220,
+    "wastedKiB": 3178,
+    "estSavingsMs": 2560,
+    "display": "Est savings of 3,178\u00a0KiB",
+    "scriptBytesTransferred": 4155872,
+    "auditedScriptBytes": 4155592,
+    "unusedSharePct": 78.3,
+    "unusedShareOfAuditedPct": 78.3
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:24:41.958Z"
+  },
+  {
+   "name": "map-mobile-index",
+   "url": "http://127.0.0.1:8098/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.8\u00a0s",
+    "SpeedIndex": "14.1\u00a0s",
+    "TBT": "3,220\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.9\u00a0s",
+    "scriptEval": "5.3\u00a0s",
+    "mainThread": "5.9\u00a0s",
+    "maxPotentialFID": "1,540\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3314.2,
+    "LCP": 25772.7,
+    "SpeedIndex": 14087.8,
+    "TBT": 3224.5,
+    "TTI": 27875.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 2271,
+    "LCP": 2479,
+    "Load": 1680
+   },
+   "transferBytes": {
+    "total": 4631704,
+    "script": 4155991,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646393,
+   "domElements": 76,
+   "serverResponseMs": 8.58,
+   "longTasksMs": [
+    1542,
+    1168,
+    385,
+    251,
+    170
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3254291,
+    "wastedKiB": 3178,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,178\u00a0KiB",
+    "scriptBytesTransferred": 4155991,
+    "auditedScriptBytes": 4155711,
+    "unusedSharePct": 78.3,
+    "unusedShareOfAuditedPct": 78.3
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:25:03.300Z",
+   "variant": "source-mapped export"
+  },
+  {
+   "name": "map-mobile-login",
+   "url": "http://127.0.0.1:8098/login",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.7\u00a0s",
+    "SpeedIndex": "13.2\u00a0s",
+    "TBT": "2,970\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.6\u00a0s",
+    "scriptEval": "4.9\u00a0s",
+    "mainThread": "5.3\u00a0s",
+    "maxPotentialFID": "1,500\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3303,
+    "LCP": 25677,
+    "SpeedIndex": 13160.7,
+    "TBT": 2970.5,
+    "TTI": 27612.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1681,
+    "LCP": 1853,
+    "Load": 1144
+   },
+   "transferBytes": {
+    "total": 4631704,
+    "script": 4155991,
+    "font": 474827,
+    "image": 0,
+    "document": 886,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4646393,
+   "domElements": 76,
+   "serverResponseMs": 0.67,
+   "longTasksMs": [
+    1496,
+    1136,
+    326,
+    183,
+    122
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3259387,
+    "wastedKiB": 3183,
+    "estSavingsMs": 15900,
+    "display": "Est savings of 3,183\u00a0KiB",
+    "scriptBytesTransferred": 4155991,
+    "auditedScriptBytes": 4155711,
+    "unusedSharePct": 78.4,
+    "unusedShareOfAuditedPct": 78.4
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T11:25:31.295Z",
+   "variant": "source-mapped export"
+  },
+  {
+   "name": "icons-index",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.3\u00a0s",
+    "SpeedIndex": "13.8\u00a0s",
+    "TBT": "3,400\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.4\u00a0s",
+    "scriptEval": "5.4\u00a0s",
+    "mainThread": "6.4\u00a0s",
+    "maxPotentialFID": "1,340\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3305.5,
+    "LCP": 25325.8,
+    "SpeedIndex": 13849.9,
+    "TBT": 3395,
+    "TTI": 27405.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 2439,
+    "LCP": 2735,
+    "Load": 1848
+   },
+   "transferBytes": {
+    "total": 4520512,
+    "script": 4044800,
+    "font": 474827,
+    "image": 0,
+    "document": 885,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4535201,
+   "domElements": 76,
+   "serverResponseMs": 1.23,
+   "longTasksMs": [
+    1341,
+    1229,
+    561,
+    353,
+    186
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3486819,
+    "wastedKiB": 3405,
+    "estSavingsMs": 17100,
+    "display": "Est savings of 3,405\u00a0KiB",
+    "scriptBytesTransferred": 4044800,
+    "auditedScriptBytes": 4044520,
+    "unusedSharePct": 86.2,
+    "unusedShareOfAuditedPct": 86.2
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:39:12.990Z",
+   "variant": "Step 1 (lucide codemod), monolithic"
+  },
+  {
+   "name": "icons-index-2",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.29,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.4\u00a0s",
+    "LCP": "25.6\u00a0s",
+    "SpeedIndex": "13.8\u00a0s",
+    "TBT": "3,650\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.8\u00a0s",
+    "scriptEval": "5.9\u00a0s",
+    "mainThread": "7.2\u00a0s",
+    "maxPotentialFID": "1,410\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3382,
+    "LCP": 25577,
+    "SpeedIndex": 13805.5,
+    "TBT": 3651,
+    "TTI": 27777
+   },
+   "observedUnthrottledMs": {
+    "FCP": 2094,
+    "LCP": 2363,
+    "Load": 1394
+   },
+   "transferBytes": {
+    "total": 4520512,
+    "script": 4044800,
+    "font": 474827,
+    "image": 0,
+    "document": 885,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4535201,
+   "domElements": 76,
+   "serverResponseMs": 0.89,
+   "longTasksMs": [
+    1411,
+    1361,
+    519,
+    403,
+    227
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3486819,
+    "wastedKiB": 3405,
+    "estSavingsMs": 17100,
+    "display": "Est savings of 3,405\u00a0KiB",
+    "scriptBytesTransferred": 4044800,
+    "auditedScriptBytes": 4044520,
+    "unusedSharePct": 86.2,
+    "unusedShareOfAuditedPct": 86.2
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:39:36.253Z",
+   "variant": "Step 1 (lucide codemod), monolithic (repeat)"
+  },
+  {
+   "name": "icons-login",
+   "url": "http://127.0.0.1:8099/login",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.3,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "25.4\u00a0s",
+    "SpeedIndex": "13.3\u00a0s",
+    "TBT": "3,450\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "27.5\u00a0s",
+    "scriptEval": "5.7\u00a0s",
+    "mainThread": "6.7\u00a0s",
+    "maxPotentialFID": "1,390\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3303.5,
+    "LCP": 25425.2,
+    "SpeedIndex": 13255.1,
+    "TBT": 3445.5,
+    "TTI": 27454
+   },
+   "observedUnthrottledMs": {
+    "FCP": 2023,
+    "LCP": 2267,
+    "Load": 1446
+   },
+   "transferBytes": {
+    "total": 4520512,
+    "script": 4044800,
+    "font": 474827,
+    "image": 0,
+    "document": 885,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4535201,
+   "domElements": 76,
+   "serverResponseMs": 0.53,
+   "longTasksMs": [
+    1393,
+    1392,
+    466,
+    314,
+    157
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3492350,
+    "wastedKiB": 3410,
+    "estSavingsMs": 17100,
+    "display": "Est savings of 3,410\u00a0KiB",
+    "scriptBytesTransferred": 4044800,
+    "auditedScriptBytes": 4044520,
+    "unusedSharePct": 86.3,
+    "unusedShareOfAuditedPct": 86.3
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:39:59.234Z",
+   "variant": "Step 1 (lucide codemod), monolithic"
+  },
+  {
+   "name": "icons-desktop",
+   "url": "http://127.0.0.1:8099/",
+   "formFactor": "desktop",
+   "scores": {
+    "performance": 0.43,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "0.7\u00a0s",
+    "LCP": "4.5\u00a0s",
+    "SpeedIndex": "3.6\u00a0s",
+    "TBT": "750\u00a0ms",
+    "CLS": "0.006",
+    "TTI": "5.0\u00a0s",
+    "scriptEval": "1.5\u00a0s",
+    "mainThread": "1.8\u00a0s",
+    "maxPotentialFID": "370\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 689.1,
+    "LCP": 4459.6,
+    "SpeedIndex": 3632.7,
+    "TBT": 746.5,
+    "TTI": 5030.1
+   },
+   "observedUnthrottledMs": {
+    "FCP": 2125,
+    "LCP": 2421,
+    "Load": 1399
+   },
+   "transferBytes": {
+    "total": 4520512,
+    "script": 4044800,
+    "font": 474827,
+    "image": 0,
+    "document": 885,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 4535201,
+   "domElements": 76,
+   "serverResponseMs": 0.51,
+   "longTasksMs": [
+    371,
+    352,
+    134,
+    95,
+    54
+   ],
+   "failingAudits": [
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 3486819,
+    "wastedKiB": 3405,
+    "estSavingsMs": 2720,
+    "display": "Est savings of 3,405\u00a0KiB",
+    "scriptBytesTransferred": 4044800,
+    "auditedScriptBytes": 4044520,
+    "unusedSharePct": 86.2,
+    "unusedShareOfAuditedPct": 86.2
+   },
+   "requestCount": 9,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:40:21.838Z",
+   "variant": "Step 1 (lucide codemod), monolithic"
+  },
+  {
+   "name": "async-mobile-index",
+   "url": "http://127.0.0.1:8097/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.31,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "20.2\u00a0s",
+    "SpeedIndex": "8.1\u00a0s",
+    "TBT": "3,600\u00a0ms",
+    "CLS": "0",
+    "TTI": "20.3\u00a0s",
+    "scriptEval": "5.2\u00a0s",
+    "mainThread": "6.1\u00a0s",
+    "maxPotentialFID": "880\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3318.3,
+    "LCP": 20245.3,
+    "SpeedIndex": 8112.5,
+    "TBT": 3604,
+    "TTI": 20272.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1907,
+    "LCP": 2404,
+    "Load": 872
+   },
+   "transferBytes": {
+    "total": 3033020,
+    "script": 2557228,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 3047709,
+   "domElements": 78,
+   "serverResponseMs": 8.92,
+   "longTasksMs": [
+    884,
+    851,
+    737,
+    343,
+    298
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1522721,
+    "wastedKiB": 1487,
+    "estSavingsMs": 7350,
+    "display": "Est savings of 1,487\u00a0KiB",
+    "scriptBytesTransferred": 2557228,
+    "auditedScriptBytes": 2467575,
+    "unusedSharePct": 59.5,
+    "unusedShareOfAuditedPct": 61.7
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T13:20:28.798Z",
+   "variant": "asyncRoutes on the unmodified tree (first experiment)"
+  },
+  {
+   "name": "async-mobile-login",
+   "url": "http://127.0.0.1:8097/login",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.32,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "20.0\u00a0s",
+    "SpeedIndex": "7.4\u00a0s",
+    "TBT": "3,160\u00a0ms",
+    "CLS": "0",
+    "TTI": "20.1\u00a0s",
+    "scriptEval": "4.7\u00a0s",
+    "mainThread": "5.7\u00a0s",
+    "maxPotentialFID": "870\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3302,
+    "LCP": 19950.5,
+    "SpeedIndex": 7427.7,
+    "TBT": 3158.5,
+    "TTI": 20078.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1614,
+    "LCP": 2027,
+    "Load": 665
+   },
+   "transferBytes": {
+    "total": 3031683,
+    "script": 2555891,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 3046372,
+   "domElements": 78,
+   "serverResponseMs": 0.46,
+   "longTasksMs": [
+    872,
+    719,
+    688,
+    338,
+    263
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1528258,
+    "wastedKiB": 1492,
+    "estSavingsMs": 7650,
+    "display": "Est savings of 1,492\u00a0KiB",
+    "scriptBytesTransferred": 2555891,
+    "auditedScriptBytes": 2467575,
+    "unusedSharePct": 59.8,
+    "unusedShareOfAuditedPct": 61.9
+   },
+   "requestCount": 100,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T13:20:46.850Z",
+   "variant": "asyncRoutes on the unmodified tree (first experiment)"
+  },
+  {
+   "name": "async-desktop-index",
+   "url": "http://127.0.0.1:8097/",
+   "formFactor": "desktop",
+   "scores": {
+    "performance": 0.52,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "0.6\u00a0s",
+    "LCP": "3.8\u00a0s",
+    "SpeedIndex": "2.3\u00a0s",
+    "TBT": "550\u00a0ms",
+    "CLS": "0.006",
+    "TTI": "3.8\u00a0s",
+    "scriptEval": "1.2\u00a0s",
+    "mainThread": "1.5\u00a0s",
+    "maxPotentialFID": "230\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 602.9,
+    "LCP": 3757.3,
+    "SpeedIndex": 2316,
+    "TBT": 552,
+    "TTI": 3757.3
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1697,
+    "LCP": 2158,
+    "Load": 687
+   },
+   "transferBytes": {
+    "total": 3033020,
+    "script": 2557228,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 3047709,
+   "domElements": 78,
+   "serverResponseMs": 0.48,
+   "longTasksMs": [
+    231,
+    214,
+    177,
+    84,
+    71
+   ],
+   "failingAudits": [
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1522721,
+    "wastedKiB": 1487,
+    "estSavingsMs": 1240,
+    "display": "Est savings of 1,487\u00a0KiB",
+    "scriptBytesTransferred": 2557228,
+    "auditedScriptBytes": 2467575,
+    "unusedSharePct": 59.5,
+    "unusedShareOfAuditedPct": 61.7
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T13:21:03.874Z",
+   "variant": "asyncRoutes on the unmodified tree (first experiment)"
+  },
+  {
+   "name": "async-index",
+   "url": "http://127.0.0.1:8098/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.31,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "19.5\u00a0s",
+    "SpeedIndex": "8.3\u00a0s",
+    "TBT": "3,640\u00a0ms",
+    "CLS": "0.01",
+    "TTI": "19.5\u00a0s",
+    "scriptEval": "5.3\u00a0s",
+    "mainThread": "6.5\u00a0s",
+    "maxPotentialFID": "960\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3313.5,
+    "LCP": 19498.8,
+    "SpeedIndex": 8329.6,
+    "TBT": 3639,
+    "TTI": 19498.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 2068,
+    "LCP": 2573,
+    "Load": 1061
+   },
+   "transferBytes": {
+    "total": 2878114,
+    "script": 2402322,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2892803,
+   "domElements": 78,
+   "serverResponseMs": 10.67,
+   "longTasksMs": [
+    956,
+    951,
+    444,
+    359,
+    349
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1700434,
+    "wastedKiB": 1661,
+    "estSavingsMs": 9090,
+    "display": "Est savings of 1,661\u00a0KiB",
+    "scriptBytesTransferred": 2402322,
+    "auditedScriptBytes": 2312552,
+    "unusedSharePct": 70.8,
+    "unusedShareOfAuditedPct": 73.5
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:54:31.528Z",
+   "variant": "Steps 1+3 + asyncRoutes"
+  },
+  {
+   "name": "async-index-2",
+   "url": "http://127.0.0.1:8098/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.31,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "19.6\u00a0s",
+    "SpeedIndex": "8.1\u00a0s",
+    "TBT": "3,940\u00a0ms",
+    "CLS": "0",
+    "TTI": "19.6\u00a0s",
+    "scriptEval": "5.7\u00a0s",
+    "mainThread": "7.0\u00a0s",
+    "maxPotentialFID": "1,160\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3305.8,
+    "LCP": 19552.7,
+    "SpeedIndex": 8081.7,
+    "TBT": 3943,
+    "TTI": 19585.7
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1890,
+    "LCP": 2376,
+    "Load": 824
+   },
+   "transferBytes": {
+    "total": 2878114,
+    "script": 2402322,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2892803,
+   "domElements": 78,
+   "serverResponseMs": 0.69,
+   "longTasksMs": [
+    1155,
+    1022,
+    489,
+    366,
+    342
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1700434,
+    "wastedKiB": 1661,
+    "estSavingsMs": 8980,
+    "display": "Est savings of 1,661\u00a0KiB",
+    "scriptBytesTransferred": 2402322,
+    "auditedScriptBytes": 2312552,
+    "unusedSharePct": 70.8,
+    "unusedShareOfAuditedPct": 73.5
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:54:51.195Z",
+   "variant": "Steps 1+3 + asyncRoutes (repeat)"
+  },
+  {
+   "name": "async-login",
+   "url": "http://127.0.0.1:8098/login",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.32,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "19.2\u00a0s",
+    "SpeedIndex": "7.7\u00a0s",
+    "TBT": "3,600\u00a0ms",
+    "CLS": "0",
+    "TTI": "19.3\u00a0s",
+    "scriptEval": "5.4\u00a0s",
+    "mainThread": "6.4\u00a0s",
+    "maxPotentialFID": "980\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3303.6,
+    "LCP": 19152.2,
+    "SpeedIndex": 7745.7,
+    "TBT": 3598.5,
+    "TTI": 19306.8
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1755,
+    "LCP": 2221,
+    "Load": 755
+   },
+   "transferBytes": {
+    "total": 2876777,
+    "script": 2400985,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2891466,
+   "domElements": 78,
+   "serverResponseMs": 0.67,
+   "longTasksMs": [
+    978,
+    955,
+    474,
+    359,
+    287
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1706020,
+    "wastedKiB": 1666,
+    "estSavingsMs": 8980,
+    "display": "Est savings of 1,666\u00a0KiB",
+    "scriptBytesTransferred": 2400985,
+    "auditedScriptBytes": 2312552,
+    "unusedSharePct": 71.1,
+    "unusedShareOfAuditedPct": 73.8
+   },
+   "requestCount": 100,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:55:10.499Z",
+   "variant": "Steps 1+3 + asyncRoutes"
+  },
+  {
+   "name": "async-desktop",
+   "url": "http://127.0.0.1:8098/",
+   "formFactor": "desktop",
+   "scores": {
+    "performance": 0.51,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "0.6\u00a0s",
+    "LCP": "3.7\u00a0s",
+    "SpeedIndex": "2.4\u00a0s",
+    "TBT": "590\u00a0ms",
+    "CLS": "0.006",
+    "TTI": "3.7\u00a0s",
+    "scriptEval": "1.3\u00a0s",
+    "mainThread": "1.6\u00a0s",
+    "maxPotentialFID": "250\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 602.5,
+    "LCP": 3660.3,
+    "SpeedIndex": 2410.7,
+    "TBT": 586,
+    "TTI": 3660.3
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1811,
+    "LCP": 2312,
+    "Load": 793
+   },
+   "transferBytes": {
+    "total": 2878114,
+    "script": 2402322,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2892803,
+   "domElements": 78,
+   "serverResponseMs": 0.73,
+   "longTasksMs": [
+    250,
+    243,
+    113,
+    89,
+    89
+   ],
+   "failingAudits": [
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1700434,
+    "wastedKiB": 1661,
+    "estSavingsMs": 1550,
+    "display": "Est savings of 1,661\u00a0KiB",
+    "scriptBytesTransferred": 2402322,
+    "auditedScriptBytes": 2312552,
+    "unusedSharePct": 70.8,
+    "unusedShareOfAuditedPct": 73.5
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T14:55:29.444Z",
+   "variant": "Steps 1+3 + asyncRoutes"
+  },
+  {
+   "name": "final-index",
+   "url": "http://127.0.0.1:8097/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.32,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "17.4\u00a0s",
+    "SpeedIndex": "7.7\u00a0s",
+    "TBT": "3,040\u00a0ms",
+    "CLS": "0",
+    "TTI": "17.4\u00a0s",
+    "scriptEval": "4.7\u00a0s",
+    "mainThread": "5.7\u00a0s",
+    "maxPotentialFID": "930\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3312.8,
+    "LCP": 17360.7,
+    "SpeedIndex": 7696.9,
+    "TBT": 3035,
+    "TTI": 17391.5
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1801,
+    "LCP": 2298,
+    "Load": 902
+   },
+   "transferBytes": {
+    "total": 2491583,
+    "script": 2015791,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2506272,
+   "domElements": 77,
+   "serverResponseMs": 13.06,
+   "longTasksMs": [
+    933,
+    788,
+    377,
+    344,
+    323
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1488985,
+    "wastedKiB": 1454,
+    "estSavingsMs": 7230,
+    "display": "Est savings of 1,454\u00a0KiB",
+    "scriptBytesTransferred": 2015791,
+    "auditedScriptBytes": 1926021,
+    "unusedSharePct": 73.9,
+    "unusedShareOfAuditedPct": 77.3
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T15:17:59.213Z",
+   "variant": "Steps 1-4 landed (icons, fonts+splash, asyncRoutes, Sentry shim off the boot path) [served on 127.0.0.1:8097]"
+  },
+  {
+   "name": "final-index-2",
+   "url": "http://127.0.0.1:8097/",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.32,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "17.4\u00a0s",
+    "SpeedIndex": "7.5\u00a0s",
+    "TBT": "3,200\u00a0ms",
+    "CLS": "0",
+    "TTI": "17.4\u00a0s",
+    "scriptEval": "4.9\u00a0s",
+    "mainThread": "6.2\u00a0s",
+    "maxPotentialFID": "1,000\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3303,
+    "LCP": 17362,
+    "SpeedIndex": 7467.6,
+    "TBT": 3204.5,
+    "TTI": 17393.3
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1643,
+    "LCP": 2123,
+    "Load": 703
+   },
+   "transferBytes": {
+    "total": 2491583,
+    "script": 2015791,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2506272,
+   "domElements": 77,
+   "serverResponseMs": 0.67,
+   "longTasksMs": [
+    1000,
+    791,
+    361,
+    355,
+    312
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1488985,
+    "wastedKiB": 1454,
+    "estSavingsMs": 7230,
+    "display": "Est savings of 1,454\u00a0KiB",
+    "scriptBytesTransferred": 2015791,
+    "auditedScriptBytes": 1926021,
+    "unusedSharePct": 73.9,
+    "unusedShareOfAuditedPct": 77.3
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T15:18:18.313Z",
+   "variant": "Steps 1-4 landed (icons, fonts+splash, asyncRoutes, Sentry shim off the boot path) [served on 127.0.0.1:8097] (repeat)"
+  },
+  {
+   "name": "final-login",
+   "url": "http://127.0.0.1:8097/login",
+   "formFactor": "mobile",
+   "scores": {
+    "performance": 0.32,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "3.3\u00a0s",
+    "LCP": "17.4\u00a0s",
+    "SpeedIndex": "7.3\u00a0s",
+    "TBT": "3,010\u00a0ms",
+    "CLS": "0",
+    "TTI": "17.6\u00a0s",
+    "scriptEval": "4.7\u00a0s",
+    "mainThread": "5.8\u00a0s",
+    "maxPotentialFID": "940\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 3302.8,
+    "LCP": 17440.7,
+    "SpeedIndex": 7341.1,
+    "TBT": 3009,
+    "TTI": 17583.5
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1618,
+    "LCP": 2076,
+    "Load": 738
+   },
+   "transferBytes": {
+    "total": 2490246,
+    "script": 2014454,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2504935,
+   "domElements": 77,
+   "serverResponseMs": 1.04,
+   "longTasksMs": [
+    943,
+    819,
+    368,
+    271,
+    250
+   ],
+   "failingAudits": [
+    "first-contentful-paint",
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1494572,
+    "wastedKiB": 1460,
+    "estSavingsMs": 7370,
+    "display": "Est savings of 1,460\u00a0KiB",
+    "scriptBytesTransferred": 2014454,
+    "auditedScriptBytes": 1926021,
+    "unusedSharePct": 74.2,
+    "unusedShareOfAuditedPct": 77.6
+   },
+   "requestCount": 100,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T15:18:37.061Z",
+   "variant": "Steps 1-4 landed (icons, fonts+splash, asyncRoutes, Sentry shim off the boot path) [served on 127.0.0.1:8097]"
+  },
+  {
+   "name": "final-desktop",
+   "url": "http://127.0.0.1:8097/",
+   "formFactor": "desktop",
+   "scores": {
+    "performance": 0.57,
+    "accessibility": 0.85,
+    "best-practices": 0.96,
+    "seo": 0.82
+   },
+   "simulated": {
+    "FCP": "0.6\u00a0s",
+    "LCP": "3.3\u00a0s",
+    "SpeedIndex": "2.2\u00a0s",
+    "TBT": "470\u00a0ms",
+    "CLS": "0.006",
+    "TTI": "3.3\u00a0s",
+    "scriptEval": "1.1\u00a0s",
+    "mainThread": "1.5\u00a0s",
+    "maxPotentialFID": "240\u00a0ms"
+   },
+   "simulatedMs": {
+    "FCP": 602.5,
+    "LCP": 3289.4,
+    "SpeedIndex": 2237.9,
+    "TBT": 470,
+    "TTI": 3289.4
+   },
+   "observedUnthrottledMs": {
+    "FCP": 1598,
+    "LCP": 2107,
+    "Load": 680
+   },
+   "transferBytes": {
+    "total": 2491583,
+    "script": 2015791,
+    "font": 474827,
+    "image": 0,
+    "document": 965,
+    "thirdParty": 0
+   },
+   "totalByteWeight": 2506272,
+   "domElements": 77,
+   "serverResponseMs": 0.49,
+   "longTasksMs": [
+    238,
+    201,
+    91,
+    88,
+    82
+   ],
+   "failingAudits": [
+    "largest-contentful-paint",
+    "speed-index",
+    "total-blocking-time",
+    "max-potential-fid",
+    "errors-in-console",
+    "interactive",
+    "valid-source-maps",
+    "aria-required-parent",
+    "color-contrast",
+    "meta-description",
+    "robots-txt",
+    "network-dependency-tree-insight"
+   ],
+   "unusedJavaScript": {
+    "wastedBytes": 1488985,
+    "wastedKiB": 1454,
+    "estSavingsMs": 1140,
+    "display": "Est savings of 1,454\u00a0KiB",
+    "scriptBytesTransferred": 2015791,
+    "auditedScriptBytes": 1926021,
+    "unusedSharePct": 73.9,
+    "unusedShareOfAuditedPct": 77.3
+   },
+   "requestCount": 101,
+   "consoleErrors": 2,
+   "measuredAtUtc": "2026-12-16T15:18:55.450Z",
+   "variant": "Steps 1-4 landed (icons, fonts+splash, asyncRoutes, Sentry shim off the boot path) [served on 127.0.0.1:8097]"
+  }
+ ],
+ "webBundle": {
+  "entryBytes": 19972224,
+  "entryGzipBytes": 4151776,
+  "jsFilesInExport": 3,
+  "distFiles": 70,
+  "htmlShellBytes": 1225,
+  "ttfFiles": 14,
+  "ttfFilesBytes": 1342944
+ },
+ "bundleAttribution": {
+  "bundleBytes": 19972360,
+  "attributedBytes": 18856536,
+  "mappedBytes": 18443270,
+  "groups": [
+   {
+    "group": "npm:lucide-react-native",
+    "bytes": 1895877,
+    "pct": 9.49
+   },
+   {
+    "group": "route:(doctor)",
+    "bytes": 948445,
+    "pct": 4.75
+   },
+   {
+    "group": "npm:livekit-client",
+    "bytes": 610422,
+    "pct": 3.06
+   },
+   {
+    "group": "route:connect",
+    "bytes": 590146,
+    "pct": 2.95
+   },
+   {
+    "group": "route:health",
+    "bytes": 588140,
+    "pct": 2.94
+   },
+   {
+    "group": "npm:zod",
+    "bytes": 511959,
+    "pct": 2.56
+   },
+   {
+    "group": "route:learn",
+    "bytes": 510706,
+    "pct": 2.56
+   },
+   {
+    "group": "npm:@sentry/core",
+    "bytes": 484235,
+    "pct": 2.42
+   },
+   {
+    "group": "route:crowdfunding",
+    "bytes": 433158,
+    "pct": 2.17
+   },
+   {
+    "group": "route:association",
+    "bytes": 416774,
+    "pct": 2.09
+   },
+   {
+    "group": "route:mobility",
+    "bytes": 396100,
+    "pct": 1.98
+   },
+   {
+    "group": "npm:@sentry/conventions",
+    "bytes": 348609,
+    "pct": 1.75
+   },
+   {
+    "group": "route:referral",
+    "bytes": 344398,
+    "pct": 1.72
+   },
+   {
+    "group": "route:stays",
+    "bytes": 325997,
+    "pct": 1.63
+   },
+   {
+    "group": "npm:@sentry/react-native",
+    "bytes": 308296,
+    "pct": 1.54
+   },
+   {
+    "group": "src:features/doctor",
+    "bytes": 306271,
+    "pct": 1.53
+   },
+   {
+    "group": "npm:react-native-web",
+    "bytes": 282085,
+    "pct": 1.41
+   },
+   {
+    "group": "src:api",
+    "bytes": 251187,
+    "pct": 1.26
+   },
+   {
+    "group": "route:services",
+    "bytes": 243832,
+    "pct": 1.22
+   },
+   {
+    "group": "src:features/mobility",
+    "bytes": 226323,
+    "pct": 1.13
+   },
+   {
+    "group": "route:fx",
+    "bytes": 215896,
+    "pct": 1.08
+   },
+   {
+    "group": "route:realtor",
+    "bytes": 215603,
+    "pct": 1.08
+   },
+   {
+    "group": "src:features/health",
+    "bytes": 201486,
+    "pct": 1.01
+   },
+   {
+    "group": "src:features/association",
+    "bytes": 200215,
+    "pct": 1
+   },
+   {
+    "group": "route:marketplace",
+    "bytes": 190412,
+    "pct": 0.95
+   },
+   {
+    "group": "route:insurance",
+    "bytes": 175472,
+    "pct": 0.88
+   },
+   {
+    "group": "route:events",
+    "bytes": 174133,
+    "pct": 0.87
+   },
+   {
+    "group": "route:food",
+    "bytes": 172853,
+    "pct": 0.87
+   },
+   {
+    "group": "npm:react-dom",
+    "bytes": 171778,
+    "pct": 0.86
+   },
+   {
+    "group": "src:features/academy",
+    "bytes": 171592,
+    "pct": 0.86
+   },
+   {
+    "group": "route:crypto",
+    "bytes": 168164,
+    "pct": 0.84
+   },
+   {
+    "group": "route:film-academy",
+    "bytes": 167431,
+    "pct": 0.84
+   },
+   {
+    "group": "src:features/connect",
+    "bytes": 164049,
+    "pct": 0.82
+   },
+   {
+    "group": "npm:expo-router",
+    "bytes": 154922,
+    "pct": 0.78
+   },
+   {
+    "group": "src:features/insurance",
+    "bytes": 153925,
+    "pct": 0.77
+   },
+   {
+    "group": "src:components",
+    "bytes": 151642,
+    "pct": 0.76
+   },
+   {
+    "group": "src:features/marketplace",
+    "bytes": 140345,
+    "pct": 0.7
+   },
+   {
+    "group": "src:features/voting",
+    "bytes": 133953,
+    "pct": 0.67
+   },
+   {
+    "group": "npm:@sentry/replay",
+    "bytes": 128957,
+    "pct": 0.65
+   },
+   {
+    "group": "npm:@supabase/auth-js",
+    "bytes": 126577,
+    "pct": 0.63
+   },
+   {
+    "group": "virtual:metro",
+    "bytes": 111839,
+    "pct": 0.56
+   },
+   {
+    "group": "src:features/crowdfunding",
+    "bytes": 110419,
+    "pct": 0.55
+   },
+   {
+    "group": "route:fractionalre",
+    "bytes": 108895,
+    "pct": 0.55
+   },
+   {
+    "group": "npm:@sentry/browser",
+    "bytes": 106628,
+    "pct": 0.53
+   },
+   {
+    "group": "src:features/referral",
+    "bytes": 104449,
+    "pct": 0.52
+   },
+   {
+    "group": "src:features/food",
+    "bytes": 97223,
+    "pct": 0.49
+   },
+   {
+    "group": "route:voting",
+    "bytes": 96329,
+    "pct": 0.48
+   },
+   {
+    "group": "route:social",
+    "bytes": 93881,
+    "pct": 0.47
+   },
+   {
+    "group": "route:stocks",
+    "bytes": 93612,
+    "pct": 0.47
+   },
+   {
+    "group": "src:features/stays",
+    "bytes": 92593,
+    "pct": 0.46
+   },
+   {
+    "group": "src:features/realtor",
+    "bytes": 89699,
+    "pct": 0.45
+   },
+   {
+    "group": "npm:@react-navigation/core",
+    "bytes": 88940,
+    "pct": 0.45
+   },
+   {
+    "group": "route:arena",
+    "bytes": 84476,
+    "pct": 0.42
+   },
+   {
+    "group": "src:features/fx",
+    "bytes": 79321,
+    "pct": 0.4
+   },
+   {
+    "group": "npm:axios",
+    "bytes": 75610,
+    "pct": 0.38
+   },
+   {
+    "group": "src:features/events",
+    "bytes": 72680,
+    "pct": 0.36
+   },
+   {
+    "group": "route:guard",
+    "bytes": 70661,
+    "pct": 0.35
+   },
+   {
+    "group": "route:visitor",
+    "bytes": 64063,
+    "pct": 0.32
+   },
+   {
+    "group": "src:features/arena",
+    "bytes": 63273,
+    "pct": 0.32
+   },
+   {
+    "group": "npm:@tanstack/query-core",
+    "bytes": 62733,
+    "pct": 0.31
+   },
+   {
+    "group": "npm:@maplibre/maplibre-react-native",
+    "bytes": 62439,
+    "pct": 0.31
+   },
+   {
+    "group": "src:features/crypto",
+    "bytes": 59497,
+    "pct": 0.3
+   },
+   {
+    "group": "route:creators",
+    "bytes": 58680,
+    "pct": 0.29
+   },
+   {
+    "group": "src:features/visitor",
+    "bytes": 58602,
+    "pct": 0.29
+   },
+   {
+    "group": "route:invest",
+    "bytes": 58447,
+    "pct": 0.29
+   },
+   {
+    "group": "route:admin",
+    "bytes": 57191,
+    "pct": 0.29
+   },
+   {
+    "group": "route:(tabs)",
+    "bytes": 56660,
+    "pct": 0.28
+   },
+   {
+    "group": "src:features/fractionalre",
+    "bytes": 55183,
+    "pct": 0.28
+   },
+   {
+    "group": "npm:react-native-svg",
+    "bytes": 53070,
+    "pct": 0.27
+   },
+   {
+    "group": "npm:@sentry/browser-utils",
+    "bytes": 52567,
+    "pct": 0.26
+   },
+   {
+    "group": "route:loyalty",
+    "bytes": 51147,
+    "pct": 0.26
+   },
+   {
+    "group": "src:features/registration",
+    "bytes": 50814,
+    "pct": 0.25
+   },
+   {
+    "group": "npm:react-hook-form",
+    "bytes": 50469,
+    "pct": 0.25
+   },
+   {
+    "group": "npm:@sentry/feedback",
+    "bytes": 49715,
+    "pct": 0.25
+   },
+   {
+    "group": "route:registration",
+    "bytes": 48545,
+    "pct": 0.24
+   },
+   {
+    "group": "src:features/openmic",
+    "bytes": 47744,
+    "pct": 0.24
+   },
+   {
+    "group": "route:savings",
+    "bytes": 47149,
+    "pct": 0.24
+   },
+   {
+    "group": "src:features/admin",
+    "bytes": 47040,
+    "pct": 0.24
+   },
+   {
+    "group": "src:features/social",
+    "bytes": 46884,
+    "pct": 0.23
+   },
+   {
+    "group": "src:features/transfers",
+    "bytes": 46667,
+    "pct": 0.23
+   }
+  ],
+  "summary": {
+   "lucideBytes": 1895877,
+   "lucideModules": 2061,
+   "sentryBytes": 1537259,
+   "supabaseBytes": 254600
+  }
+ },
+ "nativeAndroid": {
+  "hbcBytesToday": 31637022,
+  "referenceApk": {
+   "file": "build-1793726564842.apk",
+   "fileBytes": 64985503,
+   "abi": [
+    "arm64-v8a"
+   ],
+   "entries": {
+    "assets/index.android.bundle": 18978500,
+    "lib/arm64-v8a/liblkjingle_peerconnection_so.so": 12290928,
+    "lib/arm64-v8a/libmaplibre.so": 11591368,
+    "lib/arm64-v8a/libreactnative.so": 5878432,
+    "lib/arm64-v8a/libbarhopper_v3.so": 4946720,
+    "lib/arm64-v8a/libhermes.so": 2136264,
+    "lib/arm64-v8a/libsqliteJni.so": 1096032,
+    "lib/arm64-v8a/libsentry.so": 881672,
+    "classes.dex": 7430788
+   },
+   "uncompressedTotal": 85534013
+  },
+  "bundleGrowthPct": 66.7,
+  "afterSteps1234": {
+   "measuredAtUtc": "2026-12-16T15:39:00Z",
+   "command": "npx expo export --platform android --output-dir /tmp/perf-native-final (working tree = Steps 1,2,3,4,9 landed)",
+   "hbcBytes": 29494888,
+   "hbcPath": "entry-d35f0b64d0f3b7139c2cf46e5aced1de.hbc",
+   "baselineHbcBytes": 31637022,
+   "deltaBytes": -2142134,
+   "deltaPct": -6.77,
+   "assetManifestBefore": {
+    "total": 72,
+    "byExt": {
+     "jpeg": 1,
+     "jpg": 4,
+     "png": 52,
+     "ttf": 14,
+     "webp": 1
+    }
+   },
+   "assetManifestAfter": {
+    "total": 63,
+    "byExt": {
+     "jpeg": 1,
+     "jpg": 4,
+     "png": 52,
+     "ttf": 5,
+     "webp": 1
+    }
+   },
+   "webJsRemovedForReference": {
+    "step1LucideRawBytes": 2063382,
+    "step3BrandFontsRawBytes": 4717,
+    "sum": 2068099,
+    "hbcVsWebSumPct": 3.58
+   },
+   "ttfBytesRemoved": 868992,
+   "sentryIsUnchangedOnNative": {
+    "method": "strings -a <hbc> | grep -c sentry",
+    "before": 53,
+    "after": 54,
+    "meaning": "Step 2 is web-only by construction: src/lib/errorTracking.ts keeps the synchronous @sentry/react-native init on native, so crash capture before the first frame is untouched. The whole .hbc shrink is Step 1 + Step 3."
+   },
+   "caveats": [
+    "This is a JS/asset-payload measurement, not an APK size or a cold-start measurement: no gradle build and no device were run (the brief's 'release builds for performance measurement' rule bars reading a launch number off this artifact).",
+    "Hermes bytecode is not line-for-line proportional to JS source bytes; the 3.6 % gap between the .hbc shrink and the web-side JS removal is that encoding difference, not missing work."
+   ]
+  }
+ },
+ "sourceFacts": {
+  "routeFiles": 1647,
+  "tsxRoutes": 1646,
+  "lucideImportBlocks": 1648,
+  "distinctLucideIdentifiers": 376,
+  "dynamicImports": 34,
+  "reactLazy": 0,
+  "splashDelayMs": 2600,
+  "eagerFontWeights": 5,
+  "dynamicImportsAppAndSrc": 34,
+  "dynamicImportsIncludingTests": 38,
+  "dynamicImportFiles": 22,
+  "reactMemoUsages": 0,
+  "scrollviewOccurrences": 3943,
+  "flatlistOccurrences": 443,
+  "rnImageUsages": 173,
+  "expoImageFiles": 11,
+  "inlineOnPressOccurrences": 3680,
+  "fetchCallSites": 997,
+  "reactQueryFiles": 273,
+  "stackScreenOccurrences": 49,
+  "stackScreenOccurrencesNote": "count of \"<Stack.Screen\" in app/_layout.tsx"
+ },
+ "codeSplitExperiment": {
+  "change": "app.json: extra.router.asyncRoutes = true (then reverted; app.json sha256 verified identical: 40050cdabdf1f2590ec5eb1aaf46023759960910dce645685f499189ac1b3c2a)",
+  "supportVerifiedIn": "node_modules/@expo/cli/build/src/start/server/middleware/metroOptions.js (getAsyncRoutesFromExpoConfig reads exp.extra.router.asyncRoutes); @expo/metro-runtime 6.1.2 installed",
+  "notAvailable": "experiments.chunking.mode='granular' (SDK 58+ docs; no 'chunking' string in installed @expo/cli 54.0.28 build)",
+  "chunks": 1648,
+  "chunkBytesMean": 12838,
+  "allChunksTotalBytes": 21156714,
+  "initialScripts": {
+   "runtime": 4167,
+   "common": 10015948,
+   "entry": 1276046,
+   "totalBytes": 11296161,
+   "totalGzipBytes": 2417227
+  },
+  "before": {
+   "entryBytes": 19972224,
+   "entryGzipBytes": 4151776
+  },
+  "deltaInitialBytes": -43.4,
+  "deltaInitialGzipPct": 41.8,
+  "nativeAndroidEffect": "none - expo export --platform android emits a single entry-*.hbc; @expo/cli sets splitChunks:false for native ('TODO: Re-enable when we get bytecode chunk splitting working again')",
+  "lighthouseComparison": {
+   "mobile_index": {
+    "before": {
+     "perf": 0.3,
+     "FCP": "3.3 s",
+     "LCP": "25.9 s",
+     "SI": "13.6 s",
+     "TBT": "3,540 ms",
+     "TTI": "28.1 s",
+     "unusedJsKiB": 3178,
+     "totalKiB": 4523,
+     "scriptKiB": 4058,
+     "requests": 9,
+     "longestTaskMs": 1685
+    },
+    "after": {
+     "perf": 0.31,
+     "FCP": "3.3 s",
+     "LCP": "20.2 s",
+     "SI": "8.1 s",
+     "TBT": "3,600 ms",
+     "TTI": "20.3 s",
+     "unusedJsKiB": 1487,
+     "totalKiB": 2962,
+     "scriptKiB": 2497,
+     "requests": 101,
+     "longestTaskMs": 884
+    }
+   },
+   "mobile_login": {
+    "before": {
+     "perf": 0.26,
+     "FCP": "24.3 s",
+     "LCP": "25.7 s",
+     "SI": "24.3 s",
+     "TBT": "2,940 ms",
+     "TTI": "27.6 s",
+     "unusedJsKiB": 3183,
+     "requests": 9,
+     "longestTaskMs": 1496
+    },
+    "after": {
+     "perf": 0.32,
+     "FCP": "3.3 s",
+     "LCP": "20.0 s",
+     "SI": "7.4 s",
+     "TBT": "3,160 ms",
+     "TTI": "20.1 s",
+     "unusedJsKiB": 1492,
+     "requests": 100,
+     "longestTaskMs": 872
+    }
+   },
+   "desktop_index": {
+    "before": {
+     "perf": 0.46,
+     "LCP": "4.4 s",
+     "TTI": "4.9 s",
+     "TBT": "610 ms"
+    },
+    "after": {
+     "perf": 0.52,
+     "LCP": "3.8 s",
+     "TTI": "3.8 s",
+     "TBT": "550 ms"
+    }
+   }
+  }
+ },
+ "bootLadder": {
+  "definition": "bootJsBytes = sum of raw sizes of every <script> index.html defers; bootGzipBytes / bootBrotliBytes are the same files compressed. That is what a phone downloads before it can paint. largestChunkBytes is the single biggest emitted chunk (the shared __common chunk once asyncRoutes is on).",
+  "measuredBy": "mobile-app/reactnative/scripts/perf/measure-web.mjs",
+  "rows": [
+   {
+    "step": "monolithic baseline (nothing landed)",
+    "exportDir": "/tmp/perf-base",
+    "jsChunks": 3,
+    "bootScripts": 1,
+    "bootJsBytes": 19972224,
+    "bootGzipBytes": 4155592,
+    "bootBrotliBytes": 2885895,
+    "largestChunkBytes": 19972224,
+    "largestChunkGzipBytes": 4155592,
+    "totalJsBytes": 20395789,
+    "ttfFiles": 14,
+    "ttfBytes": 1342944,
+    "generatedAtUtc": "2026-12-16T15:20:29.203Z"
+   },
+   {
+    "step": "Step 1: lucide barrel -> deep imports",
+    "exportDir": "/tmp/perf-icons",
+    "jsChunks": 3,
+    "bootScripts": 1,
+    "bootJsBytes": 17908842,
+    "bootGzipBytes": 4044520,
+    "bootBrotliBytes": 2800005,
+    "largestChunkBytes": 17908842,
+    "largestChunkGzipBytes": 4044520,
+    "totalJsBytes": 18332407,
+    "ttfFiles": 14,
+    "ttfBytes": 1342944,
+    "generatedAtUtc": "2026-12-16T15:24:08.848Z"
+   },
+   {
+    "step": "Step 3: fonts deep per-weight + 800 background + splash 1200 ms",
+    "exportDir": "/tmp/perf-fonts",
+    "jsChunks": 3,
+    "bootScripts": 1,
+    "bootJsBytes": 17904125,
+    "bootGzipBytes": 4043482,
+    "bootBrotliBytes": 2798882,
+    "largestChunkBytes": 17904125,
+    "largestChunkGzipBytes": 4043482,
+    "totalJsBytes": 18327690,
+    "ttfFiles": 5,
+    "ttfBytes": 473952,
+    "generatedAtUtc": "2026-12-16T15:27:34.957Z"
+   },
+   {
+    "step": "Step 4: expo-router asyncRoutes (web)",
+    "exportDir": "/tmp/perf-async",
+    "jsChunks": 1648,
+    "bootScripts": 3,
+    "bootJsBytes": 9155356,
+    "bootGzipBytes": 2265248,
+    "bootBrotliBytes": 1702969,
+    "largestChunkBytes": 7875113,
+    "largestChunkGzipBytes": 1918012,
+    "totalJsBytes": 19091163,
+    "ttfFiles": 5,
+    "ttfBytes": 473952,
+    "generatedAtUtc": "2026-12-16T15:30:25.686Z"
+   },
+   {
+    "step": "Step 2: Sentry behind src/lib/errorTracking(.web).ts -> final tree",
+    "exportDir": "/tmp/perf-sentry",
+    "jsChunks": 1649,
+    "bootScripts": 3,
+    "bootJsBytes": 7546387,
+    "bootGzipBytes": 1878771,
+    "bootBrotliBytes": 1400082,
+    "largestChunkBytes": 6266144,
+    "largestChunkGzipBytes": 1531540,
+    "totalJsBytes": 19091222,
+    "ttfFiles": 5,
+    "ttfBytes": 473952,
+    "generatedAtUtc": "2026-12-16T15:14:35.085Z"
+   }
+  ]
+ },
+ "commonChunkAttribution": {
+  "chunk": "_expo/static/js/web/__common-b9e81a36e143869410a61979369f7ec5.js",
+  "exportDir": "/tmp/perf-maps",
+  "bundleBytes": 6266284,
+  "attributedBytes": 5965456,
+  "mappedBytes": 5854099,
+  "groups": [
+   {
+    "group": "npm:livekit-client",
+    "bytes": 610422,
+    "pct": 9.74
+   },
+   {
+    "group": "npm:zod",
+    "bytes": 511959,
+    "pct": 8.17
+   },
+   {
+    "group": "src:features/doctor",
+    "bytes": 307884,
+    "pct": 4.91
+   },
+   {
+    "group": "npm:lucide-react-native",
+    "bytes": 265876,
+    "pct": 4.24
+   },
+   {
+    "group": "src:api",
+    "bytes": 250234,
+    "pct": 3.99
+   },
+   {
+    "group": "src:features/mobility",
+    "bytes": 202587,
+    "pct": 3.23
+   },
+   {
+    "group": "src:features/association",
+    "bytes": 200797,
+    "pct": 3.2
+   },
+   {
+    "group": "src:features/health",
+    "bytes": 189158,
+    "pct": 3.02
+   },
+   {
+    "group": "src:features/academy",
+    "bytes": 169905,
+    "pct": 2.71
+   },
+   {
+    "group": "src:features/connect",
+    "bytes": 157901,
+    "pct": 2.52
+   },
+   {
+    "group": "src:features/insurance",
+    "bytes": 147963,
+    "pct": 2.36
+   },
+   {
+    "group": "src:components",
+    "bytes": 133852,
+    "pct": 2.14
+   },
+   {
+    "group": "npm:@supabase/auth-js",
+    "bytes": 126577,
+    "pct": 2.02
+   },
+   {
+    "group": "src:features/marketplace",
+    "bytes": 106833,
+    "pct": 1.7
+   },
+   {
+    "group": "src:features/referral",
+    "bytes": 104303,
+    "pct": 1.66
+   },
+   {
+    "group": "src:features/crowdfunding",
+    "bytes": 103709,
+    "pct": 1.66
+   },
+   {
+    "group": "src:features/stays",
+    "bytes": 91277,
+    "pct": 1.46
+   },
+   {
+    "group": "src:features/realtor",
+    "bytes": 87886,
+    "pct": 1.4
+   },
+   {
+    "group": "src:features/food",
+    "bytes": 82099,
+    "pct": 1.31
+   },
+   {
+    "group": "npm:axios",
+    "bytes": 75610,
+    "pct": 1.21
+   },
+   {
+    "group": "src:features/fx",
+    "bytes": 72164,
+    "pct": 1.15
+   },
+   {
+    "group": "src:features/events",
+    "bytes": 63915,
+    "pct": 1.02
+   },
+   {
+    "group": "npm:@tanstack/query-core",
+    "bytes": 62733,
+    "pct": 1
+   },
+   {
+    "group": "npm:@maplibre/maplibre-react-native",
+    "bytes": 62439,
+    "pct": 1
+   },
+   {
+    "group": "src:features/arena",
+    "bytes": 61612,
+    "pct": 0.98
+   },
+   {
+    "group": "src:features/crypto",
+    "bytes": 59352,
+    "pct": 0.95
+   },
+   {
+    "group": "src:features/voting",
+    "bytes": 58905,
+    "pct": 0.94
+   },
+   {
+    "group": "src:features/fractionalre",
+    "bytes": 55312,
+    "pct": 0.88
+   },
+   {
+    "group": "npm:react-native-svg",
+    "bytes": 53070,
+    "pct": 0.85
+   },
+   {
+    "group": "src:features/visitor",
+    "bytes": 52218,
+    "pct": 0.83
+   },
+   {
+    "group": "npm:react-hook-form",
+    "bytes": 50469,
+    "pct": 0.81
+   },
+   {
+    "group": "src:features/admin",
+    "bytes": 47054,
+    "pct": 0.75
+   },
+   {
+    "group": "src:features/openmic",
+    "bytes": 45679,
+    "pct": 0.73
+   },
+   {
+    "group": "src:features/consult",
+    "bytes": 42324,
+    "pct": 0.68
+   },
+   {
+    "group": "npm:@supabase/realtime-js",
+    "bytes": 40358,
+    "pct": 0.64
+   },
+   {
+    "group": "src:features/stocks",
+    "bytes": 38620,
+    "pct": 0.62
+   },
+   {
+    "group": "src:features/social",
+    "bytes": 37735,
+    "pct": 0.6
+   },
+   {
+    "group": "src:lib",
+    "bytes": 35784,
+    "pct": 0.57
+   },
+   {
+    "group": "npm:expo-image",
+    "bytes": 31787,
+    "pct": 0.51
+   },
+   {
+    "group": "src:features/nutrition",
+    "bytes": 26907,
+    "pct": 0.43
+   },
+   {
+    "group": "npm:@supabase/phoenix",
+    "bytes": 25851,
+    "pct": 0.41
+   },
+   {
+    "group": "npm:@supabase/storage-js",
+    "bytes": 25574,
+    "pct": 0.41
+   },
+   {
+    "group": "src:features/restaurantmerchant",
+    "bytes": 25453,
+    "pct": 0.41
+   },
+   {
+    "group": "src:features/merchant",
+    "bytes": 25265,
+    "pct": 0.4
+   },
+   {
+    "group": "src:features/registration",
+    "bytes": 24947,
+    "pct": 0.4
+   },
+   {
+    "group": "npm:expo-camera",
+    "bytes": 22882,
+    "pct": 0.37
+   },
+   {
+    "group": "src:constants",
+    "bytes": 22843,
+    "pct": 0.36
+   },
+   {
+    "group": "npm:qrcode",
+    "bytes": 22711,
+    "pct": 0.36
+   },
+   {
+    "group": "src:features/savings",
+    "bytes": 22238,
+    "pct": 0.35
+   },
+   {
+    "group": "src:features/featured",
+    "bytes": 21453,
+    "pct": 0.34
+   },
+   {
+    "group": "src:features/triage",
+    "bytes": 21105,
+    "pct": 0.34
+   },
+   {
+    "group": "npm:react-native-url-polyfill",
+    "bytes": 20966,
+    "pct": 0.33
+   },
+   {
+    "group": "src:features/invest",
+    "bytes": 20808,
+    "pct": 0.33
+   },
+   {
+    "group": "npm:expo-file-system",
+    "bytes": 20454,
+    "pct": 0.33
+   },
+   {
+    "group": "src:features/telemedicine",
+    "bytes": 20403,
+    "pct": 0.33
+   },
+   {
+    "group": "src:features/filmAcademy",
+    "bytes": 20003,
+    "pct": 0.32
+   },
+   {
+    "group": "npm:ua-parser-js",
+    "bytes": 19757,
+    "pct": 0.32
+   },
+   {
+    "group": "src:features/payments",
+    "bytes": 19393,
+    "pct": 0.31
+   },
+   {
+    "group": "npm:@supabase/postgrest-js",
+    "bytes": 18965,
+    "pct": 0.3
+   },
+   {
+    "group": "src:features/spotlightwealth",
+    "bytes": 17457,
+    "pct": 0.28
+   },
+   {
+    "group": "npm:@tanstack/react-query",
+    "bytes": 15812,
+    "pct": 0.25
+   },
+   {
+    "group": "src:features/learn",
+    "bytes": 15641,
+    "pct": 0.25
+   },
+   {
+    "group": "src:data",
+    "bytes": 15456,
+    "pct": 0.25
+   },
+   {
+    "group": "src:features/investonboarding",
+    "bytes": 15403,
+    "pct": 0.25
+   },
+   {
+    "group": "src:features/loyalty",
+    "bytes": 15310,
+    "pct": 0.24
+   },
+   {
+    "group": "npm:expo-audio",
+    "bytes": 15150,
+    "pct": 0.24
+   },
+   {
+    "group": "src:features/kycverify",
+    "bytes": 14222,
+    "pct": 0.23
+   },
+   {
+    "group": "src:features/transfers",
+    "bytes": 14080,
+    "pct": 0.22
+   },
+   {
+    "group": "src:features/stayshotelier",
+    "bytes": 13530,
+    "pct": 0.22
+   },
+   {
+    "group": "src:features/creators",
+    "bytes": 13499,
+    "pct": 0.22
+   },
+   {
+    "group": "route:film-academy",
+    "bytes": 13363,
+    "pct": 0.21
+   },
+   {
+    "group": "npm:@supabase/supabase-js",
+    "bytes": 12941,
+    "pct": 0.21
+   },
+   {
+    "group": "npm:zustand",
+    "bytes": 12544,
+    "pct": 0.2
+   },
+   {
+    "group": "npm:expo-updates",
+    "bytes": 11294,
+    "pct": 0.18
+   },
+   {
+    "group": "npm:tslib",
+    "bytes": 11255,
+    "pct": 0.18
+   },
+   {
+    "group": "src:features/investsettings",
+    "bytes": 11231,
+    "pct": 0.18
+   },
+   {
+    "group": "npm:@react-native-community/netinfo",
+    "bytes": 10831,
+    "pct": 0.17
+   },
+   {
+    "group": "npm:expo-location",
+    "bytes": 10310,
+    "pct": 0.16
+   },
+   {
+    "group": "npm:expo-router",
+    "bytes": 10176,
+    "pct": 0.16
+   },
+   {
+    "group": "route:connect",
+    "bytes": 10066,
+    "pct": 0.16
+   }
+  ],
+  "subtotals": {
+   "srcFeaturesBytes": 2965540,
+   "srcFeaturesCount": 45,
+   "srcBytes": 3423709,
+   "npmBytes": 2178773
+  },
+  "note": "Metro hoists a module into __common when >=2 chunks import it statically, and index.html defers __common, so shared == boot. Proven 2026-12-16: removing only app/_layout.tsx's static @sentry import left __common byte-identical at 7,875,113 B; migrating the two screens that also imported it dropped it to 6,266,144 B."
+ },
+ "implementationLog": {
+  "dateUtc": "2026-12-16",
+  "steps": [
+   {
+    "step": 1,
+    "change": "lucide-react-native barrel -> deep per-icon imports + generated src/lib/icons/byName.ts",
+    "guard": "tests/unit/perf/lucideBarrel.spec.ts",
+    "importSitesRewritten": 1764,
+    "bootBytesRemoved": 2063382
+   },
+   {
+    "step": 2,
+    "change": "every @sentry/* import behind src/lib/errorTracking.ts (+ .web.ts import() after first paint)",
+    "guard": "tests/unit/perf/sentryCriticalPath.spec.ts",
+    "filesMigrated": 3,
+    "bootBytesRemoved": 1608969
+   },
+   {
+    "step": 3,
+    "change": "app/index.tsx beat 2600 -> 1200 ms; brandFonts per-weight deep imports, 800 in background",
+    "guard": null,
+    "ttfFiles": "14 (1,342,944 B) -> 5 (473,952 B)"
+   },
+   {
+    "step": 4,
+    "change": "app.json [\"expo-router\", {\"asyncRoutes\": {\"web\": true}}]",
+    "guard": null,
+    "bootBytesRemoved": 10029011,
+    "chunksEmitted": "1 -> 1,649"
+   },
+   {
+    "step": 9,
+    "change": "scripts/perf/{measure-web.mjs,check-budgets.mjs,budgets.json,extract-lighthouse.mjs} + npm perf:*/test:perf",
+    "guard": "mutation-proved: perf:check exit 0 on /tmp/perf-sentry, exit 1 on /tmp/perf-fonts, exit 1 on the pre-fix .hbc"
+   }
+  ],
+  "budgetsFile": "mobile-app/reactnative/scripts/perf/budgets.json",
+  "evidenceRepairs": {
+   "why": "the report-extraction step lived only in /tmp until scripts/perf/extract-lighthouse.mjs landed; diffing the committed array against it found two classes of hand-entry error",
+   "urlsCorrected": [
+    {
+     "names": [
+      "icons-index",
+      "icons-index-2",
+      "icons-login",
+      "icons-desktop"
+     ],
+     "was": "127.0.0.1:8096",
+     "reported": "127.0.0.1:8099"
+    },
+    {
+     "names": [
+      "async-index",
+      "async-index-2",
+      "async-login",
+      "async-desktop"
+     ],
+     "was": "127.0.0.1:8097",
+     "reported": "127.0.0.1:8098"
+    }
+   ],
+   "noteOnPorts": "8097 is the port the asyncRoutes-first-experiment runs used, so the wrong values made the Steps 1+3 export and the first experiment look like the same server",
+   "thirdPartyCorrected": {
+    "records": 25,
+    "was": "null",
+    "reported": 0,
+    "docsAgreement": "PERFORMANCE_AUDIT.md \u00a71 states third-party transfer 0 bytes"
+   },
+   "reproof": "node scripts/perf/extract-lighthouse.mjs /tmp/lh-out reproduces 25/25 committed records field-for-field except the hand-written variant label",
+   "testCount": {
+    "suite": "npm run test:perf",
+    "before": 7,
+    "after": 15,
+    "specs": [
+     "lucideBarrel",
+     "sentryCriticalPath",
+     "lighthouseExtract"
+    ]
+   }
+  }
+ },
+ "refreshedAtUtc": "2026-12-16T15:57:33Z",
+ "runsNote": "Each run record is machine-extracted from a Lighthouse report by mobile-app/reactnative/scripts/perf/extract-lighthouse.mjs (buildRun), whose field contract is pinned by tests/unit/perf/lighthouseExtract.spec.ts; the array is every report minus test.report.json, which is the harness smoke run (identical fetchTime and byte counts to mobile-index). Only `variant` is hand-labelled. The port alone does not identify a tree: 8099 served the baseline exports (11:18-11:24Z) and later the Step 1 export (14:39Z), 8098 the source-mapped baseline (11:25Z) and later the Steps 1+3 + asyncRoutes export (14:54Z), 8097 the asyncRoutes-first-experiment (13:20Z) and later the final tree (15:17Z). Compare only runs sharing a variant label, and use measuredAtUtc to order them. Three views of the same run, deliberately separate because they differ by an order of magnitude: simulated.* are the throttled displayValue strings, simulatedMs the same throttled metrics as numbers (this is what budgets.json lighthouse.lcpMs/tbtMs are written against), and observedUnthrottledMs the unthrottled trace readings from the metrics audit \u2014 on final-index, LCP is 17.4 s / 17,360.7 ms / 2,298 ms respectively. scores.* are Lighthouse's own 0-1 fractions; every table in PERFORMANCE_AUDIT.md and every milestone in budgets.json uses the 0-100 form. unusedJavaScript.unusedShareOfAuditedPct divides wastedBytes by the bytes the audit itself inspected (the denominator used by the tables in PERFORMANCE_AUDIT.md \u00a712.3); unusedSharePct divides by transferBytes.script instead."
+}

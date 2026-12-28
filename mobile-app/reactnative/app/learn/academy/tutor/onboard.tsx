@@ -1,8 +1,13 @@
+import BookOpen from 'lucide-react-native/icons/book-open';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Landmark from 'lucide-react-native/icons/landmark';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ShieldCheck, BookOpen, Wallet, Landmark, CheckCircle2, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,4 +1,4 @@
-import { Transaction, Receipt, ServiceType, TransactionStatus } from '@/types/transaction';
+import type { Transaction, Receipt, ServiceType, TransactionStatus } from '@/types/transaction';
 
 type ApiRecord = Record<string, unknown>;
 

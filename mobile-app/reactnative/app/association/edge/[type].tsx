@@ -2,7 +2,9 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { iconByName } from '@/lib/icons/byName';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -11,7 +13,7 @@ import PrimaryButton from '@/components/PrimaryButton';
 import type { AssociationEdgeType } from '@/features/association/types/association.types';
 
 interface EdgeConfig {
-  icon: keyof typeof Icons;
+  icon: string;
   tone: 'error' | 'warn' | 'neutral';
   title: string;
   message: string;
@@ -74,7 +76,7 @@ const CONFIG: Record<AssociationEdgeType, EdgeConfig> = {
 export default function AssociationEdge() {
   const { type } = useLocalSearchParams<{ type: AssociationEdgeType }>();
   const cfg = CONFIG[type ?? 'error'] ?? CONFIG.error;
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[cfg.icon] ?? Icons.CloudOff;
+  const Icon = iconByName(cfg.icon) ?? CloudOff;
 
   const tone =
     cfg.tone === 'error' ? { color: Colors.error, bg: Colors.errorContainer }

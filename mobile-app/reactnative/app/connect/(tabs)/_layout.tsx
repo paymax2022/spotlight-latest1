@@ -1,8 +1,12 @@
+import Compass from 'lucide-react-native/icons/compass';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import PlusCircle from 'lucide-react-native/icons/circle-plus';
+import Radio from 'lucide-react-native/icons/radio';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Compass, Radio, PlusCircle, MessageCircle, UserRound } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,10 +1,17 @@
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Calendar from 'lucide-react-native/icons/calendar';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Compass from 'lucide-react-native/icons/compass';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import PieChart from 'lucide-react-native/icons/chart-pie';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Store from 'lucide-react-native/icons/store';
+import UserCog from 'lucide-react-native/icons/user-cog';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useEffect } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Wallet, ArrowRight, ChevronRight, ShieldAlert, Calendar, Compass, PieChart, Store, GraduationCap, UserCog,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

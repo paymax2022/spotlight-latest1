@@ -1,8 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Mic from 'lucide-react-native/icons/mic';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -49,7 +52,7 @@ export default function NewAiNote() {
         <View style={styles.grid}>
           {SOURCES.map((s) => {
             const meta = AI_SOURCE_META[s];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Mic;
+            const Icon = iconByName(meta.icon) ?? Mic;
             const active = source === s;
             return (
               <Pressable
@@ -70,7 +73,7 @@ export default function NewAiNote() {
         </View>
 
         <View style={styles.note}>
-          <Icons.ShieldCheck size={15} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          <ShieldCheck size={15} color={Colors.onSurfaceVariant} strokeWidth={2} />
           <Text style={styles.noteText}>Audio is processed securely. Minutes remain a draft until a human approves them.</Text>
         </View>
       </ScrollView>

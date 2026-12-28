@@ -1,6 +1,7 @@
+import Minus from 'lucide-react-native/icons/minus';
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Minus, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

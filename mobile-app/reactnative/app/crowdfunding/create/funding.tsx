@@ -1,8 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Check, ShieldAlert } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

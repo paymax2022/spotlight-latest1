@@ -1,8 +1,14 @@
+import LocateFixed from 'lucide-react-native/icons/locate-fixed';
+import Map from 'lucide-react-native/icons/map';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Package from 'lucide-react-native/icons/package';
+import Star from 'lucide-react-native/icons/star';
+import Store from 'lucide-react-native/icons/store';
+import Truck from 'lucide-react-native/icons/truck';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { MapPin, Star, Store, Truck, Package, Map, LocateFixed } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

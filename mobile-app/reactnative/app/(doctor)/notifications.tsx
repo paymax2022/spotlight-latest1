@@ -1,9 +1,28 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Bell from 'lucide-react-native/icons/bell';
+import CalendarPlus from 'lucide-react-native/icons/calendar-plus';
+import CalendarX from 'lucide-react-native/icons/calendar-x';
+import Check from 'lucide-react-native/icons/check';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Pill from 'lucide-react-native/icons/pill';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Settings2 from 'lucide-react-native/icons/settings-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldX from 'lucide-react-native/icons/shield-x';
+import Siren from 'lucide-react-native/icons/siren';
+import Star from 'lucide-react-native/icons/star';
+import Truck from 'lucide-react-native/icons/truck';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Bell, Check, CheckCheck, Settings2, ChevronRight } from 'lucide-react-native';
-import * as Icons from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -179,24 +198,24 @@ function RichNotificationRow({ notification: n, onPress, onMarkRead }: { notific
 // Ionicons-style hint mapped to lucide.
 function mapIcon(kind: RichNotification['kind'], _categoryHint: string): LucideIcon {
   const byKind: Partial<Record<RichNotification['kind'], LucideIcon>> = {
-    new_appointment:       Icons.CalendarPlus,
-    appointment_cancelled: Icons.CalendarX,
-    patient_waiting:       Icons.Clock,
-    new_chat_message:      Icons.MessageSquare,
-    prescription_refill_request: Icons.RefreshCw,
-    lab_result_ready:      Icons.FlaskConical,
-    critical_lab_result:   Icons.Siren,
-    pharmacy_substitution_request: Icons.Pill,
-    drug_delivery_update:  Icons.Truck,
-    hmo_approval:          Icons.ShieldCheck,
-    hmo_rejection:         Icons.ShieldX,
-    payout:                Icons.Wallet,
-    compliance:            Icons.AlertCircle,
-    licence_renewal:       Icons.BadgeCheck,
-    rating_review:         Icons.Star,
-    support_response:      Icons.LifeBuoy,
+    new_appointment:       CalendarPlus,
+    appointment_cancelled: CalendarX,
+    patient_waiting:       Clock,
+    new_chat_message:      MessageSquare,
+    prescription_refill_request: RefreshCw,
+    lab_result_ready:      FlaskConical,
+    critical_lab_result:   Siren,
+    pharmacy_substitution_request: Pill,
+    drug_delivery_update:  Truck,
+    hmo_approval:          ShieldCheck,
+    hmo_rejection:         ShieldX,
+    payout:                Wallet,
+    compliance:            AlertCircle,
+    licence_renewal:       BadgeCheck,
+    rating_review:         Star,
+    support_response:      LifeBuoy,
   };
-  return byKind[kind] ?? Icons.Bell;
+  return byKind[kind] ?? Bell;
 }
 
 const styles = StyleSheet.create({

@@ -1,8 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import ImageOff from 'lucide-react-native/icons/image-off';
+import Pencil from 'lucide-react-native/icons/pencil';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Check, Pencil, ImageOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

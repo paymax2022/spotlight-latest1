@@ -1,11 +1,15 @@
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import DoorOpen from 'lucide-react-native/icons/door-open';
+import FileBadge from 'lucide-react-native/icons/file-badge';
+import Home from 'lucide-react-native/icons/house';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  Home, BedDouble, ReceiptText, DoorOpen, ChevronRight, UserPlus, FileBadge,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

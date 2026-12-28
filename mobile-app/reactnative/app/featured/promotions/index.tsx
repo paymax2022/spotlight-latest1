@@ -1,9 +1,13 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import Plus from 'lucide-react-native/icons/plus';
+import RotateCw from 'lucide-react-native/icons/rotate-cw';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -31,18 +35,18 @@ function PromotionRow({ campaign, onPress, onRenew }: { campaign: Campaign; onPr
           <StatusBadge state={campaign.state} />
           {live ? (
             <View style={s.timeRow}>
-              <Icons.Clock size={11} color={Colors.onSurfaceVariant} strokeWidth={2} />
+              <Clock size={11} color={Colors.onSurfaceVariant} strokeWidth={2} />
               <Text style={s.time}>{countdownLabel(campaign.window_end)}</Text>
             </View>
           ) : renewable ? (
             <Pressable onPress={onRenew} hitSlop={8} style={s.renewBtn}>
-              <Icons.RotateCw size={13} color={Colors.secondary} strokeWidth={2.2} />
+              <RotateCw size={13} color={Colors.secondary} strokeWidth={2.2} />
               <Text style={s.renewText}>Renew</Text>
             </Pressable>
           ) : null}
         </View>
       </View>
-      <Icons.ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
+      <ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
     </Pressable>
   );
 }
@@ -54,12 +58,12 @@ export default function MyPromotionsScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>My promotions</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Pressable onPress={() => router.push('/featured/new')} style={s.iconButton} accessibilityLabel="New promotion">
-            <Icons.Plus size={22} color={Colors.primary} strokeWidth={2.2} />
+            <Plus size={22} color={Colors.primary} strokeWidth={2.2} />
           </Pressable>
           <HomeMenuButton />
         </View>

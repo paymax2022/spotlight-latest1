@@ -1,8 +1,16 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import Gift from 'lucide-react-native/icons/gift';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Radio from 'lucide-react-native/icons/radio';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { BookOpen, Gift, CalendarClock, Radio, BadgeCheck, Briefcase, Users, Megaphone, CheckCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

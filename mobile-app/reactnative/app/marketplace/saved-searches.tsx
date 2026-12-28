@@ -1,10 +1,12 @@
 // each with instant/daily/off alert-frequency control, re-run, and delete.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import SearchIcon from 'lucide-react-native/icons/search';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Search as SearchIcon, Trash2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

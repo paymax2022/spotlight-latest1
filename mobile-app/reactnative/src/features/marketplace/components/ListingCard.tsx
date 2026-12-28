@@ -1,6 +1,6 @@
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, Image } from 'react-native';
-import { ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

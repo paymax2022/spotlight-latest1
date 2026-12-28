@@ -1,3 +1,12 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Lock from 'lucide-react-native/icons/lock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Phone from 'lucide-react-native/icons/phone';
+import Send from 'lucide-react-native/icons/send';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Video from 'lucide-react-native/icons/video';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, Image, Pressable, FlatList, StyleSheet,
@@ -6,10 +15,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  ArrowLeft, BadgeCheck, Phone, Video, ShieldAlert,
-  Send, Sparkles, MapPin, Lock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

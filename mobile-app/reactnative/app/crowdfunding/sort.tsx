@@ -1,10 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
+import Check from 'lucide-react-native/icons/check';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
-import { Check, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -36,7 +39,7 @@ export default function SortScreen() {
       <View style={styles.list}>
         {SORT_OPTIONS.map((opt) => {
           const active = opt.value === current;
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[opt.icon] ?? Icons.ArrowUpDown;
+          const Icon = iconByName(opt.icon) ?? ArrowUpDown;
           return (
             <Pressable
               key={opt.value}

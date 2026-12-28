@@ -10,6 +10,18 @@
 // THE QUIZ IS A SEPARATE, SERVER-AUTHORITATIVE ATTEMPT. Starting it draws an
 // immutable form on the server; this screen only navigates to the runner.
 
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Award from 'lucide-react-native/icons/award';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Layers from 'lucide-react-native/icons/layers';
+import Lock from 'lucide-react-native/icons/lock';
+import Play from 'lucide-react-native/icons/play';
+import Target from 'lucide-react-native/icons/target';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image, Linking,
@@ -18,10 +30,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronLeft, ChevronRight, Lock, CircleCheck, AlertTriangle, Award, Play,
-  ExternalLink, Layers, Target, BookOpen, ClipboardCheck,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

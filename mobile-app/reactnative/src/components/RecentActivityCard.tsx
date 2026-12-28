@@ -1,3 +1,6 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Colors } from '@/constants/tokens';
@@ -5,7 +8,6 @@ import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { formatNaira } from '@/utils/money';
-import * as Icons from 'lucide-react-native';
 
 export interface Activity {
   id:        string;
@@ -24,7 +26,7 @@ interface Props {
 }
 
 export default function RecentActivityCard({ activity }: Props) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[activity.icon] ?? Icons.Circle;
+  const IconComponent = iconByName(activity.icon) ?? Circle;
   const isCredit = activity.type === 'credit';
 
   return (

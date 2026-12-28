@@ -1,8 +1,13 @@
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import FileText from 'lucide-react-native/icons/file-text';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Star from 'lucide-react-native/icons/star';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { MapPin, CalendarDays, Users, FileText, CheckCircle2, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

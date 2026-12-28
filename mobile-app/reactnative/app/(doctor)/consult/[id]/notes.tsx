@@ -1,11 +1,20 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Check from 'lucide-react-native/icons/check';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Eye from 'lucide-react-native/icons/eye';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Lock from 'lucide-react-native/icons/lock';
+import Plus from 'lucide-react-native/icons/plus';
+import Search from 'lucide-react-native/icons/search';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import X from 'lucide-react-native/icons/x';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Check, ClipboardList, FlaskConical, Sparkles, Search, Lock, Eye, Share2, X, Plus, AlertTriangle, Stethoscope,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

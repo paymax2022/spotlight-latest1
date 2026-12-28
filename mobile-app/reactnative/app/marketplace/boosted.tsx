@@ -1,8 +1,10 @@
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Zap from 'lucide-react-native/icons/zap';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronLeft, Zap, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,7 @@
+import Lock from 'lucide-react-native/icons/lock';
+import TimerReset from 'lucide-react-native/icons/timer-reset';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Lock, TimerReset } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,10 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import User from 'lucide-react-native/icons/user';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { CalendarClock, User, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

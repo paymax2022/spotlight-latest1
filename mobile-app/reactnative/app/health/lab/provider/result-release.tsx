@@ -1,8 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Signature from 'lucide-react-native/icons/signature';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Signature, TriangleAlert, Check, CircleCheck } from 'lucide-react-native';
 
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -1,0 +1,299 @@
+# Free-plan PR gate for the monorepo.
+#
+# Design contract (see ../README.md §4):
+#   R1 One trigger per event. PRs run gates; pushes to main run release.yml
+#      only. The replaced ci.yml fired 28 jobs on BOTH push and pull_request for
+#      the same commit — a guaranteed 2x on every main-branch PR merge.
+#   R2 Every job declares timeout-minutes. The GitHub default is 360 per job, and
+#      136 of this repo's 141 jobs declare none.
+#   R3 Every lane is gated on the shared path classifier, so an untouched module
+#      costs zero runner minutes. The classifier already exists:
+#      scripts/ci/changed-modules.py + .github/module-filters.json. It is
+#      fail-open by design, and it is the ONLY place paths are declared.
+#   R4 No schedule:, no dispatch loops, no matrix fan-out in this file.
+#   R5 runs-on is ubuntu-slim (1 CPU container on a shared VM) for the cheap
+#      gates; ubuntu-latest only where a real compile/link happens.
+#   R6 No lane uploads an artifact. If one is added it must carry
+#      retention-days: 1 and `if: failure()` — the Free plan includes 500 MB of
+#      Actions storage with a 90-day default retention.
+#   R7 Gates assert. The old "CI (Zero-Billing Optimized)" file saved minutes by
+#      appending `|| true` to lint and type-check — that buys minutes by deleting
+#      the assertion. Do not copy it; scope is cheaper than surrender.
+
+name: CI (free)
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why this manual run exists
+        required: false
+        default: manual
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-free-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"   # the version the replaced ci.yml pinned for every node lane;
+                       # no engines field in the package.json files to derive it from
+
+jobs:
+  # ------------------------------------------------------------- classifier --
+  changes:
+    name: which modules changed
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    # Every key in .github/module-filters.json is emitted to GITHUB_OUTPUT as a
+    # "true"/"false" output with dashes folded to underscores. The keys ARE the seven
+    # planes of tools/free-github/module-filters.planes.json, merged into the filter
+    # file by bootstrap.sh step 2 — this file does not list paths, and must not start.
+    outputs:
+      frontend_web: ${{ steps.cls.outputs.frontend_web }}
+      frontend_admin: ${{ steps.cls.outputs.frontend_admin }}
+      backend: ${{ steps.cls.outputs.backend }}
+      mobile: ${{ steps.cls.outputs.mobile }}
+      db: ${{ steps.cls.outputs.db }}
+      contracts: ${{ steps.cls.outputs.contracts }}
+      ci: ${{ steps.cls.outputs.ci }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0   # the merge base must exist locally; no blob filter, see §below
+      - id: cls
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          # changed-modules.py prepends "origin/" to --base itself (it runs
+          # `git rev-parse --verify origin/<base>`), so the contract is the BARE branch
+          # name — exactly what the replaced ci.yml's `Route` step passed. Handing it
+          # "origin/main" asks for origin/origin/main, the verify fails, the classifier
+          # fails OPEN onto all seven planes, and every PR silently costs the full
+          # 88-minute ceiling. The filter file is the only place paths live.
+          if [ "$EVENT" = "pull_request" ]; then
+            python3 scripts/ci/changed-modules.py --event "$EVENT" \
+              --base "$BASE" --sha "$GITHUB_SHA"
+          else
+            # workflow_dispatch has no base and no `before`. Diff HEAD against its own
+            # parent so a manual run re-checks the commit it was started on instead of
+            # failing open across every plane for an event that describes no diff.
+            python3 scripts/ci/changed-modules.py --event push \
+              --before "$(git rev-parse HEAD^)" --sha "$GITHUB_SHA"
+          fi
+
+  # ------------------------------------------------------------- hard gates --
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: backend (build + vet + test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: backend/go.mod   # 1.27.4 today; one source of truth
+          cache-dependency-path: backend/go.sum
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./... -count=1
+
+  frontend-web:
+    needs: changes
+    if: needs.changes.outputs.frontend_web == 'true'
+    name: frontend-web (tsc + lint + unit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend-web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend-web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run type-check
+      - run: npm run lint
+      - run: npx vitest run --reporter=dot
+
+  frontend-admin:
+    needs: changes
+    if: needs.changes.outputs.frontend_admin == 'true'
+    name: frontend-admin (type-check)
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend-admin
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend-admin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run type-check
+
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    name: mobile (whole-app tsc)
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile-app/reactnative
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile-app/reactnative/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+
+  # ----------------------------------------------------------- data + specs --
+  # Postgres-backed suites use a job-local service container: no credential, no
+  # managed database, and therefore nothing metered or revocable in the gate.
+  migrations:
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    name: migrations (additive-only guard + RBAC grant probe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          # probe-rbac-grants.sh reads migration SQL, so this checkout needs blobs.
+          # A blobless clone (filter: blob:none) is a fetch optimization for a repo with
+          # history; this one starts from a single commit, and every lazy blob fetch is a
+          # round-trip paid for with the job's own timeout budget.
+      - name: Migration versions are unique and additive-only
+        run: bash scripts/ci/check-migration-versions.sh
+      - name: RBAC grant probe — assert the result, not the intent
+        run: |
+          bash scripts/db/probe-rbac-grants.sh \
+            --db-url "postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable" \
+            --mode probe
+
+  contracts:
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    name: openapi (validate all contracts)
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: The contract set must exist (fail-closed, not a green no-op)
+        run: |
+          n=$(ls contracts/*.openapi.yaml contracts/openapi.yaml 2>/dev/null | sort -u | wc -l)
+          echo "contracts found: $n"
+          [ "$n" -ge 40 ] || { echo "::error::expected the 46-file contracts/ set, saw $n"; exit 1; }
+      # Same tool + config the repo already uses (.github/workflows/_reusable-openapi-validate.yml:51),
+      # with the version pinned instead of "@1".
+      - run: npx --yes @redocly/cli@1 lint contracts/*.openapi.yaml --config redocly.yaml --format=summary
+
+  # --------------------------------------------------------------- hygiene ---
+  # Reuses the existing gates verbatim; they are the good practice worth keeping.
+  hygiene:
+    needs: changes
+    if: always() && (needs.changes.outputs.ci == 'true' || needs.changes.outputs.frontend_web == 'true' || needs.changes.outputs.backend == 'true')
+    name: hygiene (actionlint + client secrets + live-DB gate)
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - name: actionlint
+        run: |
+          # Verified against actionlint v1.7.12 on 2026-12-27, three separate traps:
+          #   * the installer takes "<version> <existing-directory>", so `./bin` as $1 is
+          #     read as a version string and the script exits non-zero;
+          #   * given a directory as its argument it dies with "is a directory" (rc 3);
+          #   * given FILE arguments it does not load .github/actionlint.yaml unless
+          #     `-config-file` names it, so the ubuntu-slim allowlist is ignored and
+          #     every job in this file reports an unknown label.
+          # With no arguments it discovers .github/workflows/ and reads the config, which
+          # is the invocation that lints these four files correctly. The version matches
+          # .githooks/pre-push, and it is pinned for the same reason every `uses:` ref
+          # here is a SHA.
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) \
+            1.7.12 "$RUNNER_TEMP/actionlint"
+          "$RUNNER_TEMP/actionlint/actionlint" -no-color
+      - name: PyYAML for the permissions audit
+        run: python3 -c 'import yaml' || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+      - name: No secrets in client bundles
+        run: bash scripts/check-client-secrets.sh
+      - name: Live-DB suites gate on TEST_DATABASE_URL only
+        run: bash scripts/ci/check-live-db-gate.sh
+      - name: Classifier self-test (pins glob semantics)
+        run: python3 scripts/ci/test-changed-modules.py
+
+  # ---------------------------------------------------------------- verdict --
+  # Branch protection lists ONE name. The replaced repo lists 14, so an advisory
+  # lane that is red on main's tip can block an unrelated merge — that exact
+  # false-negative cost a merge gate in December (see README §3 driver 9).
+  ci-verdict:
+    needs: [changes, backend, frontend-web, frontend-admin, mobile, migrations, contracts, hygiene]
+    if: always()
+    name: ci verdict
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    steps:
+      - name: Aggregate lane results
+        env:
+          R: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["R"])
+          bad = {k: v["result"] for k, v in needs.items()
+                 if v["result"] not in ("success", "skipped")}
+          for k, v in sorted(needs.items()):
+              print(f"{k:16s} {v['result']}")
+          if bad:
+              print(f"::error::failed lanes: {bad}")
+              sys.exit(1)
+          print("verdict=green")
+          PY

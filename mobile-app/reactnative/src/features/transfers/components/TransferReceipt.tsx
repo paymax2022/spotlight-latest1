@@ -1,6 +1,8 @@
+import CheckCircle from 'lucide-react-native/icons/circle-check-big';
+import Clock from 'lucide-react-native/icons/clock';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React from 'react';
 import { View, Text, StyleSheet, Share, Pressable } from 'react-native';
-import { CheckCircle, Clock, Share2 } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import { formatNaira } from '@/utils/money';
 import { shadow1 } from '@/constants/tokens';

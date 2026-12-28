@@ -1,7 +1,10 @@
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Check from 'lucide-react-native/icons/check';
+import Compass from 'lucide-react-native/icons/compass';
+import Heart from 'lucide-react-native/icons/heart';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import { Heart, Briefcase, Compass, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

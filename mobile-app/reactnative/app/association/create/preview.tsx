@@ -1,8 +1,10 @@
+import CheckSquare from 'lucide-react-native/icons/square-check-big';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Square from 'lucide-react-native/icons/square';
 import React, { useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CheckSquare, Square, Pencil } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

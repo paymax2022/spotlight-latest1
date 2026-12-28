@@ -16,9 +16,9 @@
 // The server refuses the download without it, and a client that asserted it on
 // the user's behalf would be confirming a payment it cannot see.
 
+import Music2 from 'lucide-react-native/icons/eighth-note';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Music2 } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { beatDurationLabel } from '../state';

@@ -1,18 +1,16 @@
+import type { LucideIcon } from 'lucide-react-native';
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import Award from 'lucide-react-native/icons/award';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import Send from 'lucide-react-native/icons/send';
+import Star from 'lucide-react-native/icons/star';
+import Undo2 from 'lucide-react-native/icons/undo-2';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import {
-  FileText,
-  Send,
-  Clock,
-  AlertCircle,
-  Star,
-  CalendarClock,
-  Award,
-  CheckCircle2,
-  XCircle,
-  Undo2,
-  type LucideIcon,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

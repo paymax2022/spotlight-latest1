@@ -1,7 +1,7 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
 import React from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { AlertCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

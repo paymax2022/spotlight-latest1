@@ -1,8 +1,12 @@
+import CalendarX2 from 'lucide-react-native/icons/calendar-x-2';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import Video from 'lucide-react-native/icons/video';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CalendarX2, ChevronRight, Video, Phone, MessageCircle } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

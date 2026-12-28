@@ -11,11 +11,11 @@
 // the default is the purple the rest of the app uses to say "Spotlight", and an
 // organiser who does fill in the column gets their image behind the same words,
 // with a scrim so the text stays readable.
+import MicVocal from 'lucide-react-native/icons/mic-vocal';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MicVocal } from 'lucide-react-native';
 import { Colors, Radius, shadow3, Spacing, Typography } from '@/constants/tokens';
 
 interface Props {

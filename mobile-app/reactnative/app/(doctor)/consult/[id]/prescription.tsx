@@ -1,9 +1,17 @@
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Eye from 'lucide-react-native/icons/eye';
+import FileSignature from 'lucide-react-native/icons/file-pen-line';
+import Plus from 'lucide-react-native/icons/plus';
+import Search from 'lucide-react-native/icons/search';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Trash2 from 'lucide-react-native/icons/trash';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView, Modal, TextInput, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { alertAsync } from '@/lib/confirm';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Plus, Sparkles, Search, X, Trash2, ChevronDown, ShieldCheck, FileSignature, Eye } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,9 @@
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Headphones from 'lucide-react-native/icons/headphones';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronDown, Headphones } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,9 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import File from 'lucide-react-native/icons/file';
+import Lock from 'lucide-react-native/icons/lock';
+import Plus from 'lucide-react-native/icons/plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Plus, Lock, ExternalLink } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -30,7 +34,7 @@ export default function DocumentsScreen() {
 
   const renderItem = ({ item }: { item: EstateDocument }) => {
     const meta = CATEGORY_META[item.category as DocumentCategory] ?? CATEGORY_META.general;
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.File;
+    const Icon = iconByName(meta.icon) ?? File;
     return (
       <Pressable onPress={() => open(item)} accessibilityRole="button" style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
         <View style={styles.iconBox}><Icon size={20} color={Colors.secondary} strokeWidth={1.8} /></View>

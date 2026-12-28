@@ -1,9 +1,12 @@
+import Check from 'lucide-react-native/icons/check';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Sparkles, Check, X, GraduationCap } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

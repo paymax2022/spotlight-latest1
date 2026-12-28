@@ -2,9 +2,10 @@
 // choice render as radios; everything else as checkboxes. The running unit
 // price updates as options are picked. Selection rules live in ../modifiers.
 
+import Check from 'lucide-react-native/icons/check';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import type { MenuItem, CartModifier } from '../types';
 import { formatNaira } from '../utils';
@@ -54,7 +55,7 @@ export default function ModifierSheet({
             <Text style={st.base}>From {formatNaira(item.priceKobo)}</Text>
           </View>
           <Pressable onPress={onClose} hitSlop={8} accessibilityLabel="Close">
-            <Icons.X size={20} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
+            <X size={20} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
           </Pressable>
         </View>
         <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -89,7 +90,7 @@ export default function ModifierSheet({
                       accessibilityLabel={o.name}
                     >
                       <View style={[single ? st.radio : st.check, on && st.on]}>
-                        {on ? (single ? <View style={st.dot} /> : <Icons.Check size={12} color={Colors.white} strokeWidth={3} />) : null}
+                        {on ? (single ? <View style={st.dot} /> : <Check size={12} color={Colors.white} strokeWidth={3} />) : null}
                       </View>
                       <Text style={st.optName}>{o.name}{disabled ? ' (unavailable)' : ''}</Text>
                       {o.priceDeltaKobo > 0 ? <Text style={st.delta}>+{formatNaira(o.priceDeltaKobo)}</Text> : null}

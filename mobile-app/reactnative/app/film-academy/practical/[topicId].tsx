@@ -6,6 +6,16 @@
 // The screen therefore mirrors `eligibility` verbatim and shows the reviewer's
 // feedback instead of inventing a result.
 
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Award from 'lucide-react-native/icons/award';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import Clock from 'lucide-react-native/icons/clock';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import FileText from 'lucide-react-native/icons/file-text';
+import Lock from 'lucide-react-native/icons/lock';
+import Send from 'lucide-react-native/icons/send';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextInput,
@@ -14,10 +24,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronLeft, ClipboardCheck, CircleCheck, Clock, Lock, ExternalLink, AlertTriangle,
-  Award, FileText, Send,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

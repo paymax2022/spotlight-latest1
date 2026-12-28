@@ -1,8 +1,11 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Pencil from 'lucide-react-native/icons/pencil';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, X, Pencil, ArrowRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -19,7 +22,6 @@ import { errKind } from '@/features/mobility/utils/errKind';
 import ScheduledStatusChip from '@/features/mobility/components/ScheduledStatusChip';
 import { useScheduledDetail, useRescheduleScheduled, useCancelScheduled } from '@/features/mobility/hooks/useScheduled';
 import { SCHEDULED_MODE_META } from '@/features/mobility/constants/modes.constants';
-
 
 function modeLabel(mode: string): string {
   return SCHEDULED_MODE_META.find((m) => m.value === mode)?.label ?? mode;

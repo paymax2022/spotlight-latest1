@@ -1,7 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { ChevronRight, Trophy } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

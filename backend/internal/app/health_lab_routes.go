@@ -40,10 +40,12 @@ import (
 //   - admin : /api/health/lab/admin/*    (per-route RBAC health.lab.*)
 //
 // Gated by FeatureHealthLabEnabled at the orchestrator. Auditing is nil-safe.
-func RegisterHealthLab(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService, audit services.AuditService, cfg config.Config, supabase *integrations.SupabaseRestClient) {
+// The built service is returned (like pharmacy's) so the caller can assert the
+// optional seams — the same shape RegisterHealthPharmacy already has.
+func RegisterHealthLab(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService, audit services.AuditService, cfg config.Config, supabase *integrations.SupabaseRestClient) *healthlab.Service {
 	if pool == nil {
 		log.Println("[health.lab] nil pool — skipping lab routes")
-		return
+		return nil
 	}
 
 	// Reuse rails (by import, never copy).
@@ -83,6 +85,12 @@ func RegisterHealthLab(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pg
 	})}, nil)
 	svc.SetResultSharing(&labConsentAdapter{c: consentSvc}, &labVaultReaderAdapter{r: vaultReadSvc})
 	svc.SetEarningsReader(&labEarningsReader{l: ledgerSvc})
+	// Live call rail (patient ↔ lab). The room is the ORDER's —
+	// call-lab-<order id>. Unlike pharmacy, a lab order stays callable through
+	// RESULT_READY / ESCALATED / RELEASED: a released result is the conversation
+	// the patient most needs. FEATURE_LIVEKIT_ENABLED off, or unusable creds,
+	// leaves the rail nil ⇒ POST /orders/:id/call answers 503 (never a 404).
+	svc.WithCalls(callRailFor(cfg))
 
 	// Central Commission & Profit recording at the lab order settlement point
 	// (Release → escrow release). Best-effort + idempotent + nil-safe: constructed
@@ -116,44 +124,48 @@ func RegisterHealthLab(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pg
 	}
 
 	lg := member.Group("/health/lab")
-	lg.GET("/tests", h.ListTests)                    // catalog: prep, TAT, price
-	lg.POST("/tests", h.UpsertTest)                  // lab owner, HL-2 catalog governance
-	lg.GET("/packages", h.ListPackages)              // bundle catalog, same shape as ListTests
-	lg.GET("/tests/:id", h.GetTest)                  // one active test (detail screen)
-	lg.GET("/packages/:id", h.GetPackage)            // one active package
-	lg.GET("/labs", h.ListLabs)                      // discoverable MLSCN labs, nearest-first with lat/lng (HL-2)
+	lg.GET("/tests", h.ListTests)         // catalog: prep, TAT, price
+	lg.POST("/tests", h.UpsertTest)       // lab owner, HL-2 catalog governance
+	lg.GET("/packages", h.ListPackages)   // bundle catalog, same shape as ListTests
+	lg.GET("/tests/:id", h.GetTest)       // one active test (detail screen)
+	lg.GET("/packages/:id", h.GetPackage) // one active package
+	lg.GET("/labs", h.ListLabs)           // discoverable MLSCN labs, nearest-first with lat/lng (HL-2)
 	lg.GET("/labs/:id", h.GetLab)
 	lg.GET("/labs/:id/reviews", h.ListLabReviews)
-	lg.GET("/results", h.ListResults)                // my released/escalated results (no values)
-	lg.GET("/results/shared", h.SharedResults)       // results others shared with me (HL-8 consent)
-	lg.GET("/results/:id", h.GetResult)              // detail: owner after acknowledgement, or consented grantee
+	lg.GET("/results", h.ListResults)          // my released/escalated results (no values)
+	lg.GET("/results/shared", h.SharedResults) // results others shared with me (HL-8 consent)
+	lg.GET("/results/:id", h.GetResult)        // detail: owner after acknowledgement, or consented grantee
 	lg.POST("/results/:id/consent", h.AcknowledgeResult)
-	lg.POST("/results/:id/share", h.ShareResult)     // grants LAB_RESULTS via the shared consent module
+	lg.POST("/results/:id/share", h.ShareResult) // grants LAB_RESULTS via the shared consent module
 	lg.GET("/results/:id/signed-url", h.ResultSignedURL)
-	lg.GET("/phlebotomist/assignments", h.ListAssignments)             // my route: assigned + unassigned pool of labs I staff
+	lg.GET("/phlebotomist/assignments", h.ListAssignments)                 // my route: assigned + unassigned pool of labs I staff
 	lg.POST("/phlebotomist/assignments/:id/status", h.SetCollectionStatus) // en_route | arrived (+ optional position)
 	lg.GET("/phlebotomist/assignments/:id/checklist", h.GetChecklist)
-	lg.POST("/phlebotomist/assignments/:id/custody", h.LogCustody)     // bedside scan: collects + opens chain of custody (HL-6)
-	lg.POST("/phlebotomist/assignments/:id/drop-off", h.DropOff)       // custody to the lab's accession desk
-	lg.GET("/orders/:id/phlebotomist", h.OrderPhlebotomist)            // patient/lab: who is collecting
-	lg.GET("/provider/earnings", h.ProviderEarnings) // lab owner: read-only; withdrawals use the wallet bank-transfer corridor
+	lg.POST("/phlebotomist/assignments/:id/custody", h.LogCustody) // bedside scan: collects + opens chain of custody (HL-6)
+	lg.POST("/phlebotomist/assignments/:id/drop-off", h.DropOff)   // custody to the lab's accession desk
+	lg.GET("/orders/:id/phlebotomist", h.OrderPhlebotomist)        // patient/lab: who is collecting
+	lg.GET("/provider/earnings", h.ProviderEarnings)               // lab owner: read-only; withdrawals use the wallet bank-transfer corridor
 	lg.GET("/provider/reviews", h.ProviderReviews)
-	lg.POST("/reviews", h.SubmitReview)              // verified-purchase review (released order, once)
-	lg.GET("/provider/orders", h.ListProviderOrders) // lab staff order list (owner-scoped, HL-2)
-	lg.POST("/staff", h.UpsertStaff)                 // lab owner registers/suspends staff (HL-2 affiliation, ADR-PR641)
+	lg.POST("/reviews", h.SubmitReview)                                                              // verified-purchase review (released order, once)
+	lg.GET("/provider/orders", h.ListProviderOrders)                                                 // lab staff order list (owner-scoped, HL-2)
+	lg.POST("/staff", h.UpsertStaff)                                                                 // lab owner registers/suspends staff (HL-2 affiliation, ADR-PR641)
 	lg.POST("/orders/quote", middleware.PerUserRateLimit(nil, "health-lab-quote", 30), h.QuoteOrder) // server price: tests + packages + home fee (what CreateOrder will hold); rate-limited per user
-	lg.POST("/orders/crypto-quote", h.QuoteCryptoPayment)                                          // price the order in a crypto asset (read-only)
-	lg.POST("/orders/pay-crypto", h.PayWithCrypto)                                                 // sell holding -> wallet -> escrow HELD; Idempotency-Key required
-	lg.POST("/orders", h.CreateOrder)                                                              // patient, payment HELD (HL-9)
-	lg.GET("/orders", h.ListMyOrders)                // patient's own order history + active-order card
-	lg.GET("/orders/:id", h.Get)                     // object-level authZ
-	lg.GET("/orders/:id/results", h.Results)         // object-level authZ (HL-8)
-	lg.GET("/orders/:id/custody", h.Custody)         // chain-of-custody trail (HL-6/12)
-	lg.POST("/orders/:id/schedule", h.Schedule)      // phlebotomist dispatch (HOME)
+	lg.POST("/orders/crypto-quote", h.QuoteCryptoPayment)                                            // price the order in a crypto asset (read-only)
+	lg.POST("/orders/pay-crypto", h.PayWithCrypto)                                                   // sell holding -> wallet -> escrow HELD; Idempotency-Key required
+	lg.POST("/orders", h.CreateOrder)                                                                // patient, payment HELD (HL-9)
+	lg.GET("/orders", h.ListMyOrders)                                                                // patient's own order history + active-order card
+	lg.GET("/orders/:id", h.Get)                                                                     // object-level authZ
+	lg.GET("/orders/:id/results", h.Results)                                                         // object-level authZ (HL-8)
+	lg.GET("/orders/:id/custody", h.Custody)                                                         // chain-of-custody trail (HL-6/12)
+	lg.POST("/orders/:id/schedule", h.Schedule)                                                      // phlebotomist dispatch (HOME)
 	lg.POST("/orders/:id/collect", h.Collect)
 	lg.POST("/orders/:id/results", h.EnterResults) // scientist enter + validate (HL-7)
 	lg.POST("/orders/:id/release", h.Release)      // sign-off → vault; release payment (HL-7/8/9)
 	lg.POST("/orders/:id/cancel", h.Cancel)        // pre-collection → refund (HL-9)
+	// Voice/video between the patient and the lab that owns the order. Mounted
+	// unconditionally: the rail decides, so a LiveKit-less deployment answers 503
+	// rather than 404.
+	lg.POST("/orders/:id/call", h.Call)
 	lg.POST("/samples/:id/accession", h.Accession) // lab intake, HL-6 chain gate
 	lg.POST("/samples/:id/handover", h.Handover)   // custody transfer (HL-6)
 	lg.POST("/samples/:id/breach", h.FlagBreach)   // chain break → recollect (HL-6)
@@ -178,6 +190,7 @@ func RegisterHealthLab(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pg
 	ag.POST("/tests/:id/deactivate", guard("health.lab.catalog"), h.AdminDeactivateTest) // catalog governance
 
 	log.Println("[health.lab] lab routes registered — tests/orders/collect/accession/results/release + custody + provider orders + admin")
+	return svc
 }
 
 // isHealthLabAdmin reports whether the caller holds the lab admin order-oversight

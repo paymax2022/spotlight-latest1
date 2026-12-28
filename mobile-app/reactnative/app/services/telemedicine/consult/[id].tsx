@@ -1,11 +1,16 @@
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Mic from 'lucide-react-native/icons/mic';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import PhoneOff from 'lucide-react-native/icons/phone-off';
+import VideoIcon from 'lucide-react-native/icons/video';
+import VideoOff from 'lucide-react-native/icons/video-off';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Mic, MicOff, Video as VideoIcon, VideoOff, PhoneOff, MessageCircle, NotebookPen, ClipboardList,
-} from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

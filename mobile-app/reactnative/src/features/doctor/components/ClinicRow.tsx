@@ -1,6 +1,8 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Check from 'lucide-react-native/icons/check';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Building2, Check, CalendarClock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

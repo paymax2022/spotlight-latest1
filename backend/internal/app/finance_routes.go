@@ -214,6 +214,11 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 	// One LiveKit client shared by academy live classes and paid health consults.
 	// The constructor no-ops when FEATURE_LIVEKIT_ENABLED is off.
 	lkClient := registerLiveKit(r, cfg, rbac, mapsAuth())
+	// The free call rail for the modules with no priced session — ride and food
+	// here, connect/pharmacy/lab in their own registers. It is deliberately NOT
+	// the consult engine: a trip call has no price, no escrow and no health
+	// audit. Flag off ⇒ nil ⇒ every module answers 503 instead of inventing a room.
+	callRail := callRailFor(cfg)
 
 	// Wires REAL per-module detail (Service, Category, Service bought, Payment
 	// method, Status, Provider) into the centralized admin Transactions detail
@@ -1739,6 +1744,10 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 			log.Println("[restaurant] bank-account name match ON but FEATURE_KYC_OWNERSHIP_GATE off — every new payout account will be held for review")
 		}
 		restaurantSvc = restaurantSvc.WithBankNameMatch(cfg.FeatureBankAccountNameMatch, cfg.FeatureKYCOwnershipGate, kycverify.NewRepository(pool))
+		// Customer ↔ kitchen ↔ rider voice/video, keyed off the order. Same rail
+		// the ride uses; the room name carries the namespace, so a food order can
+		// never join a trip's call.
+		restaurantSvc = restaurantSvc.WithCalls(callRail)
 
 		// Backend-owned presigned R2 uploads for KYB documents, attached to the
 		// service so it both mints owner upload URLs and signs stored keys back into
@@ -1971,6 +1980,9 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		// Communication: chat + realtime channel.
 		restGroup.GET("/orders/:orderId/messages", restaurantHandler.ListMessages)
 		restGroup.POST("/orders/:orderId/messages", restaurantHandler.SendMessage)
+		// Voice/video for the same order the chat thread belongs to (customer,
+		// restaurant and assigned rider are the parties; Service.OpenCall checks).
+		restGroup.POST("/orders/:orderId/call", restaurantHandler.Call)
 		// Live-order WebSocket is mounted on a SEPARATE public group (no requireUserID):
 		// browser/RN WS clients can't send a Bearer across the proxy, so it is
 		// authenticated by the short-lived HMAC ticket (validated in ServeOrderWS) and
@@ -2491,6 +2503,10 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		// Parcel route tokens: the wallet booking prices from the estimate's signed
 		// route, so traffic drift can't raise FARE_CHANGED. Unset secret = off.
 		transportSvc = transportSvc.WithParcelRouteTokenSecret(cfg.ParcelRouteTokenSecret)
+		// Rider ↔ driver voice/video, keyed off the trip. Nil rail ⇒ the two
+		// /trips/:id/call routes answer 503, so the app can show "calls
+		// unavailable" instead of a dead button.
+		transportSvc = transportSvc.WithCalls(callRail)
 		transportHandler := transport.NewHandler(transportSvc)
 		transportAdminSvc := transport.NewAdminService(transportSvc)
 		if restaurantSvc != nil {
@@ -2554,6 +2570,10 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		// real gate, not the route prefix.
 		mob.GET("/trips/:id/messages", transportHandler.ListMessages)
 		mob.POST("/trips/:id/messages", transportHandler.SendMessage)
+		// Trip voice/video — same both-prefixes rule as chat: the rider opens it
+		// from /mobility, the driver from /driver, and Service.OpenCall decides who
+		// is actually on the trip.
+		mob.POST("/trips/:id/call", transportHandler.Call)
 		mob.GET("/home", transportHandler.Home)
 		mob.GET("/config/pricing", transportHandler.ConfigPricing)
 		mob.POST("/rides/estimate", transportHandler.Estimate)
@@ -2618,6 +2638,7 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 		drv.POST("/trips/:id/complete", transportHandler.CompleteTrip)
 		drv.GET("/trips/:id/messages", transportHandler.ListMessages)
 		drv.POST("/trips/:id/messages", transportHandler.SendMessage)
+		drv.POST("/trips/:id/call", transportHandler.Call) // same room as the rider's, owner role
 		drv.GET("/earnings", transportHandler.DriverEarnings)
 		drv.POST("/sos", transportHandler.DriverSOS)
 

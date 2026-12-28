@@ -1,16 +1,16 @@
+import MapPin from 'lucide-react-native/icons/map-pin';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
-import PromoBanner from '@/components/PromoBanner';
 import StateView from '@/components/StateView';
+import PrimaryButton from '@/components/PrimaryButton';
 import { useStatePride } from '@/features/arena/hooks';
 import { lastUpdatedLabel, formatNaira } from '@/features/arena/constants';
 
@@ -34,23 +34,18 @@ export default function StatePrideScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={pride.isRefetching} onRefresh={pride.refetch} tintColor={Colors.primary} />}
       >
-        {/* Banner — sits directly under the heading, above the standings. */}
-        <View style={styles.bannerWrap}>
-          <PromoBanner
-            badge="STATE PRIDE"
-            title="Rep your state 🏁"
-            subtitle="Back your state’s drivers — every naira lifts them up the board."
-            cta="Back a driver"
-            onPress={() => router.push({ pathname: '/arena', params: { competitionId } })}
-          />
-        </View>
-
         {pride.isLoading ? (
           <StateView kind="loading" />
         ) : pride.isError ? (
           <StateView kind="error" title="Couldn’t load State Pride" actionLabel="Retry" onAction={() => pride.refetch()} />
         ) : states.length === 0 ? (
-          <StateView kind="empty" title="No support yet" message="Standings appear once fans start backing drivers." />
+          <StateView
+            kind="empty"
+            title="No support yet"
+            message="Standings appear once fans start backing drivers."
+            actionLabel="Back a driver"
+            onAction={() => router.push({ pathname: '/arena', params: { competitionId } })}
+          />
         ) : (
           <>
             <View style={styles.explainer}>
@@ -59,6 +54,11 @@ export default function StatePrideScreen() {
                 State Pride award — it does not affect judging or the crown.
               </Text>
             </View>
+            {/* The way into the drivers board. This used to be the "Rep your
+                state" promo card's CTA; the promo is gone but the route it
+                carried is the screen's only outbound action, so it stays — as a
+                plain button rather than a marketing panel above the table. */}
+            <PrimaryButton label="Back a driver" onPress={() => router.push({ pathname: '/arena', params: { competitionId } })} />
             <Text style={styles.stamp}>{lastUpdatedLabel(new Date().toISOString())}</Text>
             <View style={[styles.card, shadow1]}>
               {states.map((s) => (
@@ -86,9 +86,6 @@ export default function StatePrideScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Spacing.containerMargin, gap: Spacing.sm },
-  // Cancel the content's horizontal padding so PromoBanner's own margin aligns it
-  // flush with the standings card below.
-  bannerWrap: { marginHorizontal: -Spacing.containerMargin },
   explainer: { backgroundColor: Colors.surfaceContainerLow, borderRadius: Radius.lg, padding: Spacing.md },
   explainerText: { ...Typography.labelSm, color: Colors.onSurfaceVariant, lineHeight: 18 },
   stamp: { ...Typography.caption, color: Colors.onSurfaceVariant, marginBottom: Spacing.xs },

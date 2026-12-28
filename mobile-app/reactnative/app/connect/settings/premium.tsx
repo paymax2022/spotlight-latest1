@@ -1,8 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import Crown from 'lucide-react-native/icons/crown';
 import React from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Crown, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

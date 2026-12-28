@@ -1,9 +1,9 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -20,7 +20,7 @@ export default function CustomerOrdersScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>My orders</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

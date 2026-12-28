@@ -1,7 +1,8 @@
+import Snowflake from 'lucide-react-native/icons/snowflake';
+import Wifi from 'lucide-react-native/icons/wifi';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Snowflake, Wifi } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

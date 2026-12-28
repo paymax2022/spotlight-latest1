@@ -1,8 +1,10 @@
+import Ban from 'lucide-react-native/icons/ban';
+import Check from 'lucide-react-native/icons/check';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Check, TriangleAlert, Ban } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

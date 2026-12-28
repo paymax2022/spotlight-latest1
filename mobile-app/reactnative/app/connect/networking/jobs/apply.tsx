@@ -1,8 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import FileText from 'lucide-react-native/icons/file-text';
+import Link2 from 'lucide-react-native/icons/link-2';
+import Upload from 'lucide-react-native/icons/upload';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { FileText, Check, Link2, Upload } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

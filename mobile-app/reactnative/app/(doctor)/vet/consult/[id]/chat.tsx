@@ -1,8 +1,12 @@
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import Phone from 'lucide-react-native/icons/phone';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import VideoIcon from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { MessageSquare, ShieldCheck, Phone, Video as VideoIcon, NotebookPen } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

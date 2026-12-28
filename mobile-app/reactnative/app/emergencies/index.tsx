@@ -1,10 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Siren from 'lucide-react-native/icons/siren';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { confirmAsync } from '@/lib/confirm';
-import * as Icons from 'lucide-react-native';
-import { Siren, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -38,7 +41,7 @@ export default function EmergenciesScreen() {
 
   const renderItem = ({ item }: { item: EmergencyAlert }) => {
     const meta = KIND_META[item.kind]; const sc = STATUS_META[item.status];
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.TriangleAlert;
+    const Icon = iconByName(meta.icon) ?? TriangleAlert;
     return (
       <View style={styles.card}>
         <View style={styles.iconBox}><Icon size={20} color={Colors.error} strokeWidth={1.8} /></View>

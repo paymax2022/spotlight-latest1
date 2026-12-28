@@ -1,11 +1,19 @@
+import ArrowDownToLine from 'lucide-react-native/icons/arrow-down-to-line';
+import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import Bell from 'lucide-react-native/icons/bell';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Plus from 'lucide-react-native/icons/plus';
+import Send from 'lucide-react-native/icons/send';
+import Settings from 'lucide-react-native/icons/settings';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  ArrowLeftRight, Send, ArrowDownToLine, CreditCard, Plus, ChevronRight,
-  Bell, TriangleAlert, Clock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -21,7 +29,6 @@ import RateSparkline from '@/features/fx/components/RateSparkline';
 import TransactionRow from '@/features/fx/components/TransactionRow';
 import { useBalances, useRates, useTransactions, useRateHistory } from '@/features/fx/hooks/useFx';
 import { useVerification } from '@/features/fx/hooks/useFxKyc';
-import { ShieldCheck, Settings, Megaphone } from 'lucide-react-native';
 import { FX_ANNOUNCEMENTS, CURRENCY_ORDER } from '@/features/fx/constants/fx.constants';
 import { midRate, formatPct, formatRate } from '@/features/fx/utils/fxFormatters';
 import type { CurrencyCode } from '@/features/fx/types/fx.types';

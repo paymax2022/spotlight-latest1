@@ -1,8 +1,8 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TextInput, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CheckCircle2 } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -4,11 +4,14 @@
 // API deliberately returns only { applicationId, capability, stage } — nothing
 // here reaches into register/match detail, and nothing should ever be added.
 
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Clock from 'lucide-react-native/icons/clock';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, Clock, BadgeCheck, RefreshCw } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

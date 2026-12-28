@@ -6,10 +6,13 @@
 // label-only button into the footer. This component ignores navigator state we
 // don't own and only ever draws the three canonical tabs, so the footer can
 // never be polluted again regardless of how the route tree grows.
+import type { LucideIcon } from 'lucide-react-native';
+import Compass from 'lucide-react-native/icons/compass';
+import MessagesSquare from 'lucide-react-native/icons/messages-square';
+import Tag from 'lucide-react-native/icons/tag';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Compass, Tag, MessagesSquare, type LucideIcon } from 'lucide-react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

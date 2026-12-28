@@ -1,8 +1,14 @@
+import Award from 'lucide-react-native/icons/award';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Gift from 'lucide-react-native/icons/gift';
+import Share2 from 'lucide-react-native/icons/share-2';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Gift, Users, TrendingUp, ChevronRight, Wallet, Share2, Award } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

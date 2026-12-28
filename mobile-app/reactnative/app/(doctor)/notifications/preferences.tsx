@@ -1,9 +1,21 @@
+import Activity from 'lucide-react-native/icons/activity';
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import Bell from 'lucide-react-native/icons/bell';
+import BellOff from 'lucide-react-native/icons/bell-off';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import Mail from 'lucide-react-native/icons/mail';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Pill from 'lucide-react-native/icons/pill';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -18,15 +30,15 @@ import type { NotificationPreference, NotificationCategory } from '@/types/docto
 
 function categoryIcon(cat: NotificationCategory): LucideIcon {
   const map: Record<NotificationCategory, LucideIcon> = {
-    appointments: Icons.CalendarDays,
-    messages:     Icons.MessageSquare,
-    clinical:     Icons.Activity,
-    pharmacy:     Icons.Pill,
-    hmo:          Icons.ShieldCheck,
-    earnings:     Icons.Wallet,
-    compliance:   Icons.AlertCircle,
-    reputation:   Icons.Star,
-    support:      Icons.LifeBuoy,
+    appointments: CalendarDays,
+    messages:     MessageSquare,
+    clinical:     Activity,
+    pharmacy:     Pill,
+    hmo:          ShieldCheck,
+    earnings:     Wallet,
+    compliance:   AlertCircle,
+    reputation:   Star,
+    support:      LifeBuoy,
   };
   void NOTIFICATION_CATEGORY_ICONS;
   return map[cat];
@@ -63,7 +75,7 @@ export default function NotificationPreferencesScreen() {
       ) : isError ? (
         <StateView variant="error" message="We could not load your preferences." onRetry={() => refetch()} />
       ) : local.length === 0 ? (
-        <StateView variant="empty" icon={Icons.BellOff} title="No preferences" message="Notification categories will appear here." />
+        <StateView variant="empty" icon={BellOff} title="No preferences" message="Notification categories will appear here." />
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           {local.map((p) => {
@@ -77,9 +89,9 @@ export default function NotificationPreferencesScreen() {
                   <Text style={styles.cardTitle}>{p.label}</Text>
                 </View>
                 <View style={styles.toggles}>
-                  <ToggleRow icon={Icons.Bell} label="Push" value={p.push} onValueChange={(v) => setChannel(p.category, 'push', v)} />
-                  <ToggleRow icon={Icons.Mail} iconColor={Colors.secondary} bgColor={Colors.iconBgBlue} label="Email" value={p.email} onValueChange={(v) => setChannel(p.category, 'email', v)} />
-                  <ToggleRow icon={Icons.MessageCircle} iconColor={Colors.teal} bgColor={Colors.iconBgTeal} label="SMS" value={p.sms} onValueChange={(v) => setChannel(p.category, 'sms', v)} />
+                  <ToggleRow icon={Bell} label="Push" value={p.push} onValueChange={(v) => setChannel(p.category, 'push', v)} />
+                  <ToggleRow icon={Mail} iconColor={Colors.secondary} bgColor={Colors.iconBgBlue} label="Email" value={p.email} onValueChange={(v) => setChannel(p.category, 'email', v)} />
+                  <ToggleRow icon={MessageCircle} iconColor={Colors.teal} bgColor={Colors.iconBgTeal} label="SMS" value={p.sms} onValueChange={(v) => setChannel(p.category, 'sms', v)} />
                 </View>
               </View>
             );

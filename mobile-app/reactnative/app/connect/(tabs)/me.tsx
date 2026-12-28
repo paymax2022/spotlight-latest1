@@ -1,19 +1,17 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Eye from 'lucide-react-native/icons/eye';
+import Flame from 'lucide-react-native/icons/flame';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Settings from 'lucide-react-native/icons/settings';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { ScrollView, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Settings,
-  ShieldCheck,
-  Trophy,
-  Wallet,
-  ChevronRight,
-  Flame,
-  Star,
-  Pencil,
-  MapPin,
-  Eye,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,7 +1,15 @@
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import PhoneOff from 'lucide-react-native/icons/phone-off';
+import Pill from 'lucide-react-native/icons/pill';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import UserRound from 'lucide-react-native/icons/user-round';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -18,15 +26,15 @@ import type { Dispute, DisputeKind } from '@/types/doctor.batch7';
 
 // Map a kind's Lucide icon by name (constants expose Ionicons-style names which
 // do not apply to the Lucide-based row, so we keep a small local Lucide map).
-const KIND_ICONS: Record<DisputeKind, Icons.LucideIcon> = {
-  consultation:      Icons.Stethoscope,
-  payment:           Icons.Wallet,
-  pharmacy:          Icons.Pill,
-  lab:               Icons.FlaskConical,
-  hmo:               Icons.ShieldCheck,
-  prescription:      Icons.FileText,
-  call_failure:      Icons.PhoneOff,
-  patient_complaint: Icons.UserRound,
+const KIND_ICONS: Record<DisputeKind, LucideIcon> = {
+  consultation:      Stethoscope,
+  payment:           Wallet,
+  pharmacy:          Pill,
+  lab:               FlaskConical,
+  hmo:               ShieldCheck,
+  prescription:      FileText,
+  call_failure:      PhoneOff,
+  patient_complaint: UserRound,
 };
 
 // Dispute status -> StatusBadge tone.

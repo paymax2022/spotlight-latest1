@@ -1,8 +1,11 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import House from 'lucide-react-native/icons/house';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { House, Building2, Star, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

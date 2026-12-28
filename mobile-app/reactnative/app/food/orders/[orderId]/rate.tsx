@@ -1,9 +1,9 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StarRating from '@/features/mobility/components/StarRating';
 import PrimaryButton from '@/components/PrimaryButton';
 import StateView from '@/components/StateView';
@@ -43,7 +43,7 @@ export default function RateOrderScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food/orders')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Rate your order</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

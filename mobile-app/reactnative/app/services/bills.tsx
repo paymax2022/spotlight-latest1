@@ -1,9 +1,15 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
+import History from 'lucide-react-native/icons/rotate-ccw-clock';
+import SearchX from 'lucide-react-native/icons/search-x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Image, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import SearchBar from '@/components/SearchBar';
 import { BILL_CATEGORIES, PAYMENT_SERVICES, type PaymentServiceId } from '@/data/billPayment';
 import { useBillerStore, type SavedBiller } from '@/features/services/billerStore';
@@ -84,7 +90,7 @@ const SEARCHABLE_TILES = SERVICE_TILES.map((tile) => ({ tile, terms: searchTerms
 const normalise = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
 function DynamicIcon({ name, size = 24, color }: { name: string; size?: number; color: string }) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[name] ?? Icons.Circle;
+  const IconComponent = iconByName(name) ?? Circle;
   return <IconComponent size={size} color={color} strokeWidth={2} />;
 }
 
@@ -109,12 +115,12 @@ export default function BillsScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.topBar}>
         <Pressable onPress={() => goBack('/services')} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={styles.topTitle}>Bill Payments</Text>
         <View style={styles.topActions}>
           <Pressable onPress={() => router.push('/services/transactions' as never)} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Transaction history">
-            <Icons.History size={21} color={Colors.primary} strokeWidth={2} />
+            <History size={21} color={Colors.primary} strokeWidth={2} />
           </Pressable>
           <HomeMenuButton />
         </View>
@@ -138,7 +144,7 @@ export default function BillsScreen() {
 
         {nothingFound && (
           <View style={styles.empty} accessibilityRole="text" accessibilityLiveRegion="polite">
-            <Icons.SearchX size={28} color={Colors.outline} strokeWidth={1.8} />
+            <SearchX size={28} color={Colors.outline} strokeWidth={1.8} />
             <Text style={styles.emptyTitle}>No match for “{query.trim()}”</Text>
             <Text style={styles.emptyBody}>Try a service (airtime, power, TV) or a provider (MTN, DSTV, EKEDC).</Text>
           </View>
@@ -176,7 +182,7 @@ export default function BillsScreen() {
                     <Text style={styles.quickSubtitle} numberOfLines={1}>{biller.subtitle}</Text>
                     <View style={styles.quickFooter}>
                       <Text style={styles.quickAmount} numberOfLines={1}>{biller.amount ?? 'Pay again'}</Text>
-                      <Icons.ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
+                      <ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
                     </View>
                   </Pressable>
                 );

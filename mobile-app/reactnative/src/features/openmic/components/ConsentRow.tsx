@@ -6,9 +6,9 @@
 // yours are fixed to the Open Mic contract — so the card owns a copy that speaks
 // the same visual language rather than reaching into another feature's file.
 
+import Check from 'lucide-react-native/icons/check';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check } from 'lucide-react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 
 interface Props {

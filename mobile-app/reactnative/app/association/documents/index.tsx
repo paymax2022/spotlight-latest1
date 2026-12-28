@@ -1,8 +1,13 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileImage from 'lucide-react-native/icons/file-image';
+import FileText from 'lucide-react-native/icons/file-text';
+import Lock from 'lucide-react-native/icons/lock';
+import Plus from 'lucide-react-native/icons/plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { FileText, FileImage, Lock, ChevronRight, AlertCircle, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

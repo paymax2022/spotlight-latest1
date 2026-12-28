@@ -1,7 +1,7 @@
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useState } from 'react';
 import { View, Text, Image, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Zap } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

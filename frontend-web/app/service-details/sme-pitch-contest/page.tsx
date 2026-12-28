@@ -1,6 +1,7 @@
 'use client';
 
 import Layout from '@/components/layout/Layout';
+import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import './sme-pitch.css';
 
@@ -232,12 +233,15 @@ export default function SmePitchContestPage() {
                 <div className="reel-track" style={{ transform: `translateX(-${slide * 100}%)` }}>
                   {BANNERS.map((banner, i) => (
                     <figure key={banner.src} inert={i !== slide} aria-hidden={i !== slide}>
-                      <img
+                      <Image
                         src={banner.src}
                         alt={banner.alt}
                         width={1774}
                         height={887}
+                        sizes="(min-width: 901px) min(1238px, calc(100vw - 82px)), (min-width: 641px) calc(100vw - 46px), calc(100vw - 30px)"
+                        priority={i === 0}
                         fetchPriority={i === 0 ? 'high' : 'auto'}
+                        loading={i === 0 ? 'eager' : 'lazy'}
                         decoding={i === 0 ? 'sync' : 'async'}
                       />
                     </figure>

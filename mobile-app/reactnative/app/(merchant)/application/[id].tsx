@@ -1,11 +1,16 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import CircleDashed from 'lucide-react-native/icons/circle-dashed';
+import CircleX from 'lucide-react-native/icons/circle-x';
+import Clock from 'lucide-react-native/icons/clock';
+import FileClock from 'lucide-react-native/icons/file-clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Clock, CheckCircle2, XCircle, FileClock, AlertTriangle, FileText,
-  CircleDashed, CircleCheck, CircleX,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

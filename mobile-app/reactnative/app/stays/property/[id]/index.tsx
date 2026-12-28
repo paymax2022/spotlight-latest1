@@ -1,9 +1,16 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Heart from 'lucide-react-native/icons/heart';
+import Images from 'lucide-react-native/icons/images';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView, FlatList, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Star, MapPin, ChevronRight, Heart, Images, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -87,7 +94,7 @@ export default function PropertyDetailScreen() {
             </View>
             <View style={styles.amenityWrap}>
               {topAmenities.map((a) => {
-                const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[AMENITY_ICON[a] ?? 'Check'] ?? Icons.Check;
+                const Icon = iconByName(AMENITY_ICON[a] ?? 'Check') ?? Check;
                 return (
                   <View key={a} style={styles.amenityItem}>
                     <Icon size={16} color={StaysColors.brand} strokeWidth={2} />

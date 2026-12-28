@@ -1,10 +1,15 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Calculator from 'lucide-react-native/icons/calculator';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import FileText from 'lucide-react-native/icons/file-text';
+import Heart from 'lucide-react-native/icons/heart';
+import MapPin from 'lucide-react-native/icons/map-pin';
 import React, { useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  MapPin, Heart, Calculator, FileText, ChevronDown, ChevronUp, AlertTriangle, Building2,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

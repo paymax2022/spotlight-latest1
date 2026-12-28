@@ -1,6 +1,7 @@
 'use client';
 
 import Layout from '@/components/layout/Layout';
+import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import './about.css';
@@ -165,12 +166,15 @@ function Reel() {
         <div className="reel-track" ref={trackRef}>
           {SLIDES.map((slide, i) => (
             <figure key={slide.src} inert={i !== current} aria-hidden={i !== current}>
-              <img
+              <Image
                 src={`/assets/img/about/${slide.src}.webp`}
                 alt={slide.alt}
                 width={1774}
                 height={887}
-                {...(i === 0 ? { fetchPriority: 'high' } : { loading: 'lazy' })}
+                sizes="(min-width: 801px) min(1208px, calc(100vw - 90px)), (min-width: 621px) calc(100vw - 48px), calc(100vw - 30px)"
+                priority={i === 0}
+                fetchPriority={i === 0 ? 'high' : 'auto'}
+                loading={i === 0 ? 'eager' : 'lazy'}
               />
             </figure>
           ))}
@@ -590,7 +594,23 @@ export default function AboutPage() {
               <p className="deck">Meet featured faces from Spotlight&apos;s community and Season 1 archive. Follow Season 2 for new guest and creator announcements.</p>
               <div className="portrait-grid">
                 <figure>
-                  <img src="/assets/img/about/supporters-larry.jpg" alt="Larry Gaaga" loading="lazy" />
+                  {/* supporters-larry.jpg is 1,003,977 B raw. The browser reports it
+                      as 1500x1500 (the JPEG header alone says 769x1500 — an EXIF
+                      orientation tag), and .about-page .portrait-grid img sizes it:
+                      about.css:363 is width:100% + aspect-ratio:1 + object-fit:cover,
+                      so the sheet keeps control and next/image only adds the
+                      optimizer URL. Measured box: 295x295 at 1440 (4 columns) and
+                      176x176 at 390 (2 columns). Explicit loading="lazy" because the
+                      <img> it replaces had that attribute, and this portrait sits
+                      2,830 px down the page. */}
+                  <Image
+                    src="/assets/img/about/supporters-larry.jpg"
+                    alt="Larry Gaaga"
+                    width={1500}
+                    height={1500}
+                    sizes="(min-width: 992px) 295px, 176px"
+                    loading="lazy"
+                  />
                   <figcaption>
                     <strong>Larry Gaaga</strong>
                     <small>Spotlight patron</small>

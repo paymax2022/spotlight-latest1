@@ -1,7 +1,12 @@
+import Baby from 'lucide-react-native/icons/baby';
+import Check from 'lucide-react-native/icons/check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import User from 'lucide-react-native/icons/user';
+import Users from 'lucide-react-native/icons/users';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { User, Baby, Users, Check, ShieldCheck, Stethoscope } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

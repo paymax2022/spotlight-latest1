@@ -1,6 +1,8 @@
+import Check from 'lucide-react-native/icons/check';
+import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
+import Clock from 'lucide-react-native/icons/clock';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Check, Clock, CircleAlert } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

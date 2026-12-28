@@ -3,12 +3,20 @@
 // tables (saves, threads, offers, contact reveals, orders) rather than the
 // denormalised counters on mkt_listings — save_count has no writer, so reading it
 // would report zero saves forever.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Eye from 'lucide-react-native/icons/eye';
+import Heart from 'lucide-react-native/icons/heart';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Phone from 'lucide-react-native/icons/phone';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import Tag from 'lucide-react-native/icons/tag';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Zap from 'lucide-react-native/icons/zap';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Eye, Heart, MessageSquare, Tag, Phone, ShoppingBag, Zap, TrendingUp } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

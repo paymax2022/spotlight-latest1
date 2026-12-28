@@ -1,8 +1,10 @@
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Stethoscope, ClipboardList, ArrowRight } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

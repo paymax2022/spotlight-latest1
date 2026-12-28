@@ -4,9 +4,10 @@
 // a lesson. The previous behaviour called Linking.openURL, which handed them to
 // the YouTube app or a new browser tab and lost their place in the course.
 
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Play from 'lucide-react-native/icons/play';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Linking } from 'react-native';
-import { Play, ExternalLink } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

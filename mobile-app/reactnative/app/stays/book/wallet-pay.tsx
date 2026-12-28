@@ -1,8 +1,10 @@
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Plus from 'lucide-react-native/icons/plus';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Wallet, Plus, CreditCard } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

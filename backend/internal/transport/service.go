@@ -21,6 +21,7 @@ import (
 	"spotlight/backend/go-common/dbutil"
 	"spotlight/backend/go-common/jsonx"
 	"spotlight/backend/go-common/timeutil"
+	"spotlight/backend/internal/calls"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/settlement"
 	"spotlight/backend/internal/finance/tiers"
@@ -79,6 +80,8 @@ type Service struct {
 	userNotifier UserNotifier
 	// shareBaseURL prefixes live-share links (WithShareBaseURL); "" = defaultShareBaseURL.
 	shareBaseURL string
+	// calls is the shared LiveKit call rail (WithCalls); nil = live calls off.
+	calls *calls.Service
 }
 
 // ExternalRefunder is the nil-safe seam transport.Service uses to correctly

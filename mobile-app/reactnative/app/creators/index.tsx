@@ -1,9 +1,13 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Search from 'lucide-react-native/icons/search';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Search, Sparkles, Wallet, BookOpen } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

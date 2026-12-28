@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"spotlight/backend/go-common/cryptox"
+	"spotlight/backend/internal/calls"
 	"spotlight/backend/internal/escrow"
 	"spotlight/backend/internal/finance/ledger"
 )
@@ -111,6 +112,7 @@ type Service struct {
 	vaultRead  VaultReader        // optional; nil ⇒ signed report URLs are unavailable (503)
 	earn       EarningsReader     // optional; nil ⇒ earnings are unavailable (503)
 	crypto     CryptoPayer        // optional; nil ⇒ crypto payment is unavailable (503)
+	callRail   *calls.Service     // optional LiveKit call rail (WithCalls); nil ⇒ calls 503
 }
 
 func NewService(db *pgxpool.Pool, escrow EscrowHolder, dispatch Dispatcher, prov ProviderGate, payout PayoutGate, notify Notifier, vault RecordsVault, audit Auditor) *Service {
@@ -1391,6 +1393,11 @@ func (s *Service) transition(ctx context.Context, actorID, orderID string, to Or
 	o.State = to
 	s.audited(actorID, o.PatientID, action, orderID,
 		map[string]any{"state": string(from)}, map[string]any{"state": string(to)})
+	// The order finishing ends the call: a closed, cancelled or refunded order has
+	// nothing left to arrange, so its room is deleted and whoever is still in it is
+	// disconnected. (transitionTx only moves pipeline states, all of which stay
+	// callable.)
+	s.closeCallForState(ctx, orderID, to)
 	return o, nil
 }
 

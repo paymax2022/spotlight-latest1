@@ -1,8 +1,11 @@
+import PartyPopper from 'lucide-react-native/icons/party-popper';
+import Star from 'lucide-react-native/icons/star';
+import Volume2 from 'lucide-react-native/icons/volume-2';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Volume2, X, Star, PartyPopper } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

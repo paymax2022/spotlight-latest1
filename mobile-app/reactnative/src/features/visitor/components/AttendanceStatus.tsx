@@ -1,6 +1,9 @@
+import BellRing from 'lucide-react-native/icons/bell-ring';
+import CircleDashed from 'lucide-react-native/icons/circle-dashed';
+import LogIn from 'lucide-react-native/icons/log-in';
+import LogOut from 'lucide-react-native/icons/log-out';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { LogIn, LogOut, BellRing, CircleDashed } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

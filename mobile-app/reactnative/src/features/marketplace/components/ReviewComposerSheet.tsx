@@ -1,9 +1,9 @@
 // Star rating + structured tags + optional free-text. Shown as a modal, opened
 // manually after a user marks a deal complete in Meetup Mode. The review is
 // OPTIONAL and self-reported — Skip is always allowed.
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, TextInput } from 'react-native';
-import { X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

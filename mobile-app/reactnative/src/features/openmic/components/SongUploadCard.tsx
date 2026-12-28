@@ -37,9 +37,11 @@
 //     deliberate: a press here uploads and publishes, and a half-filled hand-in
 //     must never reach the endpoint.
 
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import FileAudio from 'lucide-react-native/icons/file-headphone';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CheckCircle2, FileAudio, X } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import SelectField from '@/components/SelectField';
 import TextInputField from '@/components/TextInputField';

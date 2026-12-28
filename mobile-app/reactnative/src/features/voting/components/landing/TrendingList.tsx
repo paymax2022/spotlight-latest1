@@ -1,8 +1,10 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Flame from 'lucide-react-native/icons/flame';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronRight, Flame, Users } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React, { useState } from 'react';
 import { FlatList, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Inbox from 'lucide-react-native/icons/inbox';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Inbox, ChevronRight, Video, Phone, MessageCircle } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

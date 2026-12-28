@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Building from 'lucide-react-native/icons/building';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Building } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -27,7 +30,7 @@ export default function OnboardingIntro() {
 
         <View style={styles.steps}>
           {VALUE_SLIDES.map((s, i) => {
-            const Glyph = (Icons as unknown as Record<string, Icons.LucideIcon>)[s.icon] ?? Icons.Circle;
+            const Glyph = iconByName(s.icon) ?? Circle;
             return (
               <View key={s.title} style={styles.stepRow}>
                 <View style={styles.stepIcon}><Glyph size={20} color={Colors.teal} strokeWidth={1.8} /></View>
@@ -43,7 +46,7 @@ export default function OnboardingIntro() {
         <View style={styles.trust}>
           {TRUST_MARKERS.map((m) => (
             <View key={m} style={styles.trustChip}>
-              <Icons.BadgeCheck size={14} color={Colors.teal} strokeWidth={2} />
+              <BadgeCheck size={14} color={Colors.teal} strokeWidth={2} />
               <Text style={styles.trustText}>{m}</Text>
             </View>
           ))}

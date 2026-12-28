@@ -1,10 +1,23 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Bike from 'lucide-react-native/icons/bike';
+import ChefHat from 'lucide-react-native/icons/chef-hat';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import Heart from 'lucide-react-native/icons/heart';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
+import Star from 'lucide-react-native/icons/star';
+import Store from 'lucide-react-native/icons/store';
+import Wallet from 'lucide-react-native/icons/wallet';
+import X from 'lucide-react-native/icons/x';
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, StyleProp, ViewStyle, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Icons from 'lucide-react-native';
 import SearchBar from '@/components/SearchBar';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
@@ -134,7 +147,7 @@ function RestaurantCard({
         )}
 
         <View style={rc.ratingBadge}>
-          <Icons.Star size={11} color={Colors.gold} fill={Colors.gold} strokeWidth={0} />
+          <Star size={11} color={Colors.gold} fill={Colors.gold} strokeWidth={0} />
           <Text style={rc.ratingText}>{item.rating.toFixed(1)}</Text>
         </View>
 
@@ -154,7 +167,7 @@ function RestaurantCard({
             style={rc.likeButton}
             accessibilityLabel={item.liked ? `Unlike ${item.name}` : `Like ${item.name}`}
           >
-            <Icons.Heart
+            <Heart
               size={16}
               color={item.liked ? '#EF4444' : Colors.white}
               fill={item.liked ? '#EF4444' : 'transparent'}
@@ -173,7 +186,7 @@ function RestaurantCard({
       <View style={rc.body}>
         <View style={rc.nameRow}>
           <Text style={rc.name} numberOfLines={1}>{item.name}</Text>
-          <Icons.ChevronRight size={16} color={Colors.outline} strokeWidth={2.2} />
+          <ChevronRight size={16} color={Colors.outline} strokeWidth={2.2} />
         </View>
 
         <View style={rc.tagRow}>
@@ -186,17 +199,17 @@ function RestaurantCard({
 
         <View style={rc.metaRow}>
           <View style={rc.metaItem}>
-            <Icons.Clock size={13} color={Colors.onSurfaceVariant} strokeWidth={2} />
+            <Clock size={13} color={Colors.onSurfaceVariant} strokeWidth={2} />
             <Text style={rc.metaText}>{item.etaLabel}</Text>
           </View>
           <View style={rc.metaDivider} />
           <View style={rc.metaItem}>
-            <Icons.Wallet size={13} color={Colors.onSurfaceVariant} strokeWidth={2} />
+            <Wallet size={13} color={Colors.onSurfaceVariant} strokeWidth={2} />
             <Text style={rc.metaText}>Min {formatNairaWhole(item.minOrderKobo)}</Text>
           </View>
           <View style={rc.metaDivider} />
           <View style={rc.metaItem}>
-            <Icons.Heart
+            <Heart
               size={13}
               color={item.liked ? '#EF4444' : Colors.onSurfaceVariant}
               fill={item.liked ? '#EF4444' : 'transparent'}
@@ -408,7 +421,7 @@ export default function FoodDiscoveryScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/')} style={s.iconButton} accessibilityRole="button" accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Food & Delivery</Text>
         <View style={s.topActions}>
@@ -420,7 +433,7 @@ export default function FoodDiscoveryScreen() {
             accessibilityRole="button"
             accessibilityLabel="Restaurant owner dashboard"
           >
-            <Icons.Store size={21} color={Colors.primary} strokeWidth={2} />
+            <Store size={21} color={Colors.primary} strokeWidth={2} />
           </Pressable>
           <Pressable
             style={s.iconButton}
@@ -428,7 +441,7 @@ export default function FoodDiscoveryScreen() {
             accessibilityRole="button"
             accessibilityLabel="My orders"
           >
-            <Icons.ReceiptText size={21} color={Colors.primary} strokeWidth={2} />
+            <ReceiptText size={21} color={Colors.primary} strokeWidth={2} />
           </Pressable>
           <HomeMenuButton />
         </View>
@@ -457,13 +470,13 @@ export default function FoodDiscoveryScreen() {
           accessibilityLabel="Sell food on Paymax — set up your restaurant"
         >
           <View style={s.sellIcon}>
-            <Icons.ChefHat size={20} color={Colors.primary} strokeWidth={2} />
+            <ChefHat size={20} color={Colors.primary} strokeWidth={2} />
           </View>
           <View style={s.sellText}>
             <Text style={s.sellTitle}>Sell food on Paymax</Text>
             <Text style={s.sellSub}>Set up your restaurant, add your menu, start taking orders.</Text>
           </View>
-          <Icons.ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          <ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
         </Pressable>
 
         {/* FOOD-UAT-A-012: riders are onboarded in Mobility; give Food users a door. */}
@@ -474,13 +487,13 @@ export default function FoodDiscoveryScreen() {
           accessibilityLabel="Deliver food — apply to ride"
         >
           <View style={s.sellIcon}>
-            <Icons.Bike size={20} color={Colors.primary} strokeWidth={2} />
+            <Bike size={20} color={Colors.primary} strokeWidth={2} />
           </View>
           <View style={s.sellText}>
             <Text style={s.sellTitle}>Deliver food — apply to ride</Text>
             <Text style={s.sellSub}>Become a Paymax rider and earn on every delivery.</Text>
           </View>
-          <Icons.ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          <ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
         </Pressable>
 
         {showCuratedRows ? (
@@ -513,7 +526,7 @@ export default function FoodDiscoveryScreen() {
             >
               <DynamicIcon name={viewMeta.icon} color={Colors.white} size={14} />
               <Text style={s.viewPillLabel}>{viewMeta.label}</Text>
-              <Icons.X size={14} color={Colors.white} strokeWidth={2.4} />
+              <X size={14} color={Colors.white} strokeWidth={2.4} />
             </Pressable>
           </View>
         ) : null}
@@ -557,7 +570,7 @@ export default function FoodDiscoveryScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Filter by price: ${f.label}`}
               >
-                <Icons.Wallet size={13} color={active ? Colors.white : Colors.onSurfaceVariant} strokeWidth={2} />
+                <Wallet size={13} color={active ? Colors.white : Colors.onSurfaceVariant} strokeWidth={2} />
                 <Text style={[s.chipLabel, active && s.chipLabelActive]}>{f.label}</Text>
               </Pressable>
             );
@@ -634,7 +647,7 @@ export default function FoodDiscoveryScreen() {
                   <Text style={s.loadMoreLabel}>
                     {isFetchingNextPage ? 'Loading…' : `Load more (${(total - restaurants.length).toLocaleString('en-NG')} left)`}
                   </Text>
-                  {!isFetchingNextPage && <Icons.ChevronDown size={16} color={Colors.white} strokeWidth={2.4} />}
+                  {!isFetchingNextPage && <ChevronDown size={16} color={Colors.white} strokeWidth={2.4} />}
                 </Pressable>
               ) : (
                 <Text style={s.listEnd}>That's all {total.toLocaleString('en-NG')} of them.</Text>
@@ -649,12 +662,12 @@ export default function FoodDiscoveryScreen() {
         <Pressable onPress={() => router.push('/food/checkout')} accessibilityRole="button">
           <LinearGradient colors={['#FB923C', '#EF4444']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.cartBar, shadow3]}>
             <View style={s.cartIconBadge}>
-              <Icons.ShoppingCart size={16} color={Colors.white} strokeWidth={2.2} />
+              <ShoppingCart size={16} color={Colors.white} strokeWidth={2.2} />
             </View>
             <Text style={s.cartText}>{cartCount} item{cartCount > 1 ? 's' : ''} in cart</Text>
             <View style={s.cartCtaPill}>
               <Text style={s.cartCta}>Checkout</Text>
-              <Icons.ArrowRight size={14} color="#EF4444" strokeWidth={2.4} />
+              <ArrowRight size={14} color="#EF4444" strokeWidth={2.4} />
             </View>
           </LinearGradient>
         </Pressable>

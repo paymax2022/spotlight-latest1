@@ -1,7 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import Receipt from 'lucide-react-native/icons/receipt';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Receipt, Check, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

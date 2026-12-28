@@ -1,8 +1,10 @@
+import Calendar from 'lucide-react-native/icons/calendar';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import React from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { RefreshCw, Calendar, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

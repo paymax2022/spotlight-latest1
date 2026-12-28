@@ -1,8 +1,9 @@
+import EyeOff from 'lucide-react-native/icons/eye-off';
+import Gift from 'lucide-react-native/icons/gift';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Pressable, TextInput, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Gift, EyeOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

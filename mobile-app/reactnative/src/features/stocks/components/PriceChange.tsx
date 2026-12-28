@@ -1,6 +1,7 @@
+import TrendingDown from 'lucide-react-native/icons/trending-down';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, StyleSheet, TextStyle } from 'react-native';
-import { TrendingUp, TrendingDown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { formatPct } from '../utils/stockFormatters';

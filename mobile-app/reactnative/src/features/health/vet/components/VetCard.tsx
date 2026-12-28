@@ -1,7 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { MapPin, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -61,7 +64,7 @@ export default function VetCard({ vet, onPress }: { vet: Vet; onPress: () => voi
         <View style={styles.types}>
           {vet.types.map((t) => {
             const m = APPT_TYPE_META[t];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[m.icon] ?? Icons.Video;
+            const Icon = iconByName(m.icon) ?? Video;
             return (
               <View key={t} style={[styles.typeChip, { backgroundColor: m.bg }]}>
                 <Icon size={12} color={m.color} strokeWidth={2} />

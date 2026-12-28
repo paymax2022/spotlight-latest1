@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import LogIn from 'lucide-react-native/icons/log-in';
+import LogOut from 'lucide-react-native/icons/log-out';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { LayoutGrid, RefreshCw, LogIn, LogOut, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

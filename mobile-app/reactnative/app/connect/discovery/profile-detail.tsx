@@ -1,3 +1,7 @@
+import Heart from 'lucide-react-native/icons/heart';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Star from 'lucide-react-native/icons/star';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import {
   View,
@@ -11,7 +15,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Heart, X, Star, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

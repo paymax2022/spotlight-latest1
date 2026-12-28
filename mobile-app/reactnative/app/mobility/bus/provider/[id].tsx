@@ -1,8 +1,11 @@
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Star, ShieldCheck, MapPin, ArrowRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -17,7 +20,6 @@ import { formatNairaWhole } from '@/features/mobility/utils/mobilityFormatters';
 import type { BusProviderRoute } from '@/features/mobility/types/busProvider.types';
 
 const time = (iso: string) => new Date(iso).toLocaleString('en-NG', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-
 
 export default function BusProviderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

@@ -1,8 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import TestTube from 'lucide-react-native/icons/test-tube';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { TestTube, Check, FlaskConical, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

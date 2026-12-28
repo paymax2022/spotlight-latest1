@@ -1,9 +1,12 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Copy from 'lucide-react-native/icons/copy';
+import FileSpreadsheet from 'lucide-react-native/icons/file-spreadsheet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Switch, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileSpreadsheet, AlertTriangle, Copy, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

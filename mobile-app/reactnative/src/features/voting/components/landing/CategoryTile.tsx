@@ -1,6 +1,6 @@
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ArrowUpRight } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

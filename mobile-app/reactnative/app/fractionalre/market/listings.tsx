@@ -1,8 +1,9 @@
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Tag from 'lucide-react-native/icons/tag';
 import React from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Tag, ClipboardList } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

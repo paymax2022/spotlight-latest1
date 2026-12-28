@@ -1,8 +1,8 @@
+import Play from 'lucide-react-native/icons/play';
 import React, { useState } from 'react';
 import { View, Image, Pressable, StyleSheet, useWindowDimensions, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Play } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

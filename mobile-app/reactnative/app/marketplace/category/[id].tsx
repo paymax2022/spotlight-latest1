@@ -2,12 +2,12 @@
 // this category (bedrooms for Property, mileage for Vehicles). Category hero,
 // quick-filter chip row (config-driven from the category attribute schema),
 // then straight into Results on chip tap. Same skeleton/empty pattern as Home.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,10 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Search from 'lucide-react-native/icons/search';
+import User from 'lucide-react-native/icons/user';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Search, ChevronRight, User } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import TextInputField from '@/components/TextInputField';

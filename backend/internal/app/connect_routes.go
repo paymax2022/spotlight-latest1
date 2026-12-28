@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"spotlight/backend/internal/calls"
 	"spotlight/backend/internal/config"
 	connectaccount "spotlight/backend/internal/connect/account"
 	connectaml "spotlight/backend/internal/connect/aml"
@@ -197,13 +198,13 @@ func registerConnectRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 
 	// member already has connectAuth() applied; adminCg too. Each register fn
 	// adds per-route RBAC on its admin endpoints.
-	registerConnectPhase1Routes(member, adminCg, pool, rbac, cfg)  // profiles, verification, matching, discovery, search
-	registerConnectSafetyRoutes(member, adminCg, pool, rbac)       // chat, blocks, date-safety, moderation, AI trust
-	registerConnectGrowthRoutes(member, adminCg, pool, rbac)       // professional, events, creator, monetization
-	registerConnectNetworkRoutes(member, adminCg, cfg, pool, rbac) // Phase 6 networking: jobs/feed/profile/assessments/mentorship under /networking
+	registerConnectPhase1Routes(member, adminCg, pool, rbac, cfg)              // profiles, verification, matching, discovery, search
+	registerConnectSafetyRoutes(member, adminCg, pool, rbac, callRailFor(cfg)) // chat (+calls), blocks, date-safety, moderation, AI trust
+	registerConnectGrowthRoutes(member, adminCg, pool, rbac)                   // professional, events, creator, monetization
+	registerConnectNetworkRoutes(member, adminCg, cfg, pool, rbac)             // Phase 6 networking: jobs/feed/profile/assessments/mentorship under /networking
 
 	RegisterConnectMoney(member, adminCg, cg, cfg, pool, rbac, redisClient) // gifting (wallet→wallet), paid voting, AML/NFIU, payouts
-	RegisterConnectLiveGame(member, adminCg, pool, rbac)                    // live streaming sessions/co-host/PK + gamification (non-cash)
+	RegisterConnectLiveGame(member, adminCg, cfg, pool, rbac)               // live streaming sessions/co-host/PK + gamification (non-cash)
 
 	log.Println("[connect] routes registered — config + safety + phases 1–6 + money + live/game live")
 }
@@ -219,7 +220,7 @@ func registerConnectRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 //     into the package — never hard-coded inside the package.
 //   - Gamification: XP / missions / streaks / leaderboards / seasons. NON-CASH:
 //     points live in their own tables and NEVER touch the finance ledger.
-func RegisterConnectLiveGame(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService) {
+func RegisterConnectLiveGame(member *gin.RouterGroup, admin *gin.RouterGroup, cfg config.Config, pool *pgxpool.Pool, rbac services.RBACService) {
 	if pool == nil {
 		log.Println("[connect-live-game] nil pool — skipping Connect live/gamification routes")
 		return
@@ -230,23 +231,38 @@ func RegisterConnectLiveGame(member *gin.RouterGroup, admin *gin.RouterGroup, po
 	safetySvc := connectsafety.NewService(pool)
 	audit := &auditAdapter{svc: safetySvc}
 
-	// RTC provider config — secrets come from env, never hard-coded. When the
-	// secret is unset, NewRTCIssuer returns nil and token issuance refuses
-	// fail-closed (HTTP 503) rather than minting an unsigned credential.
+	// RTC provider config — secrets come from env, never hard-coded. LiveKit first:
+	// a live session's token has to be one the media server accepts, and this
+	// deployment's only media server is the LiveKit SFU the 1:1 calls and the consult
+	// engine already join. The CONNECT_RTC_* HMAC issuer stays as the explicit
+	// alternative for a deployment that points Connect at another provider. When
+	// neither is configured the issuer is nil and token issuance refuses fail-closed
+	// (HTTP 503) rather than minting an unsigned credential.
 	ttl := time.Hour
 	if v := os.Getenv("CONNECT_RTC_TOKEN_TTL_SECONDS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			ttl = time.Duration(n) * time.Second
 		}
 	}
-	rtc := connectlive.NewRTCIssuer(connectlive.RTCConfig{
-		Provider:  os.Getenv("CONNECT_RTC_PROVIDER"),
-		AppID:     os.Getenv("CONNECT_RTC_APP_ID"),
-		AppSecret: os.Getenv("CONNECT_RTC_APP_SECRET"),
-		TokenTTL:  ttl,
-	})
-	if rtc == nil {
-		log.Println("[connect-live-game] CONNECT_RTC_APP_SECRET unset — RTC token issuance disabled (fail-closed)")
+	// Pointer check, not NewLiveKitRTCIssuer(liveKitClientFor(cfg)): a nil
+	// *livekit.Client inside the RTCTokenIssuer interface is not nil, and the first
+	// join would panic instead of answering 503.
+	var rtc connectlive.RTCTokenIssuer
+	if lk := liveKitClientFor(cfg); lk != nil {
+		rtc = connectlive.NewLiveKitRTCIssuer(lk)
+		log.Println("[connect-live-game] RTC issuer = livekit (rooms live-connect-<session>)")
+	} else {
+		rtc = connectlive.NewRTCIssuer(connectlive.RTCConfig{
+			Provider:  os.Getenv("CONNECT_RTC_PROVIDER"),
+			AppID:     os.Getenv("CONNECT_RTC_APP_ID"),
+			AppSecret: os.Getenv("CONNECT_RTC_APP_SECRET"),
+			TokenTTL:  ttl,
+		})
+		if rtc == nil {
+			log.Println("[connect-live-game] CONNECT_RTC_APP_SECRET unset — RTC token issuance disabled (fail-closed)")
+		} else {
+			log.Println("[connect-live-game] RTC issuer = hmac (CONNECT_RTC_*; no LiveKit SFU configured)")
+		}
 	}
 
 	connectlive.Register(member, admin, pool, rbac, audit, rtc)
@@ -334,8 +350,10 @@ func registerConnectWalletRoutes(r *gin.Engine, cfg config.Config, _ any, _ serv
 // Gating: the whole Connect surface is already behind cfg.FeatureConnectEnabled
 // and the 18+/consent onboarding gate at the orchestrator level; these routes
 // inherit that. Admin routes are deny-by-default via RequirePermission.
-// Signature is fixed by the build contract:
-func registerConnectSafetyRoutes(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService) {
+// The last argument is the optional voice/video rail for a conversation
+// (nil when FEATURE_LIVEKIT_ENABLED is off), mirroring how the sibling
+// register functions take the cfg-derived seams they need.
+func registerConnectSafetyRoutes(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService, callRail *calls.Service) {
 	// Shared backbones.
 	safetySvc := connectsafety.NewService(pool)
 	safetyHandler := connectsafety.NewHandler(safetySvc)
@@ -346,6 +364,10 @@ func registerConnectSafetyRoutes(member *gin.RouterGroup, admin *gin.RouterGroup
 	trustHandler := connecttrust.NewHandler(coach, shield)
 
 	chatSvc := connectchat.NewService(pool, cfgReader, shield, safetySvc)
+	// Matched members can call each other from the conversation. The room is
+	// the conversation's, so a block, a flag or a closed thread ends it — and
+	// with no rail the route still mounts and answers 503 rather than 404.
+	chatSvc.WithCalls(callRail)
 	chatHandler := connectchat.NewHandler(chatSvc)
 
 	dateSvc := connectdatesafety.NewService(pool, safetySvc)
@@ -358,6 +380,7 @@ func registerConnectSafetyRoutes(member *gin.RouterGroup, admin *gin.RouterGroup
 	member.POST("/matches/:matchId/conversation", chatHandler.OpenConversation)
 	member.GET("/conversations/:id/messages", chatHandler.ListMessages)
 	member.POST("/conversations/:id/messages", chatHandler.SendMessage)
+	member.POST("/conversations/:id/call", chatHandler.Call) // voice/video, both matched members
 
 	// Report/block (report handler is the existing one; block is the additive one).
 	member.POST("/safety/block", safetyHandler.Block)

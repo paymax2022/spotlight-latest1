@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Folder from 'lucide-react-native/icons/folder';
 import React from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -24,7 +26,7 @@ export default function CreateCategoryScreen() {
         <View style={styles.grid}>
           {cats.map((c) => {
             const active = draft.category === c.slug;
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[c.icon] ?? Icons.Folder;
+            const Icon = iconByName(c.icon) ?? Folder;
             return (
               <Pressable key={c.id} style={[styles.tile, active && styles.tileActive]} onPress={() => patch({ category: c.slug })} accessibilityRole="radio" accessibilityState={{ selected: active }}>
                 <Icon size={22} color={active ? Colors.onPrimary : Colors.primary} strokeWidth={2} />

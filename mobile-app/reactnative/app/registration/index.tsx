@@ -1,8 +1,12 @@
+import Banknote from 'lucide-react-native/icons/banknote';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronRight, Trophy, Banknote, MapPin, ClipboardList } from 'lucide-react-native';
 import { goBack } from '@/lib/navigation';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

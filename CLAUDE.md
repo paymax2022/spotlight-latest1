@@ -146,9 +146,9 @@ module directory.
 - `cd frontend-web && npm run test:money` — money invariants (`tests/unit/estate`,
   `tests/unit/wallet`, `tests/unit/tiers`)
 - `cd frontend-web && npm run contract:check` — validates every
-  `contracts/*.openapi.yaml` parses + carries openapi/paths, then checks
-  estate implementation vs `contracts/estate.openapi.yaml`
-  (impl-conformance is estate-only — other contracts are syntax-gated only)
+  `contracts/*.openapi.yaml` parses + carries openapi/paths, then conforms each entry in
+  the `MODULES` map of `frontend-web/scripts/contract-check.mjs` (estate + home today)
+  both ways; other namespaces stay syntax-gated only, and the run prints how many
 - `cd frontend-web && npm run lint` — ESLint via Next.js lint config
 - `cd frontend-admin && npm run type-check` — TypeScript strict check (`tsc --noEmit`)
 - `cd frontend-web && npx tsc --noEmit` — TypeScript check for the web app

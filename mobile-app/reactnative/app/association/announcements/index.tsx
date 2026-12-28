@@ -1,8 +1,11 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Megaphone from 'lucide-react-native/icons/megaphone';
 import React from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Megaphone, ChevronRight, AlertTriangle, CheckCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

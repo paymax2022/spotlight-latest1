@@ -1,6 +1,6 @@
+import Check from 'lucide-react-native/icons/check';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Check } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { SocialColors } from '../constants/social.constants';

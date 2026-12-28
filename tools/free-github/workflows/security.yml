@@ -1,0 +1,106 @@
+# Security lane, re-scoped for a free plan.
+#
+# The replaced security.yml ran 5 jobs (CodeQL go, CodeQL javascript-typescript,
+# govulncheck x2, gitleaks, npm audit, trivy) on push AND pull_request AND a
+# weekly cron. Measured: 135 runs in the 3 weeks to 2026-12-27 — the second
+# largest generator on the repo, and CodeQL is the most expensive job type in
+# Actions. Nothing about the assertion is weakened here; the *frequency* moves.
+#
+# Public-repo Actions minutes are free, so the cost of this file is queue
+# pressure and noise, not dollars — but the same file in a private repo is the
+# single fastest way to burn the $12 included compute credit.
+
+name: Security (free)
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Monday 06:00 UTC — full scan
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "**/go.mod"
+      - "**/go.sum"
+      - "**/package-lock.json"
+      - "supabase/migrations/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs on every PR that touches a dependency or a workflow: minutes of work,
+  # high value, cheap on ubuntu-slim.
+  secrets:
+    name: gitleaks (secret scan)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          # gitleaks walks the object history: with filter: blob:none the blobs are not in
+          # the clone, and a secret scanner that cannot read history reports a clean repo.
+      - name: Scan for committed credentials (report names, never values)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Weekly full-depth analysis. Scheduled runs are the only place the expensive
+  # engines live, so a PR never waits on them.
+  codeql:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [go, javascript-typescript]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none # no autobuild; 25.x supports Go + JS/TS without compiling
+      - uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        with:
+          category: /language:${{ matrix.language }}
+
+  supply-chain:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: dependency + image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.25"
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          (cd backend && govulncheck ./...)
+      - name: npm audit (production only)
+        run: |
+          for d in frontend-web frontend-admin mobile-app/reactnative; do
+            [ -f "$d/package-lock.json" ] || continue
+            echo "## $d"; (cd "$d" && npm audit --omit=dev || true)
+          done
+      - name: trivy filesystem (deps + IaC)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"

@@ -1,9 +1,16 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Crown from 'lucide-react-native/icons/crown';
+import Gift from 'lucide-react-native/icons/gift';
+import History from 'lucide-react-native/icons/rotate-ccw-clock';
+import Info from 'lucide-react-native/icons/info';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, History, Gift, Crown, TrendingUp, Info, ChevronRight, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

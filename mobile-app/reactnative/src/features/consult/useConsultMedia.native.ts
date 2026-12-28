@@ -7,11 +7,11 @@ import { AudioSession, registerGlobals } from '@livekit/react-native';
 
 import { describeConnectionFailure, parseConnection } from '@/features/academy/live/connection';
 import type {
-  ConsultJoin,
   ConsultMedia,
   ConsultMediaState,
   ConsultMode,
   ConsultVideoTrack,
+  MediaJoin,
 } from './types';
 
 let globalsRegistered = false;
@@ -55,7 +55,7 @@ function pickVideo(room: Room): Pick<ConsultMediaState, 'localVideo' | 'remoteVi
   return { localVideo, remoteVideo };
 }
 
-export function useConsultMedia(join: ConsultJoin | null, mode: ConsultMode, live: boolean): ConsultMedia {
+export function useConsultMedia(join: MediaJoin | null, mode: ConsultMode, live: boolean): ConsultMedia {
   const [state, setState] = useState<ConsultMediaState>(idle);
   const roomRef = useRef<Room | null>(null);
 
@@ -100,7 +100,7 @@ export function useConsultMedia(join: ConsultJoin | null, mode: ConsultMode, liv
           patch({ status: 'reconnecting' });
         }
       })
-      .on(RoomEvent.Disconnected, () => patch({ status: 'failed', error: 'The consult connection ended. Rejoin to continue.' }))
+      .on(RoomEvent.Disconnected, () => patch({ status: 'failed', error: 'The room connection ended. Rejoin to continue.' }))
       .on(RoomEvent.ParticipantConnected, refresh)
       .on(RoomEvent.ParticipantDisconnected, refresh)
       .on(RoomEvent.TrackSubscribed, refresh)
@@ -132,7 +132,7 @@ export function useConsultMedia(join: ConsultJoin | null, mode: ConsultMode, liv
           camOn: room.localParticipant.isCameraEnabled,
         }));
       } catch (e) {
-        patch({ status: 'failed', error: e instanceof Error ? e.message : 'Could not connect to the consult.' });
+        patch({ status: 'failed', error: e instanceof Error ? e.message : 'Could not connect to the room.' });
       }
     })();
 

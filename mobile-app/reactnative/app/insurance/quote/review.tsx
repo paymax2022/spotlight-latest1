@@ -9,11 +9,12 @@
 // A purchase can fail at the insurer after the payment leg looks fine, so
 // "success" means we are holding a confirmed policy and nothing less.
 
+import Pencil from 'lucide-react-native/icons/pencil';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pencil, ShieldCheck } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import PrimaryButton from '@/components/PrimaryButton';
 import StateView from '@/components/StateView';

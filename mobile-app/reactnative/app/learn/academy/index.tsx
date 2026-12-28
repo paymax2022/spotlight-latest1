@@ -1,14 +1,33 @@
+import Baby from 'lucide-react-native/icons/baby';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Bell from 'lucide-react-native/icons/bell';
+import Bookmark from 'lucide-react-native/icons/bookmark';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import Download from 'lucide-react-native/icons/download';
+import Flame from 'lucide-react-native/icons/flame';
+import Gift from 'lucide-react-native/icons/gift';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import MessagesSquare from 'lucide-react-native/icons/messages-square';
+import Presentation from 'lucide-react-native/icons/presentation';
+import Radio from 'lucide-react-native/icons/radio';
+import Route from 'lucide-react-native/icons/route';
+import Search from 'lucide-react-native/icons/search';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Target from 'lucide-react-native/icons/target';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
+import Wifi from 'lucide-react-native/icons/wifi';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import {
-  Flame, Trophy, BookOpen, Sparkles, ChevronRight, GraduationCap, Wallet, Gift, CloudOff, Wifi,
-  Search, Route, Target, Download, Users, Bookmark,
-  Wrench, Briefcase, BadgeCheck, Radio, MessagesSquare, Bell, Megaphone,
-  Presentation, Baby,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

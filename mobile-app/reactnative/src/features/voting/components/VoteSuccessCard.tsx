@@ -1,6 +1,7 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { CheckCircle2, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,8 +1,19 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Clock from 'lucide-react-native/icons/clock';
+import Leaf from 'lucide-react-native/icons/leaf';
+import Minus from 'lucide-react-native/icons/minus';
+import PackagePlus from 'lucide-react-native/icons/package-plus';
+import Plus from 'lucide-react-native/icons/plus';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
+import Star from 'lucide-react-native/icons/star';
+import Trash2 from 'lucide-react-native/icons/trash';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Image, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -55,11 +66,11 @@ function MenuRow({
           accessibilityLabel={showNutrition ? 'Hide nutrition' : 'Show nutrition & allergens'}
           style={mr.nutriToggle}
         >
-          <Icons.Leaf size={13} color={Colors.tertiaryContainer} strokeWidth={2.2} />
+          <Leaf size={13} color={Colors.tertiaryContainer} strokeWidth={2.2} />
           <Text style={mr.nutriToggleText}>
             {showNutrition ? 'Hide nutrition & allergens' : 'Nutrition & allergens'}
           </Text>
-          <Icons.ChevronDown
+          <ChevronDown
             size={14}
             color={Colors.onSurfaceVariant}
             strokeWidth={2.2}
@@ -72,16 +83,16 @@ function MenuRow({
         qty > 0 ? (
           <View style={mr.stepper}>
             <Pressable onPress={onRemove} style={mr.stepBtn} accessibilityLabel="Remove one">
-              <Icons.Minus size={16} color={Colors.primary} strokeWidth={2.4} />
+              <Minus size={16} color={Colors.primary} strokeWidth={2.4} />
             </Pressable>
             <Text style={mr.qty}>{qty}</Text>
             <Pressable onPress={onAdd} style={mr.stepBtn} accessibilityLabel="Add one">
-              <Icons.Plus size={16} color={Colors.primary} strokeWidth={2.4} />
+              <Plus size={16} color={Colors.primary} strokeWidth={2.4} />
             </Pressable>
           </View>
         ) : (
           <Pressable onPress={onAdd} style={({ pressed }) => [mr.addBtn, pressed && { opacity: 0.85 }]} accessibilityLabel={`Add ${item.name}`}>
-            <Icons.Plus size={18} color={Colors.white} strokeWidth={2.6} />
+            <Plus size={18} color={Colors.white} strokeWidth={2.6} />
           </Pressable>
         )
       ) : null}
@@ -244,7 +255,7 @@ export default function RestaurantDetailScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => router.navigate('/food')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle} numberOfLines={1}>
           {restaurant?.name ?? 'Restaurant'}
@@ -301,10 +312,10 @@ export default function RestaurantDetailScreen() {
                   {restaurant.tags.join(' · ')}
                 </Text>
                 <View style={s.metaRow}>
-                  <Icons.Star size={13} color={Colors.gold} fill={Colors.gold} strokeWidth={0} />
+                  <Star size={13} color={Colors.gold} fill={Colors.gold} strokeWidth={0} />
                   <Text style={s.metaStrong}>{restaurant.rating.toFixed(1)}</Text>
                   <Text style={s.dot}>·</Text>
-                  <Icons.Clock size={12} color={Colors.onSurfaceVariant} strokeWidth={2} />
+                  <Clock size={12} color={Colors.onSurfaceVariant} strokeWidth={2} />
                   <Text style={s.meta}>{restaurant.etaLabel}</Text>
                   {/* Only when a flat fee is actually known. The live DTO has no
                       such field, so this used to read "Delivery ₦0" — free
@@ -325,20 +336,20 @@ export default function RestaurantDetailScreen() {
                 lists its food; tap × to remove a food from that pack. */}
             {!mine && totalCartCount > 0 ? (
               <View style={[s.cartFromOtherNote, shadow1]}>
-                <Icons.ShoppingCart size={14} color={Colors.primary} strokeWidth={2} />
+                <ShoppingCart size={14} color={Colors.primary} strokeWidth={2} />
                 <Text style={s.cartFromOtherText}>You have {totalCartCount} items from other restaurants. Add from here or proceed to checkout.</Text>
               </View>
             ) : null}
             <View style={s.packsHead}>
               <Text style={s.packBarTitle}>Takeaway packs{myPackages.length > 0 ? ` (${myPackages.length})` : ''}</Text>
               <Pressable onPress={() => addPackage(id, restaurant?.name)} style={s.addPackBtn} accessibilityRole="button" accessibilityLabel="Add takeaway pack">
-                <Icons.Plus size={14} color={Colors.primary} strokeWidth={2.6} />
+                <Plus size={14} color={Colors.primary} strokeWidth={2.6} />
                 <Text style={s.addPackText}>Add pack</Text>
               </Pressable>
             </View>
             {overflowNote ? (
               <View style={s.overflowNote}>
-                <Icons.PackagePlus size={14} color={Colors.tertiaryContainer} strokeWidth={2.2} />
+                <PackagePlus size={14} color={Colors.tertiaryContainer} strokeWidth={2.2} />
                 <Text style={s.overflowNoteText}>{overflowNote}</Text>
               </View>
             ) : null}
@@ -357,7 +368,7 @@ export default function RestaurantDetailScreen() {
                 return (
                   <View key={p.id} style={[s.packCard, shadow1, active && s.packCardActive]}>
                     <Pressable style={s.packCardHead} onPress={() => setActivePackage(p.id)} accessibilityRole="button" accessibilityState={{ selected: active }}>
-                      <Icons.ShoppingBag size={15} color={active ? Colors.primary : Colors.onSurfaceVariant} strokeWidth={2.2} />
+                      <ShoppingBag size={15} color={active ? Colors.primary : Colors.onSurfaceVariant} strokeWidth={2.2} />
                       <Text style={s.packCardTitle}>Pack {i + 1}{n > 0 ? ` · ${n}` : ''}</Text>
                       {active ? (
                         <View style={s.activeBadge}><Text style={s.activeBadgeText}>Adding here</Text></View>
@@ -366,7 +377,7 @@ export default function RestaurantDetailScreen() {
                       )}
                       <View style={{ flex: 1 }} />
                       <Pressable onPress={() => removePackage(p.id)} hitSlop={8} accessibilityLabel={`Remove pack ${i + 1}`}>
-                        <Icons.Trash2 size={15} color={Colors.onSurfaceVariant} strokeWidth={2} />
+                        <Trash2 size={15} color={Colors.onSurfaceVariant} strokeWidth={2} />
                       </Pressable>
                     </Pressable>
                     {p.lines.length === 0 ? (
@@ -385,7 +396,7 @@ export default function RestaurantDetailScreen() {
                             style={s.packLineRemove}
                             accessibilityLabel={`Remove ${l.name} from pack ${i + 1}`}
                           >
-                            <Icons.X size={14} color={Colors.error} strokeWidth={2.6} />
+                            <X size={14} color={Colors.error} strokeWidth={2.6} />
                           </Pressable>
                         </View>
                       ))

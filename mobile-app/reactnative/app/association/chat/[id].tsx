@@ -1,10 +1,17 @@
+import Bell from 'lucide-react-native/icons/bell';
+import BellOff from 'lucide-react-native/icons/bell-off';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Lock from 'lucide-react-native/icons/lock';
+import Search from 'lucide-react-native/icons/search';
+import Send from 'lucide-react-native/icons/send';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import {
   View, Text, FlatList, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Send, Lock, CreditCard, Search, Bell, BellOff, ImagePlus, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

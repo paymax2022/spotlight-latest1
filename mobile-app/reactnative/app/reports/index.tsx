@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import FileBarChart from 'lucide-react-native/icons/file-chart-column-increasing';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -23,7 +25,7 @@ export default function ReportsScreen() {
     <Wrap>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {data.sections.map((s: ReportSection) => {
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[SECTION_ICON[s.id] ?? 'FileBarChart'] ?? Icons.FileBarChart;
+          const Icon = iconByName(SECTION_ICON[s.id] ?? 'FileBarChart') ?? FileBarChart;
           return (
             <View key={s.id} style={styles.card}>
               <View style={styles.head}>

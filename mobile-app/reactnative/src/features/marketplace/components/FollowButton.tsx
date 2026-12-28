@@ -1,6 +1,7 @@
+import UserCheck from 'lucide-react-native/icons/user-check';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React from 'react';
 import { Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
-import { UserPlus, UserCheck } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

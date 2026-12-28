@@ -1,8 +1,14 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Pill from 'lucide-react-native/icons/pill';
+import Scale from 'lucide-react-native/icons/scale';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Syringe from 'lucide-react-native/icons/syringe';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pencil, Stethoscope, Syringe, Pill, ShieldCheck, ChevronRight, Scale } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

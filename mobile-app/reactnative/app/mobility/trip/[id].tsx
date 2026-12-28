@@ -1,8 +1,13 @@
+import Check from 'lucide-react-native/icons/check';
+import Clock3 from 'lucide-react-native/icons/clock-3';
+import Phone from 'lucide-react-native/icons/phone';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Alert, Modal, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Phone, X, Clock3, Check, Users } from 'lucide-react-native';
+import Users from 'lucide-react-native/icons/users';
+
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -13,6 +18,7 @@ import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
 import MobilityMap from '@/features/mobility/components/MobilityMap';
 import DriverCard from '@/features/mobility/components/DriverCard';
+import { callHref } from '@/features/calls/navigate';
 import VehicleCard from '@/features/mobility/components/VehicleCard';
 import TripPinDisplay from '@/features/mobility/components/TripPinDisplay';
 import StatusBadge from '@/features/mobility/components/StatusBadge';
@@ -226,7 +232,7 @@ export default function TripScreen() {
             <DriverCard
               driver={t.driver}
               subtitle={t.driver.phoneMasked ?? undefined}
-              onCall={() => Alert.alert('Calling driver', 'Connecting via anonymous number…')}
+              onCall={() => router.push(callHref('ride', id, 'voice', t.driver?.name))}
               onMessage={() => router.push(`/mobility/trip/${id}/chat`)}
             />
             <View style={{ height: Spacing.md }} />

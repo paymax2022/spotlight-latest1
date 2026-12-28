@@ -1,6 +1,9 @@
+import PhoneCall from 'lucide-react-native/icons/phone-call';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Modal, ActivityIndicator } from 'react-native';
-import { ShieldAlert, Share2, X, PhoneCall } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

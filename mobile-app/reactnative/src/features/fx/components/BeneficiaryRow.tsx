@@ -1,6 +1,9 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Star, ChevronRight, BadgeCheck, ShieldAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

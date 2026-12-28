@@ -1,7 +1,9 @@
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Coins from 'lucide-react-native/icons/coins';
+import Flame from 'lucide-react-native/icons/flame';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Flame, Coins, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

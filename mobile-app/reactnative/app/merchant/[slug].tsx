@@ -1,8 +1,10 @@
+import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
+import PackageOpen from 'lucide-react-native/icons/package-open';
+import Store from 'lucide-react-native/icons/store';
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Store, PackageOpen, LockKeyhole } from 'lucide-react-native';
 
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';

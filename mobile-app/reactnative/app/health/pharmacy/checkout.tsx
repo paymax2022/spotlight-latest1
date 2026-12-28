@@ -1,8 +1,12 @@
+import Lock from 'lucide-react-native/icons/lock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Package from 'lucide-react-native/icons/package';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Truck from 'lucide-react-native/icons/truck';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Truck, Package, ShieldCheck, MapPin, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

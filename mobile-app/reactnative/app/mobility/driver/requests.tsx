@@ -1,8 +1,10 @@
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Navigation2 from 'lucide-react-native/icons/navigation-2';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { MapPin, Navigation2, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

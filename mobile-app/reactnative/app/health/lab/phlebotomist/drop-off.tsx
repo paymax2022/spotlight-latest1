@@ -1,8 +1,11 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Info from 'lucide-react-native/icons/info';
+import Package from 'lucide-react-native/icons/package';
+import QrCode from 'lucide-react-native/icons/qr-code';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Building2, QrCode, Package, Info } from 'lucide-react-native';
 
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

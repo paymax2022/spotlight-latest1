@@ -1,9 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import Search from 'lucide-react-native/icons/search';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import {
   Modal, View, Text, Pressable, FlatList, TextInput, StyleSheet,
   Dimensions, KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { Check, Search, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

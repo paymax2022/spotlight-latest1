@@ -1,12 +1,16 @@
 // Fast intent capture. Instant-suggest dropdown (category + query matches),
 // recent-searches chips (persisted), trending chips. First-time user (no recents)
 // shows trending only — the recents section is omitted entirely, not a placeholder.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Clock from 'lucide-react-native/icons/clock';
+import SearchIcon from 'lucide-react-native/icons/search';
+import Tag from 'lucide-react-native/icons/tag';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Search as SearchIcon, TrendingUp, Clock, Tag } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

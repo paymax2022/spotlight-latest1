@@ -1,19 +1,17 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Banknote from 'lucide-react-native/icons/banknote';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Info from 'lucide-react-native/icons/info';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import User from 'lucide-react-native/icons/user';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  User,
-  BadgeCheck,
-  Building2,
-  ShieldCheck,
-  Info,
-  ChevronRight,
-  Banknote,
-} from 'lucide-react-native';
 
 import SegmentedControl from '@/components/SegmentedControl';
 import TextInputField from '@/components/TextInputField';

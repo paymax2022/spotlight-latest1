@@ -1,9 +1,11 @@
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import Maximize from 'lucide-react-native/icons/maximize';
+import Users from 'lucide-react-native/icons/users';
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Image, ScrollView, FlatList, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Users, BedDouble, Maximize } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

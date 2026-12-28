@@ -1,9 +1,9 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { HomeMenuButton } from '@/components/HomeMenu';
@@ -47,7 +47,7 @@ export default function DisputeOrderScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food/orders')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Report a problem</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

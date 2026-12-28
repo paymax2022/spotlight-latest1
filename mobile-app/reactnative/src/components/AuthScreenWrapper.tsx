@@ -1,7 +1,7 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import CheckSquare from 'lucide-react-native/icons/square-check-big';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Square from 'lucide-react-native/icons/square';
+import Upload from 'lucide-react-native/icons/upload';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CheckSquare, Square, UserPlus, Upload, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,13 @@
+import Minus from 'lucide-react-native/icons/minus';
+import Pill from 'lucide-react-native/icons/pill';
+import Plus from 'lucide-react-native/icons/plus';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Pill, Minus, Plus, Trash2, ScrollText, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

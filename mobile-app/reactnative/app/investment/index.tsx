@@ -1,9 +1,14 @@
+import Bitcoin from 'lucide-react-native/icons/bitcoin';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import LineChart from 'lucide-react-native/icons/chart-line';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { LineChart, Bitcoin, GraduationCap, Sparkles, Trophy, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

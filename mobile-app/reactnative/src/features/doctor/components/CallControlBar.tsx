@@ -1,6 +1,15 @@
+import Maximize2 from 'lucide-react-native/icons/maximize-2';
+import Mic from 'lucide-react-native/icons/mic';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import Minimize2 from 'lucide-react-native/icons/minimize-2';
+import PhoneOff from 'lucide-react-native/icons/phone-off';
+import SwitchCamera from 'lucide-react-native/icons/switch-camera';
+import VideoIcon from 'lucide-react-native/icons/video';
+import VideoOff from 'lucide-react-native/icons/video-off';
+import Volume2 from 'lucide-react-native/icons/volume-2';
+import VolumeX from 'lucide-react-native/icons/volume-x';
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Mic, MicOff, Video as VideoIcon, VideoOff, SwitchCamera, Volume2, VolumeX, Minimize2, Maximize2, PhoneOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

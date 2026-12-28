@@ -1,10 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Gift from 'lucide-react-native/icons/gift';
+import Lock from 'lucide-react-native/icons/lock';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
-import { Lock, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -105,7 +108,7 @@ export default function GiftsSheetScreen() {
                 const aff = affordability(g);
                 const active = selectedId === g.id;
                 const IconCmp =
-                  (Icons as unknown as Record<string, Icons.LucideIcon>)[pascal(g.icon)] ?? Icons.Gift;
+                  iconByName(pascal(g.icon)) ?? Gift;
                 return (
                   <Pressable
                     key={g.id}

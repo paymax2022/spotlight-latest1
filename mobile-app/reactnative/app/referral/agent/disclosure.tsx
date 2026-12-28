@@ -1,7 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import CircleDollarSign from 'lucide-react-native/icons/circle-dollar-sign';
+import Layers from 'lucide-react-native/icons/layers';
+import Percent from 'lucide-react-native/icons/percent';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ShieldCheck, Check, Percent, CircleDollarSign, Layers } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

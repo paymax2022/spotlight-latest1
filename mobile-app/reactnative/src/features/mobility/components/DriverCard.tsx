@@ -1,6 +1,10 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import Star from 'lucide-react-native/icons/star';
+import User from 'lucide-react-native/icons/user';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Star, BadgeCheck, Phone, MessageCircle, User } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

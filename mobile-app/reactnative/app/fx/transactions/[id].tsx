@@ -1,8 +1,13 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
+import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import Share2 from 'lucide-react-native/icons/share-2';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
-import { Share2, FileText, TriangleAlert, ArrowLeftRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

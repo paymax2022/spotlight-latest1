@@ -1,7 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Scale from 'lucide-react-native/icons/scale';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Scale, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

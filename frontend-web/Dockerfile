@@ -32,6 +32,72 @@ ENV NODE_OPTIONS=--max-old-space-size=3072
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
+# Turbopack prints "Dynamic filesystem access causes tracing of the whole project"
+# because six filesystem reads are not statically analyzable (five in
+# src/lib/storage/local-uploads.ts, one in src/server/registration/store.ts). With
+# `output: 'standalone'` the bail writes the source tree into .next/standalone, and
+# the COPY below makes that directory the image root — so a production container
+# carried test helpers, docs, the Playwright report and, on a manual
+# `railway up --no-gitignore` from a dirty tree, a developer log.
+#
+# Deleting HERE rather than in the runtime stage is the reason this line exists. The four
+# figures below are one build lineage, not four builds: four Dockerfiles differing ONLY in
+# which paths this single RUN names, with `COPY . .` and `RUN npm run build` both reported
+# CACHED for all four, so every contrast is single-variable. Measured with
+# `docker image inspect --format '{{.Size}}'` (sum of stored layer sizes; `docker images`
+# reports compressed totals and is not comparable across these variants):
+#
+#   this RUN lists          image size     standalone COPY layer   /app files
+#   nothing (control)       295,286,435 B  276 MB                  11,958
+#   the five artifact paths 294,983,037 B  275 MB                  11,922
+#   public only             195,278,532 B  170 MB                  11,958
+#   both = this line        194,975,354 B  169 MB                  11,922
+#
+# `public` is 100,007,903 B of the 100,311,081 B saving (-33.9 %) and it deletes no files:
+# /app file count is unchanged at 11,958 with and without it, because the traced copy is a
+# pure duplicate of the explicit public COPY below — which was 105,513,272 B in all four
+# images at that measurement (it is smaller now; see the prune note two paragraphs down).
+# The five artifact paths are worth 303,398 B (-0.10 %); they stay on the list for content,
+# not size. The two effects are additive to within 220 B.
+#
+# Moving this line after the COPYs makes it worse, not better: measured on the same
+# context, deleting the same paths in the runtime stage gave 295,209,654 B against an
+# unpruned control of 295,208,997 B — 657 B LARGER, on 8 layers instead of 7. Overlayfs
+# whiteouts hide the files; the COPY layer still holds the bytes.
+#
+# Compare builds only within one lineage. Two separate `npm run build` runs of this tree
+# differed by 77,438 B (0.026 %) at the unpruned control, and this Dockerfile is traced
+# into its own image, so the numbers above move whenever this note is edited.
+#
+# Scope is deliberately narrow. Nothing under these paths is read at runtime — the server
+# code's filesystem surface is exactly three modules: app/privacy-policy/page.tsx reads a
+# process.cwd()-relative .md (which is why app/ and src/ must stay traced),
+# src/server/registration/store.ts is an os.tmpdir() store keyed by a hash of cwd, and
+# src/lib/storage/local-uploads.ts reads under LOCAL_UPLOAD_DIR or ~/.spotlight. All three
+# targets are outside the traced tree. Cited by name, not line number: these files move.
+#
+# public/ is listed because COPY merges: the runtime stage's own
+# `COPY /app/public ./public` already puts every public file in the image, while the
+# traced copy holds one fewer (it lacks assets/css/main.css.map), so keeping it shipped
+# the tree twice - 105,513,272 B over 438 files at that measurement, 77,046,819 B over 380 files
+# after the 2026-12-18 unreferenced-asset prune recorded in docs/performance/PERFORMANCE_BUDGETS.md.
+# Proven in the running containers rather than assumed: hashing every file
+# under /app/public in the pruned image against the unpruned one gives 438 shared paths, 0
+# digest mismatches, 0 one-sided paths; / HTML is byte-identical at 87,939 B; and eight
+# asset responses (the largest images, a woff2, favicon.ico, a space-bearing filename,
+# and the main.css.map seam) match on status, size, content-type and SHA-256.
+# The prune was verified the same way, wider: /app/public holds 380 files in the new image, the
+# 87-route crawl fetches an identical set of 286 public (path, status) pairs from both containers,
+# all 87 documents match on status and byte length (4,178,715 B served by each), and 86 of 87 are
+# byte-identical once the per-build buildId and hashed /_next/static segments are normalized. The
+# holdout is one next/font subset URL on /service-details/reality-tv-show that each image serves
+# from its own build with identical visible text — no deleted file is a font or a stylesheet. The
+# only >=400 responses are the same six pre-existing /assets/img/supporters/* gaps. If that
+# public COPY is ever removed or reordered below the standalone COPY, drop `public` from this list
+# first — then the image ships no public files at all.
+RUN rm -rf .next/standalone/tests .next/standalone/docs \
+      .next/standalone/playwright-report .next/standalone/*.tsbuildinfo \
+      .next/standalone/*.log .next/standalone/public
 
 FROM node:26-alpine AS runtime
 WORKDIR /app

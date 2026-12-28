@@ -1,8 +1,10 @@
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Clock3 from 'lucide-react-native/icons/clock-3';
+import Lightbulb from 'lucide-react-native/icons/lightbulb';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ClipboardList, Clock3, Lightbulb } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

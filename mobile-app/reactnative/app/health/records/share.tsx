@@ -1,10 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
+import Check from 'lucide-react-native/icons/check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
-import { Check, ShieldCheck, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -89,7 +93,7 @@ export default function ShareRecordScreen() {
             <View style={styles.list}>
               {eligible.map((p) => {
                 const vMeta = VERTICAL_META[p.vertical];
-                const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[vMeta.icon] ?? Icons.Activity;
+                const Icon = iconByName(vMeta.icon) ?? Activity;
                 const active = granteeId === p.id;
                 return (
                   <Pressable

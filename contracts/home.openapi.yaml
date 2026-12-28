@@ -1,0 +1,184 @@
+openapi: 3.0.3
+info:
+  title: Paymax × Spotlight — Home Dashboard Aggregate API
+  version: 1.0.0
+  contact:
+    name: Paymax API Support
+    url: https://paymax.ng
+  description: >
+    One read for the dashboard's first frame: greeting, balance, recent activity and
+    the published module registry, in the shape the app already renders. Implemented
+    at frontend-web/app/api/v1/home/route.ts (aggregation in
+    src/server/home/assemble.ts, reads in src/server/home/load.ts and queries.ts),
+    consumed by the mobile dashboard's data layer
+    (mobile-app/reactnative/src/api/dashboard.api.ts).
+
+    Conventions:
+      - Money is an integer in minor units (kobo). This endpoint never rescales it:
+        mapWalletFromSupabase divides by 100 at render time, so a second division on
+        the server would be an order-of-magnitude error on a balance the user trusts.
+      - A section that could not be read is described, not fatal. The response stays
+        200 and `sections.<name>` says "failed", because the screen today reads these
+        sources with Promise.allSettled: a dead wallet API must not blank a
+        dashboard. Only a missing or invalid session answers 401.
+      - `wallet: null` means "unreadable or no wallet row", never a balance of ₦0.00.
+        `modules: null` means the registry answer is unknown; `[]` means it answered
+        "nothing published".
+      - Failure *reasons* are logged server-side and never returned, so a driver
+        error cannot leak an internal host through a user-facing screen.
+
+    Module spec — mirrors contracts/estate.openapi.yaml. Served under /api/v1.
+
+servers:
+  - url: /api/v1
+    description: frontend-web API (Next.js route handlers, stable v1 convention)
+
+security:
+  - bearerAuth: []
+
+tags:
+  - { name: Home, description: "Aggregated first-frame read for the signed-in dashboard" }
+
+paths:
+  /home:
+    get:
+      operationId: getHomeDashboard
+      summary: "The signed-in user's first dashboard frame, in one response"
+      description: >
+        Replaces three client round trips (profile, wallet balance, recent activity)
+        plus the boot-time module registry read. Authentication is fatal; the four
+        data reads are not. Wallet is the only gated section: it needs the wallet
+        feature flag and KYC Tier 1, and a refusal degrades that one section rather
+        than the response.
+      tags: [Home]
+      parameters:
+        - name: activityLimit
+          in: query
+          required: false
+          description: >
+            How many recent transactions to include. Absent, non-numeric, or any
+            value below 1 reads as the default 5; a value above 20 is clamped to 20
+            rather than rejected. The bound exists so a caller cannot turn the
+            dashboard read into an unbounded scan.
+          schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
+      responses:
+        '200':
+          description: "Dashboard frame. Check `degraded` / `sections` before treating a null section as empty data."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HomeResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  responses:
+    Unauthorized:
+      description: "No bearer token, or the token did not resolve to a user."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    ServerError:
+      description: "Unexpected route failure. A dependency outage is not this: it is a 200 with a failed section."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+
+  schemas:
+    ApiError:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, enum: [false] }
+        error: { type: string, description: "User-safe message; never a driver detail." }
+        code: { type: string, description: "Machine-readable reason, present only when the thrower set one." }
+
+    HomeUser:
+      type: object
+      required: [fullName, phone]
+      properties:
+        fullName:
+          type: string
+          description: "user_profiles.full_name, trimmed; falls back to the account email when the profile row is absent or blank."
+        phone:
+          type: string
+          description: "user_profiles.phone, or an empty string. Empty is 'not on file', not an outage — see sections.profile."
+          example: "+2348031234567"
+
+    HomeWallet:
+      type: object
+      required: [available_kobo]
+      properties:
+        available_kobo:
+          type: integer
+          format: int64
+          description: "Spendable balance in kobo. Rendered as naira by the client mapper."
+          example: 1250000
+        currency:
+          type: string
+          nullable: true
+          description: "ISO code from the wallet row; null when the row carries none."
+          example: "NGN"
+
+    HomeTransaction:
+      type: object
+      required: [id, status, amount_kobo, created_at]
+      properties:
+        id: { type: string, description: "utility_transactions.id, or an empty string if the row had none." }
+        category: { type: string, nullable: true, description: "Bill category as stored (e.g. airtime, electricity)." }
+        status: { type: string, description: "Lifecycle status string, e.g. pending / successful / failed." }
+        amount_kobo: { type: integer, format: int64, description: "Transaction amount in kobo; 0 when the row has no parseable amount." }
+        convenience_fee_kobo: { type: integer, format: int64, nullable: true, description: "Fee in kobo; null when none was charged." }
+        retail_amount_kobo: { type: integer, format: int64, nullable: true, description: "Face value in kobo, when the product price differs from the retail amount." }
+        receipt_number: { type: string, nullable: true }
+        created_at: { type: string, description: "ISO 8601 timestamp as PostgREST returns it; empty string when absent." }
+        biller:
+          type: object
+          nullable: true
+          required: [name]
+          properties:
+            name: { type: string, description: "Joined from utility_billers via biller_id." }
+        product:
+          type: object
+          nullable: true
+          required: [name]
+          properties:
+            name: { type: string, description: "Joined from utility_products via product_id." }
+
+    HomeSections:
+      type: object
+      description: "Per-read outcome. `failed` means the value for that key is a fallback (null, [] or an empty string), not the user's real data."
+      required: [profile, wallet, activity, modules]
+      properties:
+        profile: { type: string, enum: [ok, failed] }
+        wallet: { type: string, enum: [ok, failed] }
+        activity: { type: string, enum: [ok, failed] }
+        modules: { type: string, enum: [ok, failed] }
+
+    HomeResponse:
+      type: object
+      required: [success, user, wallet, recentTransactions, modules, sections, degraded]
+      properties:
+        success: { type: boolean, enum: [true] }
+        user: { $ref: '#/components/schemas/HomeUser' }
+        wallet:
+          type: object
+          nullable: true
+          description: "null when the wallet could not be read, is flag-disabled, is below KYC Tier 1, or has no readable balance. Never a zero balance."
+          allOf:
+            - { $ref: '#/components/schemas/HomeWallet' }
+        recentTransactions:
+          type: array
+          description: "Newest first, at most activityLimit rows. Empty array when the read failed — confirm with sections.activity."
+          items: { $ref: '#/components/schemas/HomeTransaction' }
+        modules:
+          type: array
+          nullable: true
+          description: "Published module slugs for the launcher. null = unknown, [] = registry answered 'nothing published'."
+          items: { type: string }
+        sections: { $ref: '#/components/schemas/HomeSections' }
+        degraded:
+          type: boolean
+          description: "True when any section is failed. The route logs the reasons under this condition; the body does not carry them."

@@ -1,8 +1,8 @@
+import ScrollText from 'lucide-react-native/icons/scroll-text';
 import React from 'react';
 import { ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { ScrollText } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { TeleHeader } from '@/features/telemedicine/components';

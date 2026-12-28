@@ -4,9 +4,11 @@
 //   • banned-pattern check (contact-info / off-platform / scam language),
 //   • duplicate-photo warning.
 // problem before they move on. The server re-validates as the authoritative gate.
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { AlertTriangle, CheckCircle2, Circle } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

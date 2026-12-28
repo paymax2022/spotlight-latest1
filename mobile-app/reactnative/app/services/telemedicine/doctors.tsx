@@ -1,8 +1,9 @@
+import Search from 'lucide-react-native/icons/search';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Search, Star } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

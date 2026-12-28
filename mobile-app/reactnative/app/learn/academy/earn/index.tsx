@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -33,7 +36,7 @@ export default function EarningFeedScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.note}>These roles run in the Paymax super app. Applying hands you off to Paymax onboarding (role upgrade + KYC) — your academy credentials carry over.</Text>
         {opps.data?.map((o) => {
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[o.icon] ?? Icons.Briefcase;
+          const Icon = iconByName(o.icon) ?? Briefcase;
           const e = ELIG[o.eligibility];
           return (
             <Pressable key={o.id} style={[styles.card, shadow1]} onPress={() => router.push(`/learn/academy/earn/${o.id}`)}>

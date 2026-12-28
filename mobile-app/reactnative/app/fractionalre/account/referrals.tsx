@@ -1,7 +1,9 @@
+import Copy from 'lucide-react-native/icons/copy';
+import Gift from 'lucide-react-native/icons/gift';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Gift, Copy, Share2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

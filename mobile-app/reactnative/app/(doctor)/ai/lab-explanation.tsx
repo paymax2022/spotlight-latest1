@@ -1,8 +1,12 @@
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Minus from 'lucide-react-native/icons/minus';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowDown, ArrowUp, Minus, Sparkles, ListChecks } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

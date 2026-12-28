@@ -8,12 +8,18 @@
 // compare those side by side — not meet them as five unrelated rows in a list.
 // Choosing a tier belongs here, before the form, not buried inside it.
 
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Check from 'lucide-react-native/icons/check';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { BadgeCheck, CalendarDays, Check, RefreshCw, ShieldCheck, Wallet } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
@@ -72,7 +78,7 @@ export default function ProductDetail() {
 
   const meta = categoryMeta(selected.productLine);
   const Icon =
-    (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? ShieldCheck;
+    iconByName(meta.icon) ?? ShieldCheck;
   const price = priceDisplay(selected);
   const highlights = toBulletList(selected.keyBenefitsHtml, 5);
 

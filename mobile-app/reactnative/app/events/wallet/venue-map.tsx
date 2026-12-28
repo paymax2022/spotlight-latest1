@@ -1,8 +1,13 @@
+import Bath from 'lucide-react-native/icons/bath';
+import Cross from 'lucide-react-native/icons/cross';
+import DoorOpen from 'lucide-react-native/icons/door-open';
+import Music from 'lucide-react-native/icons/eighth-notes';
+import Store from 'lucide-react-native/icons/store';
+import UtensilsCrossed from 'lucide-react-native/icons/utensils-crossed';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Music, UtensilsCrossed, DoorOpen, Store, Bath, Cross } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

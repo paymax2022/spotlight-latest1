@@ -1,8 +1,12 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Play from 'lucide-react-native/icons/play';
+import Plus from 'lucide-react-native/icons/plus';
+import Radio from 'lucide-react-native/icons/radio';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Radio, CalendarClock, Users, Plus, Play } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

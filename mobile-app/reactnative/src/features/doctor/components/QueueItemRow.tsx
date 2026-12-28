@@ -1,6 +1,9 @@
+import Clock from 'lucide-react-native/icons/clock';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Video, Phone, MessageCircle, Clock } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

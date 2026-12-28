@@ -1,9 +1,15 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileHeart from 'lucide-react-native/icons/file-heart';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, ShieldCheck, FileHeart, Video, Stethoscope } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -130,7 +136,7 @@ export default function HealthHubScreen() {
               <Text style={styles.sectionTitle}>Active orders</Text>
               {data.activeOrders.map((o) => {
                 const meta = VERTICAL_META[o.vertical];
-                const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Activity;
+                const Icon = iconByName(meta.icon) ?? Activity;
                 return (
                   <Pressable key={o.id} style={[styles.summaryRow, shadow1]} onPress={() => router.push(o.href as never)}>
                     <View style={[styles.summaryIcon, { backgroundColor: meta.iconBg }]}>

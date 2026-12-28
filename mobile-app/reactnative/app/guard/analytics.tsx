@@ -1,7 +1,10 @@
+import Ban from 'lucide-react-native/icons/ban';
+import CloudUpload from 'lucide-react-native/icons/cloud-upload';
+import Gauge from 'lucide-react-native/icons/gauge';
+import LogIn from 'lucide-react-native/icons/log-in';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LogIn, Gauge, Ban, CloudUpload } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

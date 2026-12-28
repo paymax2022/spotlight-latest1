@@ -1,6 +1,8 @@
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MessageCircle, Phone, Video } from 'lucide-react-native';
 
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { formatNaira } from '@/utils/money';

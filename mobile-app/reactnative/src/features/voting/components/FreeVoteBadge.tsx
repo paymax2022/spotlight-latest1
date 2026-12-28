@@ -1,6 +1,6 @@
+import Gift from 'lucide-react-native/icons/gift';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Gift } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { VotingColors } from '../constants/voting.constants';

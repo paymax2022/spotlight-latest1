@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Plus, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -21,7 +24,7 @@ export default function AnnouncementsScreen() {
 
   const renderItem = ({ item }: { item: Announcement }) => {
     const meta = KIND_META[item.kind];
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Megaphone;
+    const Icon = iconByName(meta.icon) ?? Megaphone;
     return (
       <Pressable onPress={() => router.push(`/announcements/${item.id}`)} accessibilityRole="button" style={({ pressed }) => [styles.card, !item.read && styles.unread, pressed && styles.pressed]}>
         <View style={[styles.iconBox, { backgroundColor: meta.bg }]}><Icon size={20} color={meta.color} strokeWidth={1.8} /></View>

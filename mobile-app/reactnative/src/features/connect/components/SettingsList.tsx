@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -33,7 +35,7 @@ export default function SettingsList({ groups }: { groups: SettingsGroupDef[] })
           <View style={styles.card}>
             {g.rows.map((r, i, arr) => {
               const Icon =
-                (Icons as unknown as Record<string, Icons.LucideIcon>)[r.icon] ?? Icons.Circle;
+                iconByName(r.icon) ?? Circle;
               return (
                 <Pressable
                   key={r.label}

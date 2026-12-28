@@ -5,7 +5,14 @@
     "scheme": "paymaxrn",
     "icon": "./assets/images/icon.png",
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": {
+            "web": true
+          }
+        }
+      ],
       "expo-secure-store",
       [
         "expo-contacts",

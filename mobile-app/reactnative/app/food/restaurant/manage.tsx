@@ -1,3 +1,8 @@
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Plus from 'lucide-react-native/icons/plus';
+import Trash2 from 'lucide-react-native/icons/trash';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TextInput, Switch, Pressable, ActivityIndicator, Image,
@@ -5,7 +10,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
-import { Trash2, Plus, ClipboardList, Wallet, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

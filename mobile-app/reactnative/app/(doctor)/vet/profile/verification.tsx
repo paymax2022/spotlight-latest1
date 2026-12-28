@@ -1,8 +1,13 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import PauseCircle from 'lucide-react-native/icons/circle-pause';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Clock, CheckCircle2, XCircle, FileCheck2, AlertCircle, PauseCircle } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

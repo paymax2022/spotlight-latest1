@@ -1,7 +1,9 @@
+import Heart from 'lucide-react-native/icons/heart';
+import Mic2 from 'lucide-react-native/icons/mic-vocal';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Heart, Mic2, Vote } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

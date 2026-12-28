@@ -1,12 +1,18 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Calendar from 'lucide-react-native/icons/calendar';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import HeartHandshake from 'lucide-react-native/icons/heart-handshake';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
+import Plus from 'lucide-react-native/icons/plus';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Plus, ChevronRight, Wallet, PiggyBank, ReceiptText, HeartHandshake,
-  Building2, LifeBuoy, Calendar, AlertCircle,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

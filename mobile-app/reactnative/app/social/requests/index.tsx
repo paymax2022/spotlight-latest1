@@ -1,8 +1,8 @@
+import HandCoins from 'lucide-react-native/icons/hand-coins';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { HandCoins } from 'lucide-react-native';
 import { Colors, Typography, Spacing, Radius, shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';

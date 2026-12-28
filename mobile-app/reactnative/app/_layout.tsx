@@ -28,20 +28,24 @@ import { usePushNotifications } from '@/lib/push';
 import { resetUserScopedState } from '@/lib/resetUserScopedState';
 import { useVisitorPushBridge } from '@/features/visitor/hooks/useVisitorPushBridge';
 import { useElectionPushBridge } from '@/features/election/hooks/useElectionPushBridge';
-import * as Sentry from '@sentry/react-native';
+import { initErrorTracking, wrapRoot } from '@/lib/errorTracking';
 import { isUnauthorized, currentPathForReturn } from '@/lib/authError';
 import { promptSignIn } from '@/lib/authRedirect';
 import { useNavigationTelemetry } from '@/features/telemetry/useNavigationTelemetry';
 
-// Error tracking + native crash capture. Inert until EXPO_PUBLIC_SENTRY_DSN is set,
-// so local/dev and Expo Go are unaffected.
-Sentry.init({
-  dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
-  enabled: Boolean(process.env.EXPO_PUBLIC_SENTRY_DSN),
-  environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT ?? 'development',
-  tracesSampleRate: Number(process.env.EXPO_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? '0.1'),
-  sendDefaultPii: false, // never auto-attach PII (fintech)
-});
+// Error tracking + native crash capture. Inert until EXPO_PUBLIC_SENTRY_DSN is
+// set, so local/dev and Expo Go are unaffected.
+//
+// The call, not the SDK, is imported here: `@/lib/errorTracking` resolves to
+// errorTracking.ts (native: synchronous init before the first frame) or
+// errorTracking.web.ts (web: the SDK is fetched with import() after first
+// paint). Removing the static `@sentry/react-native` import that used to sit at
+// this line was necessary but NOT sufficient — two screens also imported the SDK
+// statically, and Metro keeps any module with more than one importer in the
+// shared `__common` chunk, which every web route defers. All importers now come
+// through the shim; tests/unit/perf/sentryCriticalPath.spec.ts fails the build if
+// one is added back. See docs/performance/PERFORMANCE_AUDIT.md §5 bullet 1 and §12.
+initErrorTracking();
 
 // Keep the native splash visible until the brand font is ready (best-effort).
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -290,4 +294,5 @@ function RootLayout() {
 }
 
 // Wraps the root with Sentry's error boundary + touch/navigation instrumentation.
-export default Sentry.wrap(RootLayout);
+// Identity on web — see difference (2) in src/lib/errorTracking.web.ts.
+export default wrapRoot(RootLayout);

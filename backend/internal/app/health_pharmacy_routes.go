@@ -73,6 +73,13 @@ func RegisterHealthPharmacy(member *gin.RouterGroup, admin *gin.RouterGroup, poo
 		audit, // shared immutable-audit sink from the orchestrator (HL-12) — nil-safe
 	)
 	svc.SetRxLister(&rxListerAdapter{rx: rxSvc})
+	// Live call rail (patient ↔ pharmacist). The room is the ORDER's —
+	// call-pharmacy-<order id> — because a consult thread has no counterparty row
+	// to key off, while an order names both a patient and the pharmacy that owns
+	// the dispensing provider. FEATURE_LIVEKIT_ENABLED off, or unusable creds,
+	// leaves the rail nil ⇒ POST /orders/:id/call answers 503 (never a 404).
+	svc.WithCalls(callRailFor(cfg))
+
 	// DP-002 dispense-match: was left permanently nil (dead check) — the seam
 	// existed but nothing ever called SetRxItems. See rxItemsAdapter above.
 	svc.SetRxItems(&rxItemsAdapter{db: pool})
@@ -152,8 +159,12 @@ func RegisterHealthPharmacy(member *gin.RouterGroup, admin *gin.RouterGroup, poo
 	pg.POST("/orders/:id/cancel", h.Cancel)        // pre-dispense → refund (HL-9)
 	pg.POST("/orders/:id/reviews", h.SubmitReview) // patient, order must be completed
 	pg.POST("/orders/:id/reorder", h.Reorder)      // patient, re-prices a past order (creates nothing)
-	pg.GET("/medications", h.Medications)          // patient's verified/dispensed Rx items
-	pg.GET("/refills", h.Refills)                  // patient's dispensed items + schedule
+	// Voice/video between the patient and the dispensing pharmacist. Mounted
+	// unconditionally: the rail itself decides, so a LiveKit-less deployment
+	// answers 503 rather than 404.
+	pg.POST("/orders/:id/call", h.Call)
+	pg.GET("/medications", h.Medications) // patient's verified/dispensed Rx items
+	pg.GET("/refills", h.Refills)         // patient's dispensed items + schedule
 	pg.POST("/refills/:id/schedule", h.ScheduleRefill)
 
 	ag := admin.Group("")

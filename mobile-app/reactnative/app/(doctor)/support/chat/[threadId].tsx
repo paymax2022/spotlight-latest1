@@ -1,8 +1,8 @@
+import MessageSquare from 'lucide-react-native/icons/message-square';
 import React from 'react';
 import { StyleSheet, Platform, KeyboardAvoidingView, FlatList, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { MessageSquare } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { TeleHeader } from '@/features/telemedicine/components';

@@ -54,6 +54,14 @@ type RTCTokenIssuer interface {
 	Issue(ctx context.Context, sessionID, userID, role string) (*RTCToken, error)
 }
 
+// RTCCloser is the close side of an issuer that owns the media room it created.
+// The LiveKit issuer creates the room when it hands out the first join token
+// (the server runs with auto_create:false, so nothing else can), and it must
+// therefore close it too. The HMAC stub owns no room and does not implement it.
+type RTCCloser interface {
+	Close(ctx context.Context, sessionID string) error
+}
+
 // Service is the live-session lifecycle service.
 type Service struct {
 	repo  *Repository
@@ -103,8 +111,25 @@ func (s *Service) End(ctx context.Context, actorID, sessionID string) (*Session,
 	if err != nil {
 		return nil, ErrBadState
 	}
+	s.closeRoom(ctx, sessionID)
 	_ = s.audit.WriteAudit(ctx, "connect.live.session.end", actorID, "connect_live_session", sessionID, nil)
 	return sess, nil
+}
+
+// closeRoom closes the media room of a session when the issuer owns one. The
+// session state is authoritative, so a failed close is logged and the call
+// carries on: the token TTL and the room's own empty timeout finish the cut.
+func (s *Service) closeRoom(ctx context.Context, sessionID string) {
+	if s.rtc == nil {
+		return
+	}
+	c, ok := s.rtc.(RTCCloser)
+	if !ok {
+		return
+	}
+	if err := c.Close(ctx, sessionID); err != nil {
+		fmt.Printf("[connect-live] close room %s: %v\n", sessionID, err)
+	}
 }
 
 // Discover lists currently-live sessions for the feed.
@@ -272,6 +297,7 @@ func (s *Service) AdminTerminate(ctx context.Context, actorID, sessionID string)
 	if err != nil {
 		return nil, err
 	}
+	s.closeRoom(ctx, sessionID)
 	_ = s.audit.WriteAudit(ctx, "connect.live.session.terminate", actorID, "connect_live_session", sessionID, nil)
 	return sess, nil
 }

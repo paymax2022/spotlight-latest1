@@ -6,13 +6,21 @@
 //     PaymentSheet/usePurchasePayment. Insufficient balance → top-up link.
 //     reason-coded rejection with instant auto-refund state.
 // just-completed purchase (status, via ?boostId).
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Wallet from 'lucide-react-native/icons/wallet';
+import X from 'lucide-react-native/icons/x';
+import XCircle from 'lucide-react-native/icons/circle-x';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
-import { X, Zap, Wallet, CheckCircle2, AlertTriangle, RefreshCw, ArrowUpRight, TrendingUp, XCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

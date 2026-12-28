@@ -1,9 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Video from 'lucide-react-native/icons/video';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -68,7 +70,7 @@ export default function AppointmentsScreen() {
         ) : (
           filtered.map((a) => {
             const m = APPT_TYPE_META[a.type];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[m.icon] ?? Icons.Video;
+            const Icon = iconByName(m.icon) ?? Video;
             return (
               <Pressable key={a.id} style={[styles.card, shadow1]} onPress={() => onPress(a)}>
                 <View style={[styles.iconBox, { backgroundColor: m.bg }]}>

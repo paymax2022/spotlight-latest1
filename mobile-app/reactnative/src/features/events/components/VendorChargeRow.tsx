@@ -1,6 +1,8 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ArrowDownLeft, ArrowUpRight, RotateCcw } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

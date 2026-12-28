@@ -1,21 +1,19 @@
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Heart from 'lucide-react-native/icons/heart';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Radio from 'lucide-react-native/icons/radio';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Star from 'lucide-react-native/icons/star';
+import UserRound from 'lucide-react-native/icons/user-round';
+import Users from 'lucide-react-native/icons/users';
+import X from 'lucide-react-native/icons/x';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Image, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  SlidersHorizontal,
-  Heart,
-  X,
-  Star,
-  RotateCcw,
-  Zap,
-  Sparkles,
-  MapPin,
-  UserRound,
-  Users,
-  Radio,
-  CalendarDays,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

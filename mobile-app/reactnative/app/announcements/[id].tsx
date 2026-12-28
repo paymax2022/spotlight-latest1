@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Megaphone from 'lucide-react-native/icons/megaphone';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -22,7 +24,7 @@ export default function AnnouncementDetailScreen() {
 
   const item = a.data;
   const meta = KIND_META[item.kind];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Megaphone;
+  const Icon = iconByName(meta.icon) ?? Megaphone;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

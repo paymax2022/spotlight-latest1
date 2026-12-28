@@ -1,7 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, Users, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -14,7 +17,7 @@ import type { Meeting } from '../types/meetings.types';
 export default function MeetingCard({ meeting, onPress }: { meeting: Meeting; onPress?: () => void }) {
   const status = derivedStatus(meeting);
   const modeMeta = MEETING_MODE_META[meeting.mode];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[modeMeta.icon] ?? Icons.Users;
+  const Icon = iconByName(modeMeta.icon) ?? Users;
   const statusColor = status === 'live' ? MeetingColors.live : status === 'cancelled' ? MeetingColors.cancelled : status === 'ended' ? MeetingColors.ended : MeetingColors.scheduled;
   const statusBg = status === 'live' ? MeetingColors.liveBg : status === 'cancelled' ? MeetingColors.cancelledBg : status === 'ended' ? MeetingColors.endedBg : MeetingColors.scheduledBg;
 

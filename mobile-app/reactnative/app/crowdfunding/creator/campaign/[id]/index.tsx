@@ -1,11 +1,19 @@
+import BarChart3 from 'lucide-react-native/icons/chart-column';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Info from 'lucide-react-native/icons/info';
+import PauseCircle from 'lucide-react-native/icons/circle-pause';
+import Pencil from 'lucide-react-native/icons/pencil';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
+import Star from 'lucide-react-native/icons/star';
+import StarOff from 'lucide-react-native/icons/star-off';
+import Trash2 from 'lucide-react-native/icons/trash';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Pencil, PauseCircle, PlayCircle, Star, StarOff, Wallet, BarChart3,
-  Trash2, TriangleAlert, Check, ChevronRight, Info,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

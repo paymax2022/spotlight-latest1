@@ -8,11 +8,13 @@
 // indicative figure while the user types, clearly labelled as an estimate, but
 // the binding number always comes back from the insurer.
 
+import Check from 'lucide-react-native/icons/check';
+import Info from 'lucide-react-native/icons/info';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Info, ShieldCheck } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -42,7 +44,6 @@ import {
 import { indicativePremiumKobo, nairaFromKobo } from '@/features/insurance/live/money';
 import { getConsentStatus, grantConsent } from '@/features/insurance/live/api';
 import { Pressable } from 'react-native';
-import { Check } from 'lucide-react-native';
 import type { FormValues, InsuranceError } from '@/features/insurance/live/types';
 
 export default function ApplicationForm() {

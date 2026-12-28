@@ -1,6 +1,10 @@
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Wallet from 'lucide-react-native/icons/wallet';
 import { Tabs } from 'expo-router';
 import { View, Platform, StyleSheet } from 'react-native';
-import { LayoutDashboard, CalendarDays, MessageSquare, FolderOpen, Wallet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

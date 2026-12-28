@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Calculator from 'lucide-react-native/icons/calculator';
+import Clock from 'lucide-react-native/icons/clock';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Clock, Calculator } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -20,7 +23,7 @@ export default function LearnHub() {
         <RiskRibbon compact />
 
         {LEARN_TOPICS.map((t) => {
-          const Glyph = (Icons as unknown as Record<string, Icons.LucideIcon>)[t.icon] ?? Icons.BookOpen;
+          const Glyph = iconByName(t.icon) ?? BookOpen;
           return (
             <View key={t.id} style={styles.row}>
               <View style={styles.iconBox}><Glyph size={20} color={Colors.teal} strokeWidth={2} /></View>

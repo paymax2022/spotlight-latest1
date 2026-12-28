@@ -10,11 +10,13 @@
 //   3. Keep their application. Retrying reuses the same draft and the same
 //      idempotency key, so a retry cannot become a second charge.
 
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import ShieldOff from 'lucide-react-native/icons/shield-off';
+import WalletMinimal from 'lucide-react-native/icons/wallet-minimal';
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { LifeBuoy, ShieldOff, WalletMinimal } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

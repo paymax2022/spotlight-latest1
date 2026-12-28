@@ -1,9 +1,9 @@
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ShieldCheck } from 'lucide-react-native';
-import * as Sentry from '@sentry/react-native';
+import { reportError } from '@/lib/errorTracking';
 
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
@@ -201,7 +201,7 @@ export default function KYBScreen() {
           if (err instanceof KYBUploadError) {
             // Which step failed matters: they look identical to the owner and have
             // completely different fixes.
-            Sentry.captureException(err, { tags: { feature: 'restaurant-kyb-upload', step: err.step, status: String(err.status ?? 'none') } });
+            reportError(err, { tags: { feature: 'restaurant-kyb-upload', step: err.step, status: String(err.status ?? 'none') } });
             alertAsync({ title: "Couldn't upload", message: err.message });
             return;
           }

@@ -1,8 +1,11 @@
+import Clock from 'lucide-react-native/icons/clock';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ServerCrash from 'lucide-react-native/icons/server-crash';
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Clock, RefreshCw, ServerCrash } from 'lucide-react-native';
+
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

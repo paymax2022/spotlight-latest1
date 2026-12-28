@@ -1,8 +1,13 @@
+import Camera from 'lucide-react-native/icons/camera';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Images from 'lucide-react-native/icons/images';
+import Plus from 'lucide-react-native/icons/plus';
+import Video from 'lucide-react-native/icons/video';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Image, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ImagePlus, Plus, X, Video, Camera, Images } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

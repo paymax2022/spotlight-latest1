@@ -1,8 +1,12 @@
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import FileText from 'lucide-react-native/icons/file-text';
+import History from 'lucide-react-native/icons/rotate-ccw-clock';
+import Lock from 'lucide-react-native/icons/lock';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Share, Platform, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { FileText, Sparkles, History, CheckCheck, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

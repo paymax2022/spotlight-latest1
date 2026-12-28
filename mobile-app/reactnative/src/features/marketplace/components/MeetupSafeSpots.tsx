@@ -1,9 +1,14 @@
 // Renders verified-safe-spot suggestions (police forecourts, bank branches,
 // well-lit public spots) as selectable rows. Data comes from /meetup/safe-spots
 // (being added by another agent) with a mock fallback.
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Check from 'lucide-react-native/icons/check';
+import Landmark from 'lucide-react-native/icons/landmark';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Shield from 'lucide-react-native/icons/shield';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Shield, Landmark, Building2, MapPin, Check, BadgeCheck } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

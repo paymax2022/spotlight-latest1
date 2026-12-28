@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import LogOut from 'lucide-react-native/icons/log-out';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { LogOut } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -31,7 +33,7 @@ export default function CheckOutScreen() {
 
   const renderItem = ({ item }: { item: OpenVisit }) => {
     const meta = item.codeType ? codeTypeMeta(item.codeType) : null;
-    const Icon = meta ? ((Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.UserRound) : Icons.UserRound;
+    const Icon = meta ? (iconByName(meta.icon) ?? UserRound) : UserRound;
     const accent = meta?.accent ?? Colors.secondary;
     const bg = meta?.bg ?? Colors.iconBgBlue;
     return (

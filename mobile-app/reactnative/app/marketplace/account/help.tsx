@@ -2,11 +2,14 @@
 // fee explainers — static content) + "Contact support" that PRE-ATTACHES context
 // (an active order/listing, if the screen was opened from one) rather than a blank
 // form, then routes into the existing Paymax support surface.
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import Search from 'lucide-react-native/icons/search';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, LayoutAnimation, Platform, UIManager } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Search, ChevronDown, ChevronUp, LifeBuoy } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

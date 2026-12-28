@@ -1,6 +1,6 @@
+import Timer from 'lucide-react-native/icons/timer';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Timer } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { VotingColors } from '../constants/voting.constants';

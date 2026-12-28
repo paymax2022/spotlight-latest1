@@ -1,7 +1,13 @@
+import Gift from 'lucide-react-native/icons/gift';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Star from 'lucide-react-native/icons/star';
+import Ticket from 'lucide-react-native/icons/ticket';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wallet, ReceiptText, Ticket, PiggyBank, Users, Gift, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

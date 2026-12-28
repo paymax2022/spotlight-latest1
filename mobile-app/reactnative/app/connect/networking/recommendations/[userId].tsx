@@ -1,8 +1,9 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Quote from 'lucide-react-native/icons/quote';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Quote, BadgeCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

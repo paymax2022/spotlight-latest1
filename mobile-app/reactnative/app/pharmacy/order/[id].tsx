@@ -1,12 +1,14 @@
+import Bike from 'lucide-react-native/icons/bike';
+import Store from 'lucide-react-native/icons/store';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Bike, Store } from 'lucide-react-native';
 
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -153,6 +155,8 @@ export default function PharmacyOrderScreen() {
               ) : null}
 
               {error ? <Text style={st.error}>{error}</Text> : null}
+
+              <CallButton kind="pharmacy" id={id} />
 
               <PrimaryButton
                 label={a.label}

@@ -1,8 +1,10 @@
+import Clock from 'lucide-react-native/icons/clock';
+import Gift from 'lucide-react-native/icons/gift';
+import Swords from 'lucide-react-native/icons/swords';
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Swords, Clock, Gift } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

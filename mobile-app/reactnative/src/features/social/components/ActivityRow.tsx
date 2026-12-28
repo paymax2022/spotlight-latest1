@@ -1,6 +1,11 @@
+import ArrowDownToLine from 'lucide-react-native/icons/arrow-down-to-line';
+import ArrowUpFromLine from 'lucide-react-native/icons/arrow-up-from-line';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import Receipt from 'lucide-react-native/icons/receipt';
+import Split from 'lucide-react-native/icons/split';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ArrowDownToLine, ArrowUpFromLine, HandCoins, Split, Users, Receipt } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

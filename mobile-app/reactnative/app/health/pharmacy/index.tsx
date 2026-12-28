@@ -1,19 +1,17 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import HeartPulse from 'lucide-react-native/icons/heart-pulse';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Pill from 'lucide-react-native/icons/pill';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
+import Upload from 'lucide-react-native/icons/upload';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Upload,
-  ChevronRight,
-  Pill,
-  ScrollText,
-  RefreshCw,
-  ShoppingCart,
-  ClipboardList,
-  MessageCircle,
-  ShieldCheck,
-  HeartPulse,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

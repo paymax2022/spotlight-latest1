@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Eye from 'lucide-react-native/icons/eye';
+import Settings2 from 'lucide-react-native/icons/settings-2';
+import Users from 'lucide-react-native/icons/users';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Vote, ChevronRight, Settings2, Users, Eye } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

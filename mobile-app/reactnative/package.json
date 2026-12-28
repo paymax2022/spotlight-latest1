@@ -33,6 +33,7 @@
     "test:billing-email": "node --experimental-strip-types --test \"src/features/payments/__tests__/*.test.ts\"",
     "test:vet-pet": "node --experimental-strip-types --test \"src/features/health/vet/__tests__/*.test.ts\"",
     "test:consult": "node --experimental-strip-types --test \"src/features/consult/__tests__/*.test.ts\"",
+    "test:calls": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"src/features/calls/__tests__/*.test.ts\"",
     "test:mobility": "node --experimental-strip-types --test \"src/features/mobility/utils/__tests__/*.test.ts\"",
     "test:dues": "node --experimental-strip-types --test \"src/features/dues/__tests__/*.test.ts\"",
     "test:delivery-onboarding": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"src/features/mobility/__tests__/*.test.ts\"",
@@ -80,7 +81,15 @@
     "test:crypto": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"src/features/crypto/utils/__tests__/*.test.ts\"",
     "test:social-send": "node --experimental-strip-types --test \"src/features/social/__tests__/*.test.ts\"",
     "test:social-requests": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"tests/unit/social/*.spec.ts\"",
-    "test:openmic": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"tests/unit/openmic/*.spec.ts\""
+    "test:openmic": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"tests/unit/openmic/*.spec.ts\"",
+    "test:home": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"tests/unit/home/*.spec.ts\"",
+    "test:perf": "node --experimental-strip-types --import ./tests/unit/register-ts-paths.mjs --test \"tests/unit/perf/*.spec.ts\"",
+    "perf:export": "expo export --platform web --output-dir ${OUT:-/tmp/perf-export}",
+    "perf:measure": "node scripts/perf/measure-web.mjs",
+    "perf:check": "node scripts/perf/check-budgets.mjs",
+    "perf:extract": "node scripts/perf/extract-lighthouse.mjs",
+    "perf:precompress": "node scripts/perf/precompress.mjs",
+    "perf:serve": "node scripts/perf/serve-export.mjs"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^13.0.0",

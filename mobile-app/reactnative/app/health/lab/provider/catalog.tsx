@@ -1,7 +1,7 @@
+import Clock from 'lucide-react-native/icons/clock';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Clock } from 'lucide-react-native';
 
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

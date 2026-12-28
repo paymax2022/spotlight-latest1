@@ -1,6 +1,6 @@
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Star } from 'lucide-react-native';
 import { MarketColors } from '@/features/marketplace';
 
 export default function StarRating({

@@ -1,9 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -26,7 +28,7 @@ export default function TradeTracksScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.note}>Pick one trade to focus on. You build a portfolio, pass a practical assessment, then unlock real Paymax earning roles.</Text>
         {tracks.data?.map((t) => {
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[t.icon] ?? Icons.Wrench;
+          const Icon = iconByName(t.icon) ?? Wrench;
           return (
             <Pressable key={t.id} style={[styles.card, shadow1, t.chosen && styles.chosen]} onPress={() => router.push('/learn/academy/trade')}>
               <View style={styles.icon}><Icon size={20} color={Colors.primary} /></View>

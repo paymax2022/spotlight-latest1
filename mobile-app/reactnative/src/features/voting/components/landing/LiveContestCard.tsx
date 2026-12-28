@@ -1,8 +1,10 @@
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowUpRight, CalendarDays, Users } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

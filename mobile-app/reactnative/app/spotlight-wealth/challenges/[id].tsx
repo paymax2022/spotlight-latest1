@@ -1,9 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Gift from 'lucide-react-native/icons/gift';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Gift, Clock, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -25,8 +29,8 @@ export default function ChallengeDetailScreen() {
   const data = challenge.data;
   const meta = data ? CHALLENGE_KIND_META[data.kind] : null;
   const KindIcon = meta
-    ? (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.BookOpen
-    : Icons.BookOpen;
+    ? iconByName(meta.icon) ?? BookOpen
+    : BookOpen;
   const joined = data?.joined || join.isSuccess;
 
   return (

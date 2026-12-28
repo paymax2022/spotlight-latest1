@@ -1,8 +1,12 @@
+import Award from 'lucide-react-native/icons/award';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { GraduationCap, ChevronRight, Clock, Award, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

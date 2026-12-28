@@ -1,9 +1,16 @@
+import Info from 'lucide-react-native/icons/info';
+import Minus from 'lucide-react-native/icons/minus';
+import Pill from 'lucide-react-native/icons/pill';
+import Plus from 'lucide-react-native/icons/plus';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Pill, ShieldCheck, Star, Minus, Plus, ScrollText, ShoppingCart, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

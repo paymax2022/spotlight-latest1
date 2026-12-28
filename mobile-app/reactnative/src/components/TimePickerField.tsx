@@ -1,6 +1,6 @@
+import Clock from 'lucide-react-native/icons/clock';
 import React, { useState } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet, Dimensions } from 'react-native';
-import { Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

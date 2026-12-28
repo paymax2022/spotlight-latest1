@@ -1,6 +1,10 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Check from 'lucide-react-native/icons/check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Search from 'lucide-react-native/icons/search';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Building2, Check, ChevronDown, Search, X } from 'lucide-react-native';
 import { Colors, Radius, Spacing, Typography, shadow1 } from '@/constants/tokens';
 import StateView from '@/components/StateView';
 import type { useAdminOrgScope } from '../hooks';

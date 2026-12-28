@@ -1,9 +1,11 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Zap, SlidersHorizontal, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

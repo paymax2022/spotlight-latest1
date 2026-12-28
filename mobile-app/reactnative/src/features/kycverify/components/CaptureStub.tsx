@@ -1,6 +1,7 @@
+import Camera from 'lucide-react-native/icons/camera';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { CheckCircle2, Camera } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

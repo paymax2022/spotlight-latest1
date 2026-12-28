@@ -1,8 +1,9 @@
+import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SlidersHorizontal, ArrowUpDown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

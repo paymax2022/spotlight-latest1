@@ -1,8 +1,8 @@
+import PackageOpen from 'lucide-react-native/icons/package-open';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { PackageOpen } from 'lucide-react-native';
 
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -5,10 +5,10 @@
 // Fee / min / max are editable via a small inline editor, also permission-gated.
 // Without permission everything renders read-only (disabled).
 
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Modal, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SlidersHorizontal } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

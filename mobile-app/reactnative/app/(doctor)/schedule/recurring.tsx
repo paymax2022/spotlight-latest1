@@ -1,7 +1,11 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Plus from 'lucide-react-native/icons/plus';
+import Repeat from 'lucide-react-native/icons/repeat';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Modal, Pressable, Platform, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { X, Repeat, Plus, CheckCircle2, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

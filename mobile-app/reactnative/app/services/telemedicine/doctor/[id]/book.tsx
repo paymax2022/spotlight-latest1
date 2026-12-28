@@ -1,3 +1,5 @@
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +9,6 @@ import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
-import { ClipboardList, ShieldCheck } from 'lucide-react-native';
 import { getDoctor, getDoctorAvailability, PLACEHOLDER_DOCTORS } from '@/api/telemedicine.api';
 import { TeleHeader, SlotPicker, ConsultTypePicker } from '@/features/telemedicine/components';
 import {

@@ -1,7 +1,8 @@
+import Pause from 'lucide-react-native/icons/pause';
+import Repeat from 'lucide-react-native/icons/repeat';
 import React, { useState } from 'react';
 import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pause, Repeat } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

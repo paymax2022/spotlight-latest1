@@ -1,10 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
+import LogOut from 'lucide-react-native/icons/log-out';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
-import * as Icons from 'lucide-react-native';
-import { LogOut, Trash2, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -69,7 +73,7 @@ export default function SettingsHub() {
             <Text style={styles.groupTitle}>{g.title}</Text>
             <View style={[styles.card, shadow1]}>
               {g.rows.map((r, i) => {
-                const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[r.icon] ?? Icons.Circle;
+                const Icon = iconByName(r.icon) ?? Circle;
                 return (
                   <Pressable
                     key={r.label}

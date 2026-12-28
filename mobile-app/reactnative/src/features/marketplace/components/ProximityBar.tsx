@@ -5,9 +5,11 @@
 //
 // `available === false` (no expo-location in this build) hides the whole strip —
 // showing "Use my location" that can never work is worse than silence.
+import MapPin from 'lucide-react-native/icons/map-pin';
+import MapPinOff from 'lucide-react-native/icons/map-pin-off';
+import Navigation from 'lucide-react-native/icons/navigation';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { MapPin, MapPinOff, Navigation } from 'lucide-react-native';
 import { Typography, Spacing, Radius } from '@/constants/tokens';
 import { MarketColors } from '../constants';
 import { RADIUS_CHOICES_KM } from '../proximity';

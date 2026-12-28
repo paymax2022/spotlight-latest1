@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TextInput, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -106,7 +108,7 @@ export default function TriageIntakeScreen() {
         <View style={styles.symptomGrid}>
           {COMMON_SYMPTOMS.map(({ value, label, labelPcm, icon }) => {
             const active = symptoms.includes(value);
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.Activity;
+            const Icon = iconByName(icon) ?? Activity;
             return (
               <Pressable
                 key={value}

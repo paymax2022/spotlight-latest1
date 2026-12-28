@@ -1,8 +1,10 @@
+import Search from 'lucide-react-native/icons/search';
+import Star from 'lucide-react-native/icons/star';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, FlatList, TextInput, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { UserPlus, Search, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

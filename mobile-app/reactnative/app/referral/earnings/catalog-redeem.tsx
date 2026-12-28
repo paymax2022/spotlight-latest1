@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Gift from 'lucide-react-native/icons/gift';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Sparkles } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { showToast } from '@/store/toastStore';
 import { Typography } from '@/constants/tokens';
@@ -76,7 +78,7 @@ export default function CatalogRedeemScreen() {
 }
 
 function CatalogRow({ item, balance, busy, onRedeem }: { item: CatalogItem; balance: number; busy: boolean; onRedeem: () => void }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[item.icon] ?? Icons.Gift;
+  const Icon = iconByName(item.icon) ?? Gift;
   const affordable = balance >= item.costPoints && item.available;
   return (
     <View style={styles.card}>

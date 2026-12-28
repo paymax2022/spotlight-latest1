@@ -1,9 +1,15 @@
+import Camera from 'lucide-react-native/icons/camera';
+import CameraOff from 'lucide-react-native/icons/camera-off';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Keyboard from 'lucide-react-native/icons/keyboard';
+import ScanLine from 'lucide-react-native/icons/scan-line';
+import WifiOff from 'lucide-react-native/icons/wifi-off';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { ScanLine, CheckCircle2, XCircle, WifiOff, Camera, CameraOff, Keyboard } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

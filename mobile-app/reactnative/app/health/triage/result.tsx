@@ -1,8 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Info from 'lucide-react-native/icons/info';
 import React, { useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Info, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -81,7 +84,7 @@ export default function TriageResultScreen() {
 
   const meta = DISPOSITION_META[result.dispositionLevel];
   const routeMeta = CARE_ROUTE_META[result.recommendedRoute];
-  const RouteIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[routeMeta.icon] ?? Icons.Activity;
+  const RouteIcon = iconByName(routeMeta.icon) ?? Activity;
   const isSelfCare = result.recommendedRoute === 'self_care';
 
   return (

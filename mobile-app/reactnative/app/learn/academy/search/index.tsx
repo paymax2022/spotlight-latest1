@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import SearchIcon from 'lucide-react-native/icons/search';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Search as SearchIcon, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -49,7 +52,7 @@ export default function SearchScreen() {
 }
 
 function ResultRow({ r }: { r: SearchResult }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[r.icon] ?? Icons.FileText;
+  const Icon = iconByName(r.icon) ?? FileText;
   return (
     <Pressable style={[styles.row, shadow1]} onPress={() => router.push(r.href as never)}>
       <View style={styles.rowIcon}><Icon size={18} color={Colors.primary} /></View>

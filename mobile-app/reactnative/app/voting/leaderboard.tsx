@@ -1,3 +1,6 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import EyeOff from 'lucide-react-native/icons/eye-off';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React from 'react';
 import {
   View, Text, FlatList, StyleSheet, Pressable, RefreshControl, ActivityIndicator,
@@ -5,7 +8,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Trophy, EyeOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

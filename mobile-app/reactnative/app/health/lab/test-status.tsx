@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Lock from 'lucide-react-native/icons/lock';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CircleCheck, Circle, TriangleAlert, Lock, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -11,6 +15,7 @@ import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import ChainOfCustodyTimeline from '@/features/health/lab/components/ChainOfCustodyTimeline';
 import { ORDER_TIMELINE, timelineIndex, PAYMENT_HELD_COPY } from '@/features/health/lab/constants';
 import { useOrder, useOrders } from '@/features/health/lab/hooks';
@@ -138,6 +143,7 @@ export default function TestStatusScreen() {
             </View>
           ) : null}
 
+          <CallButton kind="lab" id={order.id} peerName={order.labName} />
           {showResults ? (
             <PrimaryButton
               label="View results"

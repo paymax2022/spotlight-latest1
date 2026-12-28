@@ -1,8 +1,10 @@
+import Lock from 'lucide-react-native/icons/lock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Store from 'lucide-react-native/icons/store';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { MapPin, Lock, Store } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -11,6 +13,7 @@ import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import QrCodeView from '@/components/QrCodeView';
 import PharmacyStatusPill from '@/features/health/components/PharmacyStatusPill';
 import PharmacyCancelOrderButton from '@/features/health/components/PharmacyCancelOrderButton';
@@ -78,6 +81,7 @@ export default function PickupCodeScreen() {
           </ScrollView>
 
           <View style={styles.footer}>
+            <CallButton kind="pharmacy" id={id} peerName={order?.pharmacyName} />
             <PrimaryButton label="View my orders" variant="secondary" onPress={() => router.push('/health/pharmacy/orders')} />
             <PharmacyCancelOrderButton order={order} />
           </View>

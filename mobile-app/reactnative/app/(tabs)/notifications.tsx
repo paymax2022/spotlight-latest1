@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -29,7 +31,7 @@ const SAMPLE_NOTIFS: Notif[] = [
 const NOTIFS: Notif[] = isMocklessEnvironment() ? [] : SAMPLE_NOTIFS;
 
 function NotifItem({ n }: { n: Notif }) {
-  const IconComp = (Icons as unknown as Record<string, Icons.LucideIcon>)[n.icon] ?? Icons.Bell;
+  const IconComp = iconByName(n.icon) ?? Bell;
   return (
     <View style={[styles.item, !n.read && styles.unread]}>
       <View style={[styles.iconBox, { backgroundColor: n.bgColor }]}>
@@ -62,7 +64,7 @@ export default function NotificationsScreen() {
 
       {NOTIFS.length === 0 && (
         <View style={styles.empty}>
-          <Icons.Bell size={32} color={Colors.outline} strokeWidth={1.6} />
+          <Bell size={32} color={Colors.outline} strokeWidth={1.6} />
           <Text style={styles.emptyTitle}>No notifications yet</Text>
           <Text style={styles.emptyBody}>Alerts about your account will show up here.</Text>
         </View>

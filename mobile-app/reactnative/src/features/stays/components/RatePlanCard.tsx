@@ -1,6 +1,10 @@
+import Ban from 'lucide-react-native/icons/ban';
+import Check from 'lucide-react-native/icons/check';
+import Coffee from 'lucide-react-native/icons/coffee';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Smartphone from 'lucide-react-native/icons/smartphone';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Check, Coffee, Smartphone, ShieldCheck, Ban } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

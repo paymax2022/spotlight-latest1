@@ -4,9 +4,11 @@
 // re-implementing the same layout five times with five slightly different
 // paddings.
 
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Plus from 'lucide-react-native/icons/plus';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Switch, Pressable, StyleSheet } from 'react-native';
-import { Plus, X, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

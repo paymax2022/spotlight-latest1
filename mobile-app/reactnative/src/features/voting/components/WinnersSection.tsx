@@ -1,7 +1,8 @@
+import Award from 'lucide-react-native/icons/award';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { Trophy, Award } from 'lucide-react-native';
 import { Colors, Typography, Spacing, Radius, shadow1 } from '@/constants/tokens';
 import ContestantImage from './ContestantImage';
 import { getEditionWinners, getEditionPrizes } from '../api/edition.api';

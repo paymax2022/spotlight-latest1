@@ -1,7 +1,11 @@
+import Camera from 'lucide-react-native/icons/camera';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
+import ScanLine from 'lucide-react-native/icons/scan-line';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScanLine, Camera, CheckCircle2, XCircle, RotateCcw } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

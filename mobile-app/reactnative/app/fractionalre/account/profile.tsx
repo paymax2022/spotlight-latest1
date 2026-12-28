@@ -1,9 +1,10 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { confirmAsync } from '@/lib/confirm';
-import { TrendingUp, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

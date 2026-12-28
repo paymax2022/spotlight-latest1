@@ -1,8 +1,13 @@
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import Share2 from 'lucide-react-native/icons/share-2';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { NotebookPen, Video, ScrollText, FlaskConical, Share2, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

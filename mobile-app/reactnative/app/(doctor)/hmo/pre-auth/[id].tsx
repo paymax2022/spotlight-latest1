@@ -1,8 +1,13 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CheckCircle2, XCircle, Clock, AlertTriangle, ShieldAlert, MessageSquare } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

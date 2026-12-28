@@ -1,9 +1,11 @@
 // Shows the mocked vision-model guess as an *editable suggestion* the seller
 // content). Failure is handled upstream: the composer simply doesn't render this
 // card and shows the blank form (graceful AI degradation, per spec §11).
+import Check from 'lucide-react-native/icons/check';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Sparkles, Check, Pencil } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

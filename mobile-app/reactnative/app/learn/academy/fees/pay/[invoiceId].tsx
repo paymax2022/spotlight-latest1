@@ -1,10 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
-import { CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -105,7 +107,7 @@ export default function PayInvoice() {
         {/* Method */}
         <Text style={styles.section}>Payment method</Text>
         {PAYMENT_METHODS.map((m) => {
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[m.icon] ?? Icons.Wallet;
+          const Icon = iconByName(m.icon) ?? Wallet;
           const active = method === m.value;
           return (
             <Pressable key={m.value} style={[styles.method, shadow1, active && styles.methodActive]} onPress={() => setMethod(m.value)}>

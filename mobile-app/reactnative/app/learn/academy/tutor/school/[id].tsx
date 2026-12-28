@@ -1,8 +1,12 @@
+import Activity from 'lucide-react-native/icons/activity';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import UserPlus from 'lucide-react-native/icons/user-plus';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Users, Activity, GraduationCap, KeyRound, UserPlus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

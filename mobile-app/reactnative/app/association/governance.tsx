@@ -1,8 +1,13 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Lock from 'lucide-react-native/icons/lock';
+import Plus from 'lucide-react-native/icons/plus';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Vote, CheckCircle2, Lock, ChevronRight, CreditCard, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

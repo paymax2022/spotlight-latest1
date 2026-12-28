@@ -1,9 +1,10 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Store from 'lucide-react-native/icons/store';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -46,7 +47,7 @@ export default function RestaurantQueueScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <View style={s.titleWrap}>
           <Text style={s.topTitle}>Restaurant · Orders</Text>
@@ -61,7 +62,7 @@ export default function RestaurantQueueScreen() {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Pressable onPress={() => router.push('/food/restaurant/manage')} style={s.iconButton} accessibilityLabel="Manage store">
-            <Icons.Store size={22} color={Colors.primary} strokeWidth={2.2} />
+            <Store size={22} color={Colors.primary} strokeWidth={2.2} />
           </Pressable>
           <HomeMenuButton />
         </View>

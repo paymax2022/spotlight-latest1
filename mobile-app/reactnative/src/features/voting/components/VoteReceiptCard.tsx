@@ -1,6 +1,6 @@
+import Receipt from 'lucide-react-native/icons/receipt';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Receipt } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import CornerDownRight from 'lucide-react-native/icons/corner-down-right';
+import Flag from 'lucide-react-native/icons/flag';
+import HelpCircle from 'lucide-react-native/icons/circle-question-mark';
+import Send from 'lucide-react-native/icons/send';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Send, UserRound, HelpCircle, Flag, CornerDownRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

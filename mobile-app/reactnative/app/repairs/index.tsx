@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Plus from 'lucide-react-native/icons/plus';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Plus, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -21,7 +24,7 @@ export default function RepairsScreen() {
 
   const renderItem = ({ item }: { item: RepairRequest }) => {
     const cat = CATEGORY_META[item.category]; const ur = URGENCY_META[item.urgency]; const st = STATUS_META[item.status];
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[cat.icon] ?? Icons.Wrench;
+    const Icon = iconByName(cat.icon) ?? Wrench;
     return (
       <Pressable onPress={() => router.push(`/repairs/${item.id}`)} accessibilityRole="button" style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
         <View style={styles.iconBox}><Icon size={20} color={Colors.secondary} strokeWidth={1.8} /></View>

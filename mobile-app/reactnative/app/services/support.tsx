@@ -1,10 +1,15 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Headphones from 'lucide-react-native/icons/headphones';
+import Mail from 'lucide-react-native/icons/mail';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView, Linking } from 'react-native';
 import { alertAsync } from '@/lib/confirm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Headphones, Mail, MessageCircle, Phone, ChevronDown } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import TextInputField from '@/components/TextInputField';
 import SelectField from '@/components/SelectField';

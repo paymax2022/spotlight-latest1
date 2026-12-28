@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import { ArrowIcon, SparkIcon } from './Icons';
 import { LANDING_IMG } from './content';
 import WorldNav from './WorldNav';
@@ -45,12 +46,14 @@ export default function Hero() {
 
       <div className="hero-frame">
         <div className="hero-image">
-          <img
+          <Image
             src={`${LANDING_IMG}/spotlight-worlds.webp`}
             alt="Illustrative cinematic montage of Nigerian music, comedy and acting talent, tech innovators, indoor football players and an SME founder"
-            fetchPriority="high"
             width={1774}
             height={887}
+            sizes="(min-width: 1490px) 1535px, (min-width: 641px) calc((100vw - 42px) * 1.06), calc((100vw - 22px) * 1.06)"
+            priority
+            fetchPriority="high"
           />
           <div className="hero-shade" />
           <div className="frame-meta">

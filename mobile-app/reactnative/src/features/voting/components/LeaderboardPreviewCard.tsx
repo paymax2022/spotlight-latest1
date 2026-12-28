@@ -1,7 +1,9 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Crown from 'lucide-react-native/icons/crown';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React from 'react';
 import { View, Text, Pressable, Image, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronRight, Crown, Trophy } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

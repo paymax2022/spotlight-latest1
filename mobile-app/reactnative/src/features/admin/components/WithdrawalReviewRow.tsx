@@ -1,9 +1,9 @@
 // One withdrawal awaiting review: user + amount, masked address/network, risk
 // chip + status. Pressable to open the review (approve/reject) detail.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,9 @@
+import Armchair from 'lucide-react-native/icons/armchair';
+import Phone from 'lucide-react-native/icons/phone';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Armchair, Phone } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -19,7 +20,6 @@ import { useProviderManifest, useCancelSchedule } from '@/features/mobility/hook
 import { scheduleCancelCopy } from '@/features/mobility/utils/busBoarding';
 import { formatNairaWhole } from '@/features/mobility/utils/mobilityFormatters';
 import type { BusManifestEntry } from '@/features/mobility/types/busProvider.types';
-
 
 export default function BusProviderManifestScreen() {
   const { scheduleId } = useLocalSearchParams<{ scheduleId: string }>();

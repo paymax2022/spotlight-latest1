@@ -1,9 +1,12 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Download from 'lucide-react-native/icons/download';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Share2, QrCode, Download } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,17 +1,15 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Minus from 'lucide-react-native/icons/minus';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  ShoppingCart,
-  MessageCircle,
-  Plus,
-  Minus,
-  ShieldCheck,
-  CircleAlert,
-  BadgeCheck,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -38,7 +40,7 @@ export default function ReportRepairScreen() {
           <View style={styles.grid}>
             {CATS.map((c) => {
               const selected = c === category; const meta = CATEGORY_META[c];
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Wrench;
+              const Icon = iconByName(meta.icon) ?? Wrench;
               return (
                 <Pressable key={c} onPress={() => setCategory(c)} accessibilityRole="button" accessibilityState={{ selected }} style={[styles.tile, selected && styles.tileSel]}>
                   <Icon size={20} color={selected ? Colors.onPrimary : Colors.secondary} strokeWidth={1.8} />

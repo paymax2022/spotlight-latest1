@@ -1,8 +1,8 @@
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { TriangleAlert } from 'lucide-react-native';
 
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
@@ -13,6 +13,7 @@ import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import TextInputField from '@/components/TextInputField';
 import SegmentedControl from '@/components/SegmentedControl';
 
@@ -165,6 +166,8 @@ export default function LabProviderResultEntryScreen() {
             </Text>
           </View>
         ) : null}
+
+        <CallButton kind="lab" id={orderId} />
 
         <PrimaryButton
           label="Save & continue to release"

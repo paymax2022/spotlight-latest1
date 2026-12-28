@@ -1,7 +1,12 @@
+import BookOpen from 'lucide-react-native/icons/book-open';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import PencilLine from 'lucide-react-native/icons/pencil-line';
+import Plus from 'lucide-react-native/icons/plus';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BookOpen, FileCheck2, PencilLine, CalendarClock, Plus, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

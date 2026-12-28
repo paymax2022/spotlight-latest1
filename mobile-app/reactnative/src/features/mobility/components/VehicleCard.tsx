@@ -1,6 +1,6 @@
+import Car from 'lucide-react-native/icons/car';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Car } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

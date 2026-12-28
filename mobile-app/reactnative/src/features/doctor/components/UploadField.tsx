@@ -1,6 +1,10 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import UploadCloud from 'lucide-react-native/icons/cloud-upload';
 import React from 'react';
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
-import { UploadCloud, FileCheck2, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

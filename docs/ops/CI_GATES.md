@@ -12,11 +12,11 @@ DRY and individually re-runnable:
 
 | Job | Reusable workflow | Enforces (CLAUDE.md command) |
 |---|---|---|
-| frontend-web | `_reusable-frontend-web.yml` | `test:regression` (golden-path), `test:money`, `contract:check`, `tsc --noEmit`, `npm run lint` |
+| frontend-web | `_reusable-frontend-web.yml` | `test:regression` (golden-path), `test:money`, `contract:check`, `tsc --noEmit`, `npm run lint` (`eslint app components lib src tests`) |
 | frontend-admin | `_reusable-node-typecheck.yml` | `cd frontend-admin && npm run type-check` |
 | frontend-admin-tests | `_reusable-node-typecheck.yml` (Node 22) | `cd frontend-admin && npm run test` — the admin vitest suite, with a guard that the suite really collected files |
 | backend | `_reusable-go-verify.yml` | `go build ./...` + `go vet ./...` (Go 1.25) |
-| openapi | `_reusable-openapi-validate.yml` | YAML validity + Redocly structural lint of every `contracts/*.yaml` |
+| openapi | `_reusable-openapi-validate.yml` | YAML validity for every `contracts/*.yaml`; Redocly structural lint for the 7 files the workflow lists (see `contracts/CONTRACTS_STATUS.md`) |
 | migration-guard | `_reusable-migration-guard.yml` | additive-only: rejects DROP / RENAME / type-narrowing in changed `supabase/migrations/*.sql` |
 
 A merge to `main` should be blocked unless the jobs above are green. Configure
@@ -149,6 +149,27 @@ so CLAUDE.md's `npm run test:regression` is a real command (run it from
 `frontend-web` — there is no root `package.json`). The reusable workflow's
 fallback to invoking `tests/unit/golden-path` directly is retained on purpose, so
 the gate still holds on branches predating the script.
+
+## Contract gates: what `contract:check` actually compares
+
+Two gates share the word "contract", and neither one diffs routes against
+`contracts/openapi.yaml`:
+
+| Gate | Runs on | Compares |
+|---|---|---|
+| `npm run contract:check` | every frontend-web PR + `make verify` | (a) every `contracts/*.yaml` parses and carries `openapi` + `paths`; (b) for each entry in the `MODULES` map inside `frontend-web/scripts/contract-check.mjs`: the exported handlers under `app/api/v1/<route>` ↔ the operations in `contracts/<spec>`, in both directions |
+| `_reusable-openapi-validate.yml` | `ci.yml` | Redocly structural lint, over its own hard-coded file list |
+
+`MODULES` covers `estate` (`contracts/estate.openapi.yaml`) and `home`
+(`contracts/home.openapi.yaml`). Every other namespace under `app/api/v1` is
+syntax-gated only — measured 2026-12-18, **59** of them — and the run prints that
+count each time, so an undocumented route is visible instead of silently passing.
+
+Adding a namespace takes one `MODULES` entry plus its contract file.
+`frontend-web/tests/unit/config/contract-check.spec.ts` asserts the registry
+itself: dropping an entry leaves `contract:check` **green** (nothing fails when a
+module is unregistered) while the spec goes red, which is the only thing standing
+between this gate and quietly becoming estate-only again.
 
 ## Build-once / promote (DevOps skill)
 

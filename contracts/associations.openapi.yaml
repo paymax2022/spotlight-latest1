@@ -47,6 +47,15 @@ paths:
       summary: Search / list organisations
       parameters:
         - { name: search, in: query, required: false, schema: { type: string } }
+        # Discovery also narrows by state. Clients may repeat the param
+        # (location=Lagos&location=Kano) or send ONE comma-joined value
+        # (location=Lagos,Kano); the mobile app must use the joined form because
+        # axios serialises a JS array as location[] which the server never reads.
+        - name: location
+          in: query
+          required: false
+          description: "State label matched against an association's HQ text or one of its chapter names. Selections are ORed; the cap is one per Nigerian state."
+          schema: { type: string }
       responses:
         '200':
           description: Organisation summaries

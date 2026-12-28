@@ -1,6 +1,13 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Check from 'lucide-react-native/icons/check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Store from 'lucide-react-native/icons/store';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Modal, ScrollView } from 'react-native';
-import { Building2, ChevronDown, Check, X, Store, ShieldCheck, Briefcase, BadgeCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

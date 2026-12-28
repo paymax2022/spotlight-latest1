@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Receipt from 'lucide-react-native/icons/receipt';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -39,7 +41,7 @@ function statusColor(s: WalletEntry['status']): string {
 /** Ledger-style line item: icon, title + status, signed amount. */
 export default function WalletEntryRow({ entry, onPress }: Props) {
   const Icon =
-    (Icons as unknown as Record<string, Icons.LucideIcon>)[ICON[entry.kind]] ?? Icons.Receipt;
+    iconByName(ICON[entry.kind]) ?? Receipt;
   const credit = entry.direction === 'credit';
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>

@@ -1,6 +1,9 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { FileText, PlayCircle, CheckCircle2, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

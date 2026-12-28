@@ -1,8 +1,13 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Camera from 'lucide-react-native/icons/camera';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Mic from 'lucide-react-native/icons/mic';
+import Wifi from 'lucide-react-native/icons/wifi';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Camera, Mic, Wifi, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

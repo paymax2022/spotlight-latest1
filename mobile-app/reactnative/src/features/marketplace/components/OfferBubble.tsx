@@ -3,9 +3,12 @@
 // counter/decline) surface only for a live 'pending' offer the current user can
 // act on. Accepting just agrees a number for the off-platform meetup — it holds
 // no funds and creates no order.
+import Check from 'lucide-react-native/icons/check';
+import Repeat from 'lucide-react-native/icons/repeat';
+import Tag from 'lucide-react-native/icons/tag';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Tag, Check, X, Repeat } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

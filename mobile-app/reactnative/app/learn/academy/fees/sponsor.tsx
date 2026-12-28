@@ -1,8 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import HeartHandshake from 'lucide-react-native/icons/heart-handshake';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { HeartHandshake, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -74,7 +77,7 @@ export default function SponsorAStudent() {
 }
 
 function SponsorCard({ o, onPledge, busy }: { o: SponsorshipOpportunity; onPledge: () => void; busy: boolean }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[o.icon] ?? Icons.GraduationCap;
+  const Icon = iconByName(o.icon) ?? GraduationCap;
   const pct = o.targetKobo > 0 ? Math.round((o.raisedKobo / o.targetKobo) * 100) : 0;
   const funded = o.raisedKobo >= o.targetKobo;
   return (

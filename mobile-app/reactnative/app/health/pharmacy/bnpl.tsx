@@ -1,8 +1,9 @@
+import CircleDollarSign from 'lucide-react-native/icons/circle-dollar-sign';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CircleDollarSign, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

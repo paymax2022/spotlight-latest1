@@ -1,8 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import Smartphone from 'lucide-react-native/icons/smartphone';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, Text, Pressable, Modal, FlatList, StyleSheet,
 } from 'react-native';
-import { ChevronDown, Smartphone, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

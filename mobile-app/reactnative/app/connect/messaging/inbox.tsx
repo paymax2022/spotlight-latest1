@@ -1,8 +1,11 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { BadgeCheck, ChevronRight, MessageCircle, UserPlus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

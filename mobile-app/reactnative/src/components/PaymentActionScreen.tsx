@@ -4,7 +4,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import * as Icons from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { iconByName } from '@/lib/icons/byName';
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CheckCircle from 'lucide-react-native/icons/circle-check-big';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
+import Clock from 'lucide-react-native/icons/clock';
+import Info from 'lucide-react-native/icons/info';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import User from 'lucide-react-native/icons/user';
 import PrimaryButton from '@/components/PrimaryButton';
 import TextInputField from '@/components/TextInputField';
 import { initiateFunding } from '@/api/wallet.api';
@@ -42,7 +55,7 @@ type ActionKind = 'fund' | 'transfer' | 'withdraw' | 'cards' | 'fx';
 interface ActionConfig {
   title: string;
   subtitle: string;
-  icon: keyof typeof Icons;
+  icon: string;
   accent: string;
   eyebrow: string;
   primaryAction: string;
@@ -143,9 +156,9 @@ function showTransferError(error: unknown, fallbackTitle: string) {
   showToast({ variant: 'error', title: fallbackTitle, message });
 }
 
-function DynamicIcon({ name, color, size = 24 }: { name: keyof typeof Icons; color: string; size?: number }) {
-  const IconComponent = Icons[name] as unknown as Icons.LucideIcon | undefined;
-  const Fallback = Icons.Circle;
+function DynamicIcon({ name, color, size = 24 }: { name: string; color: string; size?: number }) {
+  const IconComponent = iconByName(name);
+  const Fallback = Circle;
   const Icon = IconComponent ?? Fallback;
   return <Icon size={size} color={color} strokeWidth={2.2} />;
 }
@@ -521,7 +534,7 @@ export default function PaymentActionScreen({ kind }: { kind: ActionKind }) {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={styles.topTitle}>{config.title}</Text>
         <View style={styles.iconButton}>
@@ -739,7 +752,7 @@ function TransferConfirmCard({
     <View style={[styles.card, shadow1]}>
       <View style={styles.confirmHeader}>
         <Pressable onPress={onBack} style={styles.confirmBack}>
-          <Icons.ArrowLeft size={18} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={18} color={Colors.primary} strokeWidth={2.2} />
           <Text style={styles.confirmBackText}>Edit</Text>
         </Pressable>
         <Text style={styles.sectionTitle}>Review Transfer</Text>
@@ -748,7 +761,7 @@ function TransferConfirmCard({
       {/* Recipient */}
       <View style={styles.confirmRow}>
         <View style={styles.confirmAvatar}>
-          <Icons.User size={22} color={Colors.primary} strokeWidth={2.2} />
+          <User size={22} color={Colors.primary} strokeWidth={2.2} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.confirmLabel}>Sending to</Text>
@@ -757,7 +770,7 @@ function TransferConfirmCard({
               sender typed is what they should approve against. */}
           <Text style={styles.confirmSub}>{recipientAddressLine(recipient)}</Text>
         </View>
-        <Icons.BadgeCheck size={20} color={Colors.teal} strokeWidth={2} />
+        <BadgeCheck size={20} color={Colors.teal} strokeWidth={2} />
       </View>
 
       <View style={styles.divider} />
@@ -791,7 +804,7 @@ function TransferConfirmCard({
       />
 
       <View style={styles.warningRow}>
-        <Icons.Info size={14} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
+        <Info size={14} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
         <Text style={styles.warningText}>
           Transfers are instant. You are sending to {recipient.displayName}. This may not be reversible.
         </Text>
@@ -811,7 +824,7 @@ function TransferSuccessCard({ transfer }: { transfer: WalletTransfer }) {
   return (
     <View style={[styles.card, shadow1]}>
       <View style={styles.successIcon}>
-        <Icons.CheckCircle size={44} color={Colors.teal} strokeWidth={1.8} />
+        <CheckCircle size={44} color={Colors.teal} strokeWidth={1.8} />
       </View>
       <Text style={styles.successTitle}>Transfer Successful</Text>
       <Text style={styles.successSub}>
@@ -894,22 +907,22 @@ function BeneficiaryPickerCard({
       {beneficiaries.map((b) => (
         <Pressable key={b.id} onPress={() => onSelect(b)} style={styles.beneficiaryRow}>
           <View style={styles.beneficiaryIcon}>
-            <Icons.Building2 size={20} color={Colors.primary} strokeWidth={2.2} />
+            <Building2 size={20} color={Colors.primary} strokeWidth={2.2} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.beneficiaryName}>{b.nickname ?? b.accountName}</Text>
             <Text style={styles.beneficiarySub}>{b.bankName} • •••• {b.accountNumberLast4}</Text>
           </View>
-          <Icons.ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          <ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
         </Pressable>
       ))}
 
       <Pressable onPress={onNewAccount} style={styles.newAccountRow}>
         <View style={[styles.beneficiaryIcon, { backgroundColor: Colors.primaryFixed }]}>
-          <Icons.Plus size={20} color={Colors.primary} strokeWidth={2.4} />
+          <Plus size={20} color={Colors.primary} strokeWidth={2.4} />
         </View>
         <Text style={styles.newAccountText}>New bank account</Text>
-        <Icons.ChevronRight size={18} color={Colors.primary} strokeWidth={2} />
+        <ChevronRight size={18} color={Colors.primary} strokeWidth={2} />
       </Pressable>
     </View>
   );
@@ -947,7 +960,7 @@ function BankAccountEntryCard({
     <View style={[styles.card, shadow1]}>
       <View style={styles.confirmHeader}>
         <Pressable onPress={onBack} style={styles.confirmBack}>
-          <Icons.ArrowLeft size={18} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={18} color={Colors.primary} strokeWidth={2.2} />
           <Text style={styles.confirmBackText}>Back</Text>
         </Pressable>
         <Text style={styles.sectionTitle}>New Account</Text>
@@ -982,12 +995,12 @@ function BankAccountEntryCard({
         </View>
       ) : resolvedName ? (
         <View style={[styles.resolveRow, styles.resolveOk]}>
-          <Icons.BadgeCheck size={18} color={Colors.teal} strokeWidth={2.2} />
+          <BadgeCheck size={18} color={Colors.teal} strokeWidth={2.2} />
           <Text style={styles.resolveName} numberOfLines={1}>{resolvedName}</Text>
         </View>
       ) : resolveError ? (
         <View style={[styles.resolveRow, styles.resolveBad]}>
-          <Icons.AlertCircle size={16} color={Colors.error} strokeWidth={2.2} />
+          <AlertCircle size={16} color={Colors.error} strokeWidth={2.2} />
           <Text style={styles.resolveErrorText}>{resolveError}</Text>
         </View>
       ) : null}
@@ -1029,7 +1042,7 @@ function BankTransferConfirmCard({
     <View style={[styles.card, shadow1]}>
       <View style={styles.confirmHeader}>
         <Pressable onPress={onBack} style={styles.confirmBack}>
-          <Icons.ArrowLeft size={18} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={18} color={Colors.primary} strokeWidth={2.2} />
           <Text style={styles.confirmBackText}>Edit</Text>
         </Pressable>
         <Text style={styles.sectionTitle}>Review Transfer</Text>
@@ -1037,14 +1050,14 @@ function BankTransferConfirmCard({
 
       <View style={styles.confirmRow}>
         <View style={styles.confirmAvatar}>
-          <Icons.Building2 size={22} color={Colors.primary} strokeWidth={2.2} />
+          <Building2 size={22} color={Colors.primary} strokeWidth={2.2} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.confirmLabel}>Sending to</Text>
           <Text style={styles.confirmValue}>{accountName}</Text>
           <Text style={styles.confirmSub}>{bankName} • •••• {accountNumberLast4}</Text>
         </View>
-        <Icons.ShieldCheck size={20} color={Colors.teal} strokeWidth={2} />
+        <ShieldCheck size={20} color={Colors.teal} strokeWidth={2} />
       </View>
 
       <View style={styles.divider} />
@@ -1099,7 +1112,7 @@ function BankTransferConfirmCard({
       </View>
 
       <View style={styles.warningRow}>
-        <Icons.Info size={14} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
+        <Info size={14} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
         <Text style={styles.warningText}>
           Bank transfers are processed by Paystack. Funds are debited immediately; delivery usually takes minutes.
         </Text>
@@ -1119,7 +1132,7 @@ function BankTransferSuccessCard({ transfer }: { transfer: BankTransferResult })
   return (
     <View style={[styles.card, shadow1]}>
       <View style={styles.successIcon}>
-        <Icons.CheckCircle size={44} color={Colors.teal} strokeWidth={1.8} />
+        <CheckCircle size={44} color={Colors.teal} strokeWidth={1.8} />
       </View>
       <Text style={styles.successTitle}>Transfer Initiated</Text>
       <Text style={styles.successSub}>
@@ -1156,7 +1169,7 @@ function BankTransferSuccessCard({ transfer }: { transfer: BankTransferResult })
       </View>
 
       <View style={styles.warningRow}>
-        <Icons.Clock size={14} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
+        <Clock size={14} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
         <Text style={styles.warningText}>
           Funds are typically delivered within minutes. You will receive confirmation once the transfer is complete.
         </Text>
@@ -1169,7 +1182,7 @@ function SecurityPanel() {
   return (
     <View style={styles.securityPanel}>
       <View style={styles.securityIcon}>
-        <Icons.ShieldCheck size={18} color={Colors.teal} strokeWidth={2.2} />
+        <ShieldCheck size={18} color={Colors.teal} strokeWidth={2.2} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.securityTitle}>Protected payment flow</Text>

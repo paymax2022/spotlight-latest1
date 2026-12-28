@@ -1,10 +1,16 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
+import Gift from 'lucide-react-native/icons/gift';
+import Hourglass from 'lucide-react-native/icons/hourglass';
+import MousePointerClick from 'lucide-react-native/icons/mouse-pointer-click';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import UserCheck from 'lucide-react-native/icons/user-check';
+import UserPlus from 'lucide-react-native/icons/user-plus';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  MousePointerClick, UserPlus, ShieldCheck, UserCheck, Gift, Wallet, CircleAlert, Hourglass, ChevronRight,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

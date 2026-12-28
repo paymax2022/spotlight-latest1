@@ -1,8 +1,10 @@
+import Clock from 'lucide-react-native/icons/clock';
+import Smartphone from 'lucide-react-native/icons/smartphone';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, StyleSheet, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Smartphone, Clock, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

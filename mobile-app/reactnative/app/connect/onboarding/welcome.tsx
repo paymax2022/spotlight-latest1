@@ -1,8 +1,11 @@
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Gift from 'lucide-react-native/icons/gift';
+import Heart from 'lucide-react-native/icons/heart';
+import Radio from 'lucide-react-native/icons/radio';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Heart, Briefcase, Radio, Gift } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

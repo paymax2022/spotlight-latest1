@@ -5,6 +5,7 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 import { imageHosts } from './image-hosts.config.mjs';
 import { MAX_MULTIPART_BODY_SIZE } from './upload-limits.config.mjs';
 import { buildSecurityHeaders } from './security-headers.config.mjs';
+import { buildAssetCacheHeaders } from './asset-cache.config.mjs';
 
 // Anchors the standalone trace to this app. Next otherwise infers the workspace
 // root by walking up to the highest directory containing a lockfile — which here
@@ -57,6 +58,12 @@ const nextConfig = {
   images: {
     remotePatterns: imageHosts,
     minimumCacheTTL: 60,
+    // Next's defaults jump 1200 → 1920, and the desktop hero boxes on this site paint
+    // 1228-1448 CSS px, so every one of them downloaded a 1920 derivative: the reel
+    // conversions reached -92 % on mobile but only -40 % on desktop for that reason
+    // alone. These three widths turn the gap into a ladder. Additive only — the
+    // defaults stay, so no existing <Image> srcset loses a candidate.
+    deviceSizes: [640, 750, 828, 1080, 1200, 1280, 1440, 1600, 1920, 2048, 3840],
   },
 
   async headers() {
@@ -65,6 +72,10 @@ const nextConfig = {
         source: '/:path*',
         headers: securityHeaders,
       },
+      // Cache-Control for /public files. The security block above never sets it,
+      // so the two rules compose; see asset-cache.config.mjs for why the week is
+      // the number and why /service-details is extension-scoped.
+      ...buildAssetCacheHeaders(),
     ];
   },
 

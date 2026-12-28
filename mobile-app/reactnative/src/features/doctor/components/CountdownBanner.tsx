@@ -1,6 +1,8 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Clock from 'lucide-react-native/icons/clock';
+import Timer from 'lucide-react-native/icons/timer';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Clock, AlertTriangle, Timer } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

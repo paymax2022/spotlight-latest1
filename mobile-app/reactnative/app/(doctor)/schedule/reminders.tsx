@@ -1,7 +1,11 @@
+import Bell from 'lucide-react-native/icons/bell';
+import Check from 'lucide-react-native/icons/check';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Mail from 'lucide-react-native/icons/mail';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, CheckCircle2, Bell, Mail, MessageCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

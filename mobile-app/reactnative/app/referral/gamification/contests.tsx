@@ -1,8 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Coins from 'lucide-react-native/icons/coins';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Users, Coins, Sparkles } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -60,7 +64,7 @@ export default function ContestsScreen() {
 
 function ContestCard({ contest, joining, onJoin }: { contest: Contest; joining: boolean; onJoin: () => void }) {
   const meta = STATUS_META[contest.status];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[contest.icon] ?? Icons.Trophy;
+  const Icon = iconByName(contest.icon) ?? Trophy;
   return (
     <View style={styles.card}>
       <View style={styles.head}>

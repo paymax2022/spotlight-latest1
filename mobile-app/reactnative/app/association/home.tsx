@@ -1,11 +1,18 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bell from 'lucide-react-native/icons/bell';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ListTodo from 'lucide-react-native/icons/list-todo';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Pencil from 'lucide-react-native/icons/pencil';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  ArrowLeft, Bell, CalendarDays, Megaphone, ListTodo, ChevronRight, AlertTriangle, UserRound, ShieldCheck, Pencil,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -19,7 +26,6 @@ import { useDashboard } from '@/features/association/hooks';
 import { useAdminAccess } from '@/features/association/hooks';
 import { formatNaira, formatDateTime, relativeTime, dueLabel } from '@/features/association/utils';
 import { HomeMenuButton } from '@/components/HomeMenu';
-
 
 export default function MemberHome() {
   const dash = useDashboard();

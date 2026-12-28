@@ -1,6 +1,8 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import PawPrint from 'lucide-react-native/icons/paw-print';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { PawPrint, AlertTriangle, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -2,10 +2,11 @@
 // an iframe. react-native-webview is already a dependency (the Paystack sheet
 // and the mobility map use it), so this adds no new package.
 
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Play from 'lucide-react-native/icons/play';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Linking, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Play, ExternalLink } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,9 +1,11 @@
+import Coins from 'lucide-react-native/icons/coins';
+import FileText from 'lucide-react-native/icons/file-text';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, Image, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Polyline } from 'react-native-svg';
-import { FileText, TrendingUp, Coins } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

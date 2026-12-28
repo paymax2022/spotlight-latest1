@@ -1,6 +1,7 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Image, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
-import { ChevronRight, X } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -3,6 +3,7 @@
 import Layout from '@/components/layout/Layout';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import './sports.css';
 
 const slides = [
@@ -165,11 +166,14 @@ export default function SportsPage() {
                       aria-label={`${i + 1} of ${slides.length} \u2014 ${slide.label}`}
                       aria-hidden={i !== currentSlide}
                     >
-                      <img
+                      <Image
                         src={slide.src}
                         alt={slide.alt}
                         width={slide.width}
                         height={slide.height}
+                        sizes="(min-width: 1318px) 1228px, (min-width: 821px) calc(100vw - 90px), (min-width: 621px) calc(100vw - 44px), calc(100vw - 28px)"
+                        priority={i === 0}
+                        loading={i === 0 ? 'eager' : 'lazy'}
                         fetchPriority={slide.fetchPriority}
                         decoding={i === 0 ? 'sync' : 'async'}
                       />

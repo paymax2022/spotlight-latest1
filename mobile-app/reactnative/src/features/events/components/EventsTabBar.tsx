@@ -1,5 +1,8 @@
+import Compass from 'lucide-react-native/icons/compass';
+import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
+import Ticket from 'lucide-react-native/icons/ticket';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
-import { Users, Compass, Ticket, LayoutDashboard } from 'lucide-react-native';
 import ModuleTabBar, { type ModuleTab } from '@/components/ModuleTabBar';
 import { EVENTS_TAB_HREFS, type EventsTabHref } from '../tabs';
 

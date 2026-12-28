@@ -1,9 +1,15 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import BarChart3 from 'lucide-react-native/icons/chart-column';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, BadgeCheck, HandCoins, ChevronRight, BarChart3, ReceiptText, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

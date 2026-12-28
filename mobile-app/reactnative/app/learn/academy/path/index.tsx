@@ -1,8 +1,13 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
+import Lock from 'lucide-react-native/icons/lock';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
+import Route from 'lucide-react-native/icons/route';
+import Target from 'lucide-react-native/icons/target';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Route, Lock, CheckCircle2, PlayCircle, Circle, Target } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

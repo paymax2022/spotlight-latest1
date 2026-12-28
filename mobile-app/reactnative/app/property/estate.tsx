@@ -1,11 +1,21 @@
+import CalendarCheck from 'lucide-react-native/icons/calendar-check';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import DoorOpen from 'lucide-react-native/icons/door-open';
+import FileBarChart from 'lucide-react-native/icons/file-chart-column-increasing';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import Hammer from 'lucide-react-native/icons/hammer';
+import Lock from 'lucide-react-native/icons/lock';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Siren from 'lucide-react-native/icons/siren';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  DoorOpen, ShieldCheck, ReceiptText, CalendarDays, Vote, CalendarCheck,
-  FolderOpen, Hammer, Megaphone, Siren, Sparkles, FileBarChart, ChevronRight, Lock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

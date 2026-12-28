@@ -5,14 +5,23 @@
  * 1. Validates EVERY contracts/*.openapi.yaml parses and carries
  *    openapi+paths (AUD-DOC-003: 18 contract files existed but only estate
  *    was ever validated — a malformed contract was silently deployable).
- * 2. Estate conformance (unchanged): walks app/api/v1/estate/** route.ts
- *    files, derives (path, method) pairs, and asserts both directions of the
- *    implementation ↔ spec mapping hold. Impl-conformance for the other
- *    contracts needs a module↔route-prefix mapping — follow-up work; this
- *    script reports their op counts so the surface is at least visible.
+ * 2. Module conformance: for each entry in MODULES, walks every route.ts under
+ *    frontend-web/app/api/v1/<route>, derives (method, path) pairs,
+ *    and asserts both directions of the implementation ↔ spec mapping hold
+ *    against contracts/<spec>. A namespace is only gated once it is listed
+ *    here; the run prints how many route namespaces are still ungated so the
+ *    gap stays visible instead of reading as coverage.
  *
- * Exit 0 = all contracts valid + estate in sync; exit 1 = drift (prints
- * offending entries).
+ * Adding a module takes one MODULES entry plus its contract file — and the
+ * registry is itself asserted by tests/unit/config/contract-check.spec.ts, so
+ * removing an entry is a red test rather than a silent narrowing.
+ *
+ * Exit 0 = all contracts valid + every registered module in sync; exit 1 =
+ * drift or a missing contract (prints offending entries).
+ *
+ * The parse/diff logic is exported and pure (text and file lists in, sets out);
+ * main() only reads disk and prints. That is what lets the spec exercise drift
+ * in both directions without a fixture repository.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,10 +30,22 @@ import { parse as parseYaml } from 'yaml';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..');
-const CONTRACTS_DIR = join(repo, 'contracts');
-const SPEC = join(CONTRACTS_DIR, 'estate.openapi.yaml');
-const ROUTES_ROOT = join(repo, 'frontend-web', 'app', 'api', 'v1', 'estate');
-const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+export const CONTRACTS_DIR = join(repo, 'contracts');
+const API_V1 = join(repo, 'frontend-web', 'app', 'api', 'v1');
+
+export const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+
+/**
+ * Route namespaces that have a module contract and are therefore gated in both
+ * directions. `spec` is a filename under contracts/, `route` a directory under
+ * frontend-web/app/api/v1/. Contract paths are written relative to the module's
+ * server (`servers: [/api/v1]`), which is what makes them comparable to the
+ * derived route paths.
+ */
+export const MODULES = [
+  { name: 'estate', spec: 'estate.openapi.yaml', route: 'estate' },
+  { name: 'home', spec: 'home.openapi.yaml', route: 'home' },
+];
 
 function fail(msg, list) {
   console.error(`✗ contract:check — ${msg}`);
@@ -33,9 +54,7 @@ function fail(msg, list) {
 }
 
 // ── 1. Parse the spec's (path, method) pairs from the paths: block ──
-function specOps() {
-  let text;
-  try { text = readFileSync(SPEC, 'utf8'); } catch { fail(`cannot read ${SPEC}`); }
+export function specOpsFrom(text) {
   const lines = text.split('\n');
   const ops = new Set();
   let inPaths = false, curPath = null;
@@ -52,33 +71,49 @@ function specOps() {
 }
 
 // ── 2. Walk route.ts files → (path, method) pairs ──
-function walk(dir, acc = []) {
+export function walkRouteFiles(dir, acc = []) {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) walk(full, acc);
+    if (statSync(full).isDirectory()) walkRouteFiles(full, acc);
     else if (name === 'route.ts') acc.push(full);
   }
   return acc;
 }
-function implOps() {
+
+/**
+ * /…/app/api/v1/estate/dues/[id]/pay/route.ts → /estate/dues/{id}/pay
+ * The /api/v1 cut is what aligns an on-disk route with a contract path written
+ * against the module's `servers: [/api/v1]` base; `[x]` and `[...x]` both become
+ * the brace form OpenAPI uses.
+ */
+export function deriveRoutePath(file) {
+  const at = file.indexOf('/api/v1/');
+  if (at < 0) throw new Error(`route path has no /api/v1/ segment: ${file}`);
+  const rel = file.slice(at + '/api/v1'.length, -'/route.ts'.length);
+  return rel.replace(/\[\.\.\.([^\]]+)\]/g, '{$1}').replace(/\[([^\]]+)\]/g, '{$1}');
+}
+
+export function implOpsFrom(routes) {
   const ops = new Set();
-  let files;
-  try { files = walk(ROUTES_ROOT); } catch { fail(`cannot read routes under ${ROUTES_ROOT}`); }
-  for (const file of files) {
-    // /…/app/api/v1/estate/dues/[id]/pay/route.ts → /estate/dues/{id}/pay
-    const rel = file.slice(file.indexOf('/api/v1/') + '/api/v1'.length, -'/route.ts'.length);
-    const path = rel.replace(/\[([^\]]+)\]/g, '{$1}');
-    const src = readFileSync(file, 'utf8');
+  for (const { file, source } of routes) {
+    const path = deriveRoutePath(file);
     for (const m of METHODS) {
       const re = new RegExp(`export\\s+(async\\s+)?function\\s+${m.toUpperCase()}\\b`);
-      if (re.test(src)) ops.add(`${m.toUpperCase()} ${path}`);
+      if (re.test(source)) ops.add(`${m.toUpperCase()} ${path}`);
     }
   }
   return ops;
 }
 
+export function diffOps(spec, impl) {
+  return {
+    undocumented: [...impl].filter((o) => !spec.has(o)).sort(),
+    unimplemented: [...spec].filter((o) => !impl.has(o)).sort(),
+  };
+}
+
 // ── 0. Validate every contract file parses and is structurally OpenAPI ──
-function validateAllContracts() {
+export function validateAllContracts() {
   const files = readdirSync(CONTRACTS_DIR).filter((f) => /\.(yaml|yml)$/.test(f));
   const bad = [];
   let totalOps = 0;
@@ -101,15 +136,38 @@ function validateAllContracts() {
   console.log(`✓ ${files.length} contract files valid (${totalOps} documented operations)`);
 }
 
-validateAllContracts();
+function conformModule(mod) {
+  const specFile = join(CONTRACTS_DIR, mod.spec);
+  let specText;
+  try { specText = readFileSync(specFile, 'utf8'); } catch { fail(`cannot read ${specFile}`); }
+  const routesRoot = join(API_V1, mod.route);
+  let files;
+  try { files = walkRouteFiles(routesRoot); } catch { fail(`cannot read routes under ${routesRoot}`); }
+  const impl = implOpsFrom(files.map((file) => ({ file, source: readFileSync(file, 'utf8') })));
+  const spec = specOpsFrom(specText);
+  const { undocumented, unimplemented } = diffOps(spec, impl);
+  if (undocumented.length) fail(`${mod.name}: implemented routes missing from contracts/${mod.spec}`, undocumented);
+  if (unimplemented.length) fail(`${mod.name}: spec paths with no route handler (stale contract)`, unimplemented);
+  console.log(`✓ contract:check — ${mod.name} spec in sync (${impl.size} operations across ${spec.size} documented).`);
+}
 
-const spec = specOps();
-const impl = implOps();
+/** Route namespaces under app/api/v1 with no MODULES entry — gated for syntax only. */
+function ungatedNamespaces() {
+  const gated = new Set(MODULES.map((m) => m.route));
+  let names = [];
+  try {
+    names = readdirSync(API_V1).filter((n) => statSync(join(API_V1, n)).isDirectory() && !gated.has(n));
+  } catch { return []; }
+  return names.sort();
+}
 
-const undocumented = [...impl].filter((o) => !spec.has(o)).sort();
-const unimplemented = [...spec].filter((o) => !impl.has(o)).sort();
+export function main() {
+  validateAllContracts();
+  for (const mod of MODULES) conformModule(mod);
+  const ungated = ungatedNamespaces();
+  if (ungated.length) {
+    console.log(`· ${ungated.length} route namespaces under app/api/v1 have no module contract (syntax-gated only): ${ungated.join(' ')}`);
+  }
+}
 
-if (undocumented.length) fail('implemented routes missing from contracts/estate.openapi.yaml', undocumented);
-if (unimplemented.length) fail('spec paths with no route handler (stale contract)', unimplemented);
-
-console.log(`✓ contract:check — estate spec in sync (${impl.size} operations across ${spec.size} documented).`);
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) main();

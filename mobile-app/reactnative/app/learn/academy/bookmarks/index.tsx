@@ -1,8 +1,13 @@
+import BookmarkIcon from 'lucide-react-native/icons/bookmark';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Bookmark as BookmarkIcon, PlayCircle, BookOpen, FileText, X, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

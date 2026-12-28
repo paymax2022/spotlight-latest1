@@ -1,6 +1,6 @@
+import Pencil from 'lucide-react-native/icons/pencil';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { Pencil } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

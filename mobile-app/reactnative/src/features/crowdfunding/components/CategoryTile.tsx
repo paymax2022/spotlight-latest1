@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Folder from 'lucide-react-native/icons/folder';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -27,7 +29,7 @@ const TINT: Record<CampaignCategory['tint'], { fg: string; bg: string }> = {
 export default function CategoryTile({ category, onPress, variant = 'grid', active }: Props) {
   const tint = TINT[category.tint];
   const Icon =
-    (Icons as unknown as Record<string, Icons.LucideIcon>)[category.icon] ?? Icons.Folder;
+    iconByName(category.icon) ?? Folder;
 
   if (variant === 'chip') {
     return (

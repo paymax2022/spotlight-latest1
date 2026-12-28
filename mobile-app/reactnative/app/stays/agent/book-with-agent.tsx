@@ -1,8 +1,12 @@
+import Headset from 'lucide-react-native/icons/headset';
+import Link2 from 'lucide-react-native/icons/link-2';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Phone from 'lucide-react-native/icons/phone';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Headset, ShieldCheck, MessageSquare, Phone, Link2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

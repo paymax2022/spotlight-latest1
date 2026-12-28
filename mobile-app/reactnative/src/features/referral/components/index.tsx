@@ -1,12 +1,21 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bell from 'lucide-react-native/icons/bell';
+import Check from 'lucide-react-native/icons/check';
+import CircleQuestionMark from 'lucide-react-native/icons/circle-question-mark';
+import Clock from 'lucide-react-native/icons/clock';
+import Info from 'lucide-react-native/icons/info';
+import Lock from 'lucide-react-native/icons/lock';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import User from 'lucide-react-native/icons/user';
+import X from 'lucide-react-native/icons/x';
 import { formatCountdown } from '../constants/format';
 import { EARN_STATE_META, EarnStateKey, ROLE_META, ReferralColors, ReferralRole } from '../constants/referral.constants';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ArrowLeft, Bell, Check, CircleQuestionMark, Clock, Lock, RefreshCw, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
-
 
 type Tone = 'info' | 'compliant' | 'warn' | 'danger';
 
@@ -35,7 +44,7 @@ const TONE_STYLES: Record<Tone, { bg: string; fg: string; defaultIcon: string }>
  */
 export function DisclosureCard({ title, body, points, icon, tone = 'info', children, style }: DisclosureCardProps) {
   const t = TONE_STYLES[tone];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon ?? t.defaultIcon] ?? Icons.Info;
+  const Icon = iconByName(icon ?? t.defaultIcon) ?? Info;
   return (
     <View style={[disclosureCardStyles.card, { backgroundColor: t.bg }, style]}>
       <View style={disclosureCardStyles.row}>
@@ -265,7 +274,7 @@ export function RoleSwitcherSheet({
 
         {ALL_ROLES.map((role) => {
           const meta = ROLE_META[role];
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.User;
+          const Icon = iconByName(meta.icon) ?? User;
           const isActive = role === active;
           const isAvailable = available.includes(role);
           const isLocked = !isAvailable && lockedUntilVerified.includes(role);

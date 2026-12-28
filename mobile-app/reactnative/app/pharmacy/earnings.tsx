@@ -1,7 +1,8 @@
+import Clock from 'lucide-react-native/icons/clock';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wallet, Clock } from 'lucide-react-native';
 
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';

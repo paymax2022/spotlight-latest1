@@ -1,10 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
-import { Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -128,7 +129,7 @@ export default function FiltersScreen() {
         <Section title="Amenities">
           <View style={styles.amenityGrid}>
             {AMENITIES.map((a) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[a.icon] ?? Icons.Check;
+              const Icon = iconByName(a.icon) ?? Check;
               const on = (local.amenities ?? []).includes(a.key);
               return (
                 <Pressable key={a.key} style={[styles.amenity, on && styles.amenityOn]} onPress={() => toggleAmenity(a.key)}>

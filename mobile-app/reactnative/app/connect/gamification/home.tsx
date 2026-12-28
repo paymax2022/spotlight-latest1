@@ -1,8 +1,17 @@
+import Award from 'lucide-react-native/icons/award';
+import Calendar from 'lucide-react-native/icons/calendar';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Coins from 'lucide-react-native/icons/coins';
+import Flame from 'lucide-react-native/icons/flame';
+import Gift from 'lucide-react-native/icons/gift';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Star from 'lucide-react-native/icons/star';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Zap from 'lucide-react-native/icons/zap';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Zap, Coins, Flame, ListChecks, Trophy, Calendar, Gift, Award, ChevronRight, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

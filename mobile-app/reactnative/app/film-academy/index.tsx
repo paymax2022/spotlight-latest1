@@ -7,13 +7,22 @@
 // The programme tuition is flat — see ACADEMY_PAYMENTS — registration is free,
 // and tuition is paid weekly at the venue or by bank transfer, not in-app.
 
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Check from 'lucide-react-native/icons/check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clapperboard from 'lucide-react-native/icons/clapperboard';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, ChevronDown, Clapperboard, CalendarDays, Check, Clock, FileText, GraduationCap, ClipboardList } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

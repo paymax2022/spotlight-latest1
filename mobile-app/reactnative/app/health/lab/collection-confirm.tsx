@@ -1,8 +1,12 @@
+import Calendar from 'lucide-react-native/icons/calendar';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Droplet from 'lucide-react-native/icons/droplet';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import QrCode from 'lucide-react-native/icons/qr-code';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CircleCheck, MapPin, Calendar, QrCode, Droplet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

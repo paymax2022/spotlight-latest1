@@ -1,7 +1,14 @@
 'use client';
 
+import Image from 'next/image';
 import { useRef, useState, useId } from 'react';
-import type { SeasonPhoto } from './content';
+import {
+  GALLERY_SIZES,
+  LIGHTBOX_SIZES,
+  MONTAGE_LIGHTBOX_SIZES,
+  MONTAGE_SIZES,
+  type SeasonPhoto,
+} from './content';
 // The dialog primitive the landing page already ships: showModal()/close() driven
 // from React state, with the scroll lock, Escape handling and focus handback.
 import { useModalDialog } from '@/components/landing/useModalDialog';
@@ -14,6 +21,11 @@ import { useModalDialog } from '@/components/landing/useModalDialog';
  * cross-component state, and prev/next still steps through exactly the band the
  * visitor clicked into. Frames marked `crop` reuse the wide montage image, which
  * is how the mock illustrated the scenes it has no photograph of.
+ *
+ * Both tags go through `next/image`, and the `sizes` lists come from content.ts
+ * rather than being written here: the crop frames and the hero are the same file at
+ * the same candidate width, so a second literal on either side would download the
+ * montage twice. Pinned by tests/unit/perf/image-optimizer-sites.spec.ts.
  */
 export default function PhotoBand({ label, photos, eager = false }: { label: string; photos: SeasonPhoto[]; eager?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -44,10 +56,17 @@ export default function PhotoBand({ label, photos, eager = false }: { label: str
               }}
             >
               <span className={photo.crop ? `gallery-frame scene-crop scene-${photo.crop}` : 'gallery-frame'}>
-                <img
+                {/* width/height rather than `fill`: get-img-props writes no layout styles
+                    for a non-fill Image, so season2.css keeps owning this box — and
+                    `.scene-crop img { width: 500% }` is what turns the montage into a
+                    crop window. */}
+                <Image
                   src={photo.src}
                   alt={photo.alt}
-                  loading={eager && position === 0 ? undefined : 'lazy'}
+                  width={photo.width}
+                  height={photo.height}
+                  sizes={photo.crop ? MONTAGE_SIZES : GALLERY_SIZES}
+                  loading={eager && position === 0 ? 'eager' : 'lazy'}
                   decoding="async"
                 />
               </span>
@@ -86,7 +105,18 @@ export default function PhotoBand({ label, photos, eager = false }: { label: str
           </button>
         </div>
         <div className={current.crop ? `photo-dialog-frame scene-crop scene-${current.crop}` : 'photo-dialog-frame'}>
-          <img src={current.src} alt={current.alt} />
+          {/* Lazy on purpose, and it stays cheap: Chromium does not fetch a lazy image
+              inside a closed <dialog>, so the lightbox's larger `sizes` list costs a
+              visitor who opens a photo, not everyone who loads the page. The eager img
+              tag here used to download every band's full-size file at first paint. */}
+          <Image
+            src={current.src}
+            alt={current.alt}
+            width={current.width}
+            height={current.height}
+            sizes={current.crop ? MONTAGE_LIGHTBOX_SIZES : LIGHTBOX_SIZES}
+            loading="lazy"
+          />
         </div>
         <p className="photo-caption" id={captionId}>
           {current.label} · {current.caption}

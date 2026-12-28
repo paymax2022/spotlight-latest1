@@ -1,6 +1,9 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
+import Minus from 'lucide-react-native/icons/minus';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ArrowDown, ArrowUp, Minus, AlertTriangle } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -1,8 +1,11 @@
+import Pill from 'lucide-react-native/icons/pill';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Pill, ScrollText, RefreshCw, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

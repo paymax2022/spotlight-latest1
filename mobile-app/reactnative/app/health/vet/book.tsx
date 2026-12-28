@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Video from 'lucide-react-native/icons/video';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -120,7 +122,7 @@ export default function BookScreen() {
         <View style={styles.typeRow}>
           {vet.types.map((t) => {
             const m = APPT_TYPE_META[t];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[m.icon] ?? Icons.Video;
+            const Icon = iconByName(m.icon) ?? Video;
             const active = type === t;
             return (
               <Pressable

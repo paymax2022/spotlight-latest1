@@ -45,9 +45,17 @@ export interface ConsultRtc {
   room: string;
 }
 
-export interface ConsultJoin {
+/**
+ * The only two fields a media room reads from any join answer. The free call rail
+ * (ride, food, pharmacy, lab, connect) returns exactly this, so one hook and one
+ * video view serve the priced consult session and the unpriced calls alike.
+ */
+export interface MediaJoin {
   token: string;
   rtc: ConsultRtc;
+}
+
+export interface ConsultJoin extends MediaJoin {
   session: ConsultSession;
 }
 

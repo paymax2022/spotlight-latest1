@@ -1,8 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { formatNaira } from '@/utils/money';
 import { getTransactions } from '@/api/transactions.api';

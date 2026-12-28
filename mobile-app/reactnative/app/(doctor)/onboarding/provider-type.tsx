@@ -1,8 +1,10 @@
+import HeartPulse from 'lucide-react-native/icons/heart-pulse';
+import PawPrint from 'lucide-react-native/icons/paw-print';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Stethoscope, HeartPulse, PawPrint } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

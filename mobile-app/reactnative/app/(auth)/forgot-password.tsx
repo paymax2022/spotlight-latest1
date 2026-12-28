@@ -1,6 +1,6 @@
+import Mail from 'lucide-react-native/icons/mail';
 import React, { useState } from 'react';
 import { Text, StyleSheet } from 'react-native';
-import { Mail } from 'lucide-react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';

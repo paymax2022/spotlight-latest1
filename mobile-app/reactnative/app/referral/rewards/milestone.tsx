@@ -1,9 +1,11 @@
+import Share2 from 'lucide-react-native/icons/share-2';
+import Trophy from 'lucide-react-native/icons/trophy';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Trophy, Share2, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,12 +1,21 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bath from 'lucide-react-native/icons/bath';
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Flag from 'lucide-react-native/icons/flag';
+import Heart from 'lucide-react-native/icons/heart';
+import Images from 'lucide-react-native/icons/images';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Maximize from 'lucide-react-native/icons/maximize';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, Image, ScrollView, StyleSheet, Pressable, FlatList, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  ArrowLeft, Share2, Heart, BedDouble, Bath, Maximize, MapPin, ShieldCheck,
-  Star, MessageCircle, ChevronRight, Images, Flag,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

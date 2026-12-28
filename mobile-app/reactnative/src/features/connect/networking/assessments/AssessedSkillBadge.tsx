@@ -7,9 +7,11 @@
 // PN-12 The badge permanently records the question-bank version it was passed
 //       shows it (badge detail requirement).
 
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Tag from 'lucide-react-native/icons/tag';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { BadgeCheck, ShieldCheck, Tag } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,13 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
+import CircleX from 'lucide-react-native/icons/circle-x';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { FileText, Clock, BadgeCheck, CircleX, CircleAlert, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,9 +1,12 @@
+import Banknote from 'lucide-react-native/icons/banknote';
+import Globe from 'lucide-react-native/icons/globe';
+import Nfc from 'lucide-react-native/icons/nfc';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Globe, Banknote, Nfc, ShoppingCart } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,6 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Stage } from './theme';

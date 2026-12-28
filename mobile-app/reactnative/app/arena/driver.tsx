@@ -1,8 +1,11 @@
+import HeartHandshake from 'lucide-react-native/icons/heart-handshake';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Users from 'lucide-react-native/icons/users';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Trophy, HeartHandshake, MapPin, Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

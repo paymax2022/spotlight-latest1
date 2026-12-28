@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { MapPin, MessageCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -82,7 +85,7 @@ export default function VetProfileScreen() {
         <View style={styles.typesGrid}>
           {vet.types.map((t) => {
             const m = APPT_TYPE_META[t];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[m.icon] ?? Icons.Video;
+            const Icon = iconByName(m.icon) ?? Video;
             const fee = feeFor(t);
             return (
               <View key={t} style={[styles.typeCard, shadow1]}>

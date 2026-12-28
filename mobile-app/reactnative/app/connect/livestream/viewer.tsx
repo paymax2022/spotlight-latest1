@@ -1,9 +1,16 @@
+import Eye from 'lucide-react-native/icons/eye';
+import Flag from 'lucide-react-native/icons/flag';
+import Gift from 'lucide-react-native/icons/gift';
+import Heart from 'lucide-react-native/icons/heart';
+import Send from 'lucide-react-native/icons/send';
+import Swords from 'lucide-react-native/icons/swords';
+import Trophy from 'lucide-react-native/icons/trophy';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useState } from 'react';
 import { View, Text, Image, FlatList, Pressable, StyleSheet, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Gift, Eye, Heart, Flag, UserPlus, Swords, Send, Trophy } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,9 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -35,7 +37,7 @@ export default function VendorJobsScreen() {
           ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
-            const IconCmp = (Icons as any)[CATEGORY_ICON[item.category]] ?? Icons.Wrench;
+            const IconCmp = iconByName(CATEGORY_ICON[item.category]) ?? Wrench;
             const meta = MAINT_STATUS_META[item.status];
             return (
               <Pressable style={styles.card} onPress={() => router.push(`/realtor/vendor/job/${item.id}`)}>

@@ -1,3 +1,4 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator, RefreshControl,
@@ -5,7 +6,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { formatNaira } from '@/utils/money';

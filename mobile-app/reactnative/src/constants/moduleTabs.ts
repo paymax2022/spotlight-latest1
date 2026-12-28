@@ -2,16 +2,41 @@
 // reviewable in one place. Every `href` MUST be a real screen file — the bar
 // only draws when the current path matches one of these exactly, so a typo
 // shows up as a missing bar rather than a dead button.
-import {
-  Compass, Users, Receipt, CalendarDays,
-  Heart, Bookmark, HandCoins,
-  GraduationCap, BookOpen, ClipboardList, Wallet,
-  Trophy, Vote, BarChart3,
-  Smartphone, Wifi, Zap, Tv, FileText,
-  ReceiptText, TrendingUp, Settings, ArrowLeftRight, LifeBuoy,
-  Search, Pill, PawPrint, Stethoscope,
-  Building2, Plus, LayoutDashboard, MessageSquare, FolderOpen, Tag, Plane,
-} from 'lucide-react-native';
+import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import BarChart3 from 'lucide-react-native/icons/chart-column';
+import Bookmark from 'lucide-react-native/icons/bookmark';
+import BookOpen from 'lucide-react-native/icons/book-open';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Compass from 'lucide-react-native/icons/compass';
+import FileText from 'lucide-react-native/icons/file-text';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import Heart from 'lucide-react-native/icons/heart';
+import LayoutDashboard from 'lucide-react-native/icons/layout-dashboard';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import PawPrint from 'lucide-react-native/icons/paw-print';
+import Pill from 'lucide-react-native/icons/pill';
+import Plane from 'lucide-react-native/icons/plane';
+import Plus from 'lucide-react-native/icons/plus';
+import Receipt from 'lucide-react-native/icons/receipt';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Search from 'lucide-react-native/icons/search';
+import Settings from 'lucide-react-native/icons/settings';
+import Smartphone from 'lucide-react-native/icons/smartphone';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Tag from 'lucide-react-native/icons/tag';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Tv from 'lucide-react-native/icons/tv';
+import Users from 'lucide-react-native/icons/users';
+import Vote from 'lucide-react-native/icons/vote';
+import Wallet from 'lucide-react-native/icons/wallet';
+import Wifi from 'lucide-react-native/icons/wifi';
+import Zap from 'lucide-react-native/icons/zap';
 import type { ModuleTab } from '@/components/ModuleTabBar';
 
 /** Associations — discovery plus the three surfaces a member uses most. */

@@ -1,6 +1,12 @@
+import Hourglass from 'lucide-react-native/icons/hourglass';
+import Loader from 'lucide-react-native/icons/loader';
+import PhoneIncoming from 'lucide-react-native/icons/phone-incoming';
+import PhoneOff from 'lucide-react-native/icons/phone-off';
+import PhoneOutgoing from 'lucide-react-native/icons/phone-outgoing';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import WifiOff from 'lucide-react-native/icons/wifi-off';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Loader, PhoneIncoming, PhoneOutgoing, RefreshCw, PhoneOff, Hourglass, WifiOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

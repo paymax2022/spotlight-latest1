@@ -1,6 +1,7 @@
+import BellPlus from 'lucide-react-native/icons/bell-plus';
+import Syringe from 'lucide-react-native/icons/syringe';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Syringe, BellPlus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

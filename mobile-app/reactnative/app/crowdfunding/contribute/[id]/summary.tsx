@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Info from 'lucide-react-native/icons/info';
+import React, { useState } from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Check, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -126,7 +130,7 @@ export default function ContributeSummaryScreen() {
         {/* Payment method */}
         <Text style={styles.sectionTitle}>Payment method</Text>
         {PAYMENT_METHODS.map((pm) => {
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[pm.icon] ?? Icons.CreditCard;
+          const Icon = iconByName(pm.icon) ?? CreditCard;
           const active = method === pm.value;
           return (
             <Pressable

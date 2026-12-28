@@ -1,12 +1,30 @@
+import BarChart3 from 'lucide-react-native/icons/chart-column';
+import Bell from 'lucide-react-native/icons/bell';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarCheck from 'lucide-react-native/icons/calendar-check';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileBarChart from 'lucide-react-native/icons/file-chart-column-increasing';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import Hammer from 'lucide-react-native/icons/hammer';
+import History from 'lucide-react-native/icons/rotate-ccw-clock';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Lock from 'lucide-react-native/icons/lock';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import PartyPopper from 'lucide-react-native/icons/party-popper';
+import Plus from 'lucide-react-native/icons/plus';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Settings from 'lucide-react-native/icons/settings';
+import Siren from 'lucide-react-native/icons/siren';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Vote from 'lucide-react-native/icons/vote';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Plus, QrCode, History, ListChecks, ChevronRight, Bell, BarChart3, PartyPopper,
-  Building2, ReceiptText, FileBarChart, Wrench, CalendarCheck, FolderOpen, Megaphone,
-  CalendarDays, Vote, Hammer, Briefcase, Sparkles, Siren, Settings, Lock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

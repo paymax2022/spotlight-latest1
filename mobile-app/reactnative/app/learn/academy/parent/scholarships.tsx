@@ -1,8 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import Calendar from 'lucide-react-native/icons/calendar';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Calendar, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -38,7 +41,7 @@ export default function ScholarshipsScreen() {
 }
 
 function ScholarshipCard({ s, busy, onApply }: { s: Scholarship; busy: boolean; onApply: () => void }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[s.icon] ?? Icons.Award;
+  const Icon = iconByName(s.icon) ?? Award;
   const days = daysUntil(s.deadline);
   return (
     <View style={[styles.card, shadow1]}>

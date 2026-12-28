@@ -1,9 +1,10 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Store from 'lucide-react-native/icons/store';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Store, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

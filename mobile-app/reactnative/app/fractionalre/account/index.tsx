@@ -1,10 +1,15 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import Gift from 'lucide-react-native/icons/gift';
+import Scale from 'lucide-react-native/icons/scale';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import UserCog from 'lucide-react-native/icons/user-cog';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  UserCog, FileText, Users, Gift, Scale, ShieldCheck, ChevronRight, BadgeCheck,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

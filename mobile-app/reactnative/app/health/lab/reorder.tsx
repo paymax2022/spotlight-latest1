@@ -1,8 +1,10 @@
+import Bell from 'lucide-react-native/icons/bell';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import TestTube from 'lucide-react-native/icons/test-tube';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { RefreshCw, Bell, TestTube } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

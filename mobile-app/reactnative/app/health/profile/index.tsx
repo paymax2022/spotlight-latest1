@@ -1,7 +1,10 @@
+import Activity from 'lucide-react-native/icons/activity';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Lock from 'lucide-react-native/icons/lock';
+import Pill from 'lucide-react-native/icons/pill';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Lock, Pill, AlertTriangle, Activity } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

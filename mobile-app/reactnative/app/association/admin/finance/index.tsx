@@ -1,8 +1,9 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronRight, FileCheck2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

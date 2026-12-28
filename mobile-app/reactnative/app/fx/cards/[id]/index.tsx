@@ -1,9 +1,16 @@
+import Eye from 'lucide-react-native/icons/eye';
+import EyeOff from 'lucide-react-native/icons/eye-off';
+import ListOrdered from 'lucide-react-native/icons/list-ordered';
+import Plus from 'lucide-react-native/icons/plus';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
+import Snowflake from 'lucide-react-native/icons/snowflake';
+import Sun from 'lucide-react-native/icons/sun';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Eye, EyeOff, Plus, Snowflake, Sun, SlidersHorizontal, ListOrdered, Trash2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,9 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldPlus from 'lucide-react-native/icons/shield-plus';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { ShieldCheck, ShieldPlus, ShieldAlert, ChevronRight } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,19 +1,17 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Heart from 'lucide-react-native/icons/heart';
+import HelpCircle from 'lucide-react-native/icons/circle-question-mark';
+import Lightbulb from 'lucide-react-native/icons/lightbulb';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import PartyPopper from 'lucide-react-native/icons/party-popper';
+import Repeat2 from 'lucide-react-native/icons/repeat-2';
+import Send from 'lucide-react-native/icons/send';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ThumbsUp from 'lucide-react-native/icons/thumbs-up';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import {
-  ThumbsUp,
-  PartyPopper,
-  Heart,
-  Lightbulb,
-  HelpCircle,
-  MessageCircle,
-  Repeat2,
-  ShieldCheck,
-  Send,
-  Building2,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

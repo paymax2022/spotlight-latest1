@@ -1,8 +1,9 @@
+import Bell from 'lucide-react-native/icons/bell';
+import User from 'lucide-react-native/icons/user';
 import React from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Bell, User } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -1,8 +1,13 @@
+import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import Ban from 'lucide-react-native/icons/ban';
+import BellPlus from 'lucide-react-native/icons/bell-plus';
+import Info from 'lucide-react-native/icons/info';
+import Network from 'lucide-react-native/icons/network';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Network, Info, Ban, Star, BellPlus, ArrowLeftRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

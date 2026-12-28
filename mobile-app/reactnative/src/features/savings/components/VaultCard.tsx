@@ -1,6 +1,9 @@
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Lock from 'lucide-react-native/icons/lock';
+import LockOpen from 'lucide-react-native/icons/lock-open';
+import VaultIcon from 'lucide-react-native/icons/vault';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Lock, LockOpen, CircleCheck, Vault as VaultIcon } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

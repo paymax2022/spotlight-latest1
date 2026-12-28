@@ -1,6 +1,7 @@
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import Send from 'lucide-react-native/icons/send';
 import React, { useState } from 'react';
 import { View, TextInput, Pressable, StyleSheet, Platform } from 'react-native';
-import { Send, Paperclip } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

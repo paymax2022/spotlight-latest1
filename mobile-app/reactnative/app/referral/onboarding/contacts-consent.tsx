@@ -1,8 +1,9 @@
+import BellRing from 'lucide-react-native/icons/bell-ring';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Users, BellRing } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { showToast } from '@/store/toastStore';
 import { Typography } from '@/constants/tokens';

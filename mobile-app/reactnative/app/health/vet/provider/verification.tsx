@@ -3,11 +3,15 @@
 // is granted only on approval. The member only ever sees a coarse stage on the
 // status screen — never register data, matched fields, reviewer, or notes.
 
+import Check from 'lucide-react-native/icons/check';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import UploadCloud from 'lucide-react-native/icons/cloud-upload';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ShieldCheck, FileCheck2, UploadCloud, Check, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

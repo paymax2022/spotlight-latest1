@@ -1,8 +1,14 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Check from 'lucide-react-native/icons/check';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import IdCard from 'lucide-react-native/icons/id-card';
+import ScanFace from 'lucide-react-native/icons/scan-face';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import User from 'lucide-react-native/icons/user';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { User, Building2, ShieldCheck, IdCard, ScanFace, FileCheck, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

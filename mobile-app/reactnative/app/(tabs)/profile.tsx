@@ -1,3 +1,21 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Check from 'lucide-react-native/icons/check';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import Clock3 from 'lucide-react-native/icons/clock-3';
+import Copy from 'lucide-react-native/icons/copy';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import LineChart from 'lucide-react-native/icons/chart-line';
+import LogOut from 'lucide-react-native/icons/log-out';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Store from 'lucide-react-native/icons/store';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React, { useEffect, useMemo, useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import {
@@ -15,26 +33,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock3,
-  LogOut,
-  RefreshCw,
-  ShieldCheck,
-  UserRound,
-  Store,
-  ChevronRight,
-  LineChart,
-  KeyRound,
-  Building2,
-  LayoutGrid,
-  Copy,
-  Check,
-  Share2,
-} from 'lucide-react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import TextInputField from '@/components/TextInputField';
 import IdNumberField from '@/features/kycverify/components/IdNumberField';

@@ -1,7 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import Quote from 'lucide-react-native/icons/quote';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Quote, Check, X, ShieldAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

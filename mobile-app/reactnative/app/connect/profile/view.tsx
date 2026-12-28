@@ -1,3 +1,6 @@
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Heart from 'lucide-react-native/icons/heart';
+import Pencil from 'lucide-react-native/icons/pencil';
 import React from 'react';
 import {
   ScrollView,
@@ -10,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pencil, Heart, Briefcase } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

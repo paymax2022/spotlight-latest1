@@ -1,8 +1,10 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Info from 'lucide-react-native/icons/info';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
@@ -90,7 +92,7 @@ export default function EditNutritionScreen() {
         <>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
             <View style={[s.banner, shadow1]}>
-              <Icons.Info size={16} color={Colors.secondary} strokeWidth={2.2} />
+              <Info size={16} color={Colors.secondary} strokeWidth={2.2} />
               <Text style={s.bannerText}>
                 Pick a portion or adjust any number you know better. Leave a field blank to keep its
                 estimate. Saving marks the dish restaurant-confirmed.
@@ -138,9 +140,9 @@ export default function EditNutritionScreen() {
               style={s.advancedLink}
               accessibilityRole="link"
             >
-              <Icons.FlaskConical size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
+              <FlaskConical size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
               <Text style={s.advancedText}>Advanced: enter ingredients for top-tier accuracy</Text>
-              <Icons.ChevronRight size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
+              <ChevronRight size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
             </Pressable>
           </ScrollView>
 

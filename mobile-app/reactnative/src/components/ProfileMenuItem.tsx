@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -19,7 +21,7 @@ interface Props {
 }
 
 export default function ProfileMenuItem({ icon, iconColor, bgColor, label, value, danger, onPress, showChevron = true }: Props) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.Circle;
+  const IconComponent = iconByName(icon) ?? Circle;
   const color = danger ? Colors.error : (iconColor ?? Colors.primary);
   const bg    = bgColor ?? (danger ? Colors.errorContainer : Colors.iconBgPurple);
 

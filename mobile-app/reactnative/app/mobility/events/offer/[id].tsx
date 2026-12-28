@@ -1,9 +1,15 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bus from 'lucide-react-native/icons/bus';
+import Clock from 'lucide-react-native/icons/clock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Radar from 'lucide-react-native/icons/radar';
+import User from 'lucide-react-native/icons/user';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { MapPin, Clock, Users, User, Radar } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -48,7 +54,7 @@ export default function OfferDetailScreen() {
     );
   }
 
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[typeIcon(o.type)] ?? Icons.Bus;
+  const Icon = iconByName(typeIcon(o.type)) ?? Bus;
   const seatsLeft = Math.max(0, o.capacity - o.bookedCount);
   const bookable = o.status === 'open' && seatsLeft > 0;
 

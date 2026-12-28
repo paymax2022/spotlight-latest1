@@ -1,7 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock3 from 'lucide-react-native/icons/clock-3';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Store from 'lucide-react-native/icons/store';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { Check, ChevronRight, Clock3, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -20,7 +25,7 @@ interface Props {
 // requirements list or meta footer, so this richer card is justified. Built
 // entirely from existing tokens + shadow1, matching the card shape language.
 export default function MerchantTypeCard({ type, onPress }: Props) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[type.icon] ?? Icons.Store;
+  const IconComponent = iconByName(type.icon) ?? Store;
   return (
     <Pressable
       onPress={onPress}

@@ -1,19 +1,17 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import PhoneCall from 'lucide-react-native/icons/phone-call';
+import Siren from 'lucide-react-native/icons/siren';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import Upload from 'lucide-react-native/icons/upload';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  Siren,
-  PhoneCall,
-  MapPin,
-  MessageCircle,
-  Stethoscope,
-  Upload,
-  TriangleAlert,
-  ChevronRight,
-  X,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

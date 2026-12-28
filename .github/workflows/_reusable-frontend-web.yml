@@ -6,9 +6,11 @@ name: _reusable frontend-web
 # Scripts live in frontend-web/package.json:
 #   test:regression -> vitest run tests/unit/golden-path
 #   test:money      -> vitest run tests/unit/estate tests/unit/wallet tests/unit/tiers
-#   contract:check  -> node scripts/contract-check.mjs (estate impl vs
-#                      contracts/estate.openapi.yaml — estate only, NOT openapi.yaml)
-#   lint            -> next lint
+#   contract:check  -> node scripts/contract-check.mjs — per-module impl ↔ spec drift
+#                      guard over that script's MODULES map (estate, home today)
+#   lint            -> eslint app components lib src tests  (tests joined the globs
+#                      2026-12-18: 0 errors, and it immediately found a dead
+#                      eslint-disable directive that no gate could previously see)
 #
 # The `test:regression` script now exists, so the regression step below takes its
 # first branch. The fallback that invokes tests/unit/golden-path directly is kept
@@ -60,7 +62,7 @@ jobs:
       # It needs its own step because the steps above run a hand-listed set of
       # directories — golden-path, estate, wallet, tiers — so this directory was
       # never executed by CI at all, in spite of a green tick.
-      - name: Config contracts (feature-flag defaults + middleware placement)
+      - name: Config contracts (flag defaults, middleware placement, contract-gate coverage)
         run: npx vitest run tests/unit/config
 
       # Same blind spot as the step above, found from the other end: the contest
@@ -154,22 +156,16 @@ jobs:
       # how a path-injection fix ends up unenforced the day after it lands.
       #
       # Measured on this tree: 2 files / 34 tests / 701 ms.
-      #
-      # tests/unit/openmic (17 files) remains unrun here, and one of its specs is
-      # date-dependent (a fixture hardcodes a 2026-12-01 window start and expects
-      # `window_closed`, so it reddened on the first day the window opened). It is
-      # not added in this step because that would turn a pre-existing red into a
-      # required-lane failure; it needs its own fix first.
       - name: Storage guards (local upload key containment, error mapping)
         run: npx vitest run tests/unit/storage
 
-      - name: Contract check (implementation vs openapi.yaml)
+      - name: "Contract check (module specs vs routes: estate, home)"
         run: npm run contract:check
 
       - name: TypeScript (tsc --noEmit)
         run: npx tsc --noEmit
 
-      - name: Lint (ESLint via next lint)
+      - name: Lint (ESLint over app components lib src)
         run: npm run lint
 
       # The production build, LAST because it is the slowest step — everything

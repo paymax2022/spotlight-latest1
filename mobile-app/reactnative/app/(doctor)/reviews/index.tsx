@@ -1,7 +1,15 @@
+import Award from 'lucide-react-native/icons/award';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import Lightbulb from 'lucide-react-native/icons/lightbulb';
+import Smile from 'lucide-react-native/icons/face-slightly-smiling';
+import Star from 'lucide-react-native/icons/star';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Modal, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Star, Clock, CheckCircle2, Smile, X, ChevronRight, Award, TrendingUp, Lightbulb } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

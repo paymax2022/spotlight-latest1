@@ -1,8 +1,9 @@
+import Clock from 'lucide-react-native/icons/clock';
+import MessageSquareWarning from 'lucide-react-native/icons/message-square-exclamation-point';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { MessageSquareWarning, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

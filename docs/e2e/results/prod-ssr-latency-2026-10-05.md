@@ -9,7 +9,7 @@ Repo inspected: `frontend-web/` (Next.js 16.3.8 installed; `next: ^16.3.5`), roo
 ## Ranked causes (with evidence)
 
 ### 1. Cold-start / first-hit-per-route module loading on a tiny single instance — explains p50≈1.1s vs p90≈5.9s and the 2–6s 404s
-- `next.config.mjs:88` `output: 'standalone'` + `Dockerfile:61` `CMD ["node", "server.js"]`.
+- `next.config.mjs` `output: 'standalone'` + `frontend-web/Dockerfile`'s `CMD ["node", "server.js"]`.
   In standalone mode each route's server chunk is `require()`d lazily on first hit.
   With **104 pages + 524 API route handlers** compiled into one Node process, the first
   request to any route pays a multi-second disk+parse+eval cost on a shared/hobby vCPU.
@@ -17,7 +17,7 @@ Repo inspected: `frontend-web/` (Next.js 16.3.8 installed; `next: ^16.3.5`), roo
   + not-found chunks — on a cold worker that's the 2–6s observation. This is the single
   best explanation for "even a styled 404 takes seconds" and for the p50/p90 gap
   (warm routes ≈1s, cold or GC-stalled routes ≈6s).
-- `Dockerfile:42` `NODE_OPTIONS=--max-old-space-size=768` — a 768 MB V8 heap cap on a
+- `frontend-web/Dockerfile`'s runtime `ENV NODE_OPTIONS=--max-old-space-size=768` — a 768 MB V8 heap cap on a
   ~630-route app means GC pressure grows as more lazy chunks load; tail spikes worsen
   over uptime until restart (lefthook/healthcheck-driven restarts then re-cold-start
   everything). `railway.json` declares no replicas — single instance, no warm standby.
@@ -97,8 +97,8 @@ why p50 looks fine.
    listed in cause 2 (~15 min each, mechanical).
 3. **Warm the instance** — Railway has no scale-to-zero on paid plans, so the tail is
    mostly first-hit-per-route + restart. Add a lightweight warmup: a post-deploy script
-   (or the existing Dockerfile HEALTHCHECK loop, already hitting `/` every 30s —
-   `Dockerfile:58-59`) extended to a few hot routes (`/`, `/login`, `/season-2`,
+   (or the existing Dockerfile HEALTHCHECK loop, already hitting `/` every 30s)
+   extended to a few hot routes (`/`, `/login`, `/season-2`,
    `/404`) so first user hits land on warm chunks. Bigger lever: raise the runtime heap
    (`--max-old-space-size=768` is conservative if the plan allows more) and/or move to a
    higher-CPU Railway tier; the p90 class of problem is CPU starvation, not code.

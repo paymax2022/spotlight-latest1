@@ -1,3 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import Search from 'lucide-react-native/icons/search';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
+import Star from 'lucide-react-native/icons/star';
+import Store from 'lucide-react-native/icons/store';
+import Utensils from 'lucide-react-native/icons/utensils';
 import React, { useState } from 'react';
 import {
   View,
@@ -11,7 +21,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import SearchBar from '@/components/SearchBar';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -58,14 +67,14 @@ const CATEGORIES = [
 // below. The former hard-coded RESTAURANTS array lived here.
 
 function DynamicIcon({ name, size = 22, color }: { name: string; size?: number; color: string }) {
-  const IC = (Icons as unknown as Record<string, Icons.LucideIcon>)[name] ?? Icons.Utensils;
+  const IC = iconByName(name) ?? Utensils;
   return <IC size={size} color={color} strokeWidth={1.8} />;
 }
 
 function StarRow({ rating }: { rating: number }) {
   return (
     <View style={sr.row}>
-      <Icons.Star size={12} color={Colors.gold} fill={Colors.gold} strokeWidth={0} />
+      <Star size={12} color={Colors.gold} fill={Colors.gold} strokeWidth={0} />
       <Text style={sr.label}>{rating.toFixed(1)}</Text>
     </View>
   );
@@ -118,7 +127,7 @@ function RestaurantCard({
 
         {matchedDish ? (
           <View style={rc.matchRow}>
-            <Icons.Search size={11} color={Colors.secondary} strokeWidth={2} />
+            <Search size={11} color={Colors.secondary} strokeWidth={2} />
             <Text style={rc.matchText}>Has "{matchedDish}"</Text>
           </View>
         ) : (
@@ -132,7 +141,7 @@ function RestaurantCard({
         <View style={rc.bottomRow}>
           <StarRow rating={item.rating} />
           <Text style={rc.dot}>·</Text>
-          <Icons.Clock size={11} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          <Clock size={11} color={Colors.onSurfaceVariant} strokeWidth={2} />
           <Text style={rc.meta}>{item.etaLabel}</Text>
           <Text style={rc.dot}>·</Text>
           <Text style={rc.meta}>Min {formatNairaWhole(item.minOrderKobo)}</Text>
@@ -145,7 +154,7 @@ function RestaurantCard({
         </View>
       </View>
 
-      <Icons.ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
+      <ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
     </Pressable>
   );
 }
@@ -226,13 +235,13 @@ function MerchantEntryCard() {
       accessibilityLabel={hasStore ? 'Open your restaurant dashboard' : 'Create your restaurant'}
     >
       <View style={s.merchantIcon}>
-        <Icons.Store size={20} color={Colors.primary} strokeWidth={2} />
+        <Store size={20} color={Colors.primary} strokeWidth={2} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.merchantTitle}>{hasStore ? 'Your restaurant' : 'Sell on Paymax Food'}</Text>
         <Text style={s.merchantSubtitle} numberOfLines={1}>{subtitle}</Text>
       </View>
-      <Icons.ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
+      <ChevronRight size={16} color={Colors.outline} strokeWidth={2} />
     </Pressable>
   );
 }
@@ -270,7 +279,7 @@ export default function FoodScreen() {
       {/* Top bar */}
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/services')} style={s.iconButton} accessibilityRole="button" accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Food & Delivery</Text>
         {/* Was pushing '/food' (the discovery list), not the cart. */}
@@ -281,7 +290,7 @@ export default function FoodScreen() {
             accessibilityRole="button"
             accessibilityLabel={cartCount ? `View cart, ${cartCount} items` : 'View cart'}
           >
-            <Icons.ShoppingCart size={21} color={Colors.primary} strokeWidth={2} />
+            <ShoppingCart size={21} color={Colors.primary} strokeWidth={2} />
             {cartCount > 0 && (
               <View style={s.cartBadge}>
                 <Text style={s.cartBadgeText}>{cartCount > 9 ? '9+' : cartCount}</Text>

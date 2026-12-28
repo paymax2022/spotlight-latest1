@@ -1,10 +1,14 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Mic2 from 'lucide-react-native/icons/mic-vocal';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Star from 'lucide-react-native/icons/star';
 import React, { useRef } from 'react';
 import {
   Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { AlertTriangle, ChevronRight, Mic2, Sparkles, Star } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

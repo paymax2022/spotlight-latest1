@@ -1,9 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Info from 'lucide-react-native/icons/info';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ShieldCheck, ShieldAlert, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -59,7 +63,7 @@ export default function VerificationFraudStatus() {
             <View style={styles.empty}><Text style={styles.emptyText}>No flags. Nothing to fix.</Text></View>
           ) : (
             data.flags.map((f) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[f.severity === 'danger' ? 'CircleAlert' : f.severity === 'warn' ? 'TriangleAlert' : 'Info'] ?? Icons.Info;
+              const Icon = iconByName(f.severity === 'danger' ? 'CircleAlert' : f.severity === 'warn' ? 'TriangleAlert' : 'Info') ?? Info;
               return (
                 <View key={f.id} style={styles.flag}>
                   <Icon size={18} color={f.severity === 'danger' ? Colors.error : f.severity === 'warn' ? Colors.onWarning : Colors.secondary} strokeWidth={2} />

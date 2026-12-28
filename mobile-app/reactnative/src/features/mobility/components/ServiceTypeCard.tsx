@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Car from 'lucide-react-native/icons/car';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { Users } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -20,7 +22,7 @@ interface Props {
 
 /** Selectable ride-category row used on the estimate / category screen. */
 export default function ServiceTypeCard({ meta, fareKobo, etaMin, selected, onPress }: Props) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Car;
+  const Icon = iconByName(meta.icon) ?? Car;
   return (
     <Pressable
       onPress={onPress}

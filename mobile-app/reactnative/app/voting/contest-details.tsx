@@ -1,3 +1,11 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Calendar from 'lucide-react-native/icons/calendar';
+import Heart from 'lucide-react-native/icons/heart';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Users from 'lucide-react-native/icons/users';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import {
   ScrollView, View, Text, StyleSheet, Pressable, ActivityIndicator, Platform,
@@ -5,7 +13,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Users, Trophy, Share2, ShieldCheck, Calendar, Vote, Heart } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

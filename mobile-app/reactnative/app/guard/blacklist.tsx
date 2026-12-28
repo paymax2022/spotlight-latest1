@@ -1,8 +1,14 @@
+import Car from 'lucide-react-native/icons/car';
+import IdCard from 'lucide-react-native/icons/id-card';
+import Phone from 'lucide-react-native/icons/phone';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Trash2 from 'lucide-react-native/icons/trash';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import { View, Text, ScrollView, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ShieldAlert, Plus, Trash2, X, Phone, IdCard, Car } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

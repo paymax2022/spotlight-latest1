@@ -2,12 +2,15 @@
 // current price differs from the price at save time. Empty state is an invitation
 // ("Save items you're considering — we'll tell you if the price drops"), not a
 // bare blank grid.
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
+import HeartOff from 'lucide-react-native/icons/heart-off';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, ArrowDown, ArrowUp, HeartOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

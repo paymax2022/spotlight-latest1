@@ -1,9 +1,12 @@
+import Link2 from 'lucide-react-native/icons/link-2';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { X, Link2, MessageCircle, QrCode } from 'lucide-react-native';
 import { Facebook, Twitter, Linkedin } from '@/components/icons/socialBrandIcons';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

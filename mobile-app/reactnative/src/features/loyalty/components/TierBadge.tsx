@@ -1,6 +1,6 @@
+import Crown from 'lucide-react-native/icons/crown';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Crown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

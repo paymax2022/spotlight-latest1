@@ -1,7 +1,11 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Gauge from 'lucide-react-native/icons/gauge';
+import Mail from 'lucide-react-native/icons/mail';
+import Phone from 'lucide-react-native/icons/phone';
+import User from 'lucide-react-native/icons/user';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { User, Mail, Phone, BadgeCheck, Gauge } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

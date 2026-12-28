@@ -1,7 +1,12 @@
+import Clock from 'lucide-react-native/icons/clock';
+import Flag from 'lucide-react-native/icons/flag';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, TextInput, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MessageCircle, Plus, X, Flag, ShieldAlert, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
 import React, { useEffect } from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -40,7 +42,7 @@ export default function NotificationsCenter() {
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={styles.sep} />}
           renderItem={({ item }) => {
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[NOTIFICATION_ICON[String(item.kind).toLowerCase() as keyof typeof NOTIFICATION_ICON]] ?? Icons.Bell;
+            const Icon = iconByName(NOTIFICATION_ICON[String(item.kind).toLowerCase() as keyof typeof NOTIFICATION_ICON]) ?? Bell;
             return (
               <Pressable
                 onPress={() => item.route && router.push(item.route as never)}

@@ -8,7 +8,6 @@ import SectionHeader from '@/components/SectionHeader';
 import { useLandingPlacements, useReportEvents } from '../hooks';
 import { sessionId } from '../utils';
 import type { LandingItem, LandingZone, PlacementEvent } from '../types';
-import FeaturedHero from './FeaturedHero';
 import FeaturedCarousel from './FeaturedCarousel';
 import FeaturedGrid from './FeaturedGrid';
 
@@ -28,6 +27,12 @@ export default function FeaturedHomeSection() {
   const heroZone = zones.find((z) => z.layout_type === 'hero');
   const carouselZone = zones.find((z) => z.layout_type === 'carousel');
   const gridZone = zones.find((z) => z.layout_type === 'grid');
+
+  // The hero slot used to render a large PromoBanner marketing card. That card is
+  // gone with the rest of the hardcoded promos, but the placement behind it
+  // belongs to whoever published the campaign, so a hero item now rides the same
+  // strip as the carousel zone instead of vanishing from the landing.
+  const stripItems = [...(heroZone?.items ?? []), ...(carouselZone?.items ?? [])];
 
   const allItems = React.useMemo<{ item: LandingItem; zone: LandingZone }[]>(
     () => zones.flatMap((z) => z.items.map((item) => ({ item, zone: z }))),
@@ -73,8 +78,7 @@ export default function FeaturedHomeSection() {
   );
 
   const hasAny =
-    (heroZone?.items.length ?? 0) > 0 ||
-    (carouselZone?.items.length ?? 0) > 0 ||
+    stripItems.length > 0 ||
     (gridZone?.items.length ?? 0) > 0;
   if (!hasAny) return null;
 
@@ -83,13 +87,9 @@ export default function FeaturedHomeSection() {
       <SectionHeader title="Featured" style={{ marginTop: Spacing.lg }} />
       <Text style={s.disclosure}>Sponsored placements</Text>
 
-      {heroZone?.items[0] ? (
-        <FeaturedHero item={heroZone.items[0]} onPress={handlePress} />
-      ) : null}
-
-      {carouselZone && carouselZone.items.length > 0 ? (
+      {stripItems.length > 0 ? (
         <View style={s.block}>
-          <FeaturedCarousel items={carouselZone.items} onPressItem={handlePress} />
+          <FeaturedCarousel items={stripItems} onPressItem={handlePress} />
         </View>
       ) : null}
 

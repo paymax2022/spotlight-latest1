@@ -1,9 +1,12 @@
+import Ban from 'lucide-react-native/icons/ban';
+import MessageSquareWarning from 'lucide-react-native/icons/message-square-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Upload from 'lucide-react-native/icons/upload';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Ban, Upload, MessageSquareWarning, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import Check from 'lucide-react-native/icons/check';
+import Copy from 'lucide-react-native/icons/copy';
+import Link2 from 'lucide-react-native/icons/link-2';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Copy, Share2, Check, Link2, QrCode } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Globe from 'lucide-react-native/icons/globe';
+import Landmark from 'lucide-react-native/icons/landmark';
+import Plus from 'lucide-react-native/icons/plus';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Plus, ChevronRight, Landmark, Globe, ArrowDownLeft } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

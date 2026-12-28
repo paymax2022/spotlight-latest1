@@ -6,13 +6,18 @@
 // re-implemented as a per-question ticking clock). On expiry the item auto-locks
 // (unanswered = 0). Big touch targets, tabular-nums timer, accessible options.
 
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
+import Flame from 'lucide-react-native/icons/flame';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Timer from 'lucide-react-native/icons/timer';
+import Trophy from 'lucide-react-native/icons/trophy';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import {
-  Timer, CheckCircle2, Circle, XCircle, Flame, Trophy, ShieldAlert, LayoutGrid,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

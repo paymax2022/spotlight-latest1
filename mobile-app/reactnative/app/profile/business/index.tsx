@@ -1,8 +1,12 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FilePlus2 from 'lucide-react-native/icons/file-plus-corner';
+import Landmark from 'lucide-react-native/icons/landmark';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Building2, ChevronRight, ShieldCheck, FilePlus2, Landmark } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

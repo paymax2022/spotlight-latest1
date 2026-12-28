@@ -1,8 +1,11 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Pill from 'lucide-react-native/icons/pill';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pill, RefreshCw, CalendarClock, ScrollText } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

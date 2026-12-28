@@ -1,13 +1,19 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import Info from 'lucide-react-native/icons/info';
+import Lock from 'lucide-react-native/icons/lock';
+import TimerReset from 'lucide-react-native/icons/timer-reset';
+import TrendingDown from 'lucide-react-native/icons/trending-down';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import { CRYPTO_FEE_LABEL, CRYPTO_STATUS_STYLE, QUOTE_EXPIRY_SECONDS, RISK_STYLE, SIDE_LABEL, VOLATILITY_DISCLOSURE } from '../constants/crypto.constants';
 import { useAssets } from '../hooks/useCrypto';
 import type { CandlePoint, CryptoAsset, CryptoQuote, CryptoTransactionSummary, Position, RiskRating } from '../types/crypto.types';
 import { formatCountdown, formatCrypto, formatFiatObj, formatPct, formatPrice, relativeTime, secondsUntil } from '../utils/cryptoFormatters';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
-import { ArrowDownLeft, ArrowUpRight, Info, Lock, TimerReset, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextStyle, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-
 
 interface AssetIconProps {
   symbol: string;

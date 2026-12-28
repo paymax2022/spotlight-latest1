@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import Coins from 'lucide-react-native/icons/coins';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -30,7 +32,7 @@ export default function CurrencySelectorScreen() {
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <DisclosureCard tone="info" body="Choose how you receive future rewards. You can change this any time; it does not affect rewards you have already earned." />
           {data.map((c) => {
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[c.icon] ?? Icons.Coins;
+            const Icon = iconByName(c.icon) ?? Coins;
             return (
               <Pressable
                 key={c.key}

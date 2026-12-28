@@ -1,8 +1,10 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldX from 'lucide-react-native/icons/shield-x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ShieldCheck, AlertTriangle, ShieldX } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

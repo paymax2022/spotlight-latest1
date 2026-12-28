@@ -1,8 +1,15 @@
+import ArrowRightLeft from 'lucide-react-native/icons/arrow-right-left';
+import Ban from 'lucide-react-native/icons/ban';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Lock from 'lucide-react-native/icons/lock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
+import UserCog from 'lucide-react-native/icons/user-cog';
 import React, { useState } from 'react';
 import { View, Text, Image, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Briefcase, MapPin, CalendarDays, UserCog, ArrowRightLeft, Ban, RotateCcw, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

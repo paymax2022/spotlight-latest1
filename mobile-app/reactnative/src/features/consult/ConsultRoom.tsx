@@ -6,6 +6,17 @@
 // `server_now`, and the offset is re-derived on each poll, so a device with a
 // wrong clock still sees the same 0:00 the engine enforces.
 
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import Clock from 'lucide-react-native/icons/clock';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Mic from 'lucide-react-native/icons/mic';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import Phone from 'lucide-react-native/icons/phone';
+import Send from 'lucide-react-native/icons/send';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import VideoIcon from 'lucide-react-native/icons/video';
+import VideoOff from 'lucide-react-native/icons/video-off';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,19 +31,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  ChevronLeft,
-  Clock,
-  MessageCircle,
-  Mic,
-  MicOff,
-  Phone,
-  Send,
-  ShieldAlert,
-  Video as VideoIcon,
-  VideoOff,
-  X,
-} from 'lucide-react-native';
 
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { formatNaira } from '@/utils/money';

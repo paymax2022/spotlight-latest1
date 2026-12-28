@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Coins from 'lucide-react-native/icons/coins';
+import FileText from 'lucide-react-native/icons/file-text';
+import Hourglass from 'lucide-react-native/icons/hourglass';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState, useMemo } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Wallet, ChevronRight, FileText, Hourglass, Coins } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

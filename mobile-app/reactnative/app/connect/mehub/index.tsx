@@ -1,3 +1,15 @@
+import Camera from 'lucide-react-native/icons/camera';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Coins from 'lucide-react-native/icons/coins';
+import Eye from 'lucide-react-native/icons/eye';
+import EyeOff from 'lucide-react-native/icons/eye-off';
+import Flame from 'lucide-react-native/icons/flame';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useState } from 'react';
 import {
   ScrollView,
@@ -9,20 +21,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Camera,
-  Pencil,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  MapPin,
-  Plus,
-  ChevronRight,
-  Trophy,
-  Coins,
-  Flame,
-  Zap,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

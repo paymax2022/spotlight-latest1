@@ -1,6 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -23,7 +26,7 @@ interface Props {
 }
 
 export default function ModuleCard({ label, icon, iconColor, bgColor, badge, comingSoon, onPress, compact }: Props) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.LayoutGrid;
+  const IconComponent = iconByName(icon) ?? LayoutGrid;
 
   return (
     <Pressable
@@ -54,7 +57,7 @@ export default function ModuleCard({ label, icon, iconColor, bgColor, badge, com
         {/* Coming-soon lock pip */}
         {comingSoon && (
           <View style={styles.soonPip}>
-            <Icons.Lock size={8} color={Colors.white} strokeWidth={2.5} />
+            <Lock size={8} color={Colors.white} strokeWidth={2.5} />
           </View>
         )}
       </View>

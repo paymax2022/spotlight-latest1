@@ -1,14 +1,7 @@
 # Post-Incident Report — DB-002 (proposed): non-prod Supabase unreachable, staging reads stall to ~99 s
 
 **Date:** 2026-12-20
-**Duration:** **28 h 54 min**, closed by replacement — first CI red ≈19:32Z on **2026-12-20**
-(train `50666034675`, run `18:54:28Z` → `19:38:03Z`), resolved **2026-12-22T00:26:03Z** when the
-staging backend's `/readyz` first read `db: up` on the new project. See *Resolution (2026-12-22)*.
-One project was affected: `spotlight-staging` `wnicsubiznmishkmunsv`, which local development
-shares, so the staging *and* development planes read `db: down` together.
-*(Two figures in this report's first revision were arithmetically wrong against its own start
-stamp and are corrected here: the in-flight measurement at 2026-12-21T00:33Z is 5 h 01 min from
-19:32Z, not 7 h 01 min, and the closure is 28 h 54 min, not the 4 h 54 min that dropped a day.)*
+**Duration:** open at the time of writing — ≥ 126 min after the first CI red (still `db: down` at 21:38:13Z)
 **Severity:** P2 (non-production only; production healthy throughout)
 **Author:** Qoder — frontend-web session
 
@@ -47,13 +40,9 @@ too late for anyone to see it.
 | 21:12:20 | Third-pass timings measured on the live fault (table above): the four newly guarded routes still cost 19.9–20.5 s on staging because none of this is deployed. |
 | 21:18:04 | Re-probe: staging `db: down` 0.79 s · development `db: down` + `redis: degraded`. Still open. |
 | 21:19:01 | Production cross-check (`www.spotlightng.com`): `/` 3.31 s, `/open-mic` 1.51 s, `/season-2` 1.25 s, `/service-details/open-mic-competition` 1.32 s — the same route set, 15–66× faster, with real data. |
-| 21:2x | Round 5–6 code and guards written red-first (1 of 35 → 7 of 67 → 1 of 68 predicted failures, then green). Mutation battery re-run: 38/38 then 1/1, **0 restore mismatches**, 20 files `cmp`-identical to their pre-battery backups. `tsc --noEmit` rc=0; whole `tests/unit` 3245/3245 — that total is the pre-carrier tree, `main` collects 3762 (§"Proof" below). |
+| 21:2x | Round 5–6 code and guards written red-first (1 of 35 → 7 of 67 → 1 of 68 predicted failures, then green). Mutation battery re-run: 38/38 then 1/1, **0 restore mismatches**, 20 files `cmp`-identical to their pre-battery backups. `tsc --noEmit` rc=0; `tests/unit` 3245/3245. |
 | 21:38:13 | Fourth `/readyz` re-probe: staging **503** `db: down` 0.91 s · development **503** `db: down` + `redis: degraded` 1.73 s · production **200** `db: up` 1.80 s. Fault still open; nothing has changed since 20:19 beyond the elapsed time. |
 | 21:41:31 | Frontend layer at the same state: staging `/` **98.17 s**, `/open-mic` 20.69 s, `/season-2` 20.01 s, `/talent-vault` 19.88 s, `/open-mic/open-mic-dev` 20.05 s — all HTTP 200, first byte 0.39–0.75 s. Identical to 21:07, as expected: the fail-fast work is local only. |
-| 2026-12-21 00:03 | PR **#1300** opened from the carrier worktree (`fix/ssr-read-deadline` @ `9a2b83d65`, base `e85b3b258`, 29 files, +1193/−74). Not merged. |
-| 2026-12-21 00:08→00:37 | One required lane reddened on #1300 and was **attributed, not assumed**: `frontend-web (regression + money + contract + tsc + lint) / verify` step 8 `npx vitest run tests/unit/contests tests/unit/voting` timed out at the default 5000 ms on the *first* test of `tests/unit/contests/preview-overlays.spec.ts:226` (a sharp-rasterising file). Locally the same step is 89 files / 904 tests green, and an instrumented copy of the resolver showed **246 calls, 0 root fallbacks, 0 misses** for that directory — the module graph my `vitest.config.ts` change produces is byte-for-byte the same set of answers there, so the config is not the mechanism. `gh run rerun 50698586695 --job 156441996367` → attempt 2 **success** in 171 s; required contexts **14/14** green. An earlier single-file A/B that suggested my config cost +1.9 s was **cold-cache noise**: alternating warm runs gave 1.96/1.67 s (plugin) vs 1.70/2.07 s (aliases). |
-| 2026-12-21 00:27 | `/readyz`: prod **200** `db: up` 0.47 s · staging **503** `db: down` 0.80 s · development **503** `db: down` + `redis: degraded` 1.10 s. Still open, ~7 h after the CI red. |
-| 2026-12-21 00:33 | Supabase-layer probes (see Root Cause): CLI session exists, `projects list` = 2 projects both `ACTIVE_HEALTHY`, `branches list` = `null`, `migration list --linked` = **HTTP 544 login-role connection timeout**, staging pooler tenant = TCP-open-but-silent vs prod pooler tenant = instant `FATAL`. Direct hosts for **both** projects are AAAA-only. |
 
 ## Route census — staging, no cookies, 2026-12-20T20:24Z
 
@@ -163,44 +152,103 @@ standing advisory gates (`npm audit (frontend-web)` is the unowned
 `skipped` behind them.
 
 
+## `smoke Development (frontend-web)` is the same outage
+
+Diagnosed 2026-12-21T13:50Z, after the third train stopped on it.
+
+**It is not independent debt.** Census of the `release.yml` push trains: the leg is `success` on
+`50176424954` (2026-12-17T22:47Z, head `4a2194af6`) and on every earlier train sampled, and `failure` on
+all three outage-era trains — the first at 19:37:03Z, roughly five minutes after the outage began. All
+three fail the *same single step* (`Probe frontend-web`; jobs `156472701986`, `156763665389`) with the
+same string:
+
+    ##[error]/ answered 200000
+
+**Why the message says `200000`.** `scripts/ci/railway-smoke.sh` probes a frontend with
+`code() { curl -s -o /dev/null -w '%{http_code}' -m 30 -L "$1" || echo 000; }`. Next.js *streams*: the
+response opens at ttfb 0.39 s with status 200, so curl has already recorded the code when `-m 30`
+truncates the body and exits 28 — and `|| echo 000` appends `000` to the printed `200`. The verdict is
+neither an HTTP status nor a timeout, and it reports neither the elapsed time nor the cause. Reproduced
+verbatim on 2026-12-21 (`got='200000'`, same route, same helper).
+
+**Why the body takes ~99 s.** `app/page.tsx`'s only server-side read is `readAcademyPriceFloor()` →
+`getAcademyCatalogue()`, which awaits **six** sequential PostgREST queries through one client
+(`academy_batches`, `academy_interest_areas`, `academy_area_pricing_options`, `tryGetTrainingFormats`,
+`academy_batch_interest_areas`, `getActiveAcademySettings`). A dial to the dead project costs ~20 s each;
+six of them is the measured ~99 s. None of the landing page's 18 imported components makes its own server
+read, so the chain is the whole cost. Controls, measured on both planes:
+
+| route | unbounded reads | development (dead DB) | production (healthy) |
+| --- | --- | --- | --- |
+| `/` | academy chain (6) | **98.65 s** (200, ttfb 0.39 s) | 1.15–2.23 s |
+| `/service-details/film-academy` | academy chain (6) | **98.70 s** | 1.35 s |
+| `/open-mic` | contest chain | 21.8 s | 3.2 s |
+| `/open-mic/winners` · `/talent-vault` · `/season-2` | 1–2 | 20.2–20.4 s | 0.77–0.89 s |
+| `/apply/open-mic-competition` | 0 | 0.90 s | 0.73 s |
+
+So the leg is the database outage observed through a page that waits for it, and the probe's 30 s budget
+is what converts a slow page into a halted release. The asymmetry with the backend leg is deliberate but
+incomplete: `REQUIRE_READYZ=false` is set *for development* in this same script, on the documented grounds
+that "development's backend `/readyz` answers 503" and a hard requirement there would stop every release.
+The frontend probe was never given the same concession, so development's dead database blocks the train at
+`smoke Development (frontend-web)` instead of at `smoke Development (backend)`.
+
+**What turns it green, in order of cost.**
+
+1. *Nothing.* Restarting `wnicsubiznmishkmunsv` restores the reads and the leg passes by itself — no
+   re-run of the probe, no code change. This is the owner's pending action.
+2. *Structural — already built, PR #1300.* One **absolute** 2.5 s deadline per read family
+   (`newSsrReadDeadline()` → `createDeadlineFetch`), attached to the client rather than to each query, so
+   `getAcademyCatalogue`'s six reads share a single wait instead of paying 6 × budget. Verified on the
+   branch at 13:48Z: `tests/unit/perf/supabase-read-deadline.spec.ts` is 68/68 green, with the academy
+   read closing in **2556 ms** against a stalled origin and 51 static-census assertions pinning each call
+   site so the coverage cannot rot silently. Mutation check: setting `SSR_READ_BUDGET_MS` 2500 → 60000
+   turns **exactly** the two budget assertions red at ~20 000 ms — the same ~20 s-per-read unit measured
+   live above — so the assertion is load-bearing, not tautological. Landed, this makes the leg pass with
+   the database still dead: right for release velocity, and it moves outage detection off the train and
+   onto `/readyz` and the release-lag watch.
+   Two landing notes: `mergeable=MERGEABLE` with `mergeStateStatus=UNSTABLE` only because of the four
+   standing advisory lanes (which are red on `main` too and are not in the required set), and the branch
+   carries a **378-line snapshot of this file** while the working copy here is longer (measured live 15:48Z:
+   branch 378, `origin/main` 0 — the file is still untracked, so it exists in exactly two places) — merging
+   adds the older snapshot, so this document must be re-synced to `main` in the same window. Deliberately no
+   line count for the working copy: this page keeps growing while the incident is open, so any total printed
+   here is stale before the next edit lands.
+3. *Probe honesty — already built, PR #1299* (`scripts/ci/railway-smoke.sh` +64/−4, head `43607e6ed`). Its
+   `probe()` captures `%{http_code}|%{time_total}|%{size_download}|%{errormsg}` and keeps **curl's exit
+   status separate from the status code**, so `code()` returns `http=200,curl-exit=28` and a stalled 200 can
+   never compare equal to `200`. It also polls (`SMOKE_ATTEMPTS=5`, `SMOKE_GAP=10`, `PROBE_TIMEOUT=45`) and
+   adds a warning tier (`SLOW_WARN_S=20`) so a page that answers 200 slowly warns instead of halting the
+   release. `scripts/ci/test-railway-smoke.sh` (197 lines) exists for this one string and its header quotes
+   train `50666034675`. Note what it does *not* do: it does not reuse the workflow's `RAILWAY_HTTP_TIMEOUT:
+   600` — it replaces the ceiling with its own 45 s × 5.
+   **Landing #1299 alone does not turn this leg green today.** At the measured ~98–99 s to complete a
+   request, all five attempts hit `-m 45` and exit 28, so the leg still fails — with a truthful verdict
+   (`/ never answered 200 in 5 attempts — last http=200 curl-exit=28`) after ~265 s per frontend leg (5×45
+   + 4×10; both smoke jobs omit `timeout-minutes`, so the 360-minute runner default is not at risk). #1300
+   or the restart is what makes it pass.
+   *(Corrected 15:47Z, same session: this section first read "Probe hygiene — not yet opened", and the fix
+   was re-derived on main before the open PR was checked. If you are tempted to open a hygiene PR for
+   `200000`, read #1299's diff first.)*
+
+
 ## Root Cause
 
-**Upstream (the actual outage).** The **`spotlight-staging` project `wnicsubiznmishkmunsv`** — one
-project, which local development shares (`docs/devops/staging-environment-setup.md` §Decided topology:
-the free plan holds 2 projects, so there is no separate dev database) — stopped completing anything that
-has to reach Postgres. Four independent views of the same fault:
+**Upstream (the actual outage).** The non-prod Supabase projects' Postgres tier is not completing
+requests. Two independent views of one fault:
 
-- Backend plane: `GET /readyz` on staging **and** development reports `db: down` while Redis is up —
-  two planes, one database behind them.
+- Backend plane: `GET /readyz` on staging and development reports `db: down` while Redis is up.
 - Web plane: the staging app's own logs contain Cloudflare **522** bodies for
   `wnicsubiznmishkmunsv.supabase.co` — 522 means Cloudflare connected to the origin and got no
   response, which is why the app's failure time equals Cloudflare's ~100 s origin wait rather than
   any number the app chose.
 - The pooler (Supavisor) answers `FATAL: (ECIRCUITBREAKER) failed to retrieve database credentials
   after multiple attempts` — it cannot reach the project's Postgres.
-- **Supabase's own control plane cannot reach it either.** Re-measured 2026-12-21T00:33:10Z with the
-  authenticated CLI (2.98.1): `supabase migration list --linked` →
-  `unexpected login role status 544: {"message":"Failed to create login role: Connection terminated
-  due to connection timeout"}`. That request is `api.supabase.com` provisioning a temporary role inside
-  the project's database, so the timeout is upstream of anything we control. The same listing still
-  prints `"status": "ACTIVE_HEALTHY"` for the project, and `status.supabase.com` stayed green
-  throughout — both are control-plane labels, not a liveness probe, and neither contradicts the 544.
-  `supabase branches list --project-ref wnicsubiznmishkmunsv` → `null`, so no preview branch is involved.
 
-A credential-free differential that separates "the pooler process is down" from "this tenant's
-database is unreachable" (raw startup packet to the pooler, no password sent, 2026-12-21T00:33Z): TCP
-connects to `aws-1-eu-west-1.pooler.supabase.com:5432` and `:6543`, but the **staging** tenant
-`postgres.wnicsubiznmishkmunsv` never sends a single Postgres protocol message in 12 s — the pooler is
-hanging while it tries the upstream. A **prod** tenant on its regional pooler answers immediately with
-`FATAL (ENOTFOUND) tenant/user … not found`, i.e. that pooler is alive and replying. So the process is
-up; the database behind this one tenant is not.
-
-**Why there is no CI-side workaround.** `db.<ref>.supabase.co` resolves **AAAA-only, no A record**
-(re-checked 2026-12-21 with `dig A`/`dig AAAA` against 1.1.1.1 for *both* projects — production's direct
-host is IPv6-only too) while `aws-1-eu-west-1.pooler.supabase.com` returns three A records, so an
-IPv4-only GitHub runner can reach that Postgres *only* through the pooler that is failing. The runner
-has no second route, and neither does the schema: `supabase db push` from any IPv4-only client needs the
-same pooler, and the CLI's own login-role path (above) is the other door and it is closed too.
+**Why there is no CI-side workaround.** `db.<ref>.supabase.co` resolves AAAA-only (no A record)
+while `aws-1-eu-west-1.pooler.supabase.com` has A records, so an IPv4-only GitHub runner can reach
+that Postgres *only* through the pooler that is failing. (Measured by the parallel session; recorded
+in its incident card.)
 
 **Contributing cause in this repo (the part we own).** No Supabase read in the server render had a
 deadline. `createAdminClient()` took no timeout option, so a dead origin cost a page however long
@@ -283,13 +331,10 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
    `tests/unit/openmic/open-mic-params.spec.ts` (needles now stop before the closing paren) and the
    `toHaveBeenCalledWith()` assertion in
    `tests/unit/openmic/active-edition.test.ts` (now it forbids specifically an option that *widens the
-   row set*, since a deadline is a legitimate argument). Re-measured on the `main`-based carrier tree:
-   **`tsc --noEmit` rc=0** and this spec **68 / 68**. The whole `tests/unit` tree collects **3762 tests**
-   there; the 3245 total belongs to the pre-carrier tree, and only the carrier numbers travel with this
-   branch. No other spec pinned these signatures.
+   row set*, since a deadline is a legitimate argument). Whole-tree result after the work:
+   **`tests/unit` 3245 / 3245 passing** and `tsc --noEmit` clean — no other spec pinned these signatures.
 5. **Mutation battery.** Every guard is proven to bite by injecting the mistake it is supposed to
-   catch and requiring a red. **38 mutants, 38 killed, 0 restore mismatches** (the driver's own
-   `MUTANTS` list is M1–M38 with no gap or duplicate, re-censused with `ast`), in three runs (driver:
+   catch and requiring a red. **39 mutants, 39 killed, 0 restore mismatches**, in three runs (driver:
    `/tmp/mut-drive.py`, `--dry` first so a mistyped anchor cannot masquerade as a survivor; baseline
    green in each run — 0 failed / 67 then 68 tests):
 
@@ -297,7 +342,7 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
    |---|---|
    | client factory ignores `{ deadlineAt }` / spends a fresh budget per read / uses `db.timeout` | M1, M2, M7 |
    | the abort never fires; the caller's own signal is dropped | M5, M6 |
-   | a page or helper stops passing the deadline (21 mutants over the guarded route set) | M3, M8–M12, M14–M17, M22–M31, M35 |
+   | a page or helper stops passing the deadline (22 mutants over the guarded route set) | M3, M8–M12, M14–M17, M22–M31, M35, M39 |
    | a reader ignores the option it was handed | M20, M21, M36, M37, M38 |
    | a page's authored fallback is removed | M4, M13 |
    | a page **adds** a swallow that would misreport real data | M18, M19, M32, M33, M34 |
@@ -308,60 +353,237 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
    `readHandinRecord` → `getHandinInheritance` → `readOpenMicApplications` thread was added, and the
    re-run killed all 38. Each run finished with every touched file byte-identical to its pre-run
    backup, re-checked with `cmp` independently of the driver's own hash table.
-   - Carried onto `main` (`e85b3b258`) the battery ran again — driver `/tmp/mut-drive2.py`, `ROOT` the
-     carrier worktree, `EXPECTED_TESTS = 68`: baseline **GREEN, 0 failed / 68 ran**, then **M1–M38 all
-     RED, 0 survivors, 0 restore mismatches** (`/tmp/mut-run2.log`, 121 lines). Afterwards every one of
-     the 20 battery files was confirmed byte-identical to its backup **and** to the git index, and
-     `npx tsc --noEmit` rc=0 with the spec plus both repaired Open Mic guards at **76 / 76**.
 
 ## Prevention
 
-- [ ] **Owner, now:** restart or unblock **one** project — `spotlight-staging`
-      (`wnicsubiznmishkmunsv`, eu-west-1). Corrected 2026-12-21: an earlier draft of this line told the
-      reader to check a second development ref. There is none. `supabase projects list` returns exactly
-      two projects on org `wqawduvaaclevmuhgzhy` (`spotlight-staging`, `spotlight-prod`), so
-      `ptczqwfokydsdafpscex` is the retired project documented in `docs/supabase-go-live.md` and
-      `wqawduvaaclevmuhgzhy` is the **organization** slug, not a database. Development shares the staging
-      project by design, which is why both `/readyz` readings went down together and why one repair
-      covers both planes.
-      Path: <https://supabase.com/dashboard/project/wnicsubiznmishkmunsv/settings/general> →
-      **Project availability**. If it offers **Restart project**, use it. A `supabase` CLI login session
-      does exist on this machine (that is how the probes above were run), but it cannot restart: no
-      `SUPABASE_ACCESS_TOKEN` is set in the environment, and CLI 2.98.1's `projects` surface is only
-      `api-keys | create | delete | list` — no restart, no per-project health read. What the Supabase
-      docs do expose for the Management API, checked 00:40Z: `POST /v1/projects/{ref}/pause` (and the
-      dashboard's **Resume project**), plus PITR backup restore endpoints — the latter are data-loss
-      operations and are **not** this fix. A restart is a real platform action (the platform emits a
-      `v1.project.restarted` webhook) but the docs fetched here show no restart endpoint, and I did not
-      confirm the button's presence on a free-plan project. So: look for it under **Project availability**,
-      and if it is not there, file the ticket below.
-      Also worth reading in the same visit, because both are free-plan failure modes this dashboard
-      surfaces and the CLI cannot: the live project **status** (is it `ACTIVE_UNHEALTHY` or `PAUSED`
-      rather than the `ACTIVE_HEALTHY` the list API still prints?) and the **disk size** against the
-      free plan's 1 GB limit — staging carried 420 applied migrations when the topology was last
-      recorded, see `docs/devops/staging-environment-setup.md`.
-- [ ] **Owner, if the restart is absent or does not recover it:** open a Supabase support ticket. Three
-      facts make it actionable in one message, all measured above: ref `wnicsubiznmishkmunsv`;
-      `POST api.supabase.com/v1/projects/wnicsubiznmishkmunsv/database/roles` → **HTTP 544
-      "Failed to create login role: Connection terminated due to connection timeout"** at
-      2026-12-21T00:33Z; and the session pooler `aws-1-eu-west-1.pooler.supabase.com:5432` accepts TCP
-      but sends no Postgres reply for user `postgres.wnicsubiznmishkmunsv`, while a prod tenant on its
-      own pooler answers instantly. Say the project's control-plane status reads `ACTIVE_HEALTHY` while
-      its own login-role provisioning times out.
-- [x] **Owner, after `/readyz` reads `db: up`:** `gh run rerun 50666034675 --failed`. Never
-      needed, and never done: the plane was replaced before that run was worth reviving, and its
-      own head was superseded several times over. The equivalent proof arrived on train
-      `51043022143`, whose `migrate staging database / supabase db push (staging)` leg completed
-      green against the replacement project. `ci.yml` remains `cancel-in-progress` on `main`, and
-      the remote-versions-not-found failure mode this bullet warned about is now guarded by
-      `ops-db-push-scoped.yml` comparing against `secrets.SUPABASE_STAGING_PROJECT_ID`.
-- [x] **Land the deadline change** as its own PR once the owner authorises commit/push. Opened as
-      **#1300** at 2026-12-21T00:03Z (`fix/ssr-read-deadline` @ `9a2b83d65`, base `e85b3b258`,
-      29 files, +1193/−74) — **merged 2026-12-22 as `ad1740b95`**, which is `main`'s tip and the
-      head of the still-parked train `51052422499`. The two reasons this bullet gave for not
-      merging are both gone: the merge was authorised, and `migrate staging` no longer gates a
-      deploy on an unreachable database because staging now has one that answers. Development is
-      the plane still waiting on this code, because its database is still the retired project.
+- [ ] **SUPERSEDED 2026-12-21T21:22Z — the repair is now a cutover, not a restart.** In a parallel session
+      the owner decided to abandon `wnicsubibiznmishkmunsv` and rebuild staging on the new project
+      `whstexijbuwqzweumvix`, with an **empty database + migrations only** (no restore, no clone). Evidence
+      that the old project is already being taken down: arm10's last `rest=http522` sample is **21:22:05Z**,
+      and from 21:22:58Z five consecutive lookups of `wnicsubibiznmishkmunsv.supabase.co` returned **no A and
+      no AAAA** record (`curl` → `curlrc=6, Could not resolve host`), while in the same window
+      `nmseefdlliejmdbxytej.supabase.co` (production) and `whstexijbuwqzweumvix.supabase.co` both resolve to
+      `104.18.38.10 / 172.64.149.246`. A never-created ref now looks exactly like the old one, so the honest
+      reading is *the edge record is gone*, not merely "origin unreachable" — pause or delete is the owner's
+      to confirm in the dashboard, and nothing observable from here tells those apart. What changes below:
+      every "restart, then rerun" instruction stays correct **as a sequence** but is wrong **as a trigger**.
+      The gate is now "staging `/readyz` reads `db: up` *after* the cutover lands and the Railway variables
+      are repointed", which is why the watch's PostgREST leg was retired rather than re-pointed
+      (`/tmp/spotlight-watch/staging-db-watch5.sh`, arm11, pid 48134: `/readyz` only, plus a new-project
+      field that is edge information and deliberately never part of the change key). One owner-held unknown
+      still decides whether `migrate staging` can run at all: whether `whstexijbuwqzweumvix` lives under the
+      **same Supabase account as production**. The cutover notes record that `SUPABASE_ACCESS_TOKEN` is an
+      account-level secret read by five workflow files, and that `_reusable-db-apply.yml` switches only the
+      project ref and never the token — I did not re-verify that code path in this session, so it is
+      reported here, not proven here.
+
+- [ ] **Owner, now:** restart or unblock the **staging** Supabase project `wnicsubiznmishkmunsv`
+      (`spotlight-staging`, eu-west-1) in the dashboard. **Corrected 2026-12-21T09:41Z:** the reason first
+      written here — "there is no local `SUPABASE_ACCESS_TOKEN`, so this cannot be done from here" — was
+      wrong about the auth. The Supabase CLI on this machine **is** authenticated: `supabase projects list`
+      returns both refs. The restart remains an owner action, but for the real reason: CLI 2.98.1 exposes
+      no restart verb (its `projects` subcommands are `list` and `api-keys`), and the Management API call
+      needs the bearer access token that macOS keeps as the CLI's keychain session item — pulling that out
+      to authenticate a **write** against the owner's Supabase account is not in scope here. The earlier "check **both** dev and staging refs — whichever of `ptczqwfokydsdafpscex` /
+      `wqawduvaaclevmuhgzhy` is development" is **narrowed to one project**:
+      `.github/workflows/_reusable-db-apply.yml:63` resolves *every* non-production target — development
+      included — to `SUPABASE_STAGING_PROJECT_ID`, and `docs/third-party-credentials.md:19` records that
+      dev shares `wnicsubiznmishkmunsv`. One restart therefore covers both `db: down` planes, which is the
+      shape the fleet has shown since ≈19:30 on 2026-12-20.
+      Narrowed further at 2026-12-21T08:40Z. One claim in the 21:05 note above did not survive
+      re-measurement — the staging HTTP edge is **not** answering pre-auth anymore: an anon
+      `GET /rest/v1/contest_templates?select=id&limit=1` with the publishable key from
+      `mobile-app/reactnative/eas.json` returns **522 in ~20 s** (Cloudflare could not reach the origin),
+      while the same call on prod's `nmseefdlliejmdbxytej` returns in under a second. **The `redis: degraded`
+      label on staging is NOT a second fault — it is an artifact of our own probe, and the owner should not
+      restart Redis for it.** `HealthHandler.Ready` opens **one** 2-second context and runs the pings
+      sequentially through it (`backend/internal/handlers/admin_overview.go:650-652`): `probeDB(ctx)`, then
+      `probeRedis(ctx)`. When the Postgres dial stalls to the deadline, the Redis ping inherits an
+      **already-expired** context, go-redis returns `context deadline exceeded`, and `probeRedis` reports
+      `degraded` — so the label measures the DB stall, not Redis. Measured 2026-12-21 08:44–08:55Z on the
+      same service: every `/readyz` that took **2.40–2.50 s** read `db:down redis:degraded`, and every one
+      that took **0.65–1.22 s** read `db:down redis:up` (10/10 fresh probes, spaced past the 2 s verdict
+      cache). Production reads `up`/`up` in 0.43–0.99 s. Staging's own service also answers HTTP fine
+      (`GET /api/v1/public/build` → `4a2194af6`), so nothing on the Railway side is implicated.
+      **Reproduced in-process at 08:57Z**, which upgrades this from inference to proof: a throwaway test in
+      `package handlers` (run, then deleted — `git status -- internal/handlers` empty) held **one live,
+      reachable Redis client constant** and varied only `pingDB`. Fast DB error → `db:down redis:up`;
+      DB ping consuming the deadline → `db:down redis:degraded`. Identical client, identical server, opposite
+      verdicts — the label tracks the DB, so no Redis was touched and none needs restarting.
+      **Where the fault sits, measured on the Supabase project itself 09:38–09:42Z** (prod's
+      `nmseefdlliejmdbxytej` probed identically as the control answers 200 in 0.54–0.90 s on all three
+      routes). On `wnicsubiznmishkmunsv`: `/auth/v1/health` → **522 in 20.15 s**,
+      `/rest/v1/contest_templates?select=id&limit=1` → **522 in 19.86 s**, but `/storage/v1/bucket` →
+      **400 in 0.67 s** with body `{"statusCode":"400","error":"Error","message":"headers must have
+      required property 'authorization'","code":"InvalidRequest"}`, and a key-only `GET /rest/v1/` →
+      **401 in 0.42 s**. Those two fast answers are HTTP responses generated *inside* the project — an
+      Ajv header rejection from Storage's own server, and the gateway's key check — so the VM, the edge and
+      at least one container are serving. What hangs is precisely the set of routes whose handler must
+      reach Postgres (GoTrue's health endpoint pings the DB; PostgREST needs it for every query), and each
+      dies at Cloudflare's ~20 s origin timeout instead of being refused. **A stalled Postgres, not a
+      powered-off project.** Two consequences: `supabase projects list` reports `ACTIVE_HEALTHY` for this
+      ref *right now*, so control-plane status is not a usable liveness signal — the 522 pair is; and if
+      the cause is exhausted disk (the free-plan limit stops Postgres while the edge stays up), a bare
+      restart returns to the same state, so read the disk/quota panel at
+      `https://supabase.com/dashboard/project/wnicsubiznmishkmunsv` before or alongside restarting.
+      **Root cause confirmed at 11:15Z from the application's own error text** — `railway logs` for the
+      staging backend (project `e7dca861-3667-4d9a-8090-6d2f4d179ec2`, env `staging`, service `backend`,
+      deployment `ba848f09-602f-45bb-8a25-1fe4783b6300`) and its development twin. Every failing dial says:
+
+      ```
+      failed to connect to `user=postgres.wnicsubiznmishkmunsv database=postgres`:
+        54.247.26.119:5432 (aws-1-eu-west-1.pooler.supabase.com): server error:
+        FATAL: (ECIRCUITBREAKER) too many authentication failures, new connections are
+        temporarily blocked (SQLSTATE XX000)
+      ```
+
+      Family census, 1200 lines / 6 min 56 s of staging logs (≈174 error lines per minute):
+      **977 × `ECIRCUITBREAKER too many authentication failures`, 30 × `EAUTHQUERY authentication query
+      failed`, 11 × `ECIRCUITBREAKER failed to retrieve database credentials after multiple attempts`** — and
+      development shows the same three families (227 / 22 / 3), while a 300-line production sample contains
+      **0** `ECIRCUITBREAKER` lines. Two earlier windows change the timeline materially: at 2026-12-20
+      15:15–15:39Z the pooler's reply was **`FATAL: Failed to connect to database: {:error, :timeout}`
+      (SQLSTATE 08006)** — 976 lines of it — and 08006 was still interleaved with XX000 at 18:36–18:59Z.
+      So the sequence is: **Postgres stopped accepting connections (pooler 08006 = its own TCP connect to
+      the project DB timed out), then Supavisor tripped its breaker and now refuses new connections fast
+      (XX000)**. That also explains a measurement I had wrongly read as partial recovery: tonight's
+      `/readyz` answers in 0.73–0.90 s instead of the 2.40–2.50 s of 08:44Z — the DB dial is no longer
+      hanging to its deadline because the pooler rejects it immediately. Faster `db:down` is the breaker,
+      not the database coming back.
+      Independently corroborated from a different network: the `migrate staging database / supabase db push`
+      leg of train `50666034675` at 19:32:58Z logged `Connecting to remote database…` then
+      `failed to connect to postgres: … host=aws-1-eu-west-1.pooler.supabase.com … Connection timed out`,
+      and the same leg of train `50703928497` at 01:29Z failed identically — so a GitHub runner could not
+      reach the DB either, while `supabase link` succeeded (the Management API is not the impaired part,
+      which is also why `projects list` still answers `ACTIVE_HEALTHY`).
+      **Sentinel that beats `/readyz` for detecting a restart in flight:** census the *family* of pooler
+      errors in the freshest backend log window, not their count or the probe latency. At 11:36Z, 200 lines
+      covered only 57 s and were 170/170 `ECIRCUITBREAKER`/`XX000` with no `08006` at all — pure breaker
+      mode. A restart shows up as the breaker families disappearing (recovered) or `08006` reappearing
+      (Postgres restarting, pooler still unable to complete upstream), which is visible minutes before the
+      app's cached `/readyz` verdict flips. Read it with:
+      `railway logs -p e7dca861-3667-4d9a-8090-6d2f4d179ec2 -e staging -s backend --lines 200`.
+      PostgREST's 522 is the same story from the other side: it talks to Postgres *inside* the project, so
+      a live Postgres would answer. **Action order for the owner, therefore: (1) read disk usage +
+      active-connections on the project, then (2) restart the project (that restarts Postgres and clears
+      the pooler's breaker), and only if Postgres is healthy but the breaker persists (3) toggle Settings →
+      Database → Connection pooling off and on.** Supavisor itself is alive: a bare TLS negotiation packet to
+      `aws-1-eu-west-1.pooler.supabase.com:5432` returns `S` in milliseconds. The direct-host alternative
+      (`db.wnicsubiznmishkmunsv.supabase.co:5432`) could **not** be tested from this machine — that name
+      does not resolve here, and prod's `db.<ref>` does not either, so treat it as unverified rather than
+      unavailable. Sampling caveat on the older windows: log retention returned only the tail of a requested
+      range (a `2026-12-19T18:00→2026-12-20T06:00` request yielded 65 lines spanning 17:10–18:16Z on
+      **2026-12-19** with 13 × 08006 and 23 × XX000), so pooler-pathological intervals predate this outage;
+      what is *continuously* evidenced remains `/readyz` + PostgREST since ≈19:30Z on 2026-12-20.
+      **Development is the real difference, and it predates this reading:** dev reported
+      `db:down redis:degraded` at **1.28–1.73 s** as early as 20:19Z on 2026-12-20 (rows above) and does so
+      in 10/10 probes now — well inside the 2 s budget, so its Redis client is failing **fast** (refused,
+      unresolvable, or rejecting auth), which is a development-plane config condition, not context starvation
+      and not part of the Supabase outage. Dating caveat: one dev record — 19:43:36Z at 2.476 s, the same
+      service `backend-development-502c` — *was* artifact-eligible, so the "pre-existing" read rests on the
+      20:19Z / 20:38Z / 21:07Z / 21:38Z rows and tonight's 10/10, all of which answer in under 1.8 s.
+      Redis is private-network only, so no probe from here can separate refused-from-auth-rejected; that
+      distinction is the owner's to read inside the development environment.
+      It cannot block the rerun: the 503 comes from `db` alone, since Redis is optional
+      (`REDIS_REQUIRED` unset → `degraded`, never `down`).
+- [x] **Probe defect worth its own PR (filed here, not part of the recovery):** `/readyz` should give each
+      component its own child context — or ping them concurrently — so a Postgres stall cannot overwrite the
+      Redis verdict. As written, any operator reading `/readyz` during a DB outage can be bounced into
+      restarting a healthy Redis. The merged watchdog is **not** exposed to this:
+      `scripts/ci/release-lag-collect.sh:105` reads `.components.db` only and never `.components.redis`, so
+      no `::warning::` line depends on the Redis verdict.
+      `health_ready_test.go` already overrides `pingDB`/`pingRedis`, so a red-first test is cheap: make
+      `pingDB` consume the deadline and assert the Redis verdict is `up`, not `degraded`. **Done — see the
+      landed item below (#1302, on `main` as `0492c6352` at 11:50:38Z).**
+- [ ] **Owner, after `/readyz` reads `db: up`:** `gh run rerun <latest> --failed` — **not** a hard-coded id,
+      and as of 11:50Z the latest is **`50794294954`**, not `50703928497`. The rule that moved it is the same
+      one that moved it off `50666034675` earlier: `ci.yml`/`release.yml` trigger on `push` to `main` and
+      `on.push.paths-ignore` is only `['**.md','docs/**']`, so every landing squash starts a fresh train for
+      current `main`. #1302 landed as `0492c6352` at 11:50:38Z and its train `50794294954` was created four
+      seconds later. Rerunning `50703928497` (head `c21444432`, `completed/failure`, `run_attempt=1`) would
+      deploy a plane one commit behind and manufacture exactly the stale-plane state
+      `scripts/ci/release-lag-watch.sh` pages on. Verify before quoting any id:
+      `gh run list --workflow release.yml --event push --limit 1` — and note the new train must first *fail*
+      on its own before `--failed` has anything to resume: at 11:52Z it was still
+      `in_progress` at `release gate (CI green for this commit)`, waiting on CI `50794294966`. Expect it to
+      stop at `migrate staging` for the same `Connection timed out` reason as the two trains above.
+      **It did — observed 2026-12-21T12:08:42Z.** `release gate` went `completed/success` at 12:07Z (14
+      required checks + `integration-verify`), the three `deploy Development` legs ran, and job
+      `156761000316` failed on step `Apply migrations (db push)`: `Finished supabase link.` at 12:07:42, then
+      `failed to connect to postgres: … host=aws-1-eu-west-1.pooler.supabase.com … Connection timed out` at
+      12:07:54 (the informational `migration list --linked`) and again 11 s later on the push itself. Every
+      guard step passed first — `Decide whether to apply` (so it genuinely intended to apply) and `Refuse to
+      run staging against the production project` — which is why this is the same external fault three
+      trains running, not a mis-targeted job. All five staging/production legs are `skipped`, so nothing
+      beyond development shipped. Migrations 202727/28/29 therefore remain applied to **no** remote
+      database. **`50794294954` closed `completed/failure` at 12:12:33Z, `run_attempt=1` — it is now the
+      rerun vehicle and it is rerun-eligible.** Its own reporter line:
+      `0492c6352 verdict=proceed development=not-shipped staging=not-shipped production=not-attempted`.
+      Development's `not-shipped` is the **same** Supabase fault seen from the frontend plane.
+      *(Corrected 2026-12-21T13:50Z. This paragraph originally read "…is *not* the Supabase fault …
+      pre-existing dev-plane smoke debt", which was wrong: "pre-existing" only meant "already red on the
+      previous train", and that train — `50703928497` — is itself inside the outage window. See*
+      § *`smoke Development (frontend-web)` is the same outage*.)* `deploy Development (backend)` did
+      succeed and the plane answers `/api/v1/public/build` = **`0492c6352`** as of 12:14Z, so the backend
+      half of development shipped; `smoke Development (frontend-web, true, 411c765e514078b0)` is red on all
+      three outage trains and green on every train sampled before the outage (`50176424954`,
+      2026-12-17T22:47Z). Staging and production still answer `4a2194af6`.
+      Hold further merges to `main` until it lands: `ci.yml` is cancel-in-progress on main, and an older
+      `supabase/migrations` tree makes `db push` abort with remote-versions-not-found.
+      **One driver, not two — RESOLVED 2026-12-21T11:41Z: stopped, so the production approval stays a
+      deliberate human action.** A separate recovery driver had been armed on this machine
+      (`/tmp/staging-recovery-driver.sh`, pid 18074, log `/tmp/staging-recovery-1221.log`): it polled
+      staging's `.components.db` every 120 s and, on two consecutive `up` readings, would have rerun the
+      *latest* `release.yml` push train **and POSTed the `pending_deployments` approval** — an automatic
+      production deploy. The owner asked that this remain manual, so the process was terminated at 11:41Z
+      (`kill 18074`; re-checked — no `staging-recovery-driver.sh` process remains). **Nothing had been
+      written before the stop:** the log held exactly one line (`09:01:32 AWAIT-DB driver started`), the
+      report still read `waiting for staging db:up`, and train `50703928497` is still `run_attempt=1` — so
+      no rerun was queued and no deployment was ever approved. A read-only peer monitor (`tail -F` on that
+      log plus a `readyz` poll loop) is still running and will emit a `DRIVER-DEAD` line; it holds no `gh`
+      write path, so it cannot fire anything. **The vehicle did move after the stop:** #1302 landed at
+      11:50:38Z, so the latest `release.yml` push train is now `50794294954` at head `0492c6352` = current
+      `origin/main` tip (it was `50703928497` at `c21444432` when the driver was killed). Re-run the census
+      command above before firing — that is the whole point of not hard-coding the id — and expect the
+      Production step to need a real click:
+      this machine's `gh` identity is `specng-patrick`, whose reviewer membership on the `Production`
+      environment is untested.
+- [ ] **If `main` moves before the restart, re-check the rerun vehicle — but a docs-only successor does not
+      strand it.** Read from `origin/main`'s `scripts/ci/release-gates.py` at 18:1xZ (the local checkout is
+      364 lines behind, so line numbers here name the blob, not this working copy): the `proceed` path has
+      its own tip rule at `:495` — `if event == "push" and main_tip and not same_sha(main_tip, sha)` — and a
+      re-run of an older train then returns `superseded`/`failed`, deploying nothing. The exception is
+      deliberate: when the successor's file list is entirely `is_docs_path` (`:129`, `.md` suffix or `docs/`
+      prefix) the gate answers **`proceed`** with the reason "main's tip … is newer but docs-only", because
+      that successor's own train reports `noop_docs_only` and ships nothing, so refusing would strand this
+      tree longer than the silence the rule exists to close. Measured case: peer commit `48a2ec786`
+      (ride-sharing pooling, 18:03Z) changes exactly one file,
+      `docs/superpowers/specs/2026-12-21-ride-sharing-pooling-evidence.md` ⇒ docs-only ⇒ `--failed` on
+      `50794294954` would still proceed. A **code** merge from that arc would refuse, and the correct answer
+      then is to rerun the *newest* train instead — which is why the id is re-censused, never quoted.
+- [x] **Land the deadline change** as its own PR — opened 2026-12-21 as
+      [pull/1302](https://github.com/paymax2022/spotlight-latest1/pull/1302) (`fix/readyz-per-component-contexts`
+      @ `1dc4dfb9b`, base `c21444432`, 2 files `+41/−7` and `+94/−0`): each `/readyz` component now gets its
+      own `readyProbeTimeout` child context and the pair runs concurrently under a `WaitGroup`, so a stalled
+      Postgres dial can no longer overwrite the Redis verdict, and the worst case stays ~2 s instead of ~4 s.
+      Red-first (2 of the 3 new tests fail on `origin/main`'s code) and mutation-proved both directions.
+      **MERGED 2026-12-21T11:50:38Z** on the owner's readback of all 14 enforced lanes green on
+      `1dc4dfb9b` — squash `0492c6352d25e4bd776634cc781e1c0c5cf7b2b9`, fired with
+      `--match-head-commit 1dc4dfb9…` as a compare-and-swap guard against a peer push between census and
+      merge. Landed-vs-head blob identity re-checked after the fact, both files identical:
+      `admin_overview.go` `4099317c7e…`, `health_ready_test.go` `fd06877dfb…`; `git diff --numstat
+      c21444432..origin/main` is exactly `+41/−7` and `+94/−0`, i.e. nothing else rode in. Branch and
+      worktree `.worktrees/readyz-per-component-contexts` left in place, per the standing rule.
+      Deployment caveat, stated plainly: this fix changes what `/readyz` *reports*, not whether staging
+      recovers. As of 12:14Z the fixed binary runs on **development only** (`/api/v1/public/build` =
+      `0492c6352`); staging and production are still on `4a2194af6`, so on those two planes `redis:degraded`
+      is still whatever the old sequential-probe binary produced and must be read against the probe's total
+      latency, while `db:down` is the real signal either way. Development cannot demonstrate the fix
+      behaviourally: its Redis genuinely fails fast (`degraded` at 1.3–1.7 s, independent of the DB), which
+      is the correct answer under both the old and new code. So the fix is deployed-but-unobserved in
+      production terms — the first place it will actually show is staging after the restart plus a successful
+      train, where a stalled DB dial must now leave `redis` at its own verdict instead of dragging it to
+      `degraded`.
 - [ ] **Decide the middleware exposure** (`src/middleware.ts:140`). The same `global.fetch` trick
       bounds `auth.getUser()`, but an aborted `getUser()` returns `user: null`, which makes
       `isProtected(pathname)` redirect a signed-in user to `/login` during a database blip. That is
@@ -387,61 +609,3 @@ Nothing was committed, pushed, or deployed in this session — see Prevention fo
       `db: down` at the backend tier, pooler ECIRCUITBREAKER") to `docs/runbook/incident-response.md`
       §3, with the three probes above as the identification steps and the note that the direct
       `db.*` host is IPv6-only, so a pooler fault has no IPv4 fallback.
-
-## Resolution (2026-12-22) — closed by replacement, not repair
-
-This incident did not end with the unhealthy project becoming healthy. It ended with
-staging moving off it. `spotlight-staging` `wnicsubiznmishkmunsv` is retired; staging is
-now `spotlight` `whstexijbuwqzweumvix`, cut over by PR **#1304** (squash `2266f4ef0`,
-merged 2026-12-22T11:12:06Z) and documented in
-`docs/devops/staging-environment-setup.md`, which is the authoritative ref map.
-
-What closed it, in order, each at its own layer:
-
-1. **Backend plane**, `00:26:03Z` 2026-12-22 — `backend-staging-new.up.railway.app/readyz`
-   went `503 {"db":"down","redis":"up"}` → `200 {"db":"up","redis":"up"}` after the
-   variable repoint and one redeploy. This is the outage's true end: **28 h 54 min** from the
-   first CI red (`19:32Z 2026-12-20` → `00:26:03Z 2026-12-22`).
-2. **Frontend plane**, same night — both Next.js services were *rebuilt*, not redeployed,
-   because `NEXT_PUBLIC_*` is compiled into the bundle. A redeploy of a frontend built
-   against the dead host cannot fix it; this is the same class of fault as
-   `prove-the-deploy-at-the-right-layer`.
-3. **CI**, ≈`11:22Z` 2026-12-22 — on train `51043022143` (head `2d6acffb1`),
-   `migrate staging database / supabase db push (staging)` → completed/**success**
-   (job `157618779779`). That is the first proof that the migrations on `main` apply to
-   the database the staging plane actually reads, which is what the `db push` legs exist
-   to guarantee.
-4. **Mobile**, 2026-12-22 — the tracked `eas.json` staging profile moved with #1304, and
-   the untracked `mobile-app/reactnative/.env.staging` — the file that Gradle actually
-   bakes — was repointed the same day. `npm run check:env-plane:staging` is what forces
-   the two to agree; it failed the build until they did.
-
-Three findings worth carrying, because each one corrected something this report had
-asserted or assumed:
-
-- **Abandoned is not deleted.** `wnicsubiznmishkmunsv.supabase.co/rest/v1/` answers
-  `401` on the pre-auth key check, where a random 20-character ref fails at DNS (`000`).
-  The project still exists, still serves its own API keys, and still holds the data
-  staging used to hold. "The record is gone" was never measured correctly: any probe
-  aimed at a 22-character name can only report *absent*, because a Supabase ref is
-  exactly 20 characters. Owner action still owed: delete or disable that project and
-  rotate its keys and database password, or treat it as a live store with live
-  credentials in the next secret audit.
-- **A credential is proved by a differential, not by presence.** After the repoint, the
-  new key returns `200` with a real row from `contests` on the new host and the retired
-  key returns `401 {"message":"Invalid API key"}` on the same request. Without the
-  refused half, a `200` only proves the endpoint is open. `profiles` reads `401` with
-  `42501 Grant the required privileges` for the *valid* key — an RLS answer, not a key
-  answer, and the distinction is the whole diagnosis.
-- **The development plane is still on the dead project, deliberately.** #1304 scoped
-  staging only. That is why `smoke Development (frontend-web)` stays red for a reason
-  unrelated to this incident's fix: `/` on the development frontend streams for 60-70 s
-  and never finishes (curl `rc=28` after headers, ~20 KB received) — the unbounded-read
-  fingerprint this report describes — while staging `/` answers in 1.3-1.5 s. #1300
-  (`ad1740b95`) bounds those reads, so the dev leg should clear when that build reaches
-  the dev plane without dev's database being repointed. If it does not, the deadline does
-  not cover that path, and that is the thing to chase next.
-
-Still open after the close: the alerting item above (nothing paged for a 5-hour outage;
-the only signal was a red CI leg ~40 min in), the DB-002 playbook entry, the remaining
-unbounded surfaces, the middleware exposure decision, and the log-hygiene item.

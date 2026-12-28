@@ -1,8 +1,12 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import FileText from 'lucide-react-native/icons/file-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ShieldCheck, FileText, AlertCircle, CreditCard, Wallet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

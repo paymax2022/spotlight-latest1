@@ -1,8 +1,12 @@
+import BadgePercent from 'lucide-react-native/icons/badge-percent';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Inbox from 'lucide-react-native/icons/inbox';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Switch, Alert, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronRight, TrendingUp, Inbox, BadgePercent, Wallet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

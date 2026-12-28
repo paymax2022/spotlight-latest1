@@ -215,6 +215,42 @@ services:
         value: info
 
   # ─────────────────────────────────────────────────────────────────────────────
+  # LiveKit SFU — signalling + LiveKit server API (NOT the media path)
+  #
+  # Render's public interface is one HTTP port with TLS terminated at the edge
+  # ("Render forwards inbound traffic to only one HTTP port per web service"),
+  # and Render has no public UDP ingress. LiveKit's own port table requires the
+  # ICE ports (50000-60000/udp, 7881/tcp) to be reachable by clients, so this
+  # service can create/close rooms and mint join tokens but cannot carry
+  # audio/video for public clients. Media therefore still needs a host with UDP
+  # ingress — the hosted LiveKit Cloud project, or a VM per
+  # docs/runbooks/livekit.md.
+  #
+  # PORT=7880 makes the port LiveKit binds match the port Render routes to.
+  # LIVEKIT_KEYS is "<api key>: <api secret>"; the same pair must be set on the
+  # backend or it cannot mint join tokens.
+  # ─────────────────────────────────────────────────────────────────────────────
+  - type: web
+    name: spotlight-livekit
+    plan: standard
+    runtime: docker
+    region: ohio
+    dockerfile: ./infra/livekit/Dockerfile
+    dockerContext: ./infra/livekit
+    healthCheckPath: /
+    healthCheckInterval: 30
+    # A redeploy restarts the SFU and drops every live call in progress, so
+    # this service is deployed deliberately (scripts/deploy-render-livekit.sh)
+    # rather than on every push.
+    autoDeploy: false
+
+    envVars:
+      - key: LIVEKIT_KEYS
+        sync: false
+      - key: PORT
+        value: 7880
+
+  # ─────────────────────────────────────────────────────────────────────────────
   # Admin Dashboard (Next.js 15.1) — MOVED TO RAILWAY
   #
   # The spotlight-admin service was removed from Render. It now deploys from

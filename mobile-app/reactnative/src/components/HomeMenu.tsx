@@ -13,10 +13,12 @@
 // <HomeMenuButton /> itself, which is the preferred fix when the floating one
 // lands on top of that screen's own controls.
 
+import House from 'lucide-react-native/icons/house';
+import Menu from 'lucide-react-native/icons/menu';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { View, Text, Modal, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Menu, House, X } from 'lucide-react-native';
 import { router, usePathname } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

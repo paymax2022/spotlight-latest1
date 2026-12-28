@@ -1,7 +1,9 @@
+import BellRing from 'lucide-react-native/icons/bell-ring';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Star from 'lucide-react-native/icons/star';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CircleCheck, BellRing, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

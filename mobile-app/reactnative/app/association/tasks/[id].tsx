@@ -1,8 +1,14 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckSquare from 'lucide-react-native/icons/square-check-big';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import Square from 'lucide-react-native/icons/square';
+import User from 'lucide-react-native/icons/user';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { CheckSquare, Square, CalendarClock, Users, User, ScrollText, MessageSquare } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

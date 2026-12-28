@@ -1,9 +1,10 @@
+import Lightbulb from 'lucide-react-native/icons/lightbulb';
+import UserX from 'lucide-react-native/icons/user-x';
 import React from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { confirmAsync } from '@/lib/confirm';
-import { Lightbulb, UserX } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

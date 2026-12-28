@@ -1,9 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import Camera from 'lucide-react-native/icons/camera';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import Wrench from 'lucide-react-native/icons/wrench';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Camera, X, TriangleAlert, Sparkles } from 'lucide-react-native';
 import { useMutation } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
@@ -55,7 +59,7 @@ export default function ReportIssueScreen() {
         <Text style={styles.label}>Category</Text>
         <View style={styles.catGrid}>
           {CATEGORY_OPTIONS.map((c) => {
-            const IconCmp = (Icons as any)[CATEGORY_ICON[c]] ?? Icons.Wrench;
+            const IconCmp = iconByName(CATEGORY_ICON[c]) ?? Wrench;
             const active = category === c;
             return (
               <Pressable key={c} style={[styles.cat, active && styles.catActive]} onPress={() => setCategory(c)} accessibilityRole="button" accessibilityState={{ selected: active }}>

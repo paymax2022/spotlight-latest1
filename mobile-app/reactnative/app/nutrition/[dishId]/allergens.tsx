@@ -1,8 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
@@ -85,7 +86,7 @@ export default function AllergenAttestScreen() {
         <>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
             <View style={[s.banner, shadow1]}>
-              <Icons.ShieldAlert size={18} color={Colors.error} strokeWidth={2.2} />
+              <ShieldAlert size={18} color={Colors.error} strokeWidth={2.2} />
               <Text style={s.bannerText}>
                 Allergen accuracy is your legal responsibility. Mark every allergen below. Selecting
                 &quot;Free from&quot; requires you to acknowledge there&apos;s no cross-contamination.
@@ -137,7 +138,7 @@ export default function AllergenAttestScreen() {
                       accessibilityState={{ checked: Boolean(ack[allergen]) }}
                     >
                       <View style={[s.checkbox, ack[allergen] && s.checkboxOn]}>
-                        {ack[allergen] ? <Icons.Check size={14} color={Colors.white} strokeWidth={3} /> : null}
+                        {ack[allergen] ? <Check size={14} color={Colors.white} strokeWidth={3} /> : null}
                       </View>
                       <Text style={s.ackText}>
                         I confirm there is no cross-contamination risk for {allergen}.

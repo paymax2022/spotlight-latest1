@@ -1,8 +1,12 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
+import WifiOff from 'lucide-react-native/icons/wifi-off';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, Wallet, CheckCircle2, XCircle, WifiOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

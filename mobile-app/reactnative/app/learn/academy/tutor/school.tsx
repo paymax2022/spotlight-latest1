@@ -1,8 +1,11 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Building2, ChevronRight, Users, BadgeCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

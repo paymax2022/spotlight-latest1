@@ -5,11 +5,13 @@
 // people actually get stuck on: working out which policy covers what happened,
 // and finding the link at all.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Info from 'lucide-react-native/icons/info';
 import React from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronRight, ExternalLink, Info } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';

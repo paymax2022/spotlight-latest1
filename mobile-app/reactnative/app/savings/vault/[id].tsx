@@ -1,8 +1,13 @@
+import ArrowUpFromLine from 'lucide-react-native/icons/arrow-up-from-line';
+import Calendar from 'lucide-react-native/icons/calendar';
+import Lock from 'lucide-react-native/icons/lock';
+import LockOpen from 'lucide-react-native/icons/lock-open';
+import Repeat from 'lucide-react-native/icons/repeat';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Lock, LockOpen, Repeat, ArrowUpFromLine, TrendingUp, Calendar } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

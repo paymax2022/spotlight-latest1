@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Accordion1 from "../elements/Accordion1"
 
 
@@ -18,7 +19,17 @@ export default function Faq1() {
                         <div className="row g-4">
                             <div className="col-lg-6 wow fadeInUp" data-wow-delay=".4s">
                                 <div className="faq-image">
-                                    <img src="/assets/img/faq/season1-7.png" alt="Larry Gaaga" />
+                                    {/* The same 5,582,529 B / 2110x1424 file that
+                                        app/faq/page.js renders, so the box is the
+                                        measured one: 633x427 at 1440, 366x247 at 390.
+                                        main.css:1727 still sizes it. */}
+                                    <Image
+                                        src="/assets/img/faq/season1-7.png"
+                                        alt="Larry Gaaga"
+                                        width={2110}
+                                        height={1424}
+                                        sizes="(min-width: 992px) 633px, 94vw"
+                                    />
                                 </div>
                             </div>
                             <div className="col-lg-6">

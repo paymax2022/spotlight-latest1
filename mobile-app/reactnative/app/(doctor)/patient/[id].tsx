@@ -1,12 +1,28 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Ban from 'lucide-react-native/icons/ban';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Dna from 'lucide-react-native/icons/dna';
+import Droplet from 'lucide-react-native/icons/droplet';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import HeartPulse from 'lucide-react-native/icons/heart-pulse';
+import ImageIcon from 'lucide-react-native/icons/image';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import Pill from 'lucide-react-native/icons/pill';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Siren from 'lucide-react-native/icons/siren';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Users from 'lucide-react-native/icons/users';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Modal, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Droplet, Dna, AlertTriangle, Pill, MessageCircle, NotebookPen, ShieldCheck, Share2,
-  CalendarClock, ChevronRight, ShieldAlert, Ban, FileText, Image as ImageIcon, Users, ClipboardList,
-  FlaskConical, Stethoscope, X, HeartPulse, Siren,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import Check from 'lucide-react-native/icons/check';
+import Lock from 'lucide-react-native/icons/lock';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Sparkles, Check, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -57,7 +61,7 @@ export default function RanksBadgesScreen() {
           <Text style={styles.sectionTitle}>Badges</Text>
           <View style={styles.badgeGrid}>
             {data.badges.map((b) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[b.icon] ?? Icons.Award;
+              const Icon = iconByName(b.icon) ?? Award;
               return (
                 <View key={b.id} style={[styles.badge, !b.earned && styles.badgeLocked]}>
                   <View style={[styles.badgeIcon, b.earned ? styles.badgeIconEarned : styles.badgeIconLocked]}>

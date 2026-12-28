@@ -1,8 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import Gift from 'lucide-react-native/icons/gift';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -70,7 +73,7 @@ export default function BadgesAndRewards() {
         <Text style={styles.rewardNote}>Points are earned by competing — they are not cash and can't be withdrawn.</Text>
         {rewardList.map((r) => {
           const affordable = points >= r.pointsCost;
-          const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[r.icon] ?? Icons.Gift;
+          const Icon = iconByName(r.icon) ?? Gift;
           return (
             <View key={r.id} style={[styles.rewardCard, shadow1]}>
               <View style={styles.rewardIcon}><Icon size={18} color={Colors.primary} /></View>
@@ -95,7 +98,7 @@ export default function BadgesAndRewards() {
 }
 
 function BadgeTile({ b }: { b: CompetitionBadge }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[b.icon] ?? Icons.Award;
+  const Icon = iconByName(b.icon) ?? Award;
   const tier = TIER_META[b.tier];
   return (
     <View style={[styles.badgeTile, shadow1, !b.earned && styles.badgeLocked]}>

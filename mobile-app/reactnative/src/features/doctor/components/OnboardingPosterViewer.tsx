@@ -1,3 +1,6 @@
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
@@ -6,7 +9,6 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import type { OnboardingPoster } from '../constants/onboardingArtwork';
 import CarouselDots from './CarouselDots';

@@ -1,10 +1,22 @@
+import Ban from 'lucide-react-native/icons/ban';
+import Camera from 'lucide-react-native/icons/camera';
+import Car from 'lucide-react-native/icons/car';
+import Check from 'lucide-react-native/icons/check';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import IdCard from 'lucide-react-native/icons/id-card';
+import LogOut from 'lucide-react-native/icons/log-out';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Repeat from 'lucide-react-native/icons/repeat';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import User from 'lucide-react-native/icons/user';
+import Users from 'lucide-react-native/icons/users';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Camera, IdCard, Car, Check, X, ShieldAlert, User, MapPin, FileText, Clock, CircleCheck, Ban, Users, Repeat, LogOut,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

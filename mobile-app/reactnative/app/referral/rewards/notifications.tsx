@@ -1,7 +1,11 @@
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Trophy from 'lucide-react-native/icons/trophy';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useState } from 'react';
 import { View, Text, Switch, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { UserPlus, ShoppingBag, Trophy, TrendingUp, CalendarClock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

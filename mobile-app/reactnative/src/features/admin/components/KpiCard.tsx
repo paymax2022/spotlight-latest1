@@ -1,9 +1,10 @@
 // A dashboard KPI tile: label + big value + optional delta with an intent tone.
 // Optional lucide icon glyph in a tinted tile.
 
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -32,7 +33,7 @@ const INTENT_COLOR: Record<Intent, string> = {
 
 export default function KpiCard({ label, value, delta, intent = 'neutral', icon, iconColor, iconBg, onPress }: Props) {
   const IconComponent = icon
-    ? (Icons as unknown as Record<string, Icons.LucideIcon>)[icon]
+    ? iconByName(icon)
     : undefined;
 
   const inner = (

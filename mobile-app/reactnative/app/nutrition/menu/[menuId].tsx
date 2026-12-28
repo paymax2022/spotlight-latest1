@@ -1,8 +1,11 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Check from 'lucide-react-native/icons/check';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
@@ -44,7 +47,7 @@ export default function MenuReviewScreen() {
         <>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
             <View style={[s.banner, shadow1]}>
-              <Icons.Sparkles size={18} color={Colors.secondary} strokeWidth={2.2} />
+              <Sparkles size={18} color={Colors.secondary} strokeWidth={2.2} />
               <Text style={s.bannerText}>
                 We&apos;ve already estimated and published nutrition for your whole menu — buyers can
                 see it now. Approving raises trust and earns the Nutrition-Verified badge, but it&apos;s
@@ -86,7 +89,7 @@ function DishRow({ dish }: { dish: DishNutritionProfile }) {
       <View style={s.rowActions}>
         {confirmed ? (
           <View style={s.confirmedPill}>
-            <Icons.Check size={13} color={Colors.tertiaryContainer} strokeWidth={2.6} />
+            <Check size={13} color={Colors.tertiaryContainer} strokeWidth={2.6} />
             <Text style={s.confirmedText}>Confirmed</Text>
           </View>
         ) : (
@@ -95,7 +98,7 @@ function DishRow({ dish }: { dish: DishNutritionProfile }) {
             onPress={() => router.push(`/nutrition/${dish.dish_id}`)}
             accessibilityRole="button"
           >
-            <Icons.BadgeCheck size={14} color={Colors.primary} strokeWidth={2.4} />
+            <BadgeCheck size={14} color={Colors.primary} strokeWidth={2.4} />
             <Text style={s.approveText}>Approve</Text>
           </Pressable>
         )}
@@ -104,7 +107,7 @@ function DishRow({ dish }: { dish: DishNutritionProfile }) {
           onPress={() => router.push(`/nutrition/${dish.dish_id}/edit`)}
           accessibilityRole="button"
         >
-          <Icons.Pencil size={14} color={Colors.secondary} strokeWidth={2.2} />
+          <Pencil size={14} color={Colors.secondary} strokeWidth={2.2} />
           <Text style={s.editText}>Edit</Text>
         </Pressable>
       </View>

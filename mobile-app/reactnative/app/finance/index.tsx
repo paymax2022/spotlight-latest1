@@ -1,7 +1,9 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { TrendingUp, Wallet, AlertCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

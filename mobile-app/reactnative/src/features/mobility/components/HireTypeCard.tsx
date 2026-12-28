@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -27,7 +29,7 @@ interface Props {
  * fill + check) so it matches every other mode selector.
  */
 export default function HireTypeCard({ title, hint, icon, selected, onPress }: Props) {
-  const Icon = icon ? ((Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.Circle) : null;
+  const Icon = icon ? (iconByName(icon) ?? Circle) : null;
   return (
     <Pressable
       style={[styles.card, selected && styles.cardSelected]}

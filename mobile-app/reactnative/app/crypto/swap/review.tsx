@@ -1,9 +1,10 @@
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
+import Fingerprint from 'lucide-react-native/icons/fingerprint-pattern';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowDown, Fingerprint } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

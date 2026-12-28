@@ -1,8 +1,12 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
+import Pill from 'lucide-react-native/icons/pill';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ScrollText, ChevronRight, ShieldCheck, Pill, CircleAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

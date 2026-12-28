@@ -1,6 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Megaphone, X, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

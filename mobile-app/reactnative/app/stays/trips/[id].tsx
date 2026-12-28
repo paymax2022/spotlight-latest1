@@ -1,11 +1,17 @@
+import BadgeAlert from 'lucide-react-native/icons/badge-exclamation-point';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Car from 'lucide-react-native/icons/car';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Star from 'lucide-react-native/icons/star';
+import Ticket from 'lucide-react-native/icons/ticket';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Image, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Ticket, CalendarClock, XCircle, Car, MapPin, MessageSquare, Star,
-  ReceiptText, ChevronRight, BadgeAlert,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

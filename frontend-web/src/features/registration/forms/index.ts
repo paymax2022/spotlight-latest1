@@ -46,8 +46,8 @@ function readFormSchema(draft: RegistrationDraft): ContestFormSchema | null {
  * rather than one template's choice, and before it was added here no hand-built
  * form asked for a local government or a quarter at all — so a contest scoped to
  * an LGA in the console still collected nothing to match it against. An operator
- * who mapped `formSchema` picks their own fields from the catalog, which already
- * offers all three keys, so that list is left exactly as they set it.
+ * who maps `formSchema` chooses the fields, except that selecting the LGA also
+ * includes its state-of-origin parent so the client can populate that dropdown.
  */
 export function buildStepsForContest(draft: RegistrationDraft): RegistrationStep[] {
   const schema = readFormSchema(draft);

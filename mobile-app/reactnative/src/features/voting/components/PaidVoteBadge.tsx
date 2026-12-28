@@ -1,6 +1,6 @@
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ShoppingCart } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Colors } from '@/constants/tokens';

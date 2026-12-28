@@ -131,7 +131,7 @@ export const DUES_SEGMENTS = [
   { value: 'PAID',    label: 'Paid' },
 ] as const;
 
-/** Lucide icon name per chat scope (rendered via dynamic Icons lookup). */
+/** Lucide icon name per chat scope (resolved via iconByName in src/lib/icons/byName.ts). */
 export const CHAT_SCOPE_ICON: Record<ChatScope, string> = {
   ORG:          'Building2',
   CHAPTER:      'MapPin',

@@ -1,9 +1,15 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileText from 'lucide-react-native/icons/file-text';
+import Lock from 'lucide-react-native/icons/lock';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { ScrollView, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, BadgeCheck, AlertTriangle, FileText, TrendingUp, Lock, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

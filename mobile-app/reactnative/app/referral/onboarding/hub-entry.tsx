@@ -1,8 +1,10 @@
+import Gift from 'lucide-react-native/icons/gift';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Gift, ShieldCheck, Wallet } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

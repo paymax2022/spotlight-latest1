@@ -1,9 +1,16 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bell from 'lucide-react-native/icons/bell';
+import Inbox from 'lucide-react-native/icons/inbox';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import Plus from 'lucide-react-native/icons/plus';
+import ReceiptText from 'lucide-react-native/icons/receipt-text';
+import Search from 'lucide-react-native/icons/search';
+import TicketIcon from 'lucide-react-native/icons/ticket';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Ticket as TicketIcon, Plus, Search, Bell, ReceiptText, Inbox, LifeBuoy } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

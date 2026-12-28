@@ -1,9 +1,12 @@
+import BookText from 'lucide-react-native/icons/book-text';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { BookText, ChevronRight, GraduationCap, Sparkles } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

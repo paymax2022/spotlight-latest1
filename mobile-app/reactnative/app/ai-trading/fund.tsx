@@ -1,11 +1,12 @@
 // Moves cash from the base Paymax wallet into the fund, minting units at the
 // current NAV. Shows the unit price and units-to-mint before confirming.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Info from 'lucide-react-native/icons/info';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

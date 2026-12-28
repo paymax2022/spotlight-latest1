@@ -1,8 +1,9 @@
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Megaphone from 'lucide-react-native/icons/megaphone';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Megaphone, GraduationCap } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,10 +1,19 @@
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Contact from 'lucide-react-native/icons/contact';
+import Copy from 'lucide-react-native/icons/copy';
+import Grid3x3 from 'lucide-react-native/icons/grid-3x3';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Tag from 'lucide-react-native/icons/tag';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  MessageCircle, Phone, Share2, Copy, Check, QrCode, Contact, Tag, Sparkles, TrendingUp, Grid3x3, ChevronRight,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

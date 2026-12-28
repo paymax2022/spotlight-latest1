@@ -1,11 +1,13 @@
+import Bell from 'lucide-react-native/icons/bell';
+import Camera from 'lucide-react-native/icons/camera';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Mic from 'lucide-react-native/icons/mic';
+import ShieldQuestion from 'lucide-react-native/icons/shield-question-mark';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  Bell, Camera, Mic, MapPin, ShieldQuestion,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

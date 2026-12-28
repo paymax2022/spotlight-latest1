@@ -1,10 +1,17 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Flag from 'lucide-react-native/icons/flag';
+import Gamepad2 from 'lucide-react-native/icons/gamepad-2';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
+import Radio from 'lucide-react-native/icons/radio';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Target from 'lucide-react-native/icons/target';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Trophy, Gamepad2, HandCoins, MapPin, Target, Radio, PiggyBank, Flag, ChevronRight, ShieldCheck,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

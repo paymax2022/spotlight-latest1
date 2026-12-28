@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Square from 'lucide-react-native/icons/square';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -53,7 +55,7 @@ export default function EstateAdminScreen() {
             <Text style={styles.section}>Quick actions</Text>
             <View style={styles.grid}>
               {ADMIN_ACTIONS.map((a) => {
-                const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[a.icon] ?? Icons.Square;
+                const Icon = iconByName(a.icon) ?? Square;
                 const badge = a.badgeKey && data ? data.attention[a.badgeKey] : 0;
                 return (
                   <Pressable key={a.id} onPress={() => router.push(a.route as never)} accessibilityRole="button" style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>

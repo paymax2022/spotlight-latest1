@@ -1,10 +1,18 @@
+import Award from 'lucide-react-native/icons/award';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
+import Trophy from 'lucide-react-native/icons/trophy';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  ClipboardCheck, GraduationCap, CalendarClock, Award, Trophy, XCircle, Clock, MapPin, FileCheck2, ChevronRight, PlayCircle,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

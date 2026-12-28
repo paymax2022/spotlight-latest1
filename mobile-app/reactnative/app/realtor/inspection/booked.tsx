@@ -1,8 +1,12 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarCheck from 'lucide-react-native/icons/calendar-check';
+import Clock from 'lucide-react-native/icons/clock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CalendarCheck, Building2, Video, Clock, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

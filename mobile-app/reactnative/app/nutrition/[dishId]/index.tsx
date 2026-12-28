@@ -1,8 +1,10 @@
+import Pencil from 'lucide-react-native/icons/pencil';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
@@ -50,7 +52,7 @@ export default function VendorDishReviewScreen() {
         <>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
             <View style={[s.banner, shadow1]}>
-              <Icons.Sparkles size={18} color={Colors.secondary} strokeWidth={2.2} />
+              <Sparkles size={18} color={Colors.secondary} strokeWidth={2.2} />
               <Text style={s.bannerText}>
                 {data.status === 'AI_ESTIMATE'
                   ? 'This AI estimate is already live for buyers. Approve it to raise trust (it stays labelled an estimate), or tweak the portion/macros.'
@@ -93,7 +95,7 @@ export default function VendorDishReviewScreen() {
                   onPress={() => router.push(`/nutrition/${dishId}/edit`)}
                   accessibilityRole="button"
                 >
-                  <Icons.Pencil size={16} color={Colors.secondary} strokeWidth={2.2} />
+                  <Pencil size={16} color={Colors.secondary} strokeWidth={2.2} />
                   <Text style={s.secondaryText}>Edit portion &amp; macros</Text>
                 </Pressable>
               ) : null}
@@ -102,7 +104,7 @@ export default function VendorDishReviewScreen() {
                 onPress={() => router.push(`/nutrition/${dishId}/allergens`)}
                 accessibilityRole="button"
               >
-                <Icons.ShieldAlert size={16} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
+                <ShieldAlert size={16} color={Colors.onSurfaceVariant} strokeWidth={2.2} />
                 <Text style={[s.secondaryText, { color: Colors.onSurfaceVariant }]}>Allergens</Text>
               </Pressable>
             </View>

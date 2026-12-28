@@ -1,8 +1,11 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Check from 'lucide-react-native/icons/check';
+import Landmark from 'lucide-react-native/icons/landmark';
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Landmark, Plus, Check, BadgeCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

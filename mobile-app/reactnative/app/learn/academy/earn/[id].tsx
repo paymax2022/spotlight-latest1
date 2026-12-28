@@ -1,9 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
+import ExternalLink from 'lucide-react-native/icons/external-link';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { CheckCircle2, Circle, ExternalLink, ArrowRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -30,7 +35,7 @@ export default function OpportunityDetailScreen() {
   if (opp.isError || !opp.data) return <SafeAreaView style={styles.safe} edges={['top']}><ScreenHeader /><StateView kind="error" title="Not found" message="This opportunity is unavailable." /></SafeAreaView>;
 
   const o = opp.data;
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[o.icon] ?? Icons.Briefcase;
+  const Icon = iconByName(o.icon) ?? Briefcase;
   const eligible = o.eligibility === 'eligible';
 
   const onApply = () => {

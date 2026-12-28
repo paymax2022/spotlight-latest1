@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
 import React from 'react';
 import { FlatList, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -39,7 +41,7 @@ export default function CreatorNotificationsScreen() {
           contentContainerStyle={styles.list}
           renderItem={({ item }) => {
             const meta = META[item.type];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Bell;
+            const Icon = iconByName(meta.icon) ?? Bell;
             return (
               <View style={[styles.row, !item.read && styles.rowUnread]}>
                 <View style={[styles.iconBox, { backgroundColor: meta.bg }]}><Icon size={18} color={meta.fg} strokeWidth={2} /></View>

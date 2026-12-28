@@ -1,9 +1,15 @@
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { router } from 'expo-router';
-import { ShieldCheck, ChevronRight, Plus, FileCheck, MessageSquare, X, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

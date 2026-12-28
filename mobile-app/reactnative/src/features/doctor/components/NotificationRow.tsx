@@ -1,6 +1,11 @@
+import Bell from 'lucide-react-native/icons/bell';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { CalendarDays, MessageSquare, FlaskConical, Wallet, ShieldCheck, Bell } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

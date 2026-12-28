@@ -1,8 +1,10 @@
+import Plus from 'lucide-react-native/icons/plus';
+import Scale from 'lucide-react-native/icons/scale';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
@@ -69,7 +71,7 @@ export default function RecipeEditScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
         <Text style={s.label}>Portion size (g)</Text>
         <View style={[s.inputWrap, shadow1]}>
-          <Icons.Scale size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
+          <Scale size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
           <TextInput
             value={portion}
             onChangeText={setPortion}
@@ -103,7 +105,7 @@ export default function RecipeEditScreen() {
               <Text style={s.rowTitle}>Ingredient {i + 1}</Text>
               {rows.length > 1 ? (
                 <Pressable onPress={() => removeRow(i)} hitSlop={8} accessibilityLabel="Remove ingredient">
-                  <Icons.Trash2 size={16} color={Colors.error} strokeWidth={2} />
+                  <Trash2 size={16} color={Colors.error} strokeWidth={2} />
                 </Pressable>
               ) : null}
             </View>
@@ -139,7 +141,7 @@ export default function RecipeEditScreen() {
         ))}
 
         <Pressable onPress={addRow} style={s.addRow} accessibilityRole="button">
-          <Icons.Plus size={16} color={Colors.secondary} strokeWidth={2.4} />
+          <Plus size={16} color={Colors.secondary} strokeWidth={2.4} />
           <Text style={s.addText}>Add ingredient</Text>
         </Pressable>
       </ScrollView>

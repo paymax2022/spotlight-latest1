@@ -1,8 +1,13 @@
+import CalendarPlus from 'lucide-react-native/icons/calendar-plus';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ScrollText, FlaskConical, CalendarPlus, Star, ChevronRight, ClipboardCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

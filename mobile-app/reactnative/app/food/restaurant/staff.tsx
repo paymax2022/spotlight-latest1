@@ -1,8 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import Copy from 'lucide-react-native/icons/copy';
+import Search from 'lucide-react-native/icons/search';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { UserPlus, Copy, Check, Search } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 
 import ScreenHeader from '@/components/ScreenHeader';

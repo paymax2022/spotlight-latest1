@@ -1,3 +1,4 @@
+import Send from 'lucide-react-native/icons/send';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -10,7 +11,6 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Send } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

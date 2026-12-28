@@ -1,6 +1,7 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { BadgeCheck, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,12 +1,21 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Receipt from 'lucide-react-native/icons/receipt';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import UploadCloud from 'lucide-react-native/icons/cloud-upload';
+import UserCheck from 'lucide-react-native/icons/user-check';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  ArrowLeft, UserCheck, Wallet, UploadCloud, Users, ChevronRight, ScrollText,
-  Megaphone, CalendarClock, FolderOpen, CalendarDays, ListChecks, Receipt,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

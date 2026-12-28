@@ -9,7 +9,7 @@
     "build": "next build",
     "type-check": "tsc --noEmit",
     "start": "next start",
-    "lint": "eslint app components lib src",
+    "lint": "eslint app components lib src tests",
     "test": "vitest run",
     "test:regression": "vitest run tests/unit/golden-path",
     "test:money": "vitest run tests/unit/estate tests/unit/wallet tests/unit/tiers",

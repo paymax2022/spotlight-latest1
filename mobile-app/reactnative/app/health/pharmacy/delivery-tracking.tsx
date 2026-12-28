@@ -1,8 +1,12 @@
+import Bike from 'lucide-react-native/icons/bike';
+import Lock from 'lucide-react-native/icons/lock';
+import Map from 'lucide-react-native/icons/map';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Map, Phone, MessageCircle, Bike, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -11,6 +15,7 @@ import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import PharmacyStatusPill from '@/features/health/components/PharmacyStatusPill';
 import PharmacyCancelOrderButton from '@/features/health/components/PharmacyCancelOrderButton';
 import PharmacyOrderTimeline from '@/features/health/components/PharmacyOrderTimeline';
@@ -84,6 +89,7 @@ export default function DeliveryTrackingScreen() {
           </ScrollView>
 
           <View style={styles.footer}>
+            <CallButton kind="pharmacy" id={id} peerName={order?.pharmacyName} />
             <PrimaryButton label="View order details" variant="secondary" onPress={() => router.push('/health/pharmacy/orders')} />
             <PharmacyCancelOrderButton order={order} />
           </View>

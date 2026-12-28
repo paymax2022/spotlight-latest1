@@ -1,8 +1,10 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Download from 'lucide-react-native/icons/download';
+import FileSpreadsheet from 'lucide-react-native/icons/file-spreadsheet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { FileSpreadsheet, Download, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

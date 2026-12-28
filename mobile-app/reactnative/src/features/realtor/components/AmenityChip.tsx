@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -11,7 +13,7 @@ import type { Amenity } from '../types/realtor.types';
 /** Soft-tinted amenity pill (icon enclosure per DESIGN-Mobile.md iconography). */
 export default function AmenityChip({ amenity }: { amenity: Amenity }) {
   const IconCmp =
-    (Icons as unknown as Record<string, Icons.LucideIcon>)[AMENITY_ICON[amenity]] ?? Icons.Check;
+    iconByName(AMENITY_ICON[amenity]) ?? Check;
   return (
     <View style={styles.chip}>
       <IconCmp size={16} color={Colors.secondary} strokeWidth={2} />

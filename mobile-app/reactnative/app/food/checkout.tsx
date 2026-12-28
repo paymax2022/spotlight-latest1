@@ -1,9 +1,15 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bike from 'lucide-react-native/icons/bike';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Minus from 'lucide-react-native/icons/minus';
+import Plus from 'lucide-react-native/icons/plus';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Alert, Switch, TextInput, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
 import AddressAutocompleteInput, { type SelectedAddress } from '@/components/AddressAutocompleteInput';
@@ -402,7 +408,7 @@ export default function CheckoutScreen() {
       <SafeAreaView style={s.safe} edges={['top']}>
         <View style={s.paidWrap}>
           <View style={s.paidIcon}>
-            <Icons.CircleCheck size={56} color={Colors.tertiaryContainer} strokeWidth={1.8} />
+            <CircleCheck size={56} color={Colors.tertiaryContainer} strokeWidth={1.8} />
           </View>
           <Text style={s.paidTitle}>Payment successful</Text>
           <Text style={s.paidAmount}>{formatNaira(paid.chargedKobo)} charged</Text>
@@ -427,7 +433,7 @@ export default function CheckoutScreen() {
       <SafeAreaView style={s.safe} edges={['top']}>
         <View style={s.topBar}>
           <Pressable onPress={() => goBack('/food')} style={s.iconButton} accessibilityLabel="Go back">
-            <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+            <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
           </Pressable>
           <Text style={s.topTitle}>Checkout</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -444,7 +450,7 @@ export default function CheckoutScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Checkout</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -497,11 +503,11 @@ export default function CheckoutScreen() {
                     <View key={pkg.id} style={[s.card, shadow1, pkgIndex > 0 && { marginTop: Spacing.sm }]}>
                       <View style={s.packHeader}>
                         <View style={s.packHeaderLeft}>
-                          <Icons.ShoppingBag size={16} color={Colors.primary} strokeWidth={2.2} />
+                          <ShoppingBag size={16} color={Colors.primary} strokeWidth={2.2} />
                           <Text style={s.packTitle}>Takeaway pack {pkgIndex + 1}</Text>
                         </View>
                         <Pressable onPress={() => removePackage(pkg.id)} hitSlop={8} accessibilityLabel={`Remove pack ${pkgIndex + 1}`}>
-                          <Icons.Trash2 size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
+                          <Trash2 size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
                         </Pressable>
                       </View>
                       <View style={s.divider} />
@@ -520,7 +526,7 @@ export default function CheckoutScreen() {
                             </View>
                             <View style={s.stepper}>
                               <Pressable onPress={() => decrementItem(pkg.id, lineKeyOf(l))} style={s.stepBtn} accessibilityLabel="Remove one">
-                                <Icons.Minus size={14} color={Colors.primary} strokeWidth={2.4} />
+                                <Minus size={14} color={Colors.primary} strokeWidth={2.4} />
                               </Pressable>
                               <Text style={s.qty}>{l.qty}</Text>
                               <Pressable
@@ -529,7 +535,7 @@ export default function CheckoutScreen() {
                                 disabled={atMax}
                                 accessibilityLabel="Add one"
                               >
-                                <Icons.Plus size={14} color={atMax ? Colors.outline : Colors.primary} strokeWidth={2.4} />
+                                <Plus size={14} color={atMax ? Colors.outline : Colors.primary} strokeWidth={2.4} />
                               </Pressable>
                             </View>
                             <Text style={s.itemPrice}>{formatNaira(l.priceKobo * l.qty)}</Text>
@@ -546,11 +552,11 @@ export default function CheckoutScreen() {
 
         <View style={s.packActionsRow}>
           <Pressable style={[s.actionButton, s.actionButtonAdd]} onPress={() => addPackage(restaurantId ?? undefined, restaurantName ?? undefined)} accessibilityRole="button">
-            <Icons.Plus size={16} color={Colors.primary} strokeWidth={2.6} />
+            <Plus size={16} color={Colors.primary} strokeWidth={2.6} />
             <Text style={s.actionButtonText}>Add another pack</Text>
           </Pressable>
           <Pressable style={[s.actionButton, s.actionButtonShop]} onPress={() => router.push('/food')} accessibilityRole="button">
-            <Icons.Plus size={16} color={Colors.white} strokeWidth={2.6} />
+            <Plus size={16} color={Colors.white} strokeWidth={2.6} />
             <Text style={[s.actionButtonText, s.actionButtonTextShop]}>Add more food</Text>
           </Pressable>
         </View>
@@ -644,7 +650,7 @@ export default function CheckoutScreen() {
           {haveQuote && quote?.breakdown ? (
             <View style={s.breakdown}>
               <View style={s.breakdownHeadRow}>
-                <Icons.Bike size={13} color={Colors.onSurfaceVariant} strokeWidth={2} />
+                <Bike size={13} color={Colors.onSurfaceVariant} strokeWidth={2} />
                 <Text style={s.breakdownHead}>
                   {quote.breakdown.distance_km.toFixed(1)} km · ~{Math.round(quote.breakdown.eta_minutes)} min
                 </Text>

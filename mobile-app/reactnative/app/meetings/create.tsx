@@ -1,9 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Clock from 'lucide-react-native/icons/clock';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -72,7 +74,7 @@ export default function CreateMeetingScreen() {
             {MODES.map((m) => {
               const selected = m === mode;
               const meta = MEETING_MODE_META[m];
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Users;
+              const Icon = iconByName(meta.icon) ?? Users;
               return (
                 <Pressable key={m} onPress={() => setMode(m)} accessibilityRole="button" accessibilityState={{ selected }} style={[styles.mode, selected && styles.modeSelected]}>
                   <Icon size={18} color={selected ? Colors.onPrimary : Colors.secondary} strokeWidth={1.8} />

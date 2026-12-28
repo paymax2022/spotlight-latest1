@@ -1,8 +1,9 @@
+import CircleX from 'lucide-react-native/icons/circle-x';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
 import React from 'react';
 import { View, Text, StyleSheet, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CircleX, LifeBuoy } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

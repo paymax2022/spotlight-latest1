@@ -1,19 +1,23 @@
+import ArrowDown from 'lucide-react-native/icons/arrow-down';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import Gift from 'lucide-react-native/icons/gift';
+import Plus from 'lucide-react-native/icons/plus';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Send from 'lucide-react-native/icons/send';
 import React from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet, Platform, RefreshControl, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Send, ArrowDown, RefreshCw, ArrowUpRight, Gift } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import AppHeader from '@/components/AppHeader';
 import SearchBar from '@/components/SearchBar';
 import BalanceCard from '@/components/BalanceCard';
-import BannerCarousel from '@/components/BannerCarousel';
 import ModuleGrid from '@/components/ModuleGrid';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
-import { SERVICE_MODULES, QUICK_ACTIONS, LANDING_BANNERS, HOME_CONTEST_SERVICE_IDS } from '@/constants/modules';
+import { SERVICE_MODULES, QUICK_ACTIONS, HOME_CONTEST_SERVICE_IDS } from '@/constants/modules';
 import type { ServiceModule } from '@/constants/modules';
 import { useModuleVisibility } from '@/features/modules/visibility';
 import {
@@ -64,9 +68,10 @@ const MODULE_BY_ID = new Map<string, ServiceModule>(SERVICE_MODULES.map((m) => [
 
 // --- Landing-only block shapes ----------------------------------------------
 // Eyebrow + headline section lead and the referral strip. They live in this
-// screen because nothing else renders this composition. The promotional feature
-// panel that used to sit here is now one slide of BannerCarousel, so the landing
-// has no editorial card of its own any more.
+// screen because nothing else renders this composition. The marketing surfaces
+// that used to sit here — the editorial feature panel and, after it, the
+// five-slide campaign carousel — are gone, so the landing reaches a service only
+// through a tile or a quick action.
 // The landing no longer uses the shared SectionHeader at all — SectionLead's own
 // action carries the only link out, "All services".
 
@@ -151,31 +156,6 @@ export default function HomeScreen() {
         .map((id) => MODULE_BY_ID.get(id))
         .filter((m): m is ServiceModule => Boolean(m))
         .filter((m) => gate(registryKeyFor(m.id))),
-    [gate],
-  );
-
-  // The banner carousel under the referral strip. A banner is only ever as
-  // publishable as the service it advertises: each slide rides that module's
-  // registry key and taps into that module's own route (or, where the artwork
-  // names a more specific screen, the route it declares), so /admin/modules
-  // retires the artwork and the destination together. A banner whose module has
-  // no tile, or whose route is gone, is dropped rather than left as a tap that
-  // goes nowhere.
-  const banners = React.useMemo(
-    () =>
-      LANDING_BANNERS
-        .filter((b) => gate(registryKeyFor(b.moduleId)))
-        .map((b) => {
-          const route = b.routeOverride ?? MODULE_BY_ID.get(b.moduleId)?.route;
-          if (!route) return null;
-          return {
-            id:       b.id,
-            publicId: b.publicId,
-            alt:      b.alt,
-            onPress:  () => { try { router.push(route as never); } catch {} },
-          };
-        })
-        .filter((s): s is NonNullable<typeof s> => s !== null),
     [gate],
   );
 
@@ -301,13 +281,6 @@ export default function HomeScreen() {
         {showReferral && referral ? (
           <ReferralStrip label={referral.label} route={referral.route} />
         ) : null}
-
-        {/* The promotional carousel, straight after Refer & Earn: five finished
-            campaign banners, one per screen, each tapping through to the service
-            it shows. It replaces the single Film Academy panel that used to sit
-            here — that route is now one of the slides, so the landing does not
-            offer it twice. */}
-        <BannerCarousel banners={banners} />
 
         {/* The landing page ends here. What used to sit below — the grouped
             catalogue, featured services, the contest/event/ad banners and recent

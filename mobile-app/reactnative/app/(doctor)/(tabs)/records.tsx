@@ -1,9 +1,24 @@
+import Activity from 'lucide-react-native/icons/activity';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import HeartPulse from 'lucide-react-native/icons/heart-pulse';
+import Pill from 'lucide-react-native/icons/pill';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ScanLine from 'lucide-react-native/icons/scan-line';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Siren from 'lucide-react-native/icons/siren';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ClipboardList, FlaskConical, ChevronRight, Pill, RefreshCw, Share2, ShieldCheck, HeartPulse, Siren, FolderOpen, Users } from 'lucide-react-native';
-import * as Icons from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -19,18 +34,18 @@ import type { RecordCategory, RecentPatientRecord } from '@/types/doctor.batch6'
 
 // Maps the contract's RecordCategory icon hints to the lucide icons this app uses.
 const CATEGORY_ICON: Record<RecordCategory, LucideIcon> = {
-  consultations: Icons.Stethoscope,
-  prescriptions: Icons.ClipboardList,
-  lab_results:   Icons.FlaskConical,
-  documents:     Icons.FileText,
-  imaging:       Icons.ScanLine,
-  allergies:     Icons.AlertTriangle,
-  medications:   Icons.Pill,
-  diagnoses:     Icons.Activity,
-  care_plans:    Icons.ClipboardCheck,
-  referrals:     Icons.Share2,
-  hmo:           Icons.ShieldCheck,
-  dependents:    Icons.Users,
+  consultations: Stethoscope,
+  prescriptions: ClipboardList,
+  lab_results:   FlaskConical,
+  documents:     FileText,
+  imaging:       ScanLine,
+  allergies:     AlertTriangle,
+  medications:   Pill,
+  diagnoses:     Activity,
+  care_plans:    ClipboardCheck,
+  referrals:     Share2,
+  hmo:           ShieldCheck,
+  dependents:    Users,
 };
 
 export default function DoctorRecordsScreen() {

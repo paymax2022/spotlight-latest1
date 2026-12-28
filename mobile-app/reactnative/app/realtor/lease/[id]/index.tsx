@@ -1,9 +1,11 @@
+import CalendarRange from 'lucide-react-native/icons/calendar-range';
+import FileSignature from 'lucide-react-native/icons/file-pen-line';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ShieldCheck, FileSignature, CalendarRange } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

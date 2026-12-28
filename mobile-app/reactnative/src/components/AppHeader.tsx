@@ -1,6 +1,6 @@
+import Bell from 'lucide-react-native/icons/bell';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Image } from 'react-native';
-import { Bell } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

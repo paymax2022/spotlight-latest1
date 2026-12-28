@@ -1,9 +1,15 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Gift from 'lucide-react-native/icons/gift';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Store from 'lucide-react-native/icons/store';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Wallet, Gift, Store, CreditCard, ArrowUpRight, ArrowDownLeft, Sparkles } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

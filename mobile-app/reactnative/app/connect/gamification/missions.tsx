@@ -1,7 +1,9 @@
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Coins from 'lucide-react-native/icons/coins';
+import Zap from 'lucide-react-native/icons/zap';
 import React, { useState } from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Zap, Coins, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

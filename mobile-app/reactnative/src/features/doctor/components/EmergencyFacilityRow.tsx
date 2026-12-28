@@ -1,6 +1,10 @@
+import Ambulance from 'lucide-react-native/icons/ambulance';
+import Clock from 'lucide-react-native/icons/clock';
+import Hospital from 'lucide-react-native/icons/hospital';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Phone from 'lucide-react-native/icons/phone';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Hospital, Ambulance, Phone, MapPin, Clock } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

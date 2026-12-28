@@ -1,6 +1,11 @@
+import Bath from 'lucide-react-native/icons/bath';
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import Heart from 'lucide-react-native/icons/heart';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import TrendingDown from 'lucide-react-native/icons/trending-down';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
-import { BedDouble, Bath, MapPin, ShieldCheck, Heart, TrendingDown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,13 @@
+import Lock from 'lucide-react-native/icons/lock';
+import Map from 'lucide-react-native/icons/map';
+import Navigation from 'lucide-react-native/icons/navigation';
+import PackageCheck from 'lucide-react-native/icons/package-check';
+import Phone from 'lucide-react-native/icons/phone';
+import Truck from 'lucide-react-native/icons/truck';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Truck, Navigation, Phone, Map, PackageCheck, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -4,12 +4,18 @@
 // review row structurally cannot exist without a released order behind it.
 // New seller shows "New seller — 0 completed orders" plainly, never a hidden
 // section (hiding reviews without a logged reason is a compliance anti-pattern).
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Flag from 'lucide-react-native/icons/flag';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import PackageCheck from 'lucide-react-native/icons/package-check';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, MessageCircle, Star, ShieldCheck, BadgeCheck, PackageCheck, Flag } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

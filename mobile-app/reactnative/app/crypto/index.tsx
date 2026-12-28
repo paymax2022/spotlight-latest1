@@ -1,12 +1,17 @@
+import ArrowDownToLine from 'lucide-react-native/icons/arrow-down-to-line';
+import ArrowUpFromLine from 'lucide-react-native/icons/arrow-up-from-line';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Eye from 'lucide-react-native/icons/eye';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import PieChart from 'lucide-react-native/icons/chart-pie';
+import Receipt from 'lucide-react-native/icons/receipt';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Star from 'lucide-react-native/icons/star';
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import {
-  ArrowDownToLine, ArrowUpFromLine, PieChart, Receipt, ChevronRight,
-  ShieldAlert, Eye, GraduationCap, Star,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,11 +1,16 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import PieChart from 'lucide-react-native/icons/chart-pie';
+import Search from 'lucide-react-native/icons/search';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useCallback } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Search, TrendingUp, Wallet, PieChart, ListChecks, ChevronRight, GraduationCap, ShieldAlert,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

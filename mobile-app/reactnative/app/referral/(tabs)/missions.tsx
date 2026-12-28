@@ -1,9 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Coins from 'lucide-react-native/icons/coins';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Target from 'lucide-react-native/icons/target';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, Sparkles, Coins } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -45,7 +49,7 @@ export default function ReferralMissionsTab() {
           {/* Quick links to other gamification surfaces */}
           <View style={styles.quickRow}>
             {QUICK_LINKS.map((q) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[q.icon] ?? Icons.Target;
+              const Icon = iconByName(q.icon) ?? Target;
               return (
                 <Pressable key={q.label} style={styles.quick} onPress={() => router.push(q.route as never)} accessibilityRole="button">
                   <View style={styles.quickIcon}><Icon size={20} color={Colors.primary} strokeWidth={2} /></View>
@@ -82,7 +86,7 @@ export default function ReferralMissionsTab() {
 
 function MissionCard({ mission }: { mission: MissionSummary }) {
   const meta = STATUS_META[mission.status];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[mission.icon] ?? Icons.Target;
+  const Icon = iconByName(mission.icon) ?? Target;
   const disabled = mission.status === 'expired';
   return (
     <Pressable

@@ -1,13 +1,28 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Ban from 'lucide-react-native/icons/ban';
+import CalendarX from 'lucide-react-native/icons/calendar-x';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import FileText from 'lucide-react-native/icons/file-text';
+import Flag from 'lucide-react-native/icons/flag';
+import Gift from 'lucide-react-native/icons/gift';
+import Heart from 'lucide-react-native/icons/heart';
+import HelpCircle from 'lucide-react-native/icons/circle-question-mark';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Receipt from 'lucide-react-native/icons/receipt';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Snowflake from 'lucide-react-native/icons/snowflake';
+import Target from 'lucide-react-native/icons/target';
+import Users from 'lucide-react-native/icons/users';
 import React, { useEffect, useRef } from 'react';
 import { View, Text, ScrollView, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import {
-  ArrowLeft, Heart, Share2, Flag, ChevronRight, ShieldCheck, Receipt,
-  Target, Megaphone, Users, FileText, HelpCircle, Gift, MapPin, Snowflake,
-  CircleCheck, CalendarX, Ban, AlertTriangle, MessageCircle,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

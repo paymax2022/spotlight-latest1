@@ -1,6 +1,8 @@
+import Bike from 'lucide-react-native/icons/bike';
+import Phone from 'lucide-react-native/icons/phone';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Bike, Star, Phone } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

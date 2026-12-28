@@ -4,11 +4,17 @@
 // (NIN exactly 11 digits, address ≥ 6 chars, cargo_value ≥ ₦5,000, LGA enum)
 // enforced on the way in.
 
+import Camera from 'lucide-react-native/icons/camera';
+import FileUp from 'lucide-react-native/icons/file-up';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import Plus from 'lucide-react-native/icons/plus';
+import Trash2 from 'lucide-react-native/icons/trash';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, FileUp, ImagePlus, Paperclip, Plus, Trash2, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

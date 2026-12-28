@@ -12,10 +12,10 @@
 // Nothing here decides eligibility. `phase` carries the server's verdict
 // (`/api/open-mic/me/eligibility`) through `useOpenMicPhase`, and the cards
 // refuse or allow from that.
+import Music2 from 'lucide-react-native/icons/eighth-note';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Music2 } from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors, Radius, shadow1, Spacing, Typography } from '@/constants/tokens';

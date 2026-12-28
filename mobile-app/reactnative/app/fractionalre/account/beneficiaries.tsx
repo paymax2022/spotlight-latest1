@@ -1,7 +1,9 @@
+import Trash2 from 'lucide-react-native/icons/trash';
+import User from 'lucide-react-native/icons/user';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { UserPlus, User, Trash2 } from 'lucide-react-native';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

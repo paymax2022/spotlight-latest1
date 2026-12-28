@@ -1,6 +1,12 @@
+import Ban from 'lucide-react-native/icons/ban';
+import BellRing from 'lucide-react-native/icons/bell-ring';
+import CloudUpload from 'lucide-react-native/icons/cloud-upload';
+import LogIn from 'lucide-react-native/icons/log-in';
+import LogOut from 'lucide-react-native/icons/log-out';
+import Siren from 'lucide-react-native/icons/siren';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { LogIn, LogOut, Ban, UserPlus, Siren, BellRing, CloudUpload } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

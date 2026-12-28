@@ -4,18 +4,16 @@
 // bought anything yet, so it is the first thing every user sees. It gets the
 // same design effort as the populated version.
 
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronRight,
-  FileText,
-  LifeBuoy,
-  ShieldCheck,
-} from 'lucide-react-native';
 import { goBack } from '@/lib/navigation';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

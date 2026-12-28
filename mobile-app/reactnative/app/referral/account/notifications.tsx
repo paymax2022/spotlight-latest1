@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
 import React from 'react';
 import { FlatList, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -52,7 +54,7 @@ export default function ReferralNotifications() {
           contentContainerStyle={styles.list}
           renderItem={({ item }) => {
             const meta = META[item.type];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Bell;
+            const Icon = iconByName(meta.icon) ?? Bell;
             const onPress = () => {
               if (item.type === 'clawback') router.push('/referral/account/verification-fraud-status');
               else if (item.type === 'payout' || item.type === 'reward' || item.type === 'vesting_unlock') router.push('/referral/(tabs)/earnings');

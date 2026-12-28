@@ -1,6 +1,6 @@
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
-import { UserRound } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,8 +1,11 @@
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import UploadCloud from 'lucide-react-native/icons/cloud-upload';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { UploadCloud, FileCheck2, X, Paperclip } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,6 @@
+import Scale from 'lucide-react-native/icons/scale';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Scale } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

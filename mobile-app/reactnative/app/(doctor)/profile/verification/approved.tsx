@@ -1,11 +1,11 @@
 // coarse outcome (Approved) and the decision date. It must NEVER render MDCN/
 // register data, reviewer identity, internal reviewer notes, or matched-field
 // detail — the doctor never sees the MDCN portal.
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { BadgeCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

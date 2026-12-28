@@ -1,7 +1,7 @@
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, KeyboardAvoidingView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ShieldAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

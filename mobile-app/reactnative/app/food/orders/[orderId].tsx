@@ -1,12 +1,15 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bike from 'lucide-react-native/icons/bike';
+import KeyRound from 'lucide-react-native/icons/key-round';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { confirmAsync } from '@/lib/confirm';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import MobilityMap from '@/features/mobility/components/MobilityMap';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -70,7 +73,7 @@ export default function OrderTrackingScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food/orders')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Your order</Text>
         <View style={s.iconButton}>
@@ -122,7 +125,7 @@ export default function OrderTrackingScreen() {
               {/* Finding-a-rider banner (server is auto-dispatching) */}
               {normalizeStatus(status) === 'ready' && dispatchStatus === 'searching' ? (
                 <View style={[s.dispatchCard, shadow1]}>
-                  <Icons.Bike size={18} color={Colors.secondary} strokeWidth={2} />
+                  <Bike size={18} color={Colors.secondary} strokeWidth={2} />
                   <Text style={s.dispatchText}>Finding a rider for your order…</Text>
                 </View>
               ) : null}
@@ -131,7 +134,7 @@ export default function OrderTrackingScreen() {
               {showHandoffCode && deliveryCode ? (
                 <View style={[s.codeCard, shadow1]}>
                   <View style={s.codeHead}>
-                    <Icons.KeyRound size={18} color={Colors.tertiaryContainer} strokeWidth={2} />
+                    <KeyRound size={18} color={Colors.tertiaryContainer} strokeWidth={2} />
                     <Text style={s.codeTitle}>Your delivery code</Text>
                   </View>
                   <Text style={s.codeValue}>{deliveryCode}</Text>
@@ -212,6 +215,7 @@ export default function OrderTrackingScreen() {
                 {canCancel ? (
                   <PrimaryButton label="Cancel order" variant="danger" loading={cancelOrder.isPending} onPress={onCancel} />
                 ) : null}
+                <CallButton kind="food" id={order?.id ?? orderId} peerName={order?.restaurantName} />
                 <PrimaryButton label="Message restaurant & rider" variant="secondary" onPress={() => setTab('chat')} />
               </View>
             </ScrollView>

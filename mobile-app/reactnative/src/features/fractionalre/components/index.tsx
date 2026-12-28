@@ -1,3 +1,13 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import Heart from 'lucide-react-native/icons/heart';
+import Info from 'lucide-react-native/icons/info';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import { KIND_COLOR, KIND_LABEL, PAYOUT_FREQ_LABEL, RISK_BAND_COLOR, RISK_BAND_LABEL, RISK_DISCLOSURE_RIBBON } from '../constants';
 import type { AllocationSlice, CapTableSlice, Certificate, MarketListing, OfferingDetail, OfferingSummary, RiskBand } from '../types';
 import { calcReturns, countdownLabel, formatNaira, formatNairaCompact, formatYield, msUntil, progressPct, relativeDate, tenorLabel } from '../utils';
@@ -5,11 +15,9 @@ import PrimaryButton from '@/components/PrimaryButton';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { sanitizeMoneyInput } from '@/utils/money';
 import { router } from 'expo-router';
-import { BadgeCheck, Check, ChevronRight, Clock, Heart, Info, MapPin, ScrollText, ShieldAlert, ShieldCheck } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
-
 
 interface AllocationDonutProps {
   slices: AllocationSlice[];

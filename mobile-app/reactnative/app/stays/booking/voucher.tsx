@@ -1,8 +1,12 @@
+import CalendarPlus from 'lucide-react-native/icons/calendar-plus';
+import Download from 'lucide-react-native/icons/download';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Share, Linking, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Download, Share2, CalendarPlus, MapPin, QrCode } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

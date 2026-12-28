@@ -1,7 +1,13 @@
 node_modules
-.next
+# `.next*`, not `.next`: Docker patterns do not prefix-match, so the old line left every
+# scratch build (`.next-verify2` was 742 MB / 22,616 files, 39 days stale) in the uploaded
+# context of a manual `railway up`. None of them is read by a build step — this image builds
+# its own .next — and the only `.log`/`.next*` mention in the Dockerfile is its own rm list.
+.next*
+*.log
 out
 dist
+test-results
 
 .env
 .env.*

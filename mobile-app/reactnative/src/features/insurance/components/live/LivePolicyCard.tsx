@@ -1,9 +1,10 @@
 // Rendered from GET /policies. Everything on it is real: the insurer's own
 // policy reference, the premium paid, the cover it buys, and when it runs out.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronRight, FileCheck2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

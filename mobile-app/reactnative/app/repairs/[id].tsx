@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -25,7 +27,7 @@ export default function RepairDetailScreen() {
   if (isError || !data) return <Wrap><StateView kind="error" title="Couldn't load" message="Please try again." actionLabel="Retry" onAction={() => refetch()} /></Wrap>;
 
   const cat = CATEGORY_META[data.category]; const ur = URGENCY_META[data.urgency]; const st = STATUS_META[data.status];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[cat.icon] ?? Icons.Wrench;
+  const Icon = iconByName(cat.icon) ?? Wrench;
   const nextIdx = STATUS_FLOW.indexOf(data.status as RepairStatus);
   const next = nextIdx >= 0 && nextIdx < STATUS_FLOW.length - 1 ? STATUS_FLOW[nextIdx + 1] : null;
 

@@ -3,12 +3,15 @@
 // native MapLibre module is optional in this app — mobility guards on it the same
 // way). Location-permission denial falls back to a city-center default with a
 // permission-request banner, not a blank map.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ListIcon from 'lucide-react-native/icons/list';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Navigation from 'lucide-react-native/icons/navigation';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, MapPin, List as ListIcon, Navigation } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

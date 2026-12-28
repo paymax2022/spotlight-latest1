@@ -1,6 +1,6 @@
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import React from 'react';
 import { Pressable, Text, StyleSheet } from 'react-native';
-import { ChevronDown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

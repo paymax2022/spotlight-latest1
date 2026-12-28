@@ -1,9 +1,13 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Share, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ShieldCheck, Share2, BadgeCheck, Briefcase, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

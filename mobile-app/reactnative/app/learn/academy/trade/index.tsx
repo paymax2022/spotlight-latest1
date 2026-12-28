@@ -1,10 +1,18 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FolderUp from 'lucide-react-native/icons/folder-up';
+import Lock from 'lucide-react-native/icons/lock';
+import Users from 'lucide-react-native/icons/users';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, Lock, CheckCircle2, Award, Briefcase, Users, FolderUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -26,7 +34,7 @@ export default function TradeHubScreen() {
   if (hub.isError || !hub.data) return <SafeAreaView style={styles.safe} edges={['top']}><ScreenHeader title="Trade & Skills" backFallback="/learn/academy" /><StateView kind="error" title="Could not load" message="Please try again." actionLabel="Retry" onAction={() => hub.refetch()} /></SafeAreaView>;
 
   const { track, modules, projects, credentialEarned } = hub.data;
-  const TrackIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[track.icon] ?? Icons.Wrench;
+  const TrackIcon = iconByName(track.icon) ?? Wrench;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

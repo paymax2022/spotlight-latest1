@@ -1,6 +1,9 @@
+import Flame from 'lucide-react-native/icons/flame';
+import Heart from 'lucide-react-native/icons/heart';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Siren from 'lucide-react-native/icons/siren';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet, ViewStyle } from 'react-native';
-import { Heart, Flame, Siren, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

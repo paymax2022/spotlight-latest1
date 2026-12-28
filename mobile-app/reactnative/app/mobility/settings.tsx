@@ -1,7 +1,10 @@
+import Banknote from 'lucide-react-native/icons/banknote';
+import Check from 'lucide-react-native/icons/check';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wallet, CreditCard, Banknote, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

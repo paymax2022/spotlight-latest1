@@ -1,6 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import Inbox from 'lucide-react-native/icons/inbox';
 import React from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, Pressable } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -32,8 +35,8 @@ interface Props {
  */
 export default function StateView({ kind, title, message, icon, actionLabel, onAction, secondaryActionLabel, onSecondaryAction, compact, hideIcon }: Props) {
   const IconComponent =
-    (Icons as unknown as Record<string, Icons.LucideIcon>)[icon ?? ''] ??
-    (kind === 'error' ? Icons.CloudOff : Icons.Inbox);
+    iconByName(icon ?? '') ??
+    (kind === 'error' ? CloudOff : Inbox);
 
   return (
     <View style={[styles.wrap, compact && styles.compact]}>

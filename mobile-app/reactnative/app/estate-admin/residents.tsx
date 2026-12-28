@@ -1,7 +1,8 @@
+import ShieldBan from 'lucide-react-native/icons/shield-ban';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ShieldBan, ShieldCheck } from 'lucide-react-native';
 import { confirmAsync } from '@/lib/confirm';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

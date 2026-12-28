@@ -1,9 +1,15 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Banknote from 'lucide-react-native/icons/banknote';
+import FileText from 'lucide-react-native/icons/file-text';
+import FolderOpen from 'lucide-react-native/icons/folder-open';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import Repeat from 'lucide-react-native/icons/repeat';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Banknote, HandCoins, FileText, Repeat, ShieldAlert, FolderOpen } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

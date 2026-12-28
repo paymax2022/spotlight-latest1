@@ -1,10 +1,13 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import Users from 'lucide-react-native/icons/users';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { confirmAsync } from '@/lib/confirm';
-import * as Icons from 'lucide-react-native';
-import { Users, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -32,7 +35,7 @@ export default function FacilitiesScreen() {
 
   const renderFacility = ({ item }: { item: Facility }) => {
     const meta = KIND_META[item.kind];
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Building2;
+    const Icon = iconByName(meta.icon) ?? Building2;
     return (
       <Pressable onPress={() => router.push({ pathname: '/facilities/book', params: { facilityId: item.id } })} accessibilityRole="button" style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
         <View style={styles.iconBox}><Icon size={22} color={Colors.primary} strokeWidth={1.8} /></View>

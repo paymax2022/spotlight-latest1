@@ -1,6 +1,6 @@
+import Handshake from 'lucide-react-native/icons/handshake';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Handshake } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

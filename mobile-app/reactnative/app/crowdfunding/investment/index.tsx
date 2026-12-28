@@ -1,8 +1,15 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
+import Gauge from 'lucide-react-native/icons/gauge';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Check, ChevronRight, TrendingUp, GraduationCap, ClipboardCheck, BadgeCheck, Gauge, Briefcase } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

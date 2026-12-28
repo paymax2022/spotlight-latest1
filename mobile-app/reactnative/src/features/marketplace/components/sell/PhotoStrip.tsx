@@ -2,9 +2,14 @@
 // (make-cover + left/right nudge + remove) rather than a native drag gesture, so
 // it works reliably on Expo web and native without a drag-drop dependency. The
 // cover slot is badged, matching the spec's "drag-to-front for cover photo".
+import Camera from 'lucide-react-native/icons/camera';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Star from 'lucide-react-native/icons/star';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, Image, ScrollView, ActivityIndicator } from 'react-native';
-import { X, Star, ChevronLeft, ChevronRight, Camera, ImagePlus } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

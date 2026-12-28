@@ -205,7 +205,7 @@
 .sp-season2 .mansion-heading h1 { font: 800 clamp(60px, 7.7vw, 114px)/.86 var(--display); font-family: var(--display) !important; text-transform: uppercase; letter-spacing: -.018em; margin-top: 15px; }
 .sp-season2 .mansion-intro { padding-bottom: 4px; max-width: 395px; color: var(--muted); font-size: 14px; }
 .sp-season2 .montage { position: relative; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
-.sp-season2 .montage img { aspect-ratio: 2.45; object-fit: cover; object-position: 50% 44%; }
+.sp-season2 .montage img { width: 100%; height: auto; aspect-ratio: 2.45; object-fit: cover; object-position: 50% 44%; }
 .sp-season2 .scene-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; border: 1px solid var(--line); border-top: 0; }
 .sp-season2 .scene-strip a { display: flex; gap: 9px; align-items: center; padding: 14px 11px; border-right: 1px solid var(--line); color: var(--orange); font-size: 10px; }
 .sp-season2 .scene-strip a:last-child { border-right: 0; }
@@ -233,7 +233,7 @@
   .sp-season2 .mansion-heading { grid-template-columns: 1fr; gap: 14px; margin-bottom: 20px; }
   .sp-season2 .mansion-heading h1 { font-size: clamp(46px, 11vw, 74px); }
   .sp-season2 .mansion-intro { font-size: 13px; }
-  .sp-season2 .montage img { aspect-ratio: 2; }
+  .sp-season2 .montage img { width: 100%; height: auto; aspect-ratio: 2; }
   .sp-season2 .scene-strip { grid-template-columns: repeat(3, 1fr); }
   .sp-season2 .scene-strip a { padding: 10px 7px; gap: 5px; font-size: 9px; }
   .sp-season2 .scene-strip a:nth-child(-n+3) { border-bottom: 1px solid var(--line); }

@@ -1,8 +1,11 @@
+import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
+import LayoutGrid from 'lucide-react-native/icons/layout-grid';
+import Rows3 from 'lucide-react-native/icons/rows-3';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SlidersHorizontal, LayoutGrid, Rows3, ArrowUpDown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

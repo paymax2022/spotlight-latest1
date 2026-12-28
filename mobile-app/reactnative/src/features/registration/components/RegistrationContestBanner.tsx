@@ -1,8 +1,8 @@
+import Trophy from 'lucide-react-native/icons/trophy';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Trophy } from 'lucide-react-native';
 import { Colors, Radius, shadow3, Spacing, Typography } from '@/constants/tokens';
 
 interface Props {

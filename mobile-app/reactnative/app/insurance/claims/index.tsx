@@ -7,11 +7,13 @@
 // Building a claim form here that posted nowhere would be the worst of both —
 // it would look like it worked.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronRight, LifeBuoy, Plus } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';

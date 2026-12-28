@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Building from 'lucide-react-native/icons/building';
+import User from 'lucide-react-native/icons/user';
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { User } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -28,7 +30,7 @@ export default function PropertiesScreen() {
 
   const renderItem = ({ item }: { item: Property }) => {
     const t = TYPE_META[item.propertyType]; const oc = OCCUPANCY_META[item.occupancyStatus];
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[t.icon] ?? Icons.Building;
+    const Icon = iconByName(t.icon) ?? Building;
     const who = item.tenantName ?? item.landlordName;
     return (
       <View style={styles.card}>

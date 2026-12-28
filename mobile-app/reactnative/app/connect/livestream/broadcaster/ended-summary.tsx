@@ -1,8 +1,11 @@
+import Clock from 'lucide-react-native/icons/clock';
+import Eye from 'lucide-react-native/icons/eye';
+import Gift from 'lucide-react-native/icons/gift';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Eye, UserPlus, Clock, Gift } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

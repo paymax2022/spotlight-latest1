@@ -2,9 +2,11 @@
 // the engine re-checks state, approval and the payment window, so a stale tap
 // returns a 409 instead of granting unpaid time.
 
+import Check from 'lucide-react-native/icons/check';
+import Clock from 'lucide-react-native/icons/clock';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Check, Clock, X } from 'lucide-react-native';
 
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { formatNaira } from '@/utils/money';

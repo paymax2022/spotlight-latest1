@@ -1,8 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Gift from 'lucide-react-native/icons/gift';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { View, Text, Image, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Lock, CircleCheck, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -42,7 +46,7 @@ export default function SeasonsScreen() {
   const passPct = Math.min(100, Math.round((s.passXp / s.passXpToNext) * 100));
 
   function rewardIcon(r: SeasonReward) {
-    const Cmp = (Icons as unknown as Record<string, Icons.LucideIcon>)[pascal(r.icon)] ?? Icons.Gift;
+    const Cmp = iconByName(pascal(r.icon)) ?? Gift;
     return <Cmp size={20} color={r.unlocked ? ConnectColors.brand : Colors.onSurfaceVariant} strokeWidth={2.2} />;
   }
 

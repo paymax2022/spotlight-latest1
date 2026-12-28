@@ -11,6 +11,12 @@
 // expired without a submit), getAttempt returns the result / an empty question
 // set, and this screen renders the receipt instead of a live paper.
 
+import Award from 'lucide-react-native/icons/award';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Timer from 'lucide-react-native/icons/timer';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
@@ -18,9 +24,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronLeft, Award, CircleCheck, Clock, XCircle, Timer,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

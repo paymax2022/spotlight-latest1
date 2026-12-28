@@ -1,9 +1,11 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import Star from 'lucide-react-native/icons/star';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Star, ChevronRight, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -19,7 +21,6 @@ import { formatNairaWhole, formatDuration } from '@/features/mobility/utils/mobi
 import type { BusRoute, BusSchedule } from '@/features/mobility/types/modes.types';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
-
 
 export default function BusResultsScreen() {
   const { origin = '', dest = '', date = '' } = useLocalSearchParams<{ origin?: string; dest?: string; date?: string }>();

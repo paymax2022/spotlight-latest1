@@ -8,13 +8,20 @@
 // plus the Discover-owned Saved items / Saved searches (linked, not owned here).
 // (29 My Orders is owned by the Transact agent — reachable from the Orders tab.)
 // Data layer: @/features/marketplace/api/account.api (mock/live via MKT_USE_MOCK).
+import Bell from 'lucide-react-native/icons/bell';
+import BellRing from 'lucide-react-native/icons/bell-ring';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Flag from 'lucide-react-native/icons/flag';
+import Heart from 'lucide-react-native/icons/heart';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Store from 'lucide-react-native/icons/store';
+import UserX from 'lucide-react-native/icons/user-x';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  ShieldCheck, Wallet, Heart, BellRing, Bell, Flag, UserX, LifeBuoy, ChevronRight, Store,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

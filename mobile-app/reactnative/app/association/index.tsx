@@ -1,9 +1,14 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import IdCard from 'lucide-react-native/icons/id-card';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import Plus from 'lucide-react-native/icons/plus';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Ticket from 'lucide-react-native/icons/ticket';
 import React, { useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, IdCard, KeyRound, QrCode, Ticket, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -11,7 +16,8 @@ import { Radius } from '@/constants/tokens';
 import SearchBar from '@/components/SearchBar';
 import SectionHeader from '@/components/SectionHeader';
 import StateView from '@/components/StateView';
-import PromoBanner from '@/components/PromoBanner';
+import MultiSelectField from '@/components/MultiSelectField';
+import { STATE_NAMES } from '@/data/nigeria';
 import { RemoteBanner } from '@/features/media/banners';
 import {OrganisationCard} from '@/features/association/components';
 import {QuickNav} from '@/features/association/components';
@@ -25,7 +31,9 @@ const HERO_BANNER_URL =
 
 export default function AssociationDiscovery() {
   const [search, setSearch] = useState('');
-  const orgs = useOrganisations(search);
+  const [locations, setLocations] = useState<string[]>([]);
+  const orgs = useOrganisations(search, locations);
+  const filtering = search.trim().length > 0 || locations.length > 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -70,6 +78,27 @@ export default function AssociationDiscovery() {
 
       <RemoteBanner slug="association" priority style={styles.banner} />
 
+      {/* Locations are an association's chapters as much as its HQ text: an
+          association that operates in four states has four state rows, so the
+          picker is multi-select and the server ORs them. Options come from
+          STATE_NAMES (37 labels, one compound "FCT - Abuja") — the same list the
+          create wizard writes chapters from, so a filter choice and a recorded
+          location are spelled identically. */}
+      <View style={styles.filterWrap}>
+        <MultiSelectField
+          label="Location"
+          placeholder="All locations"
+          options={STATE_NAMES}
+          value={locations}
+          onChange={setLocations}
+        />
+        {locations.length > 0 ? (
+          <Pressable onPress={() => setLocations([])} hitSlop={8} style={styles.clearRow} accessibilityRole="button" accessibilityLabel="Clear location filter">
+            <Text style={styles.clearText}>Clear ({locations.length})</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
       {orgs.isLoading ? (
         <StateView kind="loading" message="Finding organisations…" />
       ) : orgs.isError ? (
@@ -84,8 +113,14 @@ export default function AssociationDiscovery() {
         <StateView
           kind="empty"
           icon="Search"
-          title={search ? 'No matches' : 'No organisations yet'}
-          message={search ? `Nothing matches “${search}”.` : 'New organisations will appear here.'}
+          title={filtering ? 'No matches' : 'No organisations yet'}
+          message={
+            locations.length > 0
+              ? `No associations in ${locations.join(', ')}.${search.trim() ? ` matching “${search.trim()}” either.` : ''}`
+              : search
+                ? `Nothing matches “${search}”.`
+                : 'New organisations will appear here.'
+          }
         />
       ) : (
         <FlatList
@@ -95,16 +130,6 @@ export default function AssociationDiscovery() {
           contentContainerStyle={styles.list}
           ListHeaderComponent={
             <>
-              {!search ? (
-                <View style={styles.bannerBleed}>
-                  <PromoBanner
-                    title="Run your association online"
-                    subtitle="Dues, elections, events and digital member IDs — all in one place."
-                    cta="Create an organisation"
-                    onPress={() => router.push('/association/create')}
-                  />
-                </View>
-              ) : null}
               {!search ? (
                 <>
                   {/* The module's navigation. Without this, every section
@@ -153,8 +178,10 @@ function CodeChip({ icon, label, onPress }: { icon: React.ReactNode; label: stri
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  bannerBleed: { marginHorizontal: -Spacing.containerMargin },
   banner: { marginHorizontal: Spacing.containerMargin, marginBottom: Spacing.sm },
+  filterWrap: { marginBottom: -Spacing.sm },
+  clearRow: { alignSelf: 'flex-end', marginTop: -Spacing.sm, marginBottom: Spacing.sm, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
+  clearText: { ...Typography.labelMd, color: Colors.primary, fontWeight: '700' as const },
   codeRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md },
   codeChip: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.outlineVariant, paddingVertical: Spacing.md },
   codeIcon: { width: 40, height: 40, borderRadius: Radius.md, backgroundColor: Colors.iconBgPurple, alignItems: 'center', justifyContent: 'center' },

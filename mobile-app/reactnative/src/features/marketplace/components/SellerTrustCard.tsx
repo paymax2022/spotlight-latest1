@@ -1,6 +1,9 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Clock from 'lucide-react-native/icons/clock';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { ShieldCheck, BadgeCheck, Clock, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,15 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Eye from 'lucide-react-native/icons/eye';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Target from 'lucide-react-native/icons/target';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { ScrollView, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Eye, Share2, Target, Users, ChevronRight, Megaphone, Wallet, MessageSquare } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

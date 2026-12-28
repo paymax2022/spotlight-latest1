@@ -1,10 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
+import Gift from 'lucide-react-native/icons/gift';
+import Lock from 'lucide-react-native/icons/lock';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
-import { X, Check, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -66,7 +70,7 @@ export default function RedeemRewards() {
           <ScrollView contentContainerStyle={styles.scroll}>
             <Text style={styles.balance}>Balance: {formatPoints(points)}</Text>
             {catalog.data?.map((i) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[i.icon] ?? Icons.Gift;
+              const Icon = iconByName(i.icon) ?? Gift;
               const canAfford = points >= i.pointsCost;
               const active = picked === i.id;
               return (

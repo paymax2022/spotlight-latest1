@@ -1,6 +1,7 @@
+import Search from 'lucide-react-native/icons/search';
+import X from 'lucide-react-native/icons/x';
 import React, { useRef, useState } from 'react';
 import { View, TextInput, StyleSheet, Pressable } from 'react-native';
-import { Search, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

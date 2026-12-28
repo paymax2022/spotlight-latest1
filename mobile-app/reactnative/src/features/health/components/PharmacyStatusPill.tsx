@@ -1,6 +1,7 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -19,7 +20,7 @@ export default function PharmacyStatusPill({ rx, order }: { rx?: RxStatus; order
     : null;
   if (!meta) return null;
   const iconName = meta.icon;
-  const Icon = iconName ? ((Icons as unknown as Record<string, Icons.LucideIcon>)[iconName] ?? null) : null;
+  const Icon = iconName ? (iconByName(iconName) ?? null) : null;
 
   return (
     <View style={[styles.pill, { backgroundColor: meta.bg }]} accessibilityRole="text">

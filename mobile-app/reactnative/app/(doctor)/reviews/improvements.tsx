@@ -1,7 +1,10 @@
+import Activity from 'lucide-react-native/icons/activity';
+import Flame from 'lucide-react-native/icons/flame';
+import Leaf from 'lucide-react-native/icons/leaf';
+import Lightbulb from 'lucide-react-native/icons/lightbulb';
 import React from 'react';
 import { ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Lightbulb, Flame, Activity, Leaf } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

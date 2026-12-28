@@ -1,9 +1,11 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { X, CheckCircle2, Circle } from 'lucide-react-native';
 import { Colors, Typography, Spacing, Radius } from '@/constants/tokens';
 import PrimaryButton from '@/components/PrimaryButton';
 import {

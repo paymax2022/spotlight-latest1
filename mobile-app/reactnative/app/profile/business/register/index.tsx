@@ -1,3 +1,12 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock3 from 'lucide-react-native/icons/clock-3';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Trash2 from 'lucide-react-native/icons/trash';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import {
@@ -8,9 +17,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 // recursed into it with an argument it does not take.
 import { goBack as leaveScreen } from '@/lib/navigation';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  CheckCircle2, XCircle, Plus, Trash2, ShieldCheck, Sparkles, Clock3, Building2, BadgeCheck,
-} from 'lucide-react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { z } from 'zod';

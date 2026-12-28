@@ -1,6 +1,6 @@
+import Copy from 'lucide-react-native/icons/copy';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Switch, Pressable, StyleSheet } from 'react-native';
-import { Copy } from 'lucide-react-native';
 import { Colors, Radius, Spacing } from '@/constants/tokens';
 import PrimaryButton from '@/components/PrimaryButton';
 import TimePickerField from '@/components/TimePickerField';

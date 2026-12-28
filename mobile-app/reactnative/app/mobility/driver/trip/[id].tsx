@@ -1,8 +1,9 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Navigation2 from 'lucide-react-native/icons/navigation-2';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Navigation2, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -11,6 +12,7 @@ import { shadow1 } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import MobilityMap from '@/features/mobility/components/MobilityMap';
 import TripRouteCard from '@/features/mobility/components/TripRouteCard';
 import TripPinInput from '@/features/mobility/components/TripPinInput';
@@ -193,6 +195,7 @@ export default function DriverTripScreen() {
 
       <View style={styles.footer}>
         <SafetyButton onSos={onSos} variant="bar" />
+        <CallButton kind="ride-driver" id={id} />
         <PrimaryButton label="Message rider" variant="secondary" onPress={() => router.push(`/mobility/driver/trip/${id}/chat`)} />
         {phase === 'driver_assigned' && (
           <PrimaryButton label="I've arrived at pickup" onPress={onArrive} loading={arrive.isPending} />

@@ -1,3 +1,4 @@
+import Calendar from 'lucide-react-native/icons/calendar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
@@ -8,7 +9,6 @@ import {
   StyleSheet,
   Dimensions,
 } from 'react-native';
-import { Calendar } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,11 +1,12 @@
 // Redeems units at the current NAV, paying cash back to the base Paymax wallet.
 // Supports "withdraw all" and shows the cash the redemption will pay.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Info from 'lucide-react-native/icons/info';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

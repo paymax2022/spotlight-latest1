@@ -1,7 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import Copy from 'lucide-react-native/icons/copy';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Send from 'lucide-react-native/icons/send';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Share, Platform, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Copy, Check, Share2, MessageCircle, Send } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

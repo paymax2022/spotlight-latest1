@@ -1,9 +1,10 @@
 'use client';
 
+import Image from 'next/image';
 import SponsorMeetingBookingModal from '@/components/sponsor/SponsorMeetingBookingModal';
 import { RegistrationTrigger } from './RegistrationPanel';
 import { SceneStrip } from './MansionChapters';
-import { SEASON2_IMG } from './content';
+import { MONTAGE_SIZES, SEASON2_IMG } from './content';
 
 const MONTAGE = `${SEASON2_IMG}/mansion-hero.webp`;
 
@@ -37,9 +38,18 @@ export default function SeasonHero() {
       </div>
 
       <figure className="montage">
-        <img
+        {/* MONTAGE_SIZES states the scene-crop tile's 2090 px rasterized box, not this
+            figure's own 1278 px, so the hero and the five chapter crops resolve to one
+            derivative of one file. At a 1440 viewport that asks for w=2048, which Next
+            clamps to the 1774 px source: 146,758 B served once, where the hero alone
+            would have taken 90,040 B and PhotoBand still fetched the 303,810 B raw file. */}
+        <Image
           src={MONTAGE}
           alt="Illustrative montage of mansion life, voice coaching, house tasks, group battles, a farewell and a live singer"
+          width={1774}
+          height={887}
+          sizes={MONTAGE_SIZES}
+          priority
           fetchPriority="high"
         />
       </figure>

@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -37,7 +39,7 @@ export default function ReportEmergencyScreen() {
           <View style={styles.grid}>
             {KINDS.map((k) => {
               const selected = k === kind; const meta = KIND_META[k];
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.TriangleAlert;
+              const Icon = iconByName(meta.icon) ?? TriangleAlert;
               return (
                 <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="button" accessibilityState={{ selected }} style={[styles.tile, selected && styles.tileSel]}>
                   <Icon size={22} color={selected ? Colors.onError : Colors.error} strokeWidth={1.8} />

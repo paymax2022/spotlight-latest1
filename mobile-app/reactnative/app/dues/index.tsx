@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Receipt from 'lucide-react-native/icons/receipt';
+import React, { useMemo } from 'react';
+import { View, Text, FlatList, StyleSheet, Pressable } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -78,7 +83,7 @@ export default function DuesScreen() {
   const renderItem = ({ item }: { item: DuesInvoice }) => {
     const cat = CATEGORY_META[item.category as DuesCategory] ?? CATEGORY_META.other;
     const st = STATUS_META[item.status];
-    const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[cat.icon] ?? Icons.Receipt;
+    const Icon = iconByName(cat.icon) ?? Receipt;
     const payable = item.status === 'pending' || item.status === 'overdue';
     const isPaying = pay.isPending && pay.variables === item.id || (checkout.visible && checkout.request?.amountKobo === item.amountKobo);
     return (

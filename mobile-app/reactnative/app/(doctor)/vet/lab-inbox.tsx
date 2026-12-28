@@ -1,8 +1,10 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { FlaskConical, ChevronRight, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

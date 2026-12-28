@@ -1,8 +1,9 @@
+import Heart from 'lucide-react-native/icons/heart';
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { FlatList, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Heart, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

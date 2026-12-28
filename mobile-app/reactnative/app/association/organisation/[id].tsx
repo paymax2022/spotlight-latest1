@@ -1,10 +1,15 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import GitBranch from 'lucide-react-native/icons/git-branch';
+import Globe from 'lucide-react-native/icons/globe';
+import Layers from 'lucide-react-native/icons/layers';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, Image, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Users, GitBranch, BadgeCheck, CalendarDays, Globe, ShieldCheck, ListChecks, Layers,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

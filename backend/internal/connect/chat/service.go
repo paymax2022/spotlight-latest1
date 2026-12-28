@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/go-common/httperr"
+	"spotlight/backend/internal/calls"
 	connectsafety "spotlight/backend/internal/connect/safety"
 	connecttrust "spotlight/backend/internal/connect/trust"
 	"strconv"
@@ -29,10 +30,11 @@ type thresholdLoader interface {
 }
 
 type Service struct {
-	db     *pgxpool.Pool
-	cfg    thresholdLoader
-	shield *connecttrust.ShieldStore
-	safety *connectsafety.Service
+	db       *pgxpool.Pool
+	cfg      thresholdLoader
+	shield   *connecttrust.ShieldStore
+	safety   *connectsafety.Service
+	callRail *calls.Service
 }
 
 // NewService wires chat over the pool, the trust config reader + scam-shield,
@@ -136,6 +138,21 @@ func (s *Service) blockExists(ctx context.Context, q querier, a, b string) (bool
 	return exists, nil
 }
 
+// anyRestricted reports whether ANY of the accounts is under an active
+// suspension or ban (TS-009 / EC-005: a severed account loses every contact path).
+// It is one query shared by the message path and the call path — the bug this
+// helper exists to prevent is two callers disagreeing about what "severed" covers.
+func (s *Service) anyRestricted(ctx context.Context, q querier, userIDs ...string) (bool, error) {
+	const restrictQ = `SELECT EXISTS(SELECT 1 FROM connect_account_restrictions r
+		WHERE r.user_id = ANY($1::uuid[]) AND r.active
+		  AND (r.expires_at IS NULL OR r.expires_at > now()))`
+	var restricted bool
+	if err := q.QueryRow(ctx, restrictQ, userIDs).Scan(&restricted); err != nil {
+		return false, fmt.Errorf("connect: restriction check: %w", err)
+	}
+	return restricted, nil
+}
+
 // OpenConversation returns (creating if needed) the conversation for a match,
 // enforcing the mutual-match rule. Exposed so the client can fetch a conv id.
 func (s *Service) OpenConversation(ctx context.Context, matchID, userID string) (string, string, error) {
@@ -217,13 +234,13 @@ func (s *Service) SendMessage(ctx context.Context, convID, userID string, req Se
 	// recipient). Checked fail-closed inside the send tx so moderation cuts contact
 	// immediately mid-conversation.
 	var restricted bool
-	const restrictQ = `SELECT EXISTS(SELECT 1 FROM connect_account_restrictions r
-		WHERE r.user_id = ANY($1::uuid[]) AND r.active
-		  AND (r.expires_at IS NULL OR r.expires_at > now()))`
-	if err := tx.QueryRow(ctx, restrictQ, []string{userID, pm.otherUser}).Scan(&restricted); err != nil {
-		return nil, fmt.Errorf("connect: restriction check: %w", err)
+	if restricted, err = s.anyRestricted(ctx, tx, userID, pm.otherUser); err != nil {
+		return nil, err
 	}
 	if restricted {
+		// The cut is immediate, and it covers the room: a severed account must not
+		// keep talking on the SFU just because the message never got delivered.
+		s.CloseCall(ctx, pm.convID)
 		return nil, ErrRestricted
 	}
 
@@ -267,6 +284,13 @@ func (s *Service) SendMessage(ctx context.Context, convID, userID string, req Se
 	}
 
 	res := &SendResult{Message: m, Flagged: det.Flagged}
+
+	// A flagged conversation is no longer contact-free: the same cut that stops the
+	// next message ends the live room, whoever is standing in it. OpenCall refuses a
+	// non-open conversation afterwards, so the room cannot silently come back.
+	if det.Flagged {
+		s.CloseCall(ctx, pm.convID)
+	}
 
 	// Post-commit: record the scam-shield flag (reason codes for moderators) and
 	// let it open a case / escalate per config. A shield error is surfaced — a
@@ -380,7 +404,8 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 var errMap = httperr.New(http.StatusInternalServerError,
 	httperr.R(http.StatusForbidden, ErrNoMatch, ErrBlocked, ErrRestricted),
 	httperr.R(http.StatusConflict, ErrConversationClosed),
-	httperr.R(http.StatusServiceUnavailable, ErrSafetyUnavailable),
+	httperr.R(http.StatusServiceUnavailable, ErrSafetyUnavailable, calls.ErrUnavailable),
+	httperr.R(http.StatusBadRequest, calls.ErrInvalid),
 )
 
 // OpenConversation — POST /api/v1/connect/matches/:matchId/conversation

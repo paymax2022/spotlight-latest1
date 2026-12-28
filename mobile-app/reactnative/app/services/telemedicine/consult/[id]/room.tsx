@@ -3,12 +3,12 @@
 // server timer before intake is SUBMITTED. Leaving does not end the timer —
 // the engine still ends it at `ends_at` or when the doctor completes.
 
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
-import { ClipboardList } from 'lucide-react-native';
 
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import PrimaryButton from '@/components/PrimaryButton';

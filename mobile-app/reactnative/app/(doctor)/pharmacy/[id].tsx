@@ -1,8 +1,14 @@
+import ArrowRightLeft from 'lucide-react-native/icons/arrow-right-left';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Flag from 'lucide-react-native/icons/flag';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Truck from 'lucide-react-native/icons/truck';
+import X from 'lucide-react-native/icons/x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowRightLeft, Truck, MessageSquare, CheckCircle2, Flag, X, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

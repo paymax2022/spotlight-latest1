@@ -1,8 +1,11 @@
+import Check from 'lucide-react-native/icons/check';
+import FileSearch from 'lucide-react-native/icons/file-search';
+import Loader from 'lucide-react-native/icons/loader';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { ScrollView, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Check, Lock, Loader, FileSearch } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

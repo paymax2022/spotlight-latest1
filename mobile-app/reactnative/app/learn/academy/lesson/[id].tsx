@@ -1,9 +1,15 @@
+import Captions from 'lucide-react-native/icons/captions';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Download from 'lucide-react-native/icons/download';
+import Gauge from 'lucide-react-native/icons/gauge';
+import Headphones from 'lucide-react-native/icons/headphones';
+import Pause from 'lucide-react-native/icons/pause';
+import Play from 'lucide-react-native/icons/play';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Play, Pause, Captions, Headphones, Gauge, Download, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

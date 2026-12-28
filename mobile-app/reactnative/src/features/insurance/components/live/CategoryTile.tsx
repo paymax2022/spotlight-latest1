@@ -2,10 +2,11 @@
 // the live catalog, never hardcoded — if the aggregator retires a product the
 // tile says so instead of promising cover that no longer exists.
 
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -25,7 +26,7 @@ export default function CategoryTile({
   onPress: () => void;
 }) {
   const tone = toneTokens(meta.tone);
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? ShieldCheck;
+  const Icon = iconByName(meta.icon) ?? ShieldCheck;
   const unavailable = count === 0;
 
   return (

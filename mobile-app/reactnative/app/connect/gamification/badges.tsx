@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -31,7 +33,7 @@ export default function BadgesScreen() {
   const earned = badges.filter((b) => b.earned).length;
 
   function renderItem({ item }: { item: Badge }) {
-    const IconCmp = (Icons as unknown as Record<string, Icons.LucideIcon>)[pascal(item.icon)] ?? Icons.Award;
+    const IconCmp = iconByName(pascal(item.icon)) ?? Award;
     return (
       <View style={[styles.card, !item.earned && styles.cardLocked]}>
         <View style={[styles.iconWrap, { borderColor: item.earned ? RARITY_COLOR[item.rarity] : Colors.outlineVariant }]}>

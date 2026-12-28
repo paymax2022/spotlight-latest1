@@ -1,6 +1,10 @@
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Wallet from 'lucide-react-native/icons/wallet';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Wallet, CreditCard, X, ShieldCheck, ShieldAlert } from 'lucide-react-native';
 import { router } from 'expo-router';
 
 import { Colors } from '@/constants/tokens';
@@ -10,8 +14,6 @@ import type { PurchaseController } from './usePurchasePayment';
 // screen where the customer authorises the charge, disagreeing with the checkout
 // summary behind it. src/utils/money.ts exists precisely so amounts cannot drift.
 import { formatNaira } from '@/utils/money';
-
-
 
 // Shared checkout sheet: lets the user pay a purchase from their wallet balance
 // OR directly via card (Paystack). Drop it once near a module's pay button and

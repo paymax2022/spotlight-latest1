@@ -1,6 +1,10 @@
+import Check from 'lucide-react-native/icons/check';
+import FileText from 'lucide-react-native/icons/file-text';
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import Plus from 'lucide-react-native/icons/plus';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { Check, Paperclip, FileText, X, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

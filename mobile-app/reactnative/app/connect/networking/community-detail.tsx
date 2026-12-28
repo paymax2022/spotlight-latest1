@@ -1,8 +1,13 @@
+import Check from 'lucide-react-native/icons/check';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Lock from 'lucide-react-native/icons/lock';
+import Rss from 'lucide-react-native/icons/rss';
+import ThumbsUp from 'lucide-react-native/icons/thumbs-up';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Lock, Users, Check, CircleCheck, ThumbsUp, Rss } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

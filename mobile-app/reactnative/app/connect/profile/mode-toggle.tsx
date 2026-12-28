@@ -1,18 +1,16 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Eye from 'lucide-react-native/icons/eye';
+import Heart from 'lucide-react-native/icons/heart';
+import ImageIcon from 'lucide-react-native/icons/image';
+import Lock from 'lucide-react-native/icons/lock';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Heart,
-  Briefcase,
-  Eye,
-  Pencil,
-  Image as ImageIcon,
-  Lock,
-  BadgeCheck,
-  ChevronRight,
-  Users,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

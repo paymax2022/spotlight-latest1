@@ -1,10 +1,17 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Medal from 'lucide-react-native/icons/medal';
+import School from 'lucide-react-native/icons/school';
+import Swords from 'lucide-react-native/icons/swords';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Icons from 'lucide-react-native';
-import { Trophy, Medal, Swords, Award, ChevronRight, Users, School } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -117,7 +124,7 @@ function ActionTile({ icon: Icon, label, onPress }: { icon: typeof Medal; label:
 
 function TournamentCard({ t, onJoin, busy }: { t: Tournament; onJoin: () => void; busy: boolean }) {
   const meta = STATUS_META[t.status];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[t.icon] ?? Icons.Trophy;
+  const Icon = iconByName(t.icon) ?? Trophy;
   return (
     <View style={[styles.card, shadow1]}>
       <View style={styles.cardTop}>

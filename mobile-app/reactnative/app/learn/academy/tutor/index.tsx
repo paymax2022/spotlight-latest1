@@ -1,12 +1,19 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CheckSquare from 'lucide-react-native/icons/square-check-big';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Clock from 'lucide-react-native/icons/clock';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Radio from 'lucide-react-native/icons/radio';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import UserCircle from 'lucide-react-native/icons/circle-user';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import {
-  GraduationCap, ChevronRight, UserCircle, Users, ClipboardList, CheckSquare,
-  Radio, Wallet, Building2, ShieldCheck, Clock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

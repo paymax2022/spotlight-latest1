@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
+import Lock from 'lucide-react-native/icons/lock';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -37,7 +39,7 @@ export default function TriageCheckoutScreen() {
   const route = (params.route as CareRoute) ?? 'telemedicine';
   const amountKobo = Number(params.amountKobo ?? 0);
   const routeMeta = CARE_ROUTE_META[route];
-  const RouteIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[routeMeta.icon] ?? Icons.Activity;
+  const RouteIcon = iconByName(routeMeta.icon) ?? Activity;
 
   const pay = usePurchasePayment<PayReferralResult>();
 

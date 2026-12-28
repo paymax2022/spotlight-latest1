@@ -1,8 +1,14 @@
+import Eye from 'lucide-react-native/icons/eye';
+import Mic from 'lucide-react-native/icons/mic';
+import Play from 'lucide-react-native/icons/play';
+import Radio from 'lucide-react-native/icons/radio';
+import Swords from 'lucide-react-native/icons/swords';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, FlatList, Image, Pressable, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Radio, Eye, Swords, Mic, Users, Trophy, Play } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

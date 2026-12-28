@@ -1,9 +1,12 @@
+import ArrowDownCircle from 'lucide-react-native/icons/circle-arrow-down';
+import ArrowUpCircle from 'lucide-react-native/icons/circle-arrow-up';
+import Plus from 'lucide-react-native/icons/plus';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Wallet, ArrowDownCircle, ArrowUpCircle, Plus } from 'lucide-react-native';
 import { getWallet } from '@/api/wallet.api';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

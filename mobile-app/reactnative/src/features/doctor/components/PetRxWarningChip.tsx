@@ -1,6 +1,8 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Info from 'lucide-react-native/icons/info';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { ShieldAlert, AlertTriangle, Info } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

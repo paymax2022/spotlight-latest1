@@ -1,6 +1,6 @@
+import CarFront from 'lucide-react-native/icons/car-front';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, Platform, StyleSheet, View } from 'react-native';
-import { CarFront } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 
 // runs them on the JS thread, so disable the native driver there to avoid warns.

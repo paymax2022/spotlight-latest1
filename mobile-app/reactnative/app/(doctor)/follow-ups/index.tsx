@@ -1,9 +1,15 @@
+import Bell from 'lucide-react-native/icons/bell';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import HeartPulse from 'lucide-react-native/icons/heart-pulse';
+import Plus from 'lucide-react-native/icons/plus';
+import X from 'lucide-react-native/icons/x';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { router } from 'expo-router';
-import { CalendarClock, Plus, HeartPulse, Bell, CheckCircle2, XCircle, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

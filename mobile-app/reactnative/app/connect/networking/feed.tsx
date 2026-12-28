@@ -1,18 +1,16 @@
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Calendar from 'lucide-react-native/icons/calendar';
+import Clock from 'lucide-react-native/icons/clock';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Handshake from 'lucide-react-native/icons/handshake';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
+import UserCheck from 'lucide-react-native/icons/user-check';
+import UserPlus from 'lucide-react-native/icons/user-plus';
+import Users from 'lucide-react-native/icons/users';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  SlidersHorizontal,
-  Users,
-  Calendar,
-  Briefcase,
-  UserPlus,
-  UserCheck,
-  Clock,
-  GraduationCap,
-  Handshake,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

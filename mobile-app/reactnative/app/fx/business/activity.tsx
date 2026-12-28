@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Circle from 'lucide-react-native/icons/circle';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -34,7 +36,7 @@ export default function ActivityLogScreen() {
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             const k = KIND_ICON[item.kind];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[k.icon] ?? Icons.Circle;
+            const Icon = iconByName(k.icon) ?? Circle;
             return (
               <View style={styles.row}>
                 <View style={[styles.icon, { backgroundColor: k.bg }]}><Icon size={16} color={k.color} strokeWidth={2} /></View>

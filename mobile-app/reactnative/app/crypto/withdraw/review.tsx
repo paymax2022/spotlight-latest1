@@ -1,9 +1,11 @@
+import ArrowUpFromLine from 'lucide-react-native/icons/arrow-up-from-line';
+import Fingerprint from 'lucide-react-native/icons/fingerprint-pattern';
+import Info from 'lucide-react-native/icons/info';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowUpFromLine, Fingerprint, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

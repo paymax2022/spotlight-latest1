@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Store from 'lucide-react-native/icons/store';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight, Sparkles, Store } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -60,7 +63,7 @@ export default function ReferralCampaignsTab() {
 
 export function CampaignCard({ campaign }: { campaign: CampaignSummary }) {
   const meta = STATUS_META[campaign.status];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[campaign.icon] ?? Store;
+  const Icon = iconByName(campaign.icon) ?? Store;
   return (
     <Pressable
       style={styles.card}

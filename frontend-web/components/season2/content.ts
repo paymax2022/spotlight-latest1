@@ -25,6 +25,73 @@ export const LOGO = '/assets/img/logo/logo.png';
 
 export type SceneCrop = 'lounge' | 'coaching' | 'tasks' | 'battle' | 'farewell';
 
+/**
+ * Intrinsic boxes, read from the files themselves with the `sharp` this package
+ * already depends on (package.json:44), 2026-12-19. `<Image>` needs them for its
+ * aspect ratio; the painted box stays in season2.css, whose rules beat attribute
+ * hints. `house.jpg` and `stage.jpg` are WebP payloads behind a `.jpg` name.
+ */
+export const SEASON2_DIMS: Record<string, { width: number; height: number }> = {
+  'house.jpg': { width: 1080, height: 1380 },
+  'welcome.webp': { width: 1080, height: 1380 },
+  'patron-visit.webp': { width: 1120, height: 1400 },
+  'larry-portrait.webp': { width: 1200, height: 1200 },
+  'faze.webp': { width: 720, height: 899 },
+  'stage.jpg': { width: 1080, height: 1080 },
+  'performance-archive.webp': { width: 960, height: 1200 },
+  'mansion-hero.webp': { width: 1774, height: 887 },
+};
+
+/**
+ * The `sizes` lists for the four boxes this page paints. Each states the CSS box, not
+ * the requested width, and the rung it costs is this table — measured at device-pixel-
+ * ratio 1 against the running server (`node /tmp/band-geom.mjs <base> <out>`, response
+ * bodies), and pinned by tests/unit/perf/image-optimizer-sites.spec.ts:
+ *
+ * | list | desktop band → rung → download | phone band → rung → download |
+ * |---|---|---|
+ * | `MONTAGE_SIZES` | 2090 → 3840 → 1774x887, 146,758 B | 808 → 828 → 50,202 B |
+ * | `MONTAGE_LIGHTBOX_SIZES` | 2090 → 3840 → *same request* | 1610 → 1920 → 146,758 B |
+ * | `GALLERY_SIZES` | 630 → 640 → 35,220 B (house) | 256 → 256 → 10,838 B |
+ * | `LIGHTBOX_SIZES` | 890 → 1080 → 88,764 B (house) | 384 → 384 → 18,578 B |
+ *
+ * Two rules produce that table, and only one of them is Next's:
+ *
+ * 1. The candidate ladder is `imageSizes` concatenated with `deviceSizes` (32 … 3840,
+ *    read from the shipped config by the spec), *not* `deviceSizes` alone.
+ * 2. The **browser** picks the entry, and it rounds up: per Next's own `sizes`
+ *    documentation "when the browser chooses, it does not yet know the size of the image
+ *    on the page, so it selects an image that is the same size or larger". The size it
+ *    compares against is the declared px multiplied by the device pixel ratio.
+ *
+ * Next's `findClosest` (nearest-rung) therefore describes only the `src` fallback, which
+ * is what a non-JS client fetches; it is the wrong model for what a visitor downloads.
+ * The difference is not academic: nearest-rung predicts 2048 and 828 for the two desktop
+ * bands, the server delivered 3840 and 1080.
+ *
+ * `MONTAGE_SIZES` is deliberately not the lightbox's real 3400 px wide box. A
+ * `scene-crop` frame rasterizes the montage at `width: 500 %` inside a 418 px column
+ * and translates it, so the crop window shows a 2090 px (desktop) or 808 px (phone)
+ * strip; the opened dialog grows that same element to 3400 px. Both 3840 and the
+ * dialog's own 3400 clamp to the 1774 px source, so they return the *same 146,758 bytes
+ * under different `w=` values* — two URLs never share a cache entry, so the doubled
+ * request is pure loss. Declaring the desktop band at the source width (1774) would
+ * still round up to 1920, i.e. the same clamped body: 2090 is the honest box and the
+ * only rung choice it can make is the one the hero already downloads. The phone band is
+ * left at 1610 rather than pulled down to the 1600 rung (118,058 B, −28,700) because a
+ * crop shows one fifth of the file at 1:1, so that body is the only one of these the
+ * extra resolution is actually used by; it is lazy, so the cost lands on a click.
+ */
+export const MONTAGE_SIZES = '(min-width: 1001px) 2090px, 808px';
+export const MONTAGE_LIGHTBOX_SIZES = '(min-width: 1001px) 2090px, 1610px';
+/** Two-photo bands paint 630 px at 1440 and 172 px at 390; the phone band is rounded up
+ *  to the 256 rung so a DPR2 device is not served the 128 candidate the measured box
+ *  would snap to. */
+export const GALLERY_SIZES = '(min-width: 1001px) 630px, 256px';
+/** The non-crop lightbox: 890x600 with `object-fit: contain` on desktop, 322 px wide on
+ *  phones. Lazy, so a visitor who never opens a photo never pays for either rung. */
+export const LIGHTBOX_SIZES = '(min-width: 1001px) 890px, 384px';
+
 export interface SeasonPhoto {
   src: string;
   alt: string;
@@ -33,6 +100,8 @@ export interface SeasonPhoto {
   caption: string;
   /** Set when the frame is a window onto the wide montage rather than its own shot. */
   crop?: SceneCrop;
+  width: number;
+  height: number;
 }
 
 export const seasonNav = [
@@ -212,7 +281,19 @@ export const footerLinks = [
 ] as const;
 
 function photo(file: string, caption: string, label: string): SeasonPhoto {
-  return { src: `${SEASON2_IMG}/${file}`, alt: caption, caption, label };
+  const dims = SEASON2_DIMS[file];
+  // Fail closed at build time: a photo added without its intrinsic box would
+  // otherwise render an <Image> with no width/height, which Next warns about and CSS
+  // cannot size from the attribute side.
+  if (!dims) throw new Error(`season-2 photo ${file} is missing from SEASON2_DIMS`);
+  return {
+    src: `${SEASON2_IMG}/${file}`,
+    alt: caption,
+    caption,
+    label,
+    width: dims.width,
+    height: dims.height,
+  };
 }
 
 function cropped(file: string, caption: string, label: string, crop: SceneCrop): SeasonPhoto {

@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -27,7 +29,7 @@ export default function CodeTypeSelector({ value, onChange, maxPhase = 3 }: Prop
     >
       {types.map((t) => {
         const selected = t.type === value;
-        const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[t.icon] ?? Icons.UserRound;
+        const Icon = iconByName(t.icon) ?? UserRound;
         return (
           <Pressable
             key={t.type}

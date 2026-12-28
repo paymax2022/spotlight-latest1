@@ -1,6 +1,7 @@
+import CheckSquare from 'lucide-react-native/icons/square-check-big';
+import Square from 'lucide-react-native/icons/square';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CheckSquare, Square } from 'lucide-react-native';
 import TextInputField from '@/components/TextInputField';
 import TopUpWalletButton from '@/components/TopUpWalletButton';
 import { Colors } from '@/constants/tokens';

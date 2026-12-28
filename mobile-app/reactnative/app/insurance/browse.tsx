@@ -5,11 +5,11 @@
 // undifferentiated scroll. Underwriter filtering matters too, because "which of
 // these is Leadway?" is a real question people ask about insurance.
 
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SlidersHorizontal } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import SearchBar from '@/components/SearchBar';
 import SegmentedControl from '@/components/SegmentedControl';

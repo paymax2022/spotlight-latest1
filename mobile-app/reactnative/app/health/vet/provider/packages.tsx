@@ -4,6 +4,9 @@
 // health_providers row id the provider profile already exposes; the public
 // listing reads the same rows, so a saved price is pickable immediately.
 
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import Video from 'lucide-react-native/icons/video';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,7 +19,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageCircle, Phone, Video } from 'lucide-react-native';
 
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import ScreenHeader from '@/components/ScreenHeader';

@@ -3,7 +3,11 @@ import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { iconByName } from '@/lib/icons/byName';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Circle from 'lucide-react-native/icons/circle';
+import Clock from 'lucide-react-native/icons/clock';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
@@ -19,8 +23,8 @@ import {
   canPause, canResume, canCancel, canRenew,
 } from '@/features/featured/utils';
 
-function Stat({ icon, label, value }: { icon: keyof typeof Icons; label: string; value: string }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon as string] ?? Icons.Circle;
+function Stat({ icon, label, value }: { icon: string; label: string; value: string }) {
+  const Icon = iconByName(icon) ?? Circle;
   return (
     <View style={s.stat}>
       <Icon size={18} color={Colors.secondary} strokeWidth={2} />
@@ -84,7 +88,7 @@ export default function PromotionDetailScreen() {
           <Text style={s.zone}>{c.zone_name ?? c.zone_code}</Text>
           {isLive ? (
             <View style={s.countdown}>
-              <Icons.Clock size={14} color={Colors.secondary} strokeWidth={2} />
+              <Clock size={14} color={Colors.secondary} strokeWidth={2} />
               <Text style={s.countdownText}>{countdownLabel(c.window_end)}</Text>
             </View>
           ) : null}
@@ -144,7 +148,7 @@ function Header() {
   return (
     <View style={s.topBar}>
       <Pressable onPress={() => goBack('/featured/promotions')} style={s.iconButton} accessibilityLabel="Go back">
-        <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+        <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
       </Pressable>
       <Text style={s.topTitle}>Promotion</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

@@ -1,7 +1,12 @@
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import Minus from 'lucide-react-native/icons/minus';
+import School from 'lucide-react-native/icons/school';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldQuestion from 'lucide-react-native/icons/shield-question-mark';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ShieldCheck, ShieldQuestion, ChevronUp, ChevronDown, Minus, School } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

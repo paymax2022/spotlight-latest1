@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import UserRound from 'lucide-react-native/icons/user-round';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -24,7 +26,7 @@ interface Props {
 // ProfileMenuItem has no status badge or active state and ModuleCard is a grid
 // tile, so this list row is justified. Reuses StatusBadge for the pill.
 export default function CapabilityRow({ icon, label, sublabel, statusLabel, statusTone = 'neutral', active, onPress }: Props) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.UserRound;
+  const IconComponent = iconByName(icon) ?? UserRound;
   return (
     <Pressable
       onPress={onPress}

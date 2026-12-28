@@ -1,8 +1,11 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Package from 'lucide-react-native/icons/package';
+import Pill from 'lucide-react-native/icons/pill';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronRight, Pill, Wallet, Package } from 'lucide-react-native';
 
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';

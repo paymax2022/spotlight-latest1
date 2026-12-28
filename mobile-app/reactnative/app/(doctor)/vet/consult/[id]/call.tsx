@@ -1,9 +1,13 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import VideoOff from 'lucide-react-native/icons/video-off';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MessageCircle, NotebookPen, AlertTriangle, RefreshCw, VideoOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

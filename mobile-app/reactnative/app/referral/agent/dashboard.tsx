@@ -1,8 +1,14 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Trophy from 'lucide-react-native/icons/trophy';
+import UserPlus from 'lucide-react-native/icons/user-plus';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronRight, UserPlus, Users, ScrollText, Trophy, GraduationCap, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

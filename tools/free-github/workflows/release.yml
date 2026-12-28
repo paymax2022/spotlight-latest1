@@ -1,0 +1,161 @@
+# Release = an explicit human/tag decision, never a side effect of a push.
+#
+# Why this shape (README.md §4 R2/R5, §9):
+#   * Triggers are tag + dispatch. The replaced release.yml ran on every push to
+#     main, which is how a docs merge could redeploy production.
+#   * concurrency cancel-in-progress is FALSE: a running deploy is never killed.
+#   * The ship leg picks its runner from a repository variable (see `ship:` below):
+#     GitHub-hosted by default, which is unmetered because this repository is public,
+#     and one `gh variable set` away from a self-hosted runner on a host you already
+#     pay for — the only lane that keeps running when the billing account is locked.
+#   * One job per service, keyed on a GitHub ENVIRONMENT, so RAILWAY_TOKEN lives
+#     once per environment instead of three times in a workflow file.
+#   * Verification is read-only against the live hosts. It NEVER calls a
+#     /api/vas/** rail, because those rails debit the CAC wallet behind
+#     CAC_API_KEY and file real applications.
+
+name: Release (free)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA to deploy (40 hex) — sha-pinned, never "latest"
+        required: true
+      environment:
+        description: Target environment
+        type: choice
+        required: true
+        default: staging
+        options: [development, staging, production]
+
+env:
+  RAILWAY_PROJECT: e7dca861-3667-4d9a-8090-6d2f4d179ec2
+  TARGET_ENV: ${{ inputs.environment || 'production' }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: preflight (pin the thing you ship)
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pin.outputs.sha }}
+      env: ${{ steps.pin.outputs.env }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          ref: ${{ inputs.sha || github.ref_name }}
+      - id: pin
+        run: |
+          sha="$(git rev-parse HEAD)"
+          case "$sha" in
+            *[!0-9a-f]*|"") echo "::error::could not resolve a commit sha"; exit 1;;
+          esac
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "env=${{ env.TARGET_ENV }}" >> "$GITHUB_OUTPUT"
+          echo "shipping $sha to ${{ env.TARGET_ENV }}"
+
+  ship:
+    name: ship ${{ matrix.service }}
+    needs: preflight
+    environment:
+      name: ${{ needs.preflight.outputs.env }}
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend-web, frontend-admin]
+    # The one billing firewall, expressed as a variable rather than an edit.
+    # `jobs.<job_id>.runs-on` accepts the `vars` context (docs.github.com contexts
+    # table, checked 2026-12-27) and an expression may yield a label array, so an
+    # UNSET variable — which an expression reads as the empty string — falls back to
+    # a GitHub-hosted runner. On a PUBLIC repository those minutes are unmetered, so
+    # the default costs nothing. Flip it when a runner exists on a host you already
+    # pay for (bootstrap.sh step 7):
+    #   gh variable set SHIP_RUNNER --body '["self-hosted","linux","paymax"]'
+    # That is what survives an account-wide Actions lock: paymax2022's lock stopped
+    # every GitHub-hosted job on a public repository too, so "the repo is public" is
+    # not by itself a guarantee that a release can ship.
+    runs-on: ${{ fromJSON(vars.SHIP_RUNNER || '["ubuntu-latest"]') }}
+    timeout-minutes: 25
+    env:
+      SERVICE: ${{ matrix.service }}
+      RAILWAY_ENV_NAME: ${{ needs.preflight.outputs.env }}
+      SHA: ${{ needs.preflight.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          ref: ${{ needs.preflight.outputs.sha }}
+
+      - name: Install Railway CLI (pinned version, not @latest)
+        run: npm install --global @railway/cli@5.40.1
+
+      # scripts/ci/railway-deploy.sh owns the mutation, the polling budget, the
+      # redacted crash log, and the upload-vs-method decision. Required env is
+      # SERVICE / RAILWAY_ENV_NAME / SHA / RAILWAY_TOKEN / RAILWAY_PROJECT.
+      - name: Deploy
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          BUILD_DIR: backend
+        run: bash scripts/ci/railway-deploy.sh
+
+  smoke:
+    name: smoke (${{ matrix.host }})
+    needs: [preflight, ship]
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: backend-production-1b33d.up.railway.app
+            env: production
+          - host: backend-staging-new.up.railway.app
+            env: staging
+    steps:
+      - name: Served commit must equal the pinned sha
+        run: |
+          want="${{ needs.preflight.outputs.sha }}"
+          got="$(curl -fsS --max-time 20 "https://${{ matrix.host }}/api/v1/public/build" | tr -d '\n')"
+          echo "${{ matrix.host }} -> $got"
+          echo "$got" | grep -q "$want" || {
+            echo "::error::${{ matrix.host }} is not serving $want"
+            exit 1
+          }
+
+      - name: Route registration differential (401/403 = mounted, 404 = absent)
+        if: ${{ matrix.env == needs.preflight.outputs.env }}
+        run: |
+          for p in /api/finance/business/registry/entity /api/business/admin/pricing/catalog; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://${{ matrix.host }}$p")"
+            echo "$p -> $code"
+            case "$code" in
+              401|403) : ;;
+              *) echo "::error::$p returned $code, expected 401 or 403"; exit 1;;
+            esac
+          done
+
+      - name: Control probe must 404 (proves the differential is real)
+        if: ${{ matrix.env == needs.preflight.outputs.env }}
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://${{ matrix.host }}/api/finance/business/registry/not-a-real-route")"
+          echo "control -> $code"
+          [ "$code" = "404" ] || { echo "::error::control probe expected 404, got $code"; exit 1; }
+
+      - name: BFF proxy agrees with the backend plane
+        if: ${{ matrix.env == needs.preflight.outputs.env }}
+        run: bash scripts/ci/railway-smoke.sh
+
+  # Deliberately absent: any POST under /api/vas/**. A successful probe debits the
+  # owner's CAC wallet and files a real application. Green is proven by the build
+  # marker plus the 401/404 differential, not by spending money.

@@ -1,8 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import Smartphone from 'lucide-react-native/icons/smartphone';
 import React, { useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Smartphone, Check } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';

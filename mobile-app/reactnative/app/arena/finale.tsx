@@ -1,8 +1,13 @@
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import HeartHandshake from 'lucide-react-native/icons/heart-handshake';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import Radio from 'lucide-react-native/icons/radio';
+import Trophy from 'lucide-react-native/icons/trophy';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Radio, Trophy, HeartHandshake, PlayCircle, QrCode, HandCoins } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

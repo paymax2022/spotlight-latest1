@@ -5,6 +5,7 @@
 
 import { api } from '@/api/client';
 import { generateIdempotencyKey } from '@/utils/idempotency';
+import { orgListParams, matchesSelectedLocations } from './listParams';
 import type {
   Organisation,
   OrganisationSummary,
@@ -47,18 +48,30 @@ const delay = (ms = 320) => new Promise((r) => setTimeout(r, ms));
 const notInFixtureMode = (action: string) =>
   new Error(`${action} is unavailable in fixture mode: this app will not report a write it did not perform. Set EXPO_PUBLIC_ASSOCIATION_USE_MOCK=false to send this against the live backend.`);
 
-export async function getOrganisations(search?: string): Promise<OrganisationSummary[]> {
+export async function getOrganisations(
+  search?: string,
+  locations?: readonly string[],
+): Promise<OrganisationSummary[]> {
   if (USE_MOCK) {
     await delay();
     // Session-created orgs first, then the seeded mock set.
     const list = [...listCreatedOrganisations(), ...MOCK_ORGANISATIONS].map(toSummary);
-    if (!search?.trim()) return list;
-    const q = search.trim().toLowerCase();
-    return list.filter(
-      (o) => o.name.toLowerCase().includes(q) || (o.acronym ?? '').toLowerCase().includes(q) || o.category.toLowerCase().includes(q),
-    );
+    const picked = (locations ?? []).filter((l) => l.trim());
+    const q = search?.trim().toLowerCase() ?? '';
+    return list.filter((o) => {
+      // Same two-clause shape as the server: search AND location.
+      if (picked.length && !matchesSelectedLocations(o.location, picked)) return false;
+      if (!q) return true;
+      return (
+        o.name.toLowerCase().includes(q) ||
+        (o.acronym ?? '').toLowerCase().includes(q) ||
+        o.category.toLowerCase().includes(q)
+      );
+    });
   }
-  const { data } = await api.get(`${BASE}`, { params: { search } });
+  // orgListParams owns the wire shape: `location` goes out comma-joined because
+  // an axios array serialises as location[], which Go's QueryArray never reads.
+  const { data } = await api.get(`${BASE}`, { params: orgListParams(search, locations) });
   return data;
 }
 

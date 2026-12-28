@@ -88,6 +88,30 @@ describe('schema-driven registration form', () => {
     expect(cat.fields.find((f) => f.key === 'custom.q1')?.required).toBe(true);
   });
 
+  it('includes the optional state-of-origin parent when the LGA field is enabled', () => {
+    const draft = makeDraft({
+      formData: {
+        'derived.formSchema': {
+          version: 1,
+          includedFields: [
+            'personal.firstName',
+            'personal.stateOfResidence',
+            'personal.localGovernment',
+          ],
+          customFields: [],
+        },
+      },
+    });
+
+    const personal = buildRegistrationSteps(draft).find((s) => s.key === 'personal_information')!;
+    const keys = personal.fields.map((field) => field.key);
+    const origin = personal.fields.find((field) => field.key === 'personal.stateOfOrigin');
+
+    expect(keys.indexOf('personal.stateOfOrigin')).toBeLessThan(keys.indexOf('personal.localGovernment'));
+    expect(origin).toMatchObject({ type: 'select', required: false });
+    expect(origin?.options?.length).toBeGreaterThan(0);
+  });
+
   it('renders guardian catalog fields only for minors', () => {
     const base = {
       'derived.formSchema': {

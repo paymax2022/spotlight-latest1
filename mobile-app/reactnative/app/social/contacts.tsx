@@ -1,8 +1,10 @@
+import HandCoins from 'lucide-react-native/icons/hand-coins';
+import Send from 'lucide-react-native/icons/send';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Share, Linking, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Send, HandCoins, UserPlus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

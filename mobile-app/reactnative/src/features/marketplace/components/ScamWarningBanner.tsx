@@ -2,9 +2,9 @@
 // pattern. Shows a plain-language warning naming the risky behaviour, and — once
 // it has been shown at least once — reveals a "continue safely" bridge the
 // parent controls (so a seller can still choose to move off-app knowingly).
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { AlertTriangle } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

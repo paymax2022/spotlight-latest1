@@ -1,6 +1,8 @@
+import Landmark from 'lucide-react-native/icons/landmark';
+import Star from 'lucide-react-native/icons/star';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Landmark, Trash2, Star } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

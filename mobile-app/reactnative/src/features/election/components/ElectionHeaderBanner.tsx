@@ -1,6 +1,7 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ViewStyle } from 'react-native';
-import { Vote, ChevronRight } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

@@ -1,7 +1,8 @@
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import BriefcaseMedical from 'lucide-react-native/icons/briefcase-medical';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, BriefcaseMedical } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

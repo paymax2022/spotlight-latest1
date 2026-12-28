@@ -1,3 +1,6 @@
+import Delete from 'lucide-react-native/icons/delete';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import {
   Modal,
@@ -7,7 +10,6 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { X, Delete, ShieldCheck } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

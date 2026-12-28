@@ -1,11 +1,17 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Hospital from 'lucide-react-native/icons/hospital';
+import PawPrint from 'lucide-react-native/icons/paw-print';
+import Pill from 'lucide-react-native/icons/pill';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldPlus from 'lucide-react-native/icons/shield-plus';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Stethoscope, Pill, FlaskConical, PawPrint, ShieldPlus, Hospital,
-  ChevronRight, ShieldCheck, Wallet, Users,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

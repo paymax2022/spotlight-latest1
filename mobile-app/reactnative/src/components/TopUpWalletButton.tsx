@@ -1,7 +1,7 @@
+import Plus from 'lucide-react-native/icons/plus';
 import React from 'react';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { router, type Href } from 'expo-router';
-import { Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

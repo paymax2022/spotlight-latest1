@@ -1,6 +1,7 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ArrowLeft, X } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

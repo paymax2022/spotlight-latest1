@@ -1,9 +1,16 @@
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Building from 'lucide-react-native/icons/building';
+import Check from 'lucide-react-native/icons/check';
+import HardHat from 'lucide-react-native/icons/hard-hat';
+import Home from 'lucide-react-native/icons/house';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Home, KeyRound, BedDouble, Check, ShieldCheck, Building, HardHat, Briefcase } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

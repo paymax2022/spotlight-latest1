@@ -1,3 +1,4 @@
+import Maximize2 from 'lucide-react-native/icons/maximize-2';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
@@ -5,7 +6,6 @@ import {
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Maximize2 } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors, Radius, Spacing, Typography, shadow2 } from '@/constants/tokens';
 import { POSTER_ASPECT_RATIO, type OnboardingPoster } from '../constants/onboardingArtwork';

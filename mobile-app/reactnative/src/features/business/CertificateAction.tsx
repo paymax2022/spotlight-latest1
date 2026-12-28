@@ -4,9 +4,9 @@
 // The URL is a CAC certificate link our own backend supplied — safe to open as an
 // external web link via Linking.openURL.
 
+import FileDown from 'lucide-react-native/icons/file-down';
 import React from 'react';
 import { Pressable, Text, StyleSheet, ActivityIndicator, Linking, Alert } from 'react-native';
-import { FileDown } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
 import React from 'react';
 import { View, Text, Pressable, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -52,7 +54,7 @@ export default function NotificationsScreen() {
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             const k = KIND[item.kind];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[k.icon] ?? Icons.Bell;
+            const Icon = iconByName(k.icon) ?? Bell;
             return (
               <Pressable style={[styles.row, !item.read && styles.unread]} onPress={() => open(item)} accessibilityRole="button">
                 <View style={[styles.icon, { backgroundColor: k.bg }]}><Icon size={18} color={k.color} strokeWidth={2} /></View>

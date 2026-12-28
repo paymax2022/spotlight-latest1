@@ -1,8 +1,9 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Truck from 'lucide-react-native/icons/truck';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Truck, AlertTriangle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

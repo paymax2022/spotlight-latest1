@@ -1,9 +1,11 @@
+import Bell from 'lucide-react-native/icons/bell';
+import Mail from 'lucide-react-native/icons/mail';
+import Megaphone from 'lucide-react-native/icons/megaphone';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Megaphone, Bell, Mail } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

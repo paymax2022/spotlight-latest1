@@ -1,9 +1,14 @@
+import Activity from 'lucide-react-native/icons/activity';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import Info from 'lucide-react-native/icons/info';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { router } from 'expo-router';
-import { ShieldCheck, AlertTriangle, Info, ShieldAlert, FileCheck2, Activity } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

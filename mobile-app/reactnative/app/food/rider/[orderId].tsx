@@ -1,11 +1,16 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Store from 'lucide-react-native/icons/store';
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import MobilityMap from '@/features/mobility/components/MobilityMap';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -121,7 +126,7 @@ export default function RiderActiveDeliveryScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food/rider')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Active delivery</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -160,11 +165,11 @@ export default function RiderActiveDeliveryScreen() {
 
               <View style={[s.card, shadow1]}>
                 <View style={s.legRow}>
-                  <Icons.Store size={16} color={Colors.secondary} strokeWidth={2} />
+                  <Store size={16} color={Colors.secondary} strokeWidth={2} />
                   <Text style={s.legText}>Pickup: {order.restaurantName}</Text>
                 </View>
                 <View style={s.legRow}>
-                  <Icons.MapPin size={16} color={Colors.primary} strokeWidth={2} />
+                  <MapPin size={16} color={Colors.primary} strokeWidth={2} />
                   <Text style={s.legText}>Drop-off: {order.deliveryAddress}</Text>
                 </View>
                 <View style={s.divider} />
@@ -179,7 +184,7 @@ export default function RiderActiveDeliveryScreen() {
                 {normalizeStatus(status) === 'assigned' || normalizeStatus(status) === 'ready' ? (
                   <View style={[s.handoffCard, shadow1]}>
                     <View style={s.handoffHead}>
-                      <Icons.KeyRound size={18} color={Colors.secondary} strokeWidth={2} />
+                      <KeyRound size={18} color={Colors.secondary} strokeWidth={2} />
                       <Text style={s.handoffTitle}>Confirm pickup</Text>
                     </View>
                     <Text style={s.handoffHint}>Ask the restaurant for their 4-digit pickup code.</Text>
@@ -206,7 +211,7 @@ export default function RiderActiveDeliveryScreen() {
                 {status === 'picked_up' ? (
                   <View style={[s.handoffCard, shadow1]}>
                     <View style={s.handoffHead}>
-                      <Icons.KeyRound size={18} color={Colors.secondary} strokeWidth={2} />
+                      <KeyRound size={18} color={Colors.secondary} strokeWidth={2} />
                       <Text style={s.handoffTitle}>Confirm handoff</Text>
                     </View>
                     <Text style={s.handoffHint}>Ask the customer for their 4-digit code.</Text>
@@ -231,10 +236,11 @@ export default function RiderActiveDeliveryScreen() {
 
                 {status === 'delivered' ? (
                   <View style={s.doneCard}>
-                    <Icons.CircleCheck size={40} color={Colors.tertiaryContainer} strokeWidth={1.8} />
+                    <CircleCheck size={40} color={Colors.tertiaryContainer} strokeWidth={1.8} />
                     <Text style={s.done}>Delivery confirmed. Nice work!</Text>
                   </View>
                 ) : null}
+                <CallButton kind="food" id={orderId} />
                 <PrimaryButton label="Message customer & restaurant" variant="secondary" onPress={() => setTab('chat')} />
               </View>
             </ScrollView>

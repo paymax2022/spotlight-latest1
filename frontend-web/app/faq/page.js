@@ -1,5 +1,6 @@
 import Accordion1 from '@/components/elements/Accordion1';
 import Layout from '@/components/layout/Layout';
+import Image from 'next/image';
 import Link from 'next/link';
 
 export const metadata = {
@@ -25,7 +26,23 @@ export default function Faq() {
             <div className="row g-4">
               <div className="col-lg-6 wow fadeInUp" data-wow-delay=".4s">
                 <div className="faq-image">
-                  <img src="/assets/img/faq/season1-7.png" alt="faq-img" />
+                  {/* season1-7.png is 5,582,529 B raw at 2110x1424 — the heaviest
+                      image the 87-route crawl fetched. Measured with
+                      /tmp/img-geom.mjs on the built container: the box is 633x427
+                      at a 1440 viewport (a col-lg-6 inside .container) and 366x247
+                      at 390, i.e. 94vw below the lg breakpoint, so those are the
+                      real widths. public/assets/css/main.css:1727 keeps
+                      `.faq-wrapper .faq-image img` at width/height 100%, and
+                      next/image adds no inline sizing to a non-fill element, so the
+                      stylesheet still owns the box. Not priority: the banner is the
+                      first paint on this page, 680 px above this photo. */}
+                  <Image
+                    src="/assets/img/faq/season1-7.png"
+                    alt="faq-img"
+                    width={2110}
+                    height={1424}
+                    sizes="(min-width: 992px) 633px, 94vw"
+                  />
                 </div>
               </div>
               <div className="col-lg-6">

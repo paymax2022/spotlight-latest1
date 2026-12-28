@@ -1,9 +1,13 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
+import Plus from 'lucide-react-native/icons/plus';
+import Repeat from 'lucide-react-native/icons/repeat';
+import Target from 'lucide-react-native/icons/target';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PiggyBank, Plus, Repeat, Target, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,7 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ImageOff from 'lucide-react-native/icons/image-off';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight, ImageOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

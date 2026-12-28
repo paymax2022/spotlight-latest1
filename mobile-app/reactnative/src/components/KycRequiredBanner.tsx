@@ -2,10 +2,11 @@
 // read for KYC reasons (see kycGate.ts). The balance itself is still shown; this explains
 // why money actions need verification and takes the user straight to it.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { ShieldAlert, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

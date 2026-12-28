@@ -1,8 +1,10 @@
+import MessageSquareQuote from 'lucide-react-native/icons/message-square-quote';
+import PencilLine from 'lucide-react-native/icons/pencil-line';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Star, MessageSquareQuote, PencilLine } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

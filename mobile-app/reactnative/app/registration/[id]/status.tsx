@@ -50,7 +50,8 @@ const TERMINAL = ['withdrawn', 'rejected', 'disqualified', 'eliminated', 'winner
 
 export default function RegistrationStatusScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const appId = id ?? '';
+  const isPlaceholderId = !id || /^\[[^\]]+\]$/.test(id);
+  const appId = isPlaceholderId ? '' : id;
   const [profilePhotoMissing, setProfilePhotoMissing] = useState(false);
   const onProfilePhotoMissing = useCallback(() => setProfilePhotoMissing(true), []);
 
@@ -108,6 +109,21 @@ export default function RegistrationStatusScreen() {
       });
     }
   };
+
+  if (isPlaceholderId) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScreenHeader title="Application status" />
+        <StateView
+          kind="error"
+          title="Invalid application link"
+          message="Open your application from My applications to view its status."
+          actionLabel="My applications"
+          onAction={() => router.replace('/registration/applications' as never)}
+        />
+      </SafeAreaView>
+    );
+  }
 
   if (statusQuery.isLoading) {
     return (

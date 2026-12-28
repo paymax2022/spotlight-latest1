@@ -1,6 +1,7 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -31,7 +32,7 @@ const TONE: Record<Tone, { fg: string; bg: string }> = {
 export default function StatusBadge({ label, tone = 'neutral', icon, style }: Props) {
   const t = TONE[tone];
   const IconCmp = icon
-    ? (Icons as unknown as Record<string, Icons.LucideIcon>)[icon]
+    ? iconByName(icon)
     : undefined;
   return (
     <View style={[styles.chip, { backgroundColor: t.bg }, style]}>

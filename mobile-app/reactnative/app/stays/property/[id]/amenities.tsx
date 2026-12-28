@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Check from 'lucide-react-native/icons/check';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -27,14 +29,14 @@ export default function AmenitiesScreen() {
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {AMENITIES.map((a) => {
             const has = prop.data!.amenities.includes(a.key);
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[a.icon] ?? Icons.Check;
+            const Icon = iconByName(a.icon) ?? Check;
             return (
               <View key={a.key} style={styles.row}>
                 <View style={[styles.iconBox, !has && styles.iconBoxOff]}>
                   <Icon size={18} color={has ? StaysColors.brand : Colors.outline} strokeWidth={2} />
                 </View>
                 <Text style={[styles.label, !has && styles.labelOff]}>{AMENITY_LABEL[a.key]}</Text>
-                {has ? <Icons.Check size={18} color={StaysColors.ok} strokeWidth={2.4} /> : <Text style={styles.na}>Not available</Text>}
+                {has ? <Check size={18} color={StaysColors.ok} strokeWidth={2.4} /> : <Text style={styles.na}>Not available</Text>}
               </View>
             );
           })}

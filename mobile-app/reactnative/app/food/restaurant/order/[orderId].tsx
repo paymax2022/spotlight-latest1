@@ -1,12 +1,16 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Bike from 'lucide-react-native/icons/bike';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import KeyRound from 'lucide-react-native/icons/key-round';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
+import CallButton from '@/features/calls/CallButton';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -105,7 +109,7 @@ export default function RestaurantOrderScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food/restaurant')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Manage order</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -178,7 +182,7 @@ export default function RestaurantOrderScreen() {
               {usesRider(type) && normalizeStatus(status) === 'ready' && order.pickupCode ? (
                 <View style={[s.codeCard, shadow1]}>
                   <View style={s.codeHead}>
-                    <Icons.KeyRound size={18} color={Colors.tertiaryContainer} strokeWidth={2} />
+                    <KeyRound size={18} color={Colors.tertiaryContainer} strokeWidth={2} />
                     <Text style={s.codeTitle}>Pickup code</Text>
                   </View>
                   <Text style={s.codeValue}>{order.pickupCode}</Text>
@@ -190,9 +194,9 @@ export default function RestaurantOrderScreen() {
               {usesRider(type) && normalizeStatus(status) === 'ready' && dispatchStatus && dispatchStatus !== 'none' ? (
                 <View style={[s.dispatchCard, shadow1]}>
                   {dispatchStatus === 'searching' ? (
-                    <Icons.Bike size={18} color={Colors.secondary} strokeWidth={2} />
+                    <Bike size={18} color={Colors.secondary} strokeWidth={2} />
                   ) : (
-                    <Icons.CircleCheck size={18} color={Colors.tertiaryContainer} strokeWidth={2} />
+                    <CircleCheck size={18} color={Colors.tertiaryContainer} strokeWidth={2} />
                   )}
                   <Text style={s.dispatchText}>{DISPATCH_LABEL[dispatchStatus]}</Text>
                 </View>
@@ -260,6 +264,7 @@ export default function RestaurantOrderScreen() {
                 {usesRider(type) && normalizeStatus(status) === 'ready' && !order.rider ? (
                   <PrimaryButton label="Assign a rider manually" variant="secondary" onPress={onAssign} loading={assignRider.isPending} />
                 ) : null}
+                <CallButton kind="food" id={order.id} />
                 <PrimaryButton label={usesRider(type) ? 'Message customer & rider' : 'Message customer'} variant="secondary" onPress={() => setTab('chat')} />
               </View>
             </ScrollView>

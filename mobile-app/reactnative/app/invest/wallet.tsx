@@ -1,8 +1,10 @@
+import ArrowDownToLine from 'lucide-react-native/icons/arrow-down-to-line';
+import ArrowUpFromLine from 'lucide-react-native/icons/arrow-up-from-line';
+import Lock from 'lucide-react-native/icons/lock';
 import React, { useState } from 'react';
 import { View, Text, TextInput, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ArrowDownToLine, ArrowUpFromLine, Lock } from 'lucide-react-native';
 import { confirmAsync } from '@/lib/confirm';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

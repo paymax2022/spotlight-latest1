@@ -1,7 +1,8 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Pill from 'lucide-react-native/icons/pill';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Switch, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pill, AlertTriangle } from 'lucide-react-native';
 
 import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';

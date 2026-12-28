@@ -3,18 +3,16 @@
 // things a person actually comes here to do — get the certificate, and make a
 // claim.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Download from 'lucide-react-native/icons/download';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  ChevronRight,
-  Download,
-  LifeBuoy,
-  RefreshCw,
-  ShieldCheck,
-  XCircle,
-} from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

@@ -1,7 +1,11 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import Paperclip from 'lucide-react-native/icons/paperclip';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { TriangleAlert, ChevronRight, Paperclip } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -25,7 +29,7 @@ export default function RecordCard({
   onPress: () => void;
 }) {
   const meta = RECORD_KIND_META[record.kind];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.FileText;
+  const Icon = iconByName(meta.icon) ?? FileText;
 
   return (
     <Pressable

@@ -2,13 +2,16 @@
 // evidence photo + optional "also block this user" toggle → POST /reports.
 // Reached from the flag icon on Listing Detail, Seller Profile, and Chat.
 // Submit → confirmation with the expected review timeframe, then back.
+import Camera from 'lucide-react-native/icons/camera';
+import Check from 'lucide-react-native/icons/check';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, ImagePlus, CircleCheck, Check } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

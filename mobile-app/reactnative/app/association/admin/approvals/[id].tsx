@@ -1,8 +1,16 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import FileCheck2 from 'lucide-react-native/icons/file-check-corner';
+import FileX2 from 'lucide-react-native/icons/file-x-corner';
+import Mail from 'lucide-react-native/icons/mail';
+import Phone from 'lucide-react-native/icons/phone';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Mail, Phone, Briefcase, UserPlus, FileCheck2, FileX2, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

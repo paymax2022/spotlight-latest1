@@ -1,8 +1,10 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BadgeCheck, MapPin, Vote } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { shadow1 } from '@/constants/tokens';

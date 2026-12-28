@@ -1,9 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Award from 'lucide-react-native/icons/award';
+import Check from 'lucide-react-native/icons/check';
+import Lock from 'lucide-react-native/icons/lock';
+import PiggyBank from 'lucide-react-native/icons/piggy-bank';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Award, Check, Lock, PiggyBank } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -90,7 +95,7 @@ export default function LoyaltyScreen() {
                 )}
               </View>
               {tier.perks.map((perk, i) => {
-                const PerkIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[perk.icon] ?? Icons.Sparkles;
+                const PerkIcon = iconByName(perk.icon) ?? Sparkles;
                 return (
                   <View key={i} style={styles.perkRow}>
                     <PerkIcon size={16} color={unlocked ? Colors.primary : Colors.onSurfaceVariant} />

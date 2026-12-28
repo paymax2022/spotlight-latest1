@@ -1,0 +1,42 @@
+{
+  "_comment": "Merge these keys into .github/module-filters.json. The plane lanes in tools/free-github/workflows/ci.yml read exactly these names (dashes fold to underscores in GITHUB_OUTPUT). Patterns follow GitHub path-filter semantics, NOT shell globs: ** crosses /, * does not cross /, and brace expansion is rejected by scripts/ci/changed-modules.py because a braced pattern silently matches nothing. Every pattern below was checked against this checkout on 2026-12-27 — a pattern that matches no file is worse than no pattern, because the lane then goes green having tested nothing.",
+  "frontend-web": [
+    "frontend-web/**",
+    "contracts/*.openapi.yaml"
+  ],
+  "frontend-admin": [
+    "frontend-admin/**",
+    "contracts/*.openapi.yaml"
+  ],
+  "backend": [
+    "backend/**",
+    "contracts/*.openapi.yaml"
+  ],
+  "mobile": [
+    "mobile-app/reactnative/**",
+    "contracts/*.openapi.yaml"
+  ],
+  "db": [
+    "supabase/**",
+    "backend/go-common/dbutil/**",
+    "scripts/db/**",
+    "scripts/ci/check-migration-versions.sh"
+  ],
+  "contracts": [
+    "contracts/**"
+  ],
+  "ci": [
+    ".github/workflows/**",
+    ".github/actions/**",
+    ".github/module-filters.json",
+    "scripts/ci/**",
+    "tools/free-github/**"
+  ],
+  "_always_deploy": [
+    "backend/**",
+    "frontend-web/**",
+    "frontend-admin/**",
+    "supabase/migrations/**",
+    "contracts/**"
+  ]
+}

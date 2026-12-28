@@ -1,5 +1,29 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import ArrowUpCircle from 'lucide-react-native/icons/circle-arrow-up';
+import Award from 'lucide-react-native/icons/award';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Clock from 'lucide-react-native/icons/clock';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import FileLock from 'lucide-react-native/icons/file-lock';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Hourglass from 'lucide-react-native/icons/hourglass';
+import Info from 'lucide-react-native/icons/info';
+import Lock from 'lucide-react-native/icons/lock';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import SignalLow from 'lucide-react-native/icons/signal-low';
+import Star from 'lucide-react-native/icons/star';
+import UploadCloud from 'lucide-react-native/icons/cloud-upload';
+import User from 'lucide-react-native/icons/user';
+import VideoOff from 'lucide-react-native/icons/video-off';
+import Wallet from 'lucide-react-native/icons/wallet';
+import Wrench from 'lucide-react-native/icons/wrench';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
-import * as Icons from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import StateView from './StateView';
 import { getEdgeState } from '@/api/doctor.batch7.api';
@@ -14,35 +38,35 @@ import type { EdgeStateKind, EdgeStateDescriptor } from '@/types/doctor.batch7';
 
 // Ionicons-style descriptor icon name -> Lucide icon component.
 const ICON_MAP: Record<string, LucideIcon> = {
-  'calendar-outline':            Icons.CalendarDays,
-  'chatbubble-ellipses-outline': Icons.MessageSquare,
-  'document-text-outline':       Icons.FileText,
-  'flask-outline':               Icons.FlaskConical,
-  'cash-outline':                Icons.Wallet,
-  'star-outline':                Icons.Star,
-  'cloud-offline-outline':       Icons.CloudOff,
-  'alert-circle-outline':        Icons.AlertCircle,
-  'time-outline':                Icons.Clock,
-  'videocam-off-outline':        Icons.VideoOff,
-  'mic-off-outline':             Icons.MicOff,
-  'cloud-upload-outline':        Icons.UploadCloud,
-  'person-outline':              Icons.User,
-  'close-circle-outline':        Icons.XCircle,
-  'cellular-outline':            Icons.SignalLow,
-  'sync-outline':                Icons.RefreshCw,
-  'warning-outline':             Icons.AlertTriangle,
-  'document-lock-outline':       Icons.FileLock,
-  'alert-outline':               Icons.AlertTriangle,
-  'shield-outline':              Icons.ShieldAlert,
-  'hourglass-outline':           Icons.Hourglass,
-  'ribbon-outline':              Icons.Award,
-  'lock-closed-outline':         Icons.Lock,
-  'construct-outline':           Icons.Wrench,
-  'arrow-up-circle-outline':     Icons.ArrowUpCircle,
+  'calendar-outline':            CalendarDays,
+  'chatbubble-ellipses-outline': MessageSquare,
+  'document-text-outline':       FileText,
+  'flask-outline':               FlaskConical,
+  'cash-outline':                Wallet,
+  'star-outline':                Star,
+  'cloud-offline-outline':       CloudOff,
+  'alert-circle-outline':        AlertCircle,
+  'time-outline':                Clock,
+  'videocam-off-outline':        VideoOff,
+  'mic-off-outline':             MicOff,
+  'cloud-upload-outline':        UploadCloud,
+  'person-outline':              User,
+  'close-circle-outline':        XCircle,
+  'cellular-outline':            SignalLow,
+  'sync-outline':                RefreshCw,
+  'warning-outline':             AlertTriangle,
+  'document-lock-outline':       FileLock,
+  'alert-outline':               AlertTriangle,
+  'shield-outline':              ShieldAlert,
+  'hourglass-outline':           Hourglass,
+  'ribbon-outline':              Award,
+  'lock-closed-outline':         Lock,
+  'construct-outline':           Wrench,
+  'arrow-up-circle-outline':     ArrowUpCircle,
 };
 
 function resolveIcon(name: string): LucideIcon {
-  return ICON_MAP[name] ?? Icons.Info;
+  return ICON_MAP[name] ?? Info;
 }
 
 interface Props {

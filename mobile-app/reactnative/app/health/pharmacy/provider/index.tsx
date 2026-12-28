@@ -1,11 +1,17 @@
+import Bell from 'lucide-react-native/icons/bell';
+import Boxes from 'lucide-react-native/icons/boxes';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import Star from 'lucide-react-native/icons/star';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ShoppingBag, FileCheck, Boxes, Bell, ClipboardList, Wallet, Star, Stethoscope, ChevronRight,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

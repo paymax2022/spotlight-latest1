@@ -1,8 +1,10 @@
+import Info from 'lucide-react-native/icons/info';
+import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import Truck from 'lucide-react-native/icons/truck';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShoppingBag, Info, Truck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

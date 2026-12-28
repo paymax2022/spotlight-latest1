@@ -1,8 +1,12 @@
+import CalendarCheck from 'lucide-react-native/icons/calendar-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Send from 'lucide-react-native/icons/send';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ClipboardList, FlaskConical, Send, CalendarCheck, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

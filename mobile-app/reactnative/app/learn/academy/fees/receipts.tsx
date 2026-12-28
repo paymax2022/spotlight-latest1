@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Download from 'lucide-react-native/icons/download';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { Download } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -55,7 +57,7 @@ export default function FeesReceipts() {
 
 function ReceiptRow({ r }: { r: Receipt }) {
   const method = PAYMENT_METHODS.find((m) => m.value === r.method);
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[method?.icon ?? 'Wallet'] ?? Icons.Wallet;
+  const Icon = iconByName(method?.icon ?? 'Wallet') ?? Wallet;
   return (
     <View style={[styles.card, shadow1]}>
       <View style={styles.iconWrap}><Icon size={18} color={Colors.primary} /></View>

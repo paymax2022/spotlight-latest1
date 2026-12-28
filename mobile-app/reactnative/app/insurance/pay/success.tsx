@@ -7,11 +7,13 @@
 // this module can produce. So the confirmed policy is the only thing that earns
 // this screen; anything else lands on the failure screen instead.
 
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import FileText from 'lucide-react-native/icons/file-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CalendarDays, FileText, ShieldCheck } from 'lucide-react-native';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

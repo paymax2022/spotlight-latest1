@@ -1,9 +1,13 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CircleSlash from 'lucide-react-native/icons/circle-slash';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import Flag from 'lucide-react-native/icons/flag';
 import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { AlertTriangle, CircleSlash, Flag, CheckCircle2, CloudOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

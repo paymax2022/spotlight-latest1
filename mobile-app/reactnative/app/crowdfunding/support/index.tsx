@@ -1,8 +1,12 @@
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronUp from 'lucide-react-native/icons/chevron-up';
+import LifeBuoy from 'lucide-react-native/icons/life-buoy';
+import MessageSquarePlus from 'lucide-react-native/icons/message-square-plus';
+import Ticket from 'lucide-react-native/icons/ticket';
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ChevronDown, ChevronUp, MessageSquarePlus, Ticket, LifeBuoy } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,10 +1,19 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import ArrowRightCircle from 'lucide-react-native/icons/circle-arrow-right';
+import Check from 'lucide-react-native/icons/check';
+import FileDown from 'lucide-react-native/icons/file-down';
+import Gavel from 'lucide-react-native/icons/gavel';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Pencil from 'lucide-react-native/icons/pencil';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  Sparkles, Gavel, ListChecks, AlertCircle, Wallet, Users, Check, Pencil, ArrowRightCircle, RefreshCw, FileDown, Share2,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

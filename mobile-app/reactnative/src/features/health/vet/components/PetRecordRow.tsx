@@ -1,6 +1,13 @@
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Lock from 'lucide-react-native/icons/lock';
+import Scale from 'lucide-react-native/icons/scale';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import Syringe from 'lucide-react-native/icons/syringe';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
-import { Stethoscope, ScrollText, Syringe, FlaskConical, Scale, FileText, Lock, TriangleAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

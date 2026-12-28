@@ -1,8 +1,13 @@
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Lock from 'lucide-react-native/icons/lock';
+import Mic from 'lucide-react-native/icons/mic';
+import Radio from 'lucide-react-native/icons/radio';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Video from 'lucide-react-native/icons/video';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ShieldCheck, Video, Mic, Radio, Lock, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

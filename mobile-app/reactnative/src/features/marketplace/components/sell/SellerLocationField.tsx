@@ -7,9 +7,10 @@
 // Wording stays on what buyers see rather than the raw numbers: publishing a
 // lat/lng pair is a sharing decision, and "6.5244, 3.3792" communicates less
 // about it than "buyers will see 3.6 km away".
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Navigation from 'lucide-react-native/icons/navigation';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { MapPin, Navigation } from 'lucide-react-native';
 import { Typography, Spacing, Radius } from '@/constants/tokens';
 import { MarketColors } from '../../constants';
 import type { DeviceCoords } from '@/features/location/useDeviceCoords';

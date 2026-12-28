@@ -1,8 +1,13 @@
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Circle from 'lucide-react-native/icons/circle';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import X from 'lucide-react-native/icons/x';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Switch, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
-import { BedDouble, CalendarDays, CheckCircle2, Circle, MapPin, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

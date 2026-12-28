@@ -1,6 +1,7 @@
+import FileText from 'lucide-react-native/icons/file-text';
+import MapPin from 'lucide-react-native/icons/map-pin';
 import React from 'react';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
-import { FileText, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

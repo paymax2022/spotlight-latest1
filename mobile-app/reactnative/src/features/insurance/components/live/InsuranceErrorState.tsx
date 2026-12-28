@@ -3,9 +3,13 @@
 // named, and retryable. This component turns a normalised `InsuranceError` into
 // something a person can act on, and tells the truth about which layer failed.
 
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import Lock from 'lucide-react-native/icons/lock';
+import ServerCrash from 'lucide-react-native/icons/server-crash';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import WifiOff from 'lucide-react-native/icons/wifi-off';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { CloudOff, Lock, ServerCrash, TriangleAlert, WifiOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import PawPrint from 'lucide-react-native/icons/paw-print';
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { SPECIES_META } from '../constants';
 import { Radius } from '@/constants/tokens';
 import type { PetSpecies } from '../types';
@@ -16,7 +18,7 @@ export default function PetAvatar({
   size?: number;
 }) {
   const meta = SPECIES_META[species];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.PawPrint;
+  const Icon = iconByName(meta.icon) ?? PawPrint;
   return (
     <View
       style={[styles.box, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? meta.bg }]}

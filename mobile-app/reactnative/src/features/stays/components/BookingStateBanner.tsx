@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Info from 'lucide-react-native/icons/info';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -53,7 +55,7 @@ interface Props {
 export default function BookingStateBanner({ state, title, message }: Props) {
   const cfg = STATE_CONFIG[state] ?? { tone: 'info' as Tone, icon: 'Info', title: state, message: '' };
   const tone = TONE[cfg.tone];
-  const IconCmp = (Icons as unknown as Record<string, Icons.LucideIcon>)[cfg.icon] ?? Icons.Info;
+  const IconCmp = iconByName(cfg.icon) ?? Info;
   return (
     <View style={[styles.banner, { backgroundColor: tone.bg }]}>
       <View style={[styles.iconBox, { backgroundColor: Colors.surfaceContainerLowest }]}>

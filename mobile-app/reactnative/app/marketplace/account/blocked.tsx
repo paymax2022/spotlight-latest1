@@ -1,9 +1,9 @@
 // User-controlled safety list. GET /blocks → list; DELETE /blocks/:id → unblock.
 // Empty state is an invitation, not a bare blank.
+import UserX from 'lucide-react-native/icons/user-x';
 import React from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { UserX } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

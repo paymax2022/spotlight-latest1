@@ -10,7 +10,12 @@ import { Spacing } from '@/constants/tokens';
 
 export default function SplashScreen() {
   useEffect(() => {
-    const t = setTimeout(() => router.replace('/onboarding'), 2600);
+    // A branded beat, not a budget. It was 2,600 ms, which the engineering brief's
+    // 1–2 s cold-launch target cannot absorb: this route renders nothing the user
+    // acts on, and the app is already gated on font + bundle readiness in
+    // app/_layout.tsx, so the sleep is pure added latency on every cold open.
+    // 1,200 ms keeps the wordmark legible as an intentional moment.
+    const t = setTimeout(() => router.replace('/onboarding'), 1200);
     return () => clearTimeout(t);
   }, []);
 

@@ -1,10 +1,14 @@
+import Bell from 'lucide-react-native/icons/bell';
+import Camera from 'lucide-react-native/icons/camera';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Mic from 'lucide-react-native/icons/mic';
+import ShieldQuestion from 'lucide-react-native/icons/shield-question-mark';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  Bell, Camera, Mic, MapPin, ChevronRight, ShieldQuestion, KeyRound,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

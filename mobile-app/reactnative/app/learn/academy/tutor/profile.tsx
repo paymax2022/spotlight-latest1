@@ -1,7 +1,11 @@
+import BookOpen from 'lucide-react-native/icons/book-open';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Star from 'lucide-react-native/icons/star';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Star, ShieldCheck, CalendarClock, BookOpen, Wrench } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

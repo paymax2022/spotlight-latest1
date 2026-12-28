@@ -1,9 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import Lock from 'lucide-react-native/icons/lock';
+import PawPrint from 'lucide-react-native/icons/paw-print';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Video from 'lucide-react-native/icons/video';
 import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Lock, CalendarClock, ShieldCheck, PawPrint } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -52,7 +57,7 @@ export default function CheckoutScreen() {
   const totalKobo = packageId && expectedTotalKobo > 0 ? expectedTotalKobo : feeKobo + homeFeeKobo;
 
   const typeMeta = APPT_TYPE_META[type];
-  const TypeIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[typeMeta.icon] ?? Icons.Video;
+  const TypeIcon = iconByName(typeMeta.icon) ?? Video;
 
   const onPay = () => {
     const idempotencyKey = newIdempotencyKey('appt');

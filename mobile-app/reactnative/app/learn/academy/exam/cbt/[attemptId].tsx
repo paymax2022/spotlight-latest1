@@ -1,8 +1,15 @@
+import Calculator from 'lucide-react-native/icons/calculator';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import Flag from 'lucide-react-native/icons/flag';
+import Grid3x3 from 'lucide-react-native/icons/grid-3x3';
+import Info from 'lucide-react-native/icons/info';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Flag, Calculator, Grid3x3, ChevronLeft, ChevronRight, CloudOff, X, Info } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

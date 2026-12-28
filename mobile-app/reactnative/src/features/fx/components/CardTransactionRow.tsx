@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CreditCard from 'lucide-react-native/icons/credit-card';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -15,7 +17,7 @@ interface Props {
 
 /** Card-transaction row, incl. declined state with inline reason (spec F). */
 export default function CardTransactionRow({ tx }: Props) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[tx.icon] ?? Icons.CreditCard;
+  const Icon = iconByName(tx.icon) ?? CreditCard;
   const declined = tx.status === 'declined';
   const refunded = tx.status === 'refunded';
   const amountColor = declined ? Colors.onSurfaceVariant : refunded ? Colors.teal : Colors.onSurface;

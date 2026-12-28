@@ -1,8 +1,9 @@
+import ArrowDownUp from 'lucide-react-native/icons/arrow-down-up';
+import BellPlus from 'lucide-react-native/icons/bell-plus';
 import React, { useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { ArrowDownUp, BellPlus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,13 +1,26 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import Check from 'lucide-react-native/icons/check';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Clock from 'lucide-react-native/icons/clock';
+import FileBarChart from 'lucide-react-native/icons/file-chart-column-increasing';
+import FileText from 'lucide-react-native/icons/file-text';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import ImageIcon from 'lucide-react-native/icons/image';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Mic from 'lucide-react-native/icons/mic';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import Phone from 'lucide-react-native/icons/phone';
+import ScrollText from 'lucide-react-native/icons/scroll-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import VideoIcon from 'lucide-react-native/icons/video';
+import X from 'lucide-react-native/icons/x';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView, Modal, TextInput, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  NotebookPen, MessageSquare, ShieldCheck, Phone, Video as VideoIcon, FileText,
-  Mic, Image as ImageIcon, ClipboardList, FlaskConical, FileBarChart, ScrollText, X, Check, CheckCheck,
-  Clock, AlertTriangle, MapPin,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

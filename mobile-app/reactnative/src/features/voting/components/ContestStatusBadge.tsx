@@ -1,6 +1,6 @@
+import Radio from 'lucide-react-native/icons/radio';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Radio } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { VotingColors } from '../constants/voting.constants';

@@ -1,6 +1,8 @@
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Target from 'lucide-react-native/icons/target';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Target, RefreshCw, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

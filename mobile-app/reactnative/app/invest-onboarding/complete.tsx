@@ -1,8 +1,10 @@
+import Bitcoin from 'lucide-react-native/icons/bitcoin';
+import LineChart from 'lucide-react-native/icons/chart-line';
+import PartyPopper from 'lucide-react-native/icons/party-popper';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { PartyPopper, Bitcoin, LineChart } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

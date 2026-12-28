@@ -1,8 +1,12 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import CheckCheck from 'lucide-react-native/icons/check-check';
+import FileText from 'lucide-react-native/icons/file-text';
+import Megaphone from 'lucide-react-native/icons/megaphone';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, Megaphone, FileText, Users, CheckCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

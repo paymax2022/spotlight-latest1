@@ -2,9 +2,9 @@
 // ListCard. The right side can be a string (rendered as a value) or any node
 // (badge, toggle, button). Optionally pressable for drill-down navigation.
 
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,12 @@
+import Check from 'lucide-react-native/icons/check';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, Check, X, FileCheck, MessageSquare } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,3 +1,10 @@
+import Mic from 'lucide-react-native/icons/mic';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import PhoneOff from 'lucide-react-native/icons/phone-off';
+import Send from 'lucide-react-native/icons/send';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import Video from 'lucide-react-native/icons/video';
+import VideoOff from 'lucide-react-native/icons/video-off';
 import React, { useState } from 'react';
 import {
   View,
@@ -12,7 +19,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Send, TriangleAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

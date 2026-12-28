@@ -7,8 +7,11 @@ export async function generateStaticParams() {
   return services.map((service) => ({ slug: service.slug }));
 }
 
-export async function generateMetadata({ params }: { params: { slug: string } }) {
-  const service = serviceBySlug[params.slug];
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  // `params` is a Promise in Next 16; reading `.slug` off it yields undefined, which
+  // made every /services/<slug> page 404. Proven in tests/unit/routing/dynamic-params.spec.ts.
+  const { slug } = await params;
+  const service = serviceBySlug[slug];
   if (!service) {
     return {};
   }
@@ -24,8 +27,9 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export default function ServiceDetailPage({ params }: { params: { slug: string } }) {
-  const service = serviceBySlug[params.slug];
+export default async function ServiceDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const service = serviceBySlug[slug];
   if (!service) notFound();
 
   return (

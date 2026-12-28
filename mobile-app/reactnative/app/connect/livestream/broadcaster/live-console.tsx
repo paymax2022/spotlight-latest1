@@ -1,8 +1,14 @@
+import Eye from 'lucide-react-native/icons/eye';
+import Gift from 'lucide-react-native/icons/gift';
+import Mic from 'lucide-react-native/icons/mic';
+import MicOff from 'lucide-react-native/icons/mic-off';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Swords from 'lucide-react-native/icons/swords';
+import Users from 'lucide-react-native/icons/users';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Eye, Mic, MicOff, Users, Swords, ShieldAlert, Gift } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

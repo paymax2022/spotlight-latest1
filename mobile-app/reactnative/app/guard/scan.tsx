@@ -1,9 +1,12 @@
+import CameraOff from 'lucide-react-native/icons/camera-off';
+import Keyboard from 'lucide-react-native/icons/keyboard';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import ScanLine from 'lucide-react-native/icons/scan-line';
 import React, { useState, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { ScanLine, Keyboard, QrCode, CameraOff } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

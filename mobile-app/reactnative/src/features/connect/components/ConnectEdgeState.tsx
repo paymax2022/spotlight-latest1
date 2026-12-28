@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -25,7 +27,7 @@ interface Props {
  * but as a standalone page with up to two actions.
  */
 export default function ConnectEdgeState({ icon, title, message, tone = 'neutral', primaryLabel, onPrimary, secondaryLabel, onSecondary }: Props) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.CircleAlert;
+  const Icon = iconByName(icon) ?? CircleAlert;
   const isError = tone === 'error';
   return (
     <SafeAreaView style={styles.safe}>

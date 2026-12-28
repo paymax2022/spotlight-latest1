@@ -1,7 +1,13 @@
+import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import Download from 'lucide-react-native/icons/download';
+import HardDrive from 'lucide-react-native/icons/hard-drive';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { HardDrive, Download, Trash2, RefreshCw, CheckCircle2, CloudOff, AlertCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

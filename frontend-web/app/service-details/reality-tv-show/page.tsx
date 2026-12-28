@@ -1,6 +1,7 @@
 'use client';
 
 import Layout from '@/components/layout/Layout';
+import Image from 'next/image';
 import { Barlow_Condensed, DM_Sans, Manrope } from 'next/font/google';
 
 const displayFont = Barlow_Condensed({
@@ -106,11 +107,25 @@ const industryCards = [
   },
 ];
 
+/**
+ * The four archive photos, served from the paths the rest of the site already uses.
+ *
+ * This route came from a static mock that carried its own copies under
+ * `/assets/reality-tv-show/`; those five files were byte-identical to the Season 1
+ * photos already published at `/assets/img/season-2/*` and to the Open Mic card art at
+ * `/assets/img/landing/music.webp` (md5, and the ratchet in
+ * `tests/unit/perf/duplicate-asset-ratchet.spec.ts`). Because `/_next/image` derivatives
+ * are keyed on the `url=` parameter, a second name for the same pixels is a second
+ * download: a visitor who read /season-2 and then this page paid 850,152 B here for
+ * images they already had. One path per photo fixes both the raw fetch and the double
+ * bill. The intrinsic boxes are the ones /season-2 declares in
+ * `components/season2/content.ts`; the spec asserts the two stay equal.
+ */
 const galleryItems = [
-  { src: '/assets/reality-tv-show/house.webp', alt: 'Yvonne Jegede visits the Spotlight mansion', fig: '01 / Yvonne Jegede visits the mansion' },
-  { src: '/assets/reality-tv-show/patron-visit.webp', alt: 'Spotlight housemates visit patron Larry Gaaga', fig: '02 / Housemates visit patron Larry Gaaga' },
-  { src: '/assets/reality-tv-show/faze.webp', alt: 'Faze performs at the Spotlight grand finale', fig: '03 / Faze at the grand finale' },
-  { src: '/assets/reality-tv-show/stage.webp', alt: 'Spotlight artists perform on stage', fig: '04 / Spotlight artists on stage' },
+  { src: '/assets/img/season-2/house.jpg', alt: 'Yvonne Jegede visits the Spotlight mansion', fig: '01 / Yvonne Jegede visits the mansion', width: 1080, height: 1380 },
+  { src: '/assets/img/season-2/patron-visit.webp', alt: 'Spotlight housemates visit patron Larry Gaaga', fig: '02 / Housemates visit patron Larry Gaaga', width: 1120, height: 1400 },
+  { src: '/assets/img/season-2/faze.webp', alt: 'Faze performs at the Spotlight grand finale', fig: '03 / Faze at the grand finale', width: 720, height: 899 },
+  { src: '/assets/img/season-2/stage.jpg', alt: 'Spotlight artists perform on stage', fig: '04 / Spotlight artists on stage', width: 1080, height: 1080 },
 ];
 
 export default function RealityTvShowPage() {
@@ -131,7 +146,19 @@ export default function RealityTvShowPage() {
 
           <main id="main">
           <section className="reality-tv-hero" aria-labelledby="hero-title">
-            <img src="/assets/reality-tv-show/music.webp" alt="" fetchPriority="high" width={1536} height={1024} />
+            {/* Boxes measured on the built image (node /tmp/rts-geom.mjs → /tmp/rts-geom-3104.json):
+                1440x715 at 1440, 390x648 at 390. The phone band is 972px rather than the 390px
+                box width because `object-fit: cover` scales this 1536x1024 source by height in
+                a portrait window — 648 x 1.5 source px are consumed per row of screen — so
+                declaring the box itself would ask the optimizer for the 640 rung and blur it. */}
+            <Image
+              src="/assets/img/landing/music.webp"
+              alt=""
+              width={1536}
+              height={1024}
+              sizes="(min-width: 1001px) 1440px, 972px"
+              priority
+            />
             <div className="reality-tv-wrap reality-tv-hero-inner">
               <p className="reality-tv-eyebrow">
                 <i /> SPOTLIGHT REALITY TV / ENTERTAINMENT
@@ -271,7 +298,19 @@ export default function RealityTvShowPage() {
                 {galleryItems.map((item) => (
                   <figure key={item.src}>
                     <a href={item.src} data-gallery>
-                      <img src={item.src} alt={item.alt} loading="lazy" />
+                      {/* 295x354 at 1440 (repeat(4,1fr), gap 12) and 174x209 at 390 (1fr 1fr at
+                          ≤620). The tiles are `aspect-ratio: 4/4.8` + cover, so the declared box
+                          width still lands on a rung wide enough for the tallest source: 384 ≥
+                          354 and 256 ≥ 209. See the spec for the arithmetic. */}
+                      <Image
+                        src={item.src}
+                        alt={item.alt}
+                        width={item.width}
+                        height={item.height}
+                        sizes="(min-width: 1001px) 295px, 174px"
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </a>
                     <figcaption>{item.fig}</figcaption>
                   </figure>

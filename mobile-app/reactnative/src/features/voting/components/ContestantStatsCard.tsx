@@ -1,6 +1,9 @@
+import Heart from 'lucide-react-native/icons/heart';
+import Share2 from 'lucide-react-native/icons/share-2';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Vote from 'lucide-react-native/icons/vote';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Heart, Share2, Vote, TrendingUp } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

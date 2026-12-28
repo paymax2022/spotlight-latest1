@@ -1,8 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Plus from 'lucide-react-native/icons/plus';
+import Receipt from 'lucide-react-native/icons/receipt';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Icons from 'lucide-react-native';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react-native';
 import { confirmAsync } from '@/lib/confirm';
 import PrimaryButton from '@/components/PrimaryButton';
 import TextInputField from '@/components/TextInputField';
@@ -25,7 +29,7 @@ import { goBack } from '@/lib/navigation';
 import { HomeMenuButton } from '@/components/HomeMenu';
 
 function BillerIcon({ name, color }: { name: string; color: string }) {
-  const Cmp = (Icons as unknown as Record<string, Icons.LucideIcon>)[name] ?? Icons.Receipt;
+  const Cmp = iconByName(name) ?? Receipt;
   return <Cmp size={18} color={color} strokeWidth={2} />;
 }
 

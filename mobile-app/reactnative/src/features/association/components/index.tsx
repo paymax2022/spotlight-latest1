@@ -1,3 +1,28 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import BellOff from 'lucide-react-native/icons/bell-off';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import FileText from 'lucide-react-native/icons/file-text';
+import GitBranch from 'lucide-react-native/icons/git-branch';
+import IdCard from 'lucide-react-native/icons/id-card';
+import KeyRound from 'lucide-react-native/icons/key-round';
+import ListTodo from 'lucide-react-native/icons/list-todo';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Pin from 'lucide-react-native/icons/pin';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import Ticket from 'lucide-react-native/icons/ticket';
+import Users from 'lucide-react-native/icons/users';
+import Vote from 'lucide-react-native/icons/vote';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import { CADENCE_LABEL, CHAT_SCOPE_ICON, GROUP_TYPE_LABEL, INVOICE_STATUS_STYLE, MEMBER_STATUS_STYLE, PAYMENT_STANDING_STYLE, WIZARD_STEPS } from '../constants';
 import { useAdminAccess, useValidateCode } from '../hooks';
 import { ContentKind, useAdminContent, useAdminContentRow } from '../hooks/useAuthoring';
@@ -14,12 +39,9 @@ import { Colors, Radius, Spacing, Typography, shadow1, shadow3 } from '@/constan
 import type { CommitteeInput } from '@/features/association/api/authoring.api';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { BadgeCheck, BellOff, Building2, CalendarDays, CheckCircle2, ChevronRight, Clock, CreditCard, FileText, GitBranch, IdCard, KeyRound, ListTodo, MessageCircle, Pin, Plus, ShieldAlert, ShieldCheck, Sparkles, Ticket, Users, Vote, XCircle } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 
 // There is no per-item admin GET: the org-scoped listings already carry every
 // field the edit forms need inside `meta`, so the row is looked up in that
@@ -360,7 +382,7 @@ interface ChatThreadRowProps {
 }
 
 export function ChatThreadRow({ thread: t, onPress }: ChatThreadRowProps) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[CHAT_SCOPE_ICON[t.scope]] ?? Icons.MessageCircle;
+  const Icon = iconByName(CHAT_SCOPE_ICON[t.scope]) ?? MessageCircle;
   const hasUnread = t.unreadCount > 0;
 
   return (

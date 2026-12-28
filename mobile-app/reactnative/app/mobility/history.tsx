@@ -1,8 +1,9 @@
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Repeat from 'lucide-react-native/icons/repeat';
 import React from 'react';
 import { View, Text, FlatList, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { MapPin, Repeat } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

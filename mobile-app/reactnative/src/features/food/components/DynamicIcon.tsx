@@ -1,5 +1,7 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Utensils from 'lucide-react-native/icons/utensils';
 import React from 'react';
-import * as Icons from 'lucide-react-native';
 
 /** Render a lucide icon by name, falling back to a sensible default. */
 export default function DynamicIcon({
@@ -13,6 +15,6 @@ export default function DynamicIcon({
   color: string;
   strokeWidth?: number;
 }) {
-  const IC = (Icons as unknown as Record<string, Icons.LucideIcon>)[name ?? ''] ?? Icons.Utensils;
+  const IC = iconByName(name ?? '') ?? Utensils;
   return <IC size={size} color={color} strokeWidth={strokeWidth} />;
 }

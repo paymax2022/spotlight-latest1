@@ -5,12 +5,20 @@
 // non-binding price proposal, plus a tertiary tap-to-reveal seller phone that, once
 // shown, offers WhatsApp / Call / Copy. Sold/expired
 // shows a banner over a dimmed gallery, never a 404.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Copy from 'lucide-react-native/icons/copy';
+import Flag from 'lucide-react-native/icons/flag';
+import Heart from 'lucide-react-native/icons/heart';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, View, Text, StyleSheet, Pressable, ScrollView, Image, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Heart, Flag, ShieldAlert, Phone, ChevronRight, MessageCircle, Copy, Check } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

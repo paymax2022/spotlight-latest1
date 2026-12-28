@@ -322,6 +322,8 @@ func (s *Service) CompleteTrip(ctx context.Context, tripID, driverUserID string)
 		_, _ = s.db.Exec(ctx, `UPDATE drivers SET status='online', completed_trips=completed_trips+1, updated_at=NOW() WHERE id=$1`, *t.DriverID)
 	}
 	_, _ = s.db.Exec(ctx, `UPDATE mobility_profiles SET completed_trips=completed_trips+1, updated_at=NOW() WHERE user_id=$1`, t.RiderID)
+	// The ride is over: close its call room so nobody is still talking in it.
+	s.CloseCall(ctx, tripID)
 	return nil
 }
 

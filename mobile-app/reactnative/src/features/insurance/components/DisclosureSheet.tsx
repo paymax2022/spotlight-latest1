@@ -1,6 +1,9 @@
+import Building2 from 'lucide-react-native/icons/building-complex';
+import FileText from 'lucide-react-native/icons/file-text';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
-import { X, ShieldCheck, Building2, FileText } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

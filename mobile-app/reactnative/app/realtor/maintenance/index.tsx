@@ -1,9 +1,12 @@
+import { iconByName } from '@/lib/icons/byName';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Plus from 'lucide-react-native/icons/plus';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { Plus, ChevronRight, Briefcase } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -45,7 +48,7 @@ export default function MaintenanceDashboardScreen() {
           ItemSeparatorComponent={() => <View style={{ height: Spacing.md }} />}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
-            const IconCmp = (Icons as any)[CATEGORY_ICON[item.category]] ?? Icons.Wrench;
+            const IconCmp = iconByName(CATEGORY_ICON[item.category]) ?? Wrench;
             const meta = MAINT_STATUS_META[item.status];
             return (
               <Pressable style={styles.card} onPress={() => router.push(`/realtor/maintenance/${item.id}`)}>

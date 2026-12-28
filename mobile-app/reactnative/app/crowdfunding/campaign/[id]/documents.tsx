@@ -1,8 +1,12 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Download from 'lucide-react-native/icons/download';
+import FileText from 'lucide-react-native/icons/file-text';
+import ImageIcon from 'lucide-react-native/icons/image';
+import Plus from 'lucide-react-native/icons/plus';
 import React, { useState } from 'react';
 import { FlatList, View, Text, Pressable, StyleSheet, ActivityIndicator, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { FileText, Image as ImageIcon, BadgeCheck, Download, Plus } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

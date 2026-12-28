@@ -1,14 +1,12 @@
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import Camera from 'lucide-react-native/icons/camera';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Lock from 'lucide-react-native/icons/lock';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';
 import { ScrollView, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  Camera,
-  ShieldCheck,
-  BadgeCheck,
-  CircleCheck,
-  Clock,
-  Lock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

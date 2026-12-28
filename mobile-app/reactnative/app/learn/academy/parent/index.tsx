@@ -1,11 +1,20 @@
+import Award from 'lucide-react-native/icons/award';
+import Bell from 'lucide-react-native/icons/bell';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Clock from 'lucide-react-native/icons/clock';
+import CreditCard from 'lucide-react-native/icons/credit-card';
+import FileText from 'lucide-react-native/icons/file-text';
+import Flame from 'lucide-react-native/icons/flame';
+import GraduationCap from 'lucide-react-native/icons/graduation-cap';
+import Plus from 'lucide-react-native/icons/plus';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Users from 'lucide-react-native/icons/users';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Users, Plus, ChevronRight, Bell, Flame, ShieldCheck, GraduationCap, Wallet, FileText, CreditCard, Award, Clock,
-} from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

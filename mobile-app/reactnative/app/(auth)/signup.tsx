@@ -1,6 +1,9 @@
+import Gift from 'lucide-react-native/icons/gift';
+import Lock from 'lucide-react-native/icons/lock';
+import Mail from 'lucide-react-native/icons/mail';
+import User from 'lucide-react-native/icons/user';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { User, Mail, Lock, Gift } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useForm, Controller } from 'react-hook-form';

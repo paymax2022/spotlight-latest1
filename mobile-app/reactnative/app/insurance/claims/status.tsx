@@ -2,11 +2,12 @@
 // /claims/:id — progress is driven by the insurer's own assessment and reaches
 // us over webhooks, so this screen reads rather than acts.
 
+import FileText from 'lucide-react-native/icons/file-text';
+import Paperclip from 'lucide-react-native/icons/paperclip';
 import React from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { FileText, Paperclip } from 'lucide-react-native';
 import ScreenHeader from '@/components/ScreenHeader';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

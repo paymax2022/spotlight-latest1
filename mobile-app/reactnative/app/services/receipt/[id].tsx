@@ -1,3 +1,8 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Clock from 'lucide-react-native/icons/clock';
+import Share2 from 'lucide-react-native/icons/share-2';
+import XCircle from 'lucide-react-native/icons/circle-x';
 import React from 'react';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, Platform, ActivityIndicator, Share,
@@ -5,7 +10,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, XCircle, Clock, ArrowLeft, Share2 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';

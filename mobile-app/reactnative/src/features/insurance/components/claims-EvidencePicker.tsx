@@ -1,7 +1,10 @@
+import Camera from 'lucide-react-native/icons/camera';
+import CircleCheck from 'lucide-react-native/icons/circle-check';
+import FileText from 'lucide-react-native/icons/file-text';
+import ImagePlus from 'lucide-react-native/icons/image-plus';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Image, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { ImagePlus, FileText, Camera, CircleCheck } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

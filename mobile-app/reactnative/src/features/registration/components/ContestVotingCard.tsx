@@ -3,10 +3,14 @@
 // roster it offers the three things they actually want — see the contest, vote,
 // and get other people to vote — and when they are NOT votable it says exactly
 // why instead of silently rendering nothing.
+import BarChart3 from 'lucide-react-native/icons/chart-column';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Share2 from 'lucide-react-native/icons/share-2';
+import Trophy from 'lucide-react-native/icons/trophy';
+import Vote from 'lucide-react-native/icons/vote';
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { router } from 'expo-router';
-import { Trophy, Share2, Vote, BarChart3, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

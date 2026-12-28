@@ -9,6 +9,7 @@ import (
 	"spotlight/backend/go-common/cryptox"
 	"spotlight/backend/go-common/ginutil"
 	"spotlight/backend/go-common/httperr"
+	"spotlight/backend/internal/calls"
 	"spotlight/backend/internal/escrow"
 	"spotlight/backend/internal/finance/ledger"
 	"spotlight/backend/internal/finance/tiers"
@@ -158,6 +159,7 @@ type Service struct {
 	proofVer   ProofVerifier      // optional (DP-006); nil ⇒ proofs recorded but not verified
 	rxLister   RxLister           // optional, injected via SetRxLister; nil ⇒ MyPrescriptions fails closed
 	uploads    Presigner          // optional R2 presigner for patient Rx uploads; nil ⇒ 503
+	callRail   *calls.Service     // optional LiveKit call rail (WithCalls); nil ⇒ calls 503
 }
 
 func NewService(db *pgxpool.Pool, escrow EscrowHolder, rx RxGate, verifier RxVerifier, dispatch Dispatcher, prov ProviderGate, payout PayoutGate, audit Auditor) *Service {
@@ -1526,6 +1528,10 @@ func (s *Service) transition(ctx context.Context, actorID, orderID string, to Or
 	o.State = to
 	s.audited(actorID, o.PatientID, action, orderID,
 		map[string]any{"state": string(from)}, map[string]any{"state": string(to)})
+	// The order ending ends the call: a delivered, collected, cancelled, closed
+	// or refunded order has nothing left to talk about, so its room is deleted and
+	// whoever is still in it is disconnected.
+	s.closeCallForState(ctx, orderID, to)
 	return o, nil
 }
 

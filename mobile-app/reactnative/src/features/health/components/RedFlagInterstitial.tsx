@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -28,7 +30,7 @@ export default function RedFlagInterstitial({
   onDismiss?: () => void;
 }) {
   const meta = RED_FLAG_ROUTING_META[result.routing];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.TriangleAlert;
+  const Icon = iconByName(meta.icon) ?? TriangleAlert;
   const isCrisis = result.routing === 'CRISIS';
 
   const callEmergency = () => {

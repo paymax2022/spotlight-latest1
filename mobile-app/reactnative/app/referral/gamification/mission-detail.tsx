@@ -1,8 +1,12 @@
+import Award from 'lucide-react-native/icons/award';
+import Check from 'lucide-react-native/icons/check';
+import Circle from 'lucide-react-native/icons/circle';
+import Coins from 'lucide-react-native/icons/coins';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Check, Circle, Sparkles, Coins, Award } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { showToast } from '@/store/toastStore';
 import { Typography } from '@/constants/tokens';

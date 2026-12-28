@@ -1,8 +1,13 @@
+import Activity from 'lucide-react-native/icons/activity';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import PawPrint from 'lucide-react-native/icons/paw-print';
+import Syringe from 'lucide-react-native/icons/syringe';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Syringe, FlaskConical, PawPrint, TrendingUp, Activity, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

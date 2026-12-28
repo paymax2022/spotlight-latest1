@@ -1,8 +1,12 @@
+import MessageCircle from 'lucide-react-native/icons/message-circle';
+import Phone from 'lucide-react-native/icons/phone';
+import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import Video from 'lucide-react-native/icons/video';
+import WalletIcon from 'lucide-react-native/icons/wallet';
 import React, { useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TextInput, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ShieldCheck, Wallet as WalletIcon, Video, Phone, MessageCircle } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

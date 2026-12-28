@@ -1,6 +1,8 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -21,7 +23,7 @@ export default function HealthHubTile({
   onPress: () => void;
 }) {
   const meta = VERTICAL_META[vertical];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.Activity;
+  const Icon = iconByName(meta.icon) ?? Activity;
 
   return (
     <Pressable

@@ -1,7 +1,16 @@
 # OpenAPI Contracts Status
 
-**Last Updated:** 2026-08-10  
+**Last Updated:** 2026-12-18 (was 2026-08-10)  
 **Decision:** 5 authoritative contracts maintained in CI; 8 legacy contracts archived
+
+**Counts as measured on 2026-12-18** (this document's own table is not the source for these — the
+workflow and script are): 47 contract YAML files in `contracts/`; **7** of them are Redocly-linted by
+`.github/workflows/_reusable-openapi-validate.yml` (the 5 below plus `associations.openapi.yaml`,
+added without updating this page, and `home.openapi.yaml`); 13 appear in `redocly.yaml`'s `ignore:`
+list, which means **31 files are neither linted nor explicitly ignored**. Only **2** namespaces are
+gated bidirectionally against their routes — `estate` and `home` — via the `MODULES` map in
+`frontend-web/scripts/contract-check.mjs`, which prints the count of still-ungated
+`app/api/v1` route directories on every run.
 
 ---
 
@@ -16,6 +25,7 @@ These contracts document the active Spotlight/Paymax fintech platform APIs and a
 | **estate.openapi.yaml** | Estate, Community | 🟢 Active | ✅ Valid | P3 vertical lane; CI-validated in visitor-election-ci |
 | **restaurant.openapi.yaml** | Restaurant, Delivery, Payouts | 🟡 In-Development | ✅ Valid | Major P3 vertical; active backend implementation |
 | **doctor.openapi.yaml** | Telemedicine, Health | 🟢 Active | ✅ Valid | Validated in doctor-ci; P3 roadmap |
+| **home.openapi.yaml** | Home dashboard aggregate (`GET /api/v1/home`) | 🟢 Active | ✅ Valid | Added 2026-12-18 alongside the Step 7 aggregate. Redocly: 0 errors, 1 warning (`info-license`). Conformed in both directions by `contract-check.mjs` (see `frontend-web/tests/unit/config/contract-check.spec.ts`). |
 
 ---
 
@@ -39,13 +49,16 @@ These contracts represent abandoned, aspirational, or superseded features. They 
 ## CI Configuration
 
 ### Validated Contracts
-Redocly validates ONLY these 5 contracts in CI pipelines:
+Redocly validates ONLY these contracts in CI. The array that runs lives in
+`.github/workflows/_reusable-openapi-validate.yml`; this copy mirrors it as of 2026-12-18:
 ```yaml
 - contracts/openapi.yaml
 - contracts/voting.openapi.yaml
 - contracts/estate.openapi.yaml
 - contracts/restaurant.openapi.yaml
 - contracts/doctor.openapi.yaml
+- contracts/associations.openapi.yaml
+- contracts/home.openapi.yaml
 ```
 
 ### Legacy Contracts

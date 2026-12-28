@@ -1,9 +1,12 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Hand from 'lucide-react-native/icons/hand';
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Sparkles, RotateCcw, CheckCircle2, Hand } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

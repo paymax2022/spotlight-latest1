@@ -1,8 +1,12 @@
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Download from 'lucide-react-native/icons/download';
+import Dumbbell from 'lucide-react-native/icons/dumbbell';
+import Play from 'lucide-react-native/icons/play';
+import Target from 'lucide-react-native/icons/target';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Play, Download, CheckCircle2, Target, Dumbbell } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

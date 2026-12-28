@@ -1,12 +1,30 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import BarChart3 from 'lucide-react-native/icons/chart-column';
+import Bell from 'lucide-react-native/icons/bell';
+import CalendarClock from 'lucide-react-native/icons/calendar-clock';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Clock from 'lucide-react-native/icons/clock';
+import FlaskConical from 'lucide-react-native/icons/flask-conical';
+import Inbox from 'lucide-react-native/icons/inbox';
+import MessageSquare from 'lucide-react-native/icons/message-square';
+import Pill from 'lucide-react-native/icons/pill';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Settings from 'lucide-react-native/icons/settings';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import Smile from 'lucide-react-native/icons/face-slightly-smiling';
+import Stethoscope from 'lucide-react-native/icons/stethoscope';
+import UserCog from 'lucide-react-native/icons/user-cog';
+import Users from 'lucide-react-native/icons/users';
+import Video from 'lucide-react-native/icons/video';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Bell, CalendarDays, Wallet, Stethoscope, ClipboardList, FlaskConical, Settings, ChevronRight, BarChart3,
-  Inbox, Users, MessageSquare, Smile, Video, AlertTriangle, ShieldAlert, UserCog, CalendarClock, Pill, RefreshCw, BadgeCheck, Clock,
-} from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

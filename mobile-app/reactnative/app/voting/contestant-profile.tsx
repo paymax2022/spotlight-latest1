@@ -1,3 +1,11 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import BadgeCheck from 'lucide-react-native/icons/badge-check';
+import ExternalLink from 'lucide-react-native/icons/external-link';
+import Heart from 'lucide-react-native/icons/heart';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Music from 'lucide-react-native/icons/eighth-notes';
+import PlayCircle from 'lucide-react-native/icons/circle-play';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React, { useState } from 'react';
 import {
   ScrollView, View, Text, StyleSheet, Pressable, ActivityIndicator, Image, Platform, Alert, Linking,
@@ -5,7 +13,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Share2, Heart, BadgeCheck, MapPin, Music, PlayCircle, ExternalLink } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';

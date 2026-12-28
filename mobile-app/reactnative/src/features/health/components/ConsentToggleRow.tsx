@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Activity from 'lucide-react-native/icons/activity';
+import Clock from 'lucide-react-native/icons/clock';
 import React from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import * as Icons from 'lucide-react-native';
-import { Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -30,7 +32,7 @@ export default function ConsentToggleRow({
 }) {
   const vMeta = VERTICAL_META[grant.granteeVertical];
   const sMeta = CONSENT_STATUS_META[grant.status];
-  const VIcon = (Icons as unknown as Record<string, Icons.LucideIcon>)[vMeta.icon] ?? Icons.Activity;
+  const VIcon = iconByName(vMeta.icon) ?? Activity;
   const isActive = grant.status === 'active';
 
   return (

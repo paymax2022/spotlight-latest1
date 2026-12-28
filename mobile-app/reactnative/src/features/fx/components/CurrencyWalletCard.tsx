@@ -1,6 +1,6 @@
+import ArrowDownLeft from 'lucide-react-native/icons/arrow-down-left';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ArrowDownLeft } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

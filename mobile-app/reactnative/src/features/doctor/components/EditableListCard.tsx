@@ -1,6 +1,7 @@
+import Pencil from 'lucide-react-native/icons/pencil';
+import Trash2 from 'lucide-react-native/icons/trash';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Pencil, Trash2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

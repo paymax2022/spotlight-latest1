@@ -1,8 +1,16 @@
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import Briefcase from 'lucide-react-native/icons/briefcase';
+import Building2 from 'lucide-react-native/icons/building-complex';
+import CalendarCheck from 'lucide-react-native/icons/calendar-check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import FileText from 'lucide-react-native/icons/file-text';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Wrench from 'lucide-react-native/icons/wrench';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { CalendarCheck, FileText, MapPin, ChevronRight, Building2, Wrench, Briefcase, BedDouble, RefreshCw } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

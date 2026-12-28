@@ -1,8 +1,10 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import BookOpen from 'lucide-react-native/icons/book-open';
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -32,7 +34,7 @@ export default function SubjectsScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.grid}>
             {subjects.data.map((s) => {
-              const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[s.icon] ?? Icons.BookOpen;
+              const Icon = iconByName(s.icon) ?? BookOpen;
               const bg = (Colors as unknown as Record<string, string>)[s.colorKey] ?? Colors.iconBgPurple;
               return (
                 <Pressable key={s.id} style={[styles.card, shadow1]} onPress={() => router.push(`/learn/academy/subject/${s.id}`)}>

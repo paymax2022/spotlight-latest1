@@ -1,9 +1,13 @@
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Navigation from 'lucide-react-native/icons/navigation';
+import UtensilsCrossed from 'lucide-react-native/icons/utensils-crossed';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Alert, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import * as Icons from 'lucide-react-native';
 import StateView from '@/components/StateView';
 import PrimaryButton from '@/components/PrimaryButton';
 import { Colors } from '@/constants/tokens';
@@ -35,7 +39,7 @@ function OfferCard({
     <View style={[c.card, shadow1]}>
       <View style={c.head}>
         <View style={c.iconBox}>
-          <Icons.UtensilsCrossed size={20} color={Colors.secondary} strokeWidth={1.8} />
+          <UtensilsCrossed size={20} color={Colors.secondary} strokeWidth={1.8} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={c.name} numberOfLines={1}>
@@ -48,7 +52,7 @@ function OfferCard({
         <Text style={c.payout}>{formatNaira(offer.payoutKobo)}</Text>
       </View>
       <View style={c.routeRow}>
-        <Icons.MapPin size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
+        <MapPin size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
         <Text style={c.route} numberOfLines={1}>
           To: {offer.deliveryAddress}
         </Text>
@@ -129,7 +133,7 @@ export default function RiderOffersScreen() {
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.topBar}>
         <Pressable onPress={() => goBack('/food')} style={s.iconButton} accessibilityLabel="Go back">
-          <Icons.ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
+          <ArrowLeft size={22} color={Colors.primary} strokeWidth={2.2} />
         </Pressable>
         <Text style={s.topTitle}>Rider · Offers</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -141,9 +145,9 @@ export default function RiderOffersScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
         {active ? (
           <Pressable style={[s.activeBanner, shadow1]} onPress={() => router.push(`/food/rider/${active.id}`)} accessibilityRole="button">
-            <Icons.Navigation size={18} color={Colors.white} strokeWidth={2} />
+            <Navigation size={18} color={Colors.white} strokeWidth={2} />
             <Text style={s.activeText}>You have an active delivery — tap to continue</Text>
-            <Icons.ChevronRight size={18} color={Colors.white} strokeWidth={2} />
+            <ChevronRight size={18} color={Colors.white} strokeWidth={2} />
           </Pressable>
         ) : null}
 

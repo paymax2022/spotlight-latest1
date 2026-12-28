@@ -1,8 +1,9 @@
+import Download from 'lucide-react-native/icons/download';
+import Share2 from 'lucide-react-native/icons/share-2';
 import React, { useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Share2, Download } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -1,8 +1,14 @@
+import Baby from 'lucide-react-native/icons/baby';
+import Ban from 'lucide-react-native/icons/ban';
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import Cigarette from 'lucide-react-native/icons/cigarette';
+import Clock from 'lucide-react-native/icons/clock';
+import Dog from 'lucide-react-native/icons/dog';
+import LogOut from 'lucide-react-native/icons/log-out';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Clock, LogOut, Ban, Baby, Dog, Cigarette, BedDouble } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

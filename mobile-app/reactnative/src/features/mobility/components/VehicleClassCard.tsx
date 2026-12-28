@@ -1,8 +1,13 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Icons from 'lucide-react-native';
-import { Check, Star, Users, Luggage, Images, ChevronRight } from 'lucide-react-native';
+import { iconByName as resolveIconName } from '@/lib/icons/byName';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Images from 'lucide-react-native/icons/images';
+import Luggage from 'lucide-react-native/icons/luggage';
+import Star from 'lucide-react-native/icons/star';
+import Users from 'lucide-react-native/icons/users';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -22,7 +27,7 @@ interface Props {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const iconByName = (name: string): any => (Icons as unknown as Record<string, unknown>)[name] ?? Check;
+const iconByName = (name: string): any => resolveIconName(name) ?? Check;
 
 /** Premium vehicle-class card: gradient hero with the vehicle glyph + starting
  *  price, then class, example models, capacity and amenity chips. */

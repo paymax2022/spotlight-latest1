@@ -1,7 +1,9 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Star from 'lucide-react-native/icons/star';
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
-import * as Icons from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -18,7 +20,7 @@ interface Props {
 }
 
 export default function FeaturedServiceCard({ title, subtitle, icon, iconColor, bgColor, onPress }: Props) {
-  const IconComponent = (Icons as unknown as Record<string, Icons.LucideIcon>)[icon] ?? Icons.Star;
+  const IconComponent = iconByName(icon) ?? Star;
 
   return (
     <Pressable

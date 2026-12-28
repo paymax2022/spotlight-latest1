@@ -1,10 +1,13 @@
 // inline. Following keeps a seller one tap away and sends a new-listing alert (inbox) when they post.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Star from 'lucide-react-native/icons/star';
+import Store from 'lucide-react-native/icons/store';
+import UserCheck from 'lucide-react-native/icons/user-check';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, Star, UserCheck, Store } from 'lucide-react-native';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';

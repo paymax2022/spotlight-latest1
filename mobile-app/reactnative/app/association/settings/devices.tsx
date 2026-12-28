@@ -1,7 +1,9 @@
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Monitor from 'lucide-react-native/icons/monitor';
+import Smartphone from 'lucide-react-native/icons/smartphone';
 import React from 'react';
 import { View, Text, FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Smartphone, Monitor, MapPin } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

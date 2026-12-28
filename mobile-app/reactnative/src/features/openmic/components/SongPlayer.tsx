@@ -14,9 +14,11 @@
 //     and while the file has not reported a duration they render empty instead
 //     of animating a guess.
 
+import Music2 from 'lucide-react-native/icons/eighth-note';
+import Pause from 'lucide-react-native/icons/pause';
+import Play from 'lucide-react-native/icons/play';
 import React, { useEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Music2, Pause, Play } from 'lucide-react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { formatDuration } from '../constants';

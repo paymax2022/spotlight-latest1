@@ -1,3 +1,9 @@
+import Check from 'lucide-react-native/icons/check';
+import Clock from 'lucide-react-native/icons/clock';
+import Crosshair from 'lucide-react-native/icons/crosshair';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Navigation from 'lucide-react-native/icons/navigation';
+import Pencil from 'lucide-react-native/icons/pencil';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -10,7 +16,6 @@ import {
   Platform,
   NativeModules,
 } from 'react-native';
-import { MapPin, Navigation, Crosshair, Clock, Check, Pencil } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

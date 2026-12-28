@@ -1,8 +1,11 @@
+import BedDouble from 'lucide-react-native/icons/bed-double';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Maximize from 'lucide-react-native/icons/maximize';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Users, BedDouble, Maximize, ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

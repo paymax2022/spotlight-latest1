@@ -4,9 +4,14 @@
 // funds for this deal. "Mark deal complete" opens the OPTIONAL, self-reported
 // Review Composer.
 // Modelled as a modal (not a route) so it needs no new entry in the Tabs shell.
+import CheckCircle2 from 'lucide-react-native/icons/circle-check';
+import Share2 from 'lucide-react-native/icons/share-2';
+import ShieldOff from 'lucide-react-native/icons/shield-off';
+import Timer from 'lucide-react-native/icons/timer';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
+import X from 'lucide-react-native/icons/x';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, ScrollView, Switch, Alert } from 'react-native';
-import { X, ShieldOff, Timer, TriangleAlert, Share2, CheckCircle2 } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

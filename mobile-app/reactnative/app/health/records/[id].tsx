@@ -1,9 +1,14 @@
+import { iconByName } from '@/lib/icons/byName';
+import type { LucideIcon } from 'lucide-react-native';
+import Eye from 'lucide-react-native/icons/eye';
+import FileText from 'lucide-react-native/icons/file-text';
+import Lock from 'lucide-react-native/icons/lock';
+import Share from 'lucide-react-native/icons/share';
+import TriangleAlert from 'lucide-react-native/icons/triangle-exclamation-point';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Icons from 'lucide-react-native';
-import { FileText, Eye, Share, Lock, TriangleAlert } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -62,7 +67,7 @@ export default function RecordDetailScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {(() => {
             const meta = RECORD_KIND_META[record.kind];
-            const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[meta.icon] ?? Icons.FileText;
+            const Icon = iconByName(meta.icon) ?? FileText;
             return (
               <View style={[styles.header, shadow1]}>
                 <View style={[styles.iconBox, { backgroundColor: meta.bg }]}>

@@ -2,12 +2,17 @@
 // + #7 (KYC status). Access is decided ONLY by Module-KYC (decoupled from app
 // tiers). Paper mode: the fund holds cash and mints/redeems units — no live venue
 // trading — and all copy avoids any guaranteed-return language.
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import Info from 'lucide-react-native/icons/info';
+import Lock from 'lucide-react-native/icons/lock';
+import ShieldAlert from 'lucide-react-native/icons/shield-exclamation-point';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
+import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { ArrowLeft, ShieldAlert, TrendingUp, Wallet, Info, Lock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

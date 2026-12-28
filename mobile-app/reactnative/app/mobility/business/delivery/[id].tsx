@@ -1,9 +1,13 @@
+import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
+import FileCheck from 'lucide-react-native/icons/file-check';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import User from 'lucide-react-native/icons/user';
+import X from 'lucide-react-native/icons/x';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { MapPin, User, FileCheck, AlertTriangle, X } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';

@@ -325,10 +325,14 @@ export function useConvertActionItem(noteId: string) {
 
 
 
-export function useOrganisations(search?: string) {
+export function useOrganisations(search?: string, locations?: readonly string[]) {
+  // Sorted + deduped into the key so picking "Kano then Lagos" reuses the cache
+  // entry for "Lagos then Kano" instead of refetching on every chip tap. The
+  // request itself keeps the user's order; only the cache identity is normalised.
+  const scope = [...new Set((locations ?? []).map((l) => l.trim()).filter(Boolean))].sort().join(',');
   return useQuery({
-    queryKey: [KEY, 'orgs', search ?? ''],
-    queryFn: () => getOrganisations(search),
+    queryKey: [KEY, 'orgs', search ?? '', scope],
+    queryFn: () => getOrganisations(search, locations),
     staleTime: 60_000,
   });
 }

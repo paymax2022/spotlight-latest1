@@ -1,6 +1,7 @@
+import Clock from 'lucide-react-native/icons/clock';
+import Users from 'lucide-react-native/icons/users';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Users, Clock } from 'lucide-react-native';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
