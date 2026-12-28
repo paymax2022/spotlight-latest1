@@ -71,6 +71,12 @@ export type PaystackTransactionConfig = {
   firstName?: string;
   lastName?: string;
   phone?: string;
+  /**
+   * Payment options to offer on the checkout. Omitted means Paystack shows every
+   * channel enabled on the integration; pass the array to state the intent in
+   * code. See `./channels` for the accepted values and the Google Pay pairing.
+   */
+  channels?: string[];
   metadata?: {
     custom_fields?: PaystackMetadataField[];
   };

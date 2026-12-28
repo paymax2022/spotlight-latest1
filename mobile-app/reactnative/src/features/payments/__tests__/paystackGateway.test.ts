@@ -3,7 +3,12 @@
 //   node --test src/features/payments/__tests__/paystackGateway.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractAccessCode, buildPaystackMetadata } from '../paystackGateway.ts';
+import {
+  extractAccessCode,
+  buildPaystackMetadata,
+  buildPaystackChargePayload,
+  PAYSTACK_ALL_CHANNELS,
+} from '../paystackGateway.ts';
 
 test('extracts the access code from a standard authorization_url', () => {
   assert.equal(
@@ -71,4 +76,55 @@ test('includes custom_fields only when metadataFields are provided', () => {
   assert.deepEqual(meta.custom_fields, [
     { display_name: 'Ref', variable_name: 'ref', value: 'X1' },
   ]);
+});
+
+// --- payment options -----------------------------------------------------------------
+// The Film Academy checkout must offer every Paystack option, and the rule lives in
+// the shared payload builder so the web popup (usePaystackGateway.tsx) and the
+// native WebView (…​.native.tsx) can never drift apart.
+test('offers every InlineJS channel when the caller asks for all options', () => {
+  const payload = buildPaystackChargePayload({
+    email: 'a@b.com',
+    amountKobo: 25000,
+    domain: 'academy_application',
+    channels: PAYSTACK_ALL_CHANNELS,
+    onSuccess: () => {},
+  });
+  assert.deepEqual([...payload.channels as string[]].sort(), [...PAYSTACK_ALL_CHANNELS].sort());
+  assert.equal(payload.amount, 25000);
+  assert.equal(payload.currency, 'NGN');
+});
+
+test('omits channels when the caller does not name any, so Paystack decides', () => {
+  const payload = buildPaystackChargePayload({
+    email: 'a@b.com',
+    amountKobo: 1000,
+    domain: 'wallet_topup',
+    onSuccess: () => {},
+  });
+  assert.equal('channels' in payload, false);
+});
+
+test('drops google_pay unless card travels with it', () => {
+  const payload = buildPaystackChargePayload({
+    email: 'a@b.com',
+    amountKobo: 1000,
+    domain: 'bills',
+    channels: ['google_pay', 'bank'],
+    onSuccess: () => {},
+  });
+  assert.deepEqual(payload.channels, ['bank']);
+});
+
+test('keeps a server-minted reference and tags the charge metadata', () => {
+  const payload = buildPaystackChargePayload({
+    email: 'a@b.com',
+    amountKobo: 1000,
+    domain: 'academy_tuition',
+    reference: 'academy-fee-xyz',
+    channels: ['card', 'bank'],
+    onSuccess: () => {},
+  });
+  assert.equal(payload.reference, 'academy-fee-xyz');
+  assert.deepEqual(payload.metadata, { purpose: 'paymax_gateway', domain: 'academy_tuition' });
 });

@@ -5,7 +5,7 @@
 import { useCallback } from 'react';
 import {
   PAYSTACK_PUBLIC_KEY,
-  buildPaystackMetadata,
+  buildPaystackChargePayload,
   type PaystackChargeArgs,
   type PaystackGatewayController,
 } from './paystackGateway';
@@ -60,18 +60,15 @@ export function usePaystackGateway(): PaystackGatewayController {
         const onCancel = () => args.onCancel?.();
         const onError = (e: { message: string }) => args.onError?.(e?.message ?? 'Payment error');
 
-        // otherwise open a fresh client-initialized one.
+        // otherwise open a fresh client-initialized one. The payload — amount,
+        // reference, metadata and the payment options offered — comes from the
+        // shared builder, so native and web present the same channels.
         if (args.accessCode) {
           popup.resumeTransaction(args.accessCode, { onSuccess, onCancel, onError });
           return;
         }
         popup.newTransaction({
-          key: PAYSTACK_PUBLIC_KEY,
-          email: args.email,
-          amount: args.amountKobo, // kobo
-          currency: 'NGN',
-          ...(args.reference ? { reference: args.reference } : {}),
-          metadata: buildPaystackMetadata(args),
+          ...buildPaystackChargePayload(args),
           onSuccess,
           onCancel,
           onError,

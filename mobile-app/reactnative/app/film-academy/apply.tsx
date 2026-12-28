@@ -29,7 +29,7 @@ import { alertAsync } from '@/lib/confirm';
 import { useAuthStore } from '@/store/authStore';
 import { normalizeAccountName } from '@/features/account/name';
 import AccountDetailsCard from '@/features/account/AccountDetailsCard';
-import { usePaystackGateway, PAYSTACK_PUBLIC_KEY } from '@/features/payments';
+import { usePaystackGateway, PAYSTACK_PUBLIC_KEY, PAYSTACK_ALL_CHANNELS } from '@/features/payments';
 import { HomeMenuButton } from '@/components/HomeMenu';
 import { FILM_ACADEMY_KEY } from './index';
 
@@ -298,7 +298,7 @@ export default function FilmAcademyApplyScreen() {
     if (payNow <= 0) return submitApplication();
 
     if (!payReady) {
-      return setError('Card payment is unavailable right now. Please try again later.');
+      return setError('The payment gateway is unavailable right now. Please try again later.');
     }
 
     // Collect the single payment FIRST, then submit with its reference. The
@@ -309,6 +309,10 @@ export default function FilmAcademyApplyScreen() {
       email: applicantEmail,
       amountKobo: Math.round(payNow * 100),
       domain: 'academy_application',
+      // Every Paystack option the integration enables: card, bank transfer / Pay
+      // with Transfer, USSD, QR, EFT, Apple Pay and Google Pay. Applications are
+      // ₦10k+ and many applicants fund them from a bank, not a card.
+      channels: PAYSTACK_ALL_CHANNELS,
       metadataFields: [
         { display_name: 'Purpose',  variable_name: 'purpose',  value: 'Film Academy application + tuition' },
         { display_name: 'Cohort',   variable_name: 'batch_id', value: String(batchId) },
@@ -333,7 +337,7 @@ export default function FilmAcademyApplyScreen() {
         {payNow > 0 && !payReady && (
           <View style={styles.noticeBox}>
             <Text style={styles.noticeText}>
-              Card payment is unavailable right now, so this application cannot be submitted yet.
+              The payment gateway is unavailable right now, so this application cannot be submitted yet.
             </Text>
           </View>
         )}

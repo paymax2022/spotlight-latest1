@@ -17,7 +17,7 @@ import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
-import { usePaystackGateway, PAYSTACK_PUBLIC_KEY } from '@/features/payments';
+import { usePaystackGateway, PAYSTACK_PUBLIC_KEY, PAYSTACK_ALL_CHANNELS } from '@/features/payments';
 import {
   getApplicationStatus,
   payInstalment,
@@ -71,7 +71,7 @@ export default function FilmAcademyTuitionScreen() {
     setNotice(null);
 
     if (!payReady) {
-      setError('Card payment is unavailable right now. Please try again later.');
+      setError('The payment gateway is unavailable right now. Please try again later.');
       return;
     }
 
@@ -86,6 +86,9 @@ export default function FilmAcademyTuitionScreen() {
       email,
       amountKobo: Math.round(Number(nextDue.amount_ngn) * 100),
       domain: 'academy_tuition',
+      // Same rule as the application fee: an instalment is payable by any method
+      // Paystack offers, not only a card.
+      channels: PAYSTACK_ALL_CHANNELS,
       metadataFields: [
         { display_name: 'Purpose', variable_name: 'purpose', value: 'Film Academy tuition' },
         { display_name: 'Instalment', variable_name: 'installment_number', value: String(nextDue.installment_number) },

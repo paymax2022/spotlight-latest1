@@ -18,6 +18,48 @@ export interface PaystackMetaField {
   value: string;
 }
 
+/**
+ * Payment options the Paystack inline checkout accepts. Passing none of these is
+ * deliberately allowed: omitted `channels` means Paystack offers everything
+ * enabled on the integration. Note the documented pairing rule — Google Pay
+ * never initializes on its own, so `buildPaystackChargePayload` drops it unless
+ * `card` travels with it.
+ */
+export const PAYSTACK_ALL_CHANNELS = [
+  'card',
+  'bank',
+  'ussd',
+  'qr',
+  'eft',
+  'mobile_money',
+  'bank_transfer',
+  'apple_pay',
+  'google_pay',
+] as const;
+
+export type PaystackChannel = (typeof PAYSTACK_ALL_CHANNELS)[number];
+
+/**
+ * Clean a caller-supplied channel list. Returns undefined for nothing/blank/empty
+ * so the SDK falls back to the integration's own enabled channels.
+ */
+export function normalizePaystackChannels(
+  channels?: readonly (PaystackChannel | string | null | undefined)[] | null,
+): PaystackChannel[] | undefined {
+  if (!channels || channels.length === 0) return undefined;
+  const known = PAYSTACK_ALL_CHANNELS as readonly string[];
+  const seen: PaystackChannel[] = [];
+  for (const raw of channels) {
+    const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    if (!value || !known.includes(value)) continue;
+    if (!seen.includes(value as PaystackChannel)) seen.push(value as PaystackChannel);
+  }
+  if (seen.includes('google_pay') && !seen.includes('card')) {
+    return seen.filter((c) => c !== 'google_pay');
+  }
+  return seen.length > 0 ? seen : undefined;
+}
+
 export interface PaystackChargeArgs {
   /** Customer email — Paystack requires it to open a transaction. */
   email: string;
@@ -41,6 +83,13 @@ export interface PaystackChargeArgs {
    */
   accessCode?: string;
   metadataFields?: PaystackMetaField[];
+  /**
+   * Payment options to show on the checkout (e.g. `PAYSTACK_ALL_CHANNELS` for the
+   * Film Academy). Omitted = Paystack offers whatever the integration enables.
+   * Server-owned transactions (an `accessCode`) ignore this: their channels were
+   * fixed when the backend initialized them.
+   */
+  channels?: readonly (PaystackChannel | string)[];
   onSuccess: (reference: string) => void;
   onCancel?: () => void;
   onError?: (message: string) => void;
@@ -74,6 +123,26 @@ export function buildPaystackMetadata(args: PaystackChargeArgs): Record<string, 
     purpose: 'paymax_gateway',
     domain: args.domain,
     ...(args.metadataFields ? { custom_fields: args.metadataFields } : {}),
+  };
+}
+
+/**
+ * The object handed to `PaystackPop.newTransaction` — built ONCE so the web popup
+ * (usePaystackGateway.tsx) and the native WebView (usePaystackGateway.native.tsx)
+ * cannot offer different payment options for the same charge. Callbacks are added
+ * by each platform; they are functions and do not survive JSON serialization.
+ */
+export function buildPaystackChargePayload(args: PaystackChargeArgs): Record<string, unknown> {
+  const reference = (args.reference ?? '').trim();
+  const channels = normalizePaystackChannels(args.channels);
+  return {
+    key: PAYSTACK_PUBLIC_KEY,
+    email: args.email,
+    amount: Math.round(args.amountKobo), // kobo
+    currency: 'NGN',
+    ...(reference ? { reference } : {}),
+    ...(channels ? { channels } : {}),
+    metadata: buildPaystackMetadata(args),
   };
 }
 

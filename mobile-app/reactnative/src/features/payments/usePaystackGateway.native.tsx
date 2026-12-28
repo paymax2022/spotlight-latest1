@@ -13,7 +13,7 @@ import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import {
   PAYSTACK_PUBLIC_KEY,
-  buildPaystackMetadata,
+  buildPaystackChargePayload,
   type PaystackChargeArgs,
   type PaystackGatewayController,
 } from './paystackGateway';
@@ -29,32 +29,24 @@ try {
 }
 
 function buildCheckoutHtml(args: {
-  key: string;
-  email: string;
-  amountKobo: number;
-  reference: string;
-  metadata: Record<string, unknown>;
+  payload: Record<string, unknown>;
   accessCode?: string;
 }): string {
   // otherwise we open a fresh client-initialized one. Both relay the same
-  // success/cancel/error messages back to React Native.
+  // success/cancel/error messages back to React Native. The payload is the
+  // shared builder's object, so the WebView offers exactly the channels,
+  // reference and metadata the web popup would.
   const launch = args.accessCode
     ? `popup.resumeTransaction(${JSON.stringify(args.accessCode)}, {
             onSuccess: function (t) { post({ type: 'success', reference: t.reference }); },
             onCancel: function () { post({ type: 'cancel' }); },
             onError: function (e) { post({ type: 'error', message: (e && e.message) || 'Payment error' }); }
           });`
-    : `popup.newTransaction({
-            key: ${JSON.stringify(args.key)},
-            email: ${JSON.stringify(args.email)},
-            amount: ${Math.round(args.amountKobo)},
-            currency: 'NGN',
-            reference: ${JSON.stringify(args.reference)},
-            metadata: ${JSON.stringify(args.metadata)},
+    : `popup.newTransaction(Object.assign(${JSON.stringify(args.payload)}, {
             onSuccess: function (t) { post({ type: 'success', reference: t.reference }); },
             onCancel: function () { post({ type: 'cancel' }); },
             onError: function (e) { post({ type: 'error', message: (e && e.message) || 'Payment error' }); }
-          });`;
+          }));`;
   return `<!doctype html>
 <html>
   <head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" /></head>
@@ -91,11 +83,7 @@ export function usePaystackGateway(): PaystackGatewayController {
     argsRef.current = args;
     setHtml(
       buildCheckoutHtml({
-        key: PAYSTACK_PUBLIC_KEY,
-        email: args.email,
-        amountKobo: args.amountKobo,
-        reference: args.reference ?? '',
-        metadata: buildPaystackMetadata(args),
+        payload: buildPaystackChargePayload(args),
         accessCode: args.accessCode,
       }),
     );
