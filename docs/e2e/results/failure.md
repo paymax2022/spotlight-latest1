@@ -16,12 +16,20 @@ Final state after all scenarios: every container restored, `/readyz`=200,
 money read 200, sender projection == sum-of-ledger-entries (476,000 kobo),
 fixture `qa-claude-test` lockout counter back to 0.
 
+**Status of the three findings today (re-verified 2026-12-25 on `fix/pooling-completion-rail`
+@ `6f1ce9d7d`): all three are closed in code, and the fix landed in the same commit as this
+report** (`c9d5f5281`, "E2E audit remediation"), which is why the prose below still reads as
+open — it describes the pre-fix binary that was running when each fault was injected. FR-1 =
+E2E-FR-049, FR-2 = E2E-FR-050, FR-3 = E2E-FR-051; `docs/full_audit.md:1415-1422` is the
+register. The observations are kept verbatim as a run log; the code anchors have been
+re-pointed at the current tree, and each bullet now names the replacement behaviour.
+
 ## Verdicts
 
 | # | Injected fault | Verdict |
 |---|----------------|---------|
 | 1 | `docker stop` api | **PASS** — BFF returns clean JSON 504 in ~64ms (ECONNREFUSED short-circuits the 20s bound); `/login` and `/` render 200; no stack leak, no hang |
-| 2 | `docker stop` redis | **PASS** — login 200; transfer completes AND replay dedupes (idempotency is DB-enforced, Redis is fast-path only); asynq enqueue failure silently swallowed (see FR-3); readyz does not probe Redis (see FR-2) |
+| 2 | `docker stop` redis | **PASS** — login 200; transfer completes AND replay dedupes (idempotency is DB-enforced, Redis is fast-path only); asynq enqueue failure silently swallowed (see FR-3); readyz did not probe Redis at run time (see FR-2 — closed by E2E-FR-050) |
 | 3 | `docker stop` postgres | **PASS** — readyz 503 `not_ready`, healthz stays 200; authed GET 503; money POST refused at auth gate; **zero partial ledger legs**; recovery in ~2s |
 | 4 | `docker stop` gotrue | **PASS WITH P2 FINDING FR-1** — existing bearer → 503 fail-closed (AUD-BE-002 holds); but login → **401 "invalid credentials"** for a CORRECT password and burns lockout budget |
 | 5 | duplicate/replay + api restart mid-replay | **PASS** — parallel same-key POSTs → exactly 1 journal (UNIQUE-constraint race resolves loser into `already_processed`); restart-mid-flight → ≤1 transfer row per key, no half-posted journals |
@@ -65,7 +73,7 @@ fixture `qa-claude-test` lockout counter back to 0.
 - `docker stop supabase_db_spotlight` (note: also takes GoTrue/PostgREST auth
   resolution down — they share this Postgres; blast radius is combined).
 - `GET /readyz` → **503 `{"status":"not_ready","reason":"database ping failed"}`**
-  (cached verdict ≤2s old; `internal/handlers/admin_overview.go:364-387`).
+  (cached verdict ≤2s old — `readyProbeInterval` at `internal/handlers/admin_overview.go:741`, `Ready` at `:804-868`; the anchors were `:364-387` when this was written and have since moved).
   `GET /healthz` → 200 — correct liveness/readiness split.
 - Authed `GET …/resolve` → **503 `{"success":false,"error":"authentication service unavailable"}`**
   (fails at `RequireAuthContext`, never reaches handler).
@@ -146,7 +154,7 @@ fixture `qa-claude-test` lockout counter back to 0.
 ## Findings
 
 - **FR-1 — P2 (dishonest degradation): GoTrue outage → login lies and burns
-  lockout budget.** Kong answers the API's `POST /auth/v1/token` with a 503
+  lockout budget.** **[CLOSED — E2E-FR-049.]** Kong answers the API's `POST /auth/v1/token` with a 503
   while GoTrue is down; `authService.LoginUser` folds any `>=400` (not just
   GoTrue's definitive 4xx rejections) into `invalid credentials` 401 AND
   increments `failed_login_attempts`. Verified live: correct-password login →
@@ -155,25 +163,46 @@ fixture `qa-claude-test` lockout counter back to 0.
   `platform_users`-locked and cannot self-recover — the outage converts into a
   mass lockout. Fix shape: treat upstream 5xx/transport distinctly — return 503
   and skip `bumpFailedLogin` (the `email_not_confirmed` carve-out at
-  `auth_service.go:378-380` is the existing precedent for "don't count what
-  isn't a credential failure"). Evidence: `internal/services/auth_service.go:362-389`.
+  `auth_service.go:522-535` is the existing precedent for "don't count what
+  isn't a credential failure"). Evidence at run time: `internal/services/auth_service.go:362-389`.
+  **As of this head both halves are implemented:** a transport failure returns
+  `ErrAuthUnavailable` without a strike (`auth_service.go:507-513`) and a 429/5xx answer from
+  GoTrue returns it too (`:538-546`), and `login_upstream_test.go:88,104,131,148` assert the
+  `bump_failed_login_attempts` RPC is never called — for an outage answer, a 429, a transport
+  failure or an undecodable body — while `TestLoginUser_GoTrue4xxStillCountsAStrikeAndReadsIncorrectPassword` (`:161`)
+  pins the half the fix must not dilute: a real wrong password still counts a strike.
 
-- **FR-2 — P3 (observability gap): `/readyz` does not probe Redis.** Readiness
-  only does `pool.Ping` on Postgres (`admin_overview.go:376-377`); a Redis-only
-  outage reports fully ready. Defensible — Redis is "never a correctness
-  dependency" (`router.go:482`) — but an orchestrator would keep routing traffic
-  to a pod whose queue, SSE fan-out, and idempotency fast-paths are all dead.
-  Consider a degraded-component field in the readyz body.
+- **FR-2 — P3 (observability gap): `/readyz` does not probe Redis.** **[CLOSED — E2E-FR-050.]**
+  Readiness at run time only did `pool.Ping` on Postgres (`admin_overview.go:376-377` then,
+  `probeDB` at `:871-876` now); a Redis-only outage reported fully ready. Defensible — Redis
+  is "never a correctness dependency" (`router.go:82`, was `:482`) — but an orchestrator would
+  keep routing traffic to a pod whose queue, SSE fan-out, and idempotency fast-paths are all
+  dead. The readyz body now has the degraded-component field asked for: `components:{db,redis}`,
+  each `up|down|degraded|not_configured`, written by `writeReady` (`admin_overview.go:906-918`)
+  from `probeRedis` (`:880`, called at `:845`); Redis unreachable ⇒ `degraded` + 200, and only
+  `REDIS_REQUIRED=true` (`config.go:1076`) turns it into `down` + 503. 13 `TestReady*` cases in
+  `health_ready_test.go` cover the matrix, including the cache-sharing and budget-split races.
 
 - **FR-3 — P3 (silent side-effect loss): notification enqueue failures are
-  swallowed.** With Redis down, `EnqueueContext` fails after a ~1.9s retry
+  swallowed.** **[CLOSED — E2E-FR-051, which also fixed the two residuals `full_audit.md` first
+  left open.]** With Redis down, `EnqueueContext` fails after a ~1.9s retry
   storm and the error is dropped (`_ = notifSvc.Send`,
   `internal/app/finance_routes.go:1200`; the estate/restaurant/invest adapters
   all treat it as best-effort). Caller sees 200; the notification is neither
   queued nor delivered. Same end-state as the worker-absence rot above — from
   the caller's seat, "notification sent" never means anything. Acceptable for
-  push, but the pattern is invisible to operators (no metric, no WARN log on
+  push, but the pattern was invisible to operators (no metric, no WARN log on
   the swallowed error observed in `docker logs` beyond the go-redis dial noise).
+  `finance_routes.go:1200` was the run-time anchor; the nearest equivalent call site is `:550` now.
+  **As of this head the failure is loud, not silent:** `notifications.Service.Send`
+  (`internal/notifications/service.go:94`) logs every enqueue failure (`:124` marshal, `:131`
+  enqueue, `:99`+`:112` no client) and meters it per channel through
+  `metrics.RecordNotificationEnqueue` (`:125`, `:132`, `:136`), then returns
+  `errors.Join(errs...)` (`:138`) so the caller can propagate — `full_audit.md:1491-1494` records
+  the last two swallows being closed. `Send` also attempts a synchronous email fallback before
+  giving up (`:100`). One `_ =` discard survives repo-wide, at `finance_routes.go:550`, inside a
+  notifier callback whose signature has nowhere to return an error; the loss is still logged and
+  metered there, so the operator-visible half of this finding is what changed.
 
 ## Stack status on exit
 All injected faults reversed. `docker ps`: api/redis/db/auth/kong/web all Up;

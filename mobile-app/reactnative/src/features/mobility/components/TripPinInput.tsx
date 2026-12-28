@@ -12,16 +12,34 @@ interface Props {
   length?: number;
   error?: string;
   autoFocus?: boolean;
+  /**
+   * `setup` is the rider choosing their own PIN, where a reveal is a kindness.
+   * `verify` is someone else's PIN being typed in front of them — a driver confirming a
+   * handover or a courier releasing a parcel — and there the reveal button is a privacy
+   * leak: it puts a commuter's digits on the screen for the person holding the phone, and
+   * it invites a keyboard to echo them. In `verify` mode the toggle is not rendered at all.
+   */
+  mode?: 'setup' | 'verify';
 }
 
 /**
  * 4-digit PIN entry (setup, payment authorisation, and the driver/courier
- * verification of the rider's PIN). Digits are masked by default like a password
- * and the eye button reveals them; the boxes only ever render one glyph per cell.
+ * verification of the rider's PIN). Digits are masked by default like a password;
+ * the eye button reveals them **only** for `mode="setup"`, and the boxes only ever
+ * render one glyph per cell.
  */
-export default function TripPinInput({ value, onChange, length = 4, error, autoFocus }: Props) {
+export default function TripPinInput({
+  value,
+  onChange,
+  length = 4,
+  error,
+  autoFocus,
+  mode = 'setup',
+}: Props) {
   const inputRef = useRef<TextInput>(null);
   const [revealed, setRevealed] = useState(false);
+  const canReveal = mode === 'setup';
+  const shown = canReveal && revealed;
   const digits = value.padEnd(length).slice(0, length).split('');
 
   return (
@@ -32,24 +50,26 @@ export default function TripPinInput({ value, onChange, length = 4, error, autoF
           const filled = d.trim() !== '';
           return (
             <View key={i} style={[styles.box, active && styles.boxActive, !!error && styles.boxError]}>
-              <Text style={styles.digit}>{filled ? (revealed ? d.trim() : '•') : ''}</Text>
+              <Text style={styles.digit}>{filled ? (shown ? d.trim() : '•') : ''}</Text>
             </View>
           );
         })}
       </Pressable>
 
-      <Pressable
-        onPress={() => { setRevealed((r) => !r); inputRef.current?.focus(); }}
-        style={styles.toggle}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={revealed ? 'Hide PIN' : 'Show PIN'}
-      >
-        {revealed
-          ? <EyeOff size={18} color={Colors.outline} />
-          : <Eye    size={18} color={Colors.outline} />
-        }
-      </Pressable>
+      {canReveal ? (
+        <Pressable
+          onPress={() => { setRevealed((r) => !r); inputRef.current?.focus(); }}
+          style={styles.toggle}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={revealed ? 'Hide PIN' : 'Show PIN'}
+        >
+          {revealed
+            ? <EyeOff size={18} color={Colors.outline} />
+            : <Eye    size={18} color={Colors.outline} />
+          }
+        </Pressable>
+      ) : null}
 
       {/* Hidden controlling input */}
       <TextInput
@@ -60,7 +80,14 @@ export default function TripPinInput({ value, onChange, length = 4, error, autoF
         maxLength={length}
         autoFocus={autoFocus}
         style={styles.hidden}
-        accessibilityLabel="Trip PIN"
+        accessibilityLabel={mode === 'verify' ? 'Handover PIN' : 'Trip PIN'}
+        // DRV-19: a verification field is typed from someone's mouth, not stored. Keeping the
+        // platform from offering to save or fill it is half the point of `verify`.
+        autoComplete="off"
+        autoCorrect={false}
+        spellCheck={false}
+        secureTextEntry={mode === 'verify'}
+        selectTextOnFocus={false}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>

@@ -142,6 +142,10 @@ docker-build: # build the build-once backend image tagged by commit SHA
 contract-check: # implementation vs contracts/openapi.yaml (best-effort)
 	@if [ -f package.json ] && grep -q '"contract:check"' package.json; then npm run contract:check; \
 	else echo "  (no contract:check script — skipping)"; fi
+	@# The question above cannot ask this one: a parse check passes on two valid
+	@# files that contradict each other. This compares the pooling rails against the
+	@# Go router and against each other (audit ranks 43-44).
+	@python3 scripts/ci/check-contract-pooling-sync.py
 
 ci: build tsc migrate-up test # the full local mirror of the CI verify job
 	@echo "CI checks passed locally"

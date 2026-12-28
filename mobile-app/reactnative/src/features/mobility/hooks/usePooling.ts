@@ -16,7 +16,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MOBILITY_KEY, POOLING_KEY, POOLING_ENABLED, POOLING_POLL_MS } from '../constants/mobility.constants';
 import * as pool from '../api/pooling.api';
-import { isPoolRefetchError, poolErrorMessage } from '../utils/poolingWire';
+import { isPoolRefetchError } from '../utils/poolingWire';
 import type {
   CloseBody,
   ConsentBody,
@@ -47,6 +47,24 @@ export function usePool(tripId?: string, options?: { poll?: boolean; enabled?: b
   });
 }
 
+/**
+ * The seat read for a commuter: the pool AND their own handover PIN.
+ *
+ * Polling is the point, not a nicety. Between joining and standing at the kerb the organiser may
+ * approve or decline the request, and the rider needs to see both the change and the code that
+ * survives it on one screen. `staleTime` matches `usePool` so a back-navigating rider re-reads
+ * rather than trusting a cached credential.
+ */
+export function usePoolSeat(tripId?: string, options?: { poll?: boolean; enabled?: boolean }) {
+  return useQuery({
+    queryKey: K('seat', tripId),
+    queryFn: () => pool.getPoolSeat(tripId as string),
+    enabled: POOLING_ENABLED && Boolean(tripId) && (options?.enabled ?? true),
+    refetchInterval: options?.poll ? POOLING_POLL_MS : false,
+    staleTime: 2_000,
+  });
+}
+
 /** Discovery feed. Server-side filtered; the client hides nothing (§79). */
 export function useNearbyPools(query?: NearbyQuery, options?: { poll?: boolean }) {
   return useQuery({
@@ -55,6 +73,24 @@ export function useNearbyPools(query?: NearbyQuery, options?: { poll?: boolean }
     enabled: POOLING_ENABLED && Boolean(query),
     refetchInterval: options?.poll ? POOLING_POLL_MS : false,
     staleTime: 5_000,
+  });
+}
+
+/**
+ * The rider's own live seats — what the feed shows as "Your shared rides".
+ *
+ * Polling is on by default here for a different reason than `usePoolSeat`: this read is the only
+ * way back to a seat once it stops being discoverable, so it has to notice the host's decision
+ * while the rider is looking at it. It is gated on POOLING_ENABLED alone, matching the server,
+ * which mounts the route on the master flag and NOT on the discovery dial.
+ */
+export function useMyPoolSeats(options?: { poll?: boolean; enabled?: boolean }) {
+  return useQuery({
+    queryKey: K('seats'),
+    queryFn: () => pool.myPoolSeats(),
+    enabled: POOLING_ENABLED && (options?.enabled ?? true),
+    refetchInterval: options?.poll === false ? false : POOLING_POLL_MS,
+    staleTime: 2_000,
   });
 }
 
@@ -102,27 +138,40 @@ export function useDriverPool(poolId?: string, options?: { poll?: boolean }) {
 // ─── Shared invalidation ──────────────────────────────────────────────────────
 
 /**
- * Any money mutation touches the manifest, the roster and (for a driver) the
- * queue, so all three are dropped rather than patched. A stale-version refusal
+ * Any money mutation touches the manifest, the roster, the caller's own seat
+ * view and (for a driver) the queue, so all of them are dropped rather than patched.
+ * A stale-version refusal
  * lands here too: the refresh IS the recovery.
  */
 function usePoolInvalidation(poolId?: string, tripId?: string) {
   const qc = useQueryClient();
   return (refetchOnStale = true) => {
     qc.invalidateQueries({ queryKey: K('trip', tripId) });
+    qc.invalidateQueries({ queryKey: K('seat', tripId) });
     qc.invalidateQueries({ queryKey: K('driver', poolId) });
     qc.invalidateQueries({ queryKey: K('requests', poolId) });
     qc.invalidateQueries({ queryKey: K('preview', poolId) });
     qc.invalidateQueries({ queryKey: K('nearby') });
+    // Every mutation changes whether the rider still holds the seat, and the seat list is the
+    // recovery path — a feed that still offers a ride they just left is worse than no feed.
+    qc.invalidateQueries({ queryKey: K('seats') });
     if (refetchOnStale) void qc.refetchQueries({ queryKey: K('trip', tripId), type: 'all' });
   };
 }
 
-/** Refusals that mean "our copy is wrong": drop it and let the read re-render. */
+/**
+ * Refusals that mean "our copy is wrong": drop the cached pool and let the read re-render.
+ *
+ * It deliberately does NOT throw. In @tanstack/query-core v5 an exception raised from `onError`
+ * is caught, turned into `Promise.reject` on the mutation's own promise, and the caller's
+ * `mutate(..., { onError })` still receives the ORIGINAL error (mutation.js:201-215) — so the
+ * wrapped Error was never what a screen rendered, and every routine POOL_FULL or PIN_MISMATCH
+ * also produced an unhandled rejection the app has no global handler for. Screens own their copy
+ * through `poolErrorMessage`, which is what they already do at every pooling call site.
+ */
 function staleAwareErrorHandler(refresh: () => void) {
   return (e: unknown) => {
     if (isPoolRefetchError(e)) refresh();
-    throw new Error(poolErrorMessage(e));
   };
 }
 
@@ -145,9 +194,6 @@ export function useConsentToSharing(tripId?: string) {
 export function usePoolShareSummary(tripId?: string) {
   return useMutation({
     mutationFn: () => pool.poolShareSummary(tripId as string),
-    onError: (e) => {
-      throw new Error(poolErrorMessage(e));
-    },
   });
 }
 
@@ -164,9 +210,6 @@ export function useRevokeInvite(poolId?: string) {
   return useMutation({
     mutationFn: (inviteId: string) => pool.revokeInvite(poolId as string, inviteId),
     onSuccess: () => qc.invalidateQueries({ queryKey: K('requests', poolId) }),
-    onError: (e) => {
-      throw new Error(poolErrorMessage(e));
-    },
   });
 }
 
@@ -250,8 +293,7 @@ export function useVerifyParticipantPin(tripId?: string, poolId?: string) {
     mutationFn: (input: { participantId: string; pin: string }) =>
       pool.verifyParticipantPin(tripId as string, input.participantId, input.pin),
     onSuccess: () => qc.invalidateQueries({ queryKey: K('driver', poolId) }),
-    onError: (e) => {
-      throw new Error(poolErrorMessage(e));
-    },
+    // PIN refusals carry throttle numbers the driver screen needs verbatim
+    // (`poolThrottleCopy`); a throw here would only add an unhandled rejection.
   });
 }

@@ -8,7 +8,7 @@ modify the audit ledger; it records current-state verification and residuals.
 
 | Finding | Evidence of fix |
 |---|---|
-| AUD-INFRA-007 healthz/readyz | `backend/internal/app/router.go:441-442` registers both; `Ready` pings the pgx pool (`admin_overview.go:364`, rate-limited probe). |
+| AUD-INFRA-007 healthz/readyz | `backend/internal/app/router.go:502-503` registers both (was `:441-442`); `Ready` pings the pgx pool (`admin_overview.go:804-868`, `probeDB` `:871-876`, rate-limited by `readyProbeInterval` at `:741`) and since E2E-FR-050 also probes Redis into `components:{db,redis}` (`router.go:514-518`). |
 | AUD-INFRA-008 canary gate | `deploy.yml` "Watch canary golden signals" probes the tagged-revision URL — **but see residual below**. |
 | AUD-INFRA-009 backup/PITR runbook | `docs/devops/backup-restore-runbook.md` (98 lines) covers Supabase Postgres base backups/PITR tiers, pg_dump→R2 offload, restore-drill checklist, and R2/GoTrue/Redis-as-ephemeral notes. Adequate; the flagged action item (confirm plan tier / enable PITR add-on) is an operator task. |
 | AUD-INFRA-001 ipAllowList | `render.yaml` Redis/Postgres allowlists are private-only. |

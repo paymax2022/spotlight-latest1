@@ -433,3 +433,231 @@ func TestLiveDB_PoolHandoverPinPricesTheFullManifest(t *testing.T) {
 		t.Errorf("%d transport_pin_attempts rows left for %s after a successful verify", attempts, seat.rowID)
 	}
 }
+
+// TestLiveDB_PoolHandoverReadIsSelfScoped is the live half of the F-5 / rank-7 fix. The rider
+// app can now show a commuter the code they must read out at the kerb, which is only safe while
+// the value stays bound to the row they own. Offline tests prove no read STRUCT exposes a PIN
+// field and that only PENDING/APPROVED rows count as a seat; this proves the wiring against real
+// rows: the right code for the right person, no code at all for the organiser (whose handover is
+// trips.trip_pin), none for the driver (who verifies rather than reads), and none once a seat is
+// declined.
+func TestLiveDB_PoolHandoverReadIsSelfScoped(t *testing.T) {
+	db, svc, _ := poolingLiveSvc(t)
+	ctx := context.Background()
+	f := newPoolDecideFixture(t, ctx, db, svc, 2)
+
+	// Each commuter gets their OWN code. The fixture seeds distinct pins, so a swap fails here.
+	for i := range f.seats {
+		s := f.seats[i]
+		pool, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, s.riderID)
+		if err != nil {
+			t.Fatalf("GetPoolingForTrip as seat %d: %v", i, err)
+		}
+		if pool == nil {
+			t.Fatalf("pooling = nil for trip %s, which the fixture left OPEN", f.tripID)
+		}
+		if pin != s.pin {
+			t.Errorf("seat %d handover = %q, want the code that row holds (%q)", i, pin, s.pin)
+		}
+		// The pool object beside it stays a roster, not a credential bundle.
+		if err := assertNoCredentialKeys(pool, fmt.Sprintf("pool view read by seat %d", i)); err != nil {
+			t.Error(err)
+		}
+	}
+
+	// The organiser reads the pool (she owns the trip) and gets no seat code: PoolConsent
+	// writes her row without one.
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.riderA); err != nil {
+		t.Fatalf("GetPoolingForTrip as the organiser: %v", err)
+	} else if pin != "" {
+		t.Errorf("organiser handover = %q, want the empty string", pin)
+	}
+
+	// The driver of record reads it too — and must not be handed a code, because the whole
+	// handover rail is built on them ASKING for one (VerifyParticipantPin above).
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.driverUser); err != nil {
+		t.Fatalf("GetPoolingForTrip as the driver: %v", err)
+	} else if pin != "" {
+		t.Errorf("driver handover = %q, want the empty string — a driver verifies PINs, never reads them", pin)
+	}
+
+	// Someone off the pool is refused, and the refusal is not a partial answer either.
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, uuid.NewString()); err == nil {
+		t.Error("an outsider read a pool they hold no seat on")
+	} else {
+		if code := codedPoolError(err); code != string(pooling.CodeNotAuthorized) {
+			t.Errorf("outsider refusal code = %q, want %q", code, pooling.CodeNotAuthorized)
+		}
+		if pin != "" {
+			t.Errorf("outsider handover = %q, want the empty string", pin)
+		}
+	}
+
+	// Declining closes the disclosure with the seat. Decline (not withdraw) because it is the
+	// answer the organiser's own screen gives, and it leaves the row on the pool for the record.
+	if _, _, _, _, err := svc.DecidePoolRequest(ctx, f.poolID, f.seats[1].rowID, f.riderA,
+		PoolDecideRequest{Decision: "declined", Reason: "handover disclosure regression"}); err != nil {
+		t.Fatalf("DecidePoolRequest declined: %v", err)
+	}
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.seats[1].riderID); err == nil {
+		t.Error("a declined commuter still reads the pool they were turned away from")
+	} else if pin != "" {
+		t.Errorf("declined commuter handover = %q, want the empty string", pin)
+	}
+
+	// The seat that was left alone keeps working.
+	if _, pin, err := svc.GetPoolingForTrip(ctx, f.tripID, f.seats[0].riderID); err != nil {
+		t.Fatalf("GetPoolingForTrip as the surviving seat: %v", err)
+	} else if pin != f.seats[0].pin {
+		t.Errorf("surviving seat handover = %q, want %q — a decision about one commuter must not "+
+			"unlock or revoke another's code", pin, f.seats[0].pin)
+	}
+}
+
+// TestLiveDB_MyPoolSeatsFindsTheSeatDiscoveryLost is the only guard on the shape of
+// GET /mobility/pools/mine. Every other PIN-disclosure assertion walks STRUCTS by reflection
+// (pool_pin_disclosure_test.go), and this read returns []map[string]any built at
+// pooling_service.go:1465-1473 — reflection cannot see a key that is assembled by hand, so a
+// future `"pin": p.Pin` added to that map literal would pass every offline test in the
+// repository. The second job here is the reason the endpoint exists at all: a pool the
+// commuter was approved into goes CONFIRMED, and discovery's predicate is
+// `state='OPEN' AND seats_taken < seats_total`, so the seat that matters most is the one
+// discovery can no longer show.
+//
+// Two pending seats, and the decline comes FIRST, because the rail will not allow the other
+// order: decide refuses on `p.State != "OPEN"` (pooling_service.go:3189), and approving the
+// last outstanding request confirms the pool (confirm = left == 0 at :3256-3265). Declining
+// one seat leaves the other PENDING, so the pool is still OPEN to be approved into CONFIRMED
+// afterwards — which is also what makes the confirmation below meaningful: it happens because
+// no request is left, not because the four seats are full.
+func TestLiveDB_MyPoolSeatsFindsTheSeatDiscoveryLost(t *testing.T) {
+	db, svc, _ := poolingLiveSvc(t)
+	ctx := context.Background()
+	f := newPoolDecideFixture(t, ctx, db, svc, 2)
+
+	// Turning a commuter away removes the pointer along with the seat, so the two reads
+	// cannot disagree about who is aboard. `m.state IN ('PENDING','APPROVED')` in mySeatsSQL
+	// is the whole scoping; a DECLINED row that stayed listed would send a rider back to a
+	// ride they were refused.
+	if _, _, _, _, err := svc.DecidePoolRequest(ctx, f.poolID, f.seats[1].rowID, f.riderA,
+		PoolDecideRequest{Decision: "declined", Reason: "seat-list scoping regression"}); err != nil {
+		t.Fatalf("decline the second seat: %v", err)
+	}
+	if rows, err := svc.MyPoolSeats(ctx, f.seats[1].riderID, 10); err != nil {
+		t.Fatalf("MyPoolSeats after a decline: %v", err)
+	} else if len(rows) != 0 {
+		t.Fatalf("a declined commuter still lists %d seat(s): %v", len(rows), rows)
+	}
+
+	if _, _, _, _, err := svc.DecidePoolRequest(ctx, f.poolID, f.seats[0].rowID, f.riderA,
+		PoolDecideRequest{Decision: "approved"}); err != nil {
+		t.Fatalf("approve the last outstanding request: %v", err)
+	}
+	// The precondition the read is named for: the pool left discovery when it confirmed.
+	if got := readPoolRow(t, ctx, db, f.poolID); got.state != "CONFIRMED" {
+		t.Fatalf("pool state = %q after the last approval, want CONFIRMED — without this the test below "+
+			"proves nothing about the discovery blind spot MyPoolSeats exists to cover", got.state)
+	}
+
+	seat := func(riderID string) map[string]any {
+		t.Helper()
+		rows, err := svc.MyPoolSeats(ctx, riderID, 10)
+		if err != nil {
+			t.Fatalf("MyPoolSeats for %s: %v", riderID, err)
+		}
+		// The whole point of the reflection-free read: nothing in it may be a credential.
+		if err := assertNoCredentialKeys(rows, "MyPoolSeats answer for "+riderID); err != nil {
+			t.Error(err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("MyPoolSeats returned %d rows for %s, want exactly their one seat", len(rows), riderID)
+		}
+		return rows[0]
+	}
+
+	// The commuter: their own seat, named well enough to navigate from.
+	row := seat(f.seats[0].riderID)
+	m, ok := row["seat"].(map[string]any)
+	if !ok {
+		t.Fatalf(`row["seat"] = %T, want the seat map`, row["seat"])
+	}
+	if m["id"] != f.seats[0].rowID || m["role"] != "joiner" || m["state"] != string(pooling.StateApproved) {
+		t.Errorf("seat projection = %v/%v/%v, want %s/joiner/APPROVED",
+			m["id"], m["role"], m["state"], f.seats[0].rowID)
+	}
+
+	// The organiser holds a seat on their own pool too, and gets the same projection —
+	// proof the read is not a joiner-only rail someone could route a commuter onto.
+	if org, ok := seat(f.riderA)["seat"].(map[string]any); !ok {
+		t.Fatal("the organiser's seat is missing from their own pool")
+	} else if org["role"] != "primary" {
+		t.Errorf("organiser seat role = %v, want primary", org["role"])
+	}
+
+	// An outsider gets an empty list, NOT an error and NOT someone else's seat: the read is
+	// scoped by rider_id in SQL, so there is no branch that could leak a row to enumerate.
+	if rows, err := svc.MyPoolSeats(ctx, uuid.NewString(), 10); err != nil {
+		t.Fatalf("MyPoolSeats for a stranger: %v — an empty answer is the scoping, a 500 is a bug", err)
+	} else if len(rows) != 0 {
+		t.Errorf("a stranger was handed %d seats, want 0", len(rows))
+	}
+}
+
+// TestLiveDB_VerifyParticipantPinRefusesTheOrganiserBeforeTheThrottle pins the second half of
+// the kerb fix. The organiser's participant row is written with NO pin (PoolConsent, and this
+// fixture's own seed at :161-167), and checkPin treats an empty expected value as
+// never-matching WHILE COUNTING THE ATTEMPT (pin_attempts.go:32-34, :70). Before
+// pool_driver_service.go:484-494 answered from the row's role, a driver verifying the
+// organiser's seat burned their throttle on a code that can never be right: five guesses bought
+// a cooldown, fifteen a support-only lock — and rank 6 says support cannot clear a pooling lock
+// today. So the assertion that matters is not the sentence, it is the absence of rows.
+func TestLiveDB_VerifyParticipantPinRefusesTheOrganiserBeforeTheThrottle(t *testing.T) {
+	db, svc, _ := poolingLiveSvc(t)
+	ctx := context.Background()
+	f := newPoolDecideFixture(t, ctx, db, svc, 1)
+	if _, _, _, _, err := svc.DecidePoolRequest(ctx, f.poolID, f.seats[0].rowID, f.riderA,
+		PoolDecideRequest{Decision: "approved"}); err != nil {
+		t.Fatalf("approve the only request: %v", err)
+	}
+
+	var primaryRow string
+	if err := db.QueryRow(ctx, `
+        SELECT id::text FROM public.trip_pool_participants WHERE pool_id=$1 AND role='primary'`,
+		f.poolID).Scan(&primaryRow); err != nil {
+		t.Fatalf("read the primary participant of %s: %v", f.poolID, err)
+	}
+
+	// Any PIN is the wrong PIN for that row, including the commuter's real one and the
+	// organiser's trip PIN: the refusal is by role, not by value.
+	for _, guess := range []string{"000000", f.seats[0].pin, "123456"} {
+		_, err := svc.VerifyParticipantPin(ctx, f.tripID, primaryRow, f.driverUser, guess)
+		if err == nil {
+			t.Fatalf("VerifyParticipantPin accepted a handover for the organiser's row with %q", guess)
+		}
+		if code := codedPoolError(err); code != string(pooling.CodeStateConflict) {
+			t.Errorf("organiser row refused with %q (%v), want POOL_STATE_CONFLICT", code, err)
+		}
+	}
+
+	// The whole point: the gate runs BEFORE the throttle, so a driver who fumbles the organiser's
+	// seat is not one tap from a lock they cannot be released from.
+	var attempts int
+	if err := db.QueryRow(ctx, `
+        SELECT count(*) FROM public.transport_pin_attempts
+         WHERE entity_type='trip_participant' AND entity_id=$1`, primaryRow).Scan(&attempts); err != nil {
+		t.Fatalf("read pin attempts for the organiser's row: %v", err)
+	}
+	if attempts != 0 {
+		t.Errorf("%d transport_pin_attempts rows for the organiser's seat %s after three refusals — "+
+			"the refusal is supposed to precede checkPin entirely", attempts, primaryRow)
+	}
+
+	// And the commuter's real seat still verifies, so the guard did not widen into the rail.
+	view, err := svc.VerifyParticipantPin(ctx, f.tripID, f.seats[0].rowID, f.driverUser, f.seats[0].pin)
+	if err != nil {
+		t.Fatalf("VerifyParticipantPin on the joiner after the organiser refusal: %v", err)
+	}
+	if view.State != pooling.StateApproved {
+		t.Errorf("joiner view.State = %q, want APPROVED", view.State)
+	}
+}

@@ -24,6 +24,7 @@ import {
   toPoolError,
 } from '@/features/mobility/api/pooling.api';
 import { usePoolPreview, useNearbyPools, useJoinPool } from '@/features/mobility/hooks/usePooling';
+import { useDeviceCoords } from '@/features/location/useDeviceCoords';
 import type { PoolErrorCode } from '@/features/mobility/types/pooling';
 import type { SelectedAddress } from '@/components/AddressAutocompleteInput';
 
@@ -69,8 +70,12 @@ export default function RideShareOfferScreen() {
   const [previewFailCode, setPreviewFailCode] = useState<PoolErrorCode | undefined>(undefined);
 
   // The version we may join against comes from the feed row; if it did not travel
-  // with the link, re-read the feed instead of guessing a version.
-  const feed = useNearbyPools(POOLING_ENABLED && !params.v ? { ...FALLBACK, radiusM: 5_000, limit: 20 } : undefined);
+  // with the link, re-read the feed instead of guessing a version — at the rider's own position,
+  // because a pool 300 km from a fixed fallback coordinate is simply not in that window, and the
+  // join used to stay disabled forever with an explanation that could not render.
+  const device = useDeviceCoords();
+  const search = device.coords ?? FALLBACK;
+  const feed = useNearbyPools(POOLING_ENABLED && !params.v ? { lat: search.lat, lng: search.lng, radiusM: 20_000, limit: 50 } : undefined);
   const version = params.v
     ? Number(params.v)
     : feed.data?.pools.find((p) => p.id === poolId)?.stateVersion;
@@ -98,18 +103,34 @@ export default function RideShareOfferScreen() {
   }
 
   const onJoin = () => {
-    if (!pickup || !dropoff || typeof version !== 'number') return;
+    if (!pickup || !dropoff) return;
     setError(null);
     join.mutate(
       {
         pickup: { lat: pickup.lat, lng: pickup.lng },
         dest: { lat: dropoff.lat, lng: dropoff.lng },
-        expected_version: version,
+        // Omitted rather than guessed when no version reached this screen. The seat itself is
+        // still guarded server-side by one UPDATE whose WHERE repeats `state='OPEN' AND
+        // seats_taken < seats_total` (pooling_service.go join CAS), so a missing `expected_version`
+        // cannot over-fill a pool — it only drops the client-side "my quote moved" hint.
+        ...(typeof version === 'number' ? { expected_version: version } : {}),
         ...(params.token ? { invite_token: params.token } : {}),
       },
       {
+        // The seat screen, NOT /mobility/trip/[id]: that route is the organiser's trip view and
+        // GetTrip answers 403 to anyone who is not `trips.rider_id` or the assigned driver
+        // (mobility_service.go:530-540). Reaching it with `replace` left a rider who had just
+        // joined successfully on a dead end, holding no way to the kerb code they needed.
+        // `handoverPin` is deliberately not threaded through the URL — the seat screen re-reads it
+        // from GET /mobility/rides/{id}/pooling, which scopes the code to its owner.
         onSuccess: (res) =>
-          router.replace({ pathname: '/mobility/trip/[id]', params: { id: res.pool.tripId } }),
+          router.replace({
+            pathname: '/mobility/ride-share/seat/[tripId]',
+            // `seatId` is the participant row the INSERT minted for THIS rider. It is not a secret and
+            // not a credential — it is how the seat screen finds the rider's own row inside the roster
+            // to show their live share (`myPoolRow`), and its absence only costs that one line.
+            params: { tripId: res.pool.tripId, seatId: res.participant.id },
+          }),
         // POOL_FULL / POOL_STALE_VERSION land here after the hook has already
         // invalidated the feed and this preview: explain, then let the fresh
         // numbers arrive. Never re-send the same body.
@@ -126,8 +147,18 @@ export default function RideShareOfferScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title="Join this ride" onBack={() => router.back()} />
+      {/* A refused preview has four distinct causes and only two of them are fixed by waiting.
+          POOL_ROUTE_INFEASIBLE means these stops cannot be served by this route — the rider needs
+          different stops, and `errKind` turned that into a generic "Something went wrong / Retry". */}
       {preview.isError ? (
-        <MobilityEdgeState kind={errKind(preview.error)} actionLabel="Retry" onAction={() => preview.refetch()} />
+        <MobilityEdgeState
+          kind="genericError"
+          message={poolErrorMessage(preview.error)}
+          actionLabel={
+            toPoolError(preview.error).code === 'POOL_ROUTE_INFEASIBLE' ? 'Choose other stops' : 'Retry'
+          }
+          onAction={() => preview.refetch()}
+        />
       ) : (
         <ScrollView contentContainerStyle={styles.body}>
           <Text style={styles.intro}>
@@ -167,10 +198,21 @@ export default function RideShareOfferScreen() {
                 <View style={styles.card}>
                   <Text style={styles.h}>Who is on it</Text>
                   <View style={styles.roster}>
-                    {rows.map((r) => (
-                      <PoolingParticipantRow key={r.id} row={r} />
-                    ))}
+                    {rows
+                      .filter((r) => r.id)
+                      .map((r) => (
+                        <PoolingParticipantRow key={r.id} row={r} />
+                      ))}
                   </View>
+                  {/* The preview appends the CALLER as an unsaved PENDING row so the quote can price
+                      the detour (pooling_service.go:1088-1096), and it has no id and no name. Left in
+                      the list it read as another stranger already aboard. */}
+                  {rows.some((r) => !r.id) ? (
+                    <Text style={styles.fine}>
+                      This count includes you, as an estimate — your request is not sent until you tap
+                      below, and the host still has to admit you.
+                    </Text>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -186,10 +228,13 @@ export default function RideShareOfferScreen() {
           {error ? (
             <View style={styles.errorCard}>
               <Text style={styles.error}>{error}</Text>
-              {typeof version !== 'number' ? (
-                <Text style={styles.fine}>This feed entry is out of date — pull the list again.</Text>
-              ) : null}
             </View>
+          ) : null}
+          {typeof version !== 'number' ? (
+            <Text style={styles.fine}>
+              This ride may have filled since you opened it. If the number below has moved, we will
+              ask you to confirm the new one.
+            </Text>
           ) : null}
 
           {eligibilityBlocked ? (
@@ -203,7 +248,7 @@ export default function RideShareOfferScreen() {
             label="Request a seat"
             onPress={onJoin}
             loading={join.isPending}
-            disabled={!stops || typeof version !== 'number' || preview.isLoading}
+            disabled={!stops || preview.isLoading}
           />
           <PrimaryButton label="Not now" variant="ghost" onPress={() => router.back()} />
         </ScrollView>

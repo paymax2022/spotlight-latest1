@@ -29,6 +29,19 @@ export default function MobilityLayout() {
       <Stack.Screen name="trip/[id]/share" options={{ gestureEnabled: false }} />
       <Stack.Screen name="ride-share/index" />
       <Stack.Screen name="ride-share/[offerId]" options={{ gestureEnabled: false }} />
+      {/* The rider's own seat — the screen a join lands on and the only place their handover PIN
+          renders. Registered because the join handler and the feed both route here; an unregistered
+          file still resolves through expo-router's flat matcher, but the gesture back-swipe is
+          deliberately off (this screen holds a live credential and a withdraw action), matching the
+          sibling pooling routes. */}
+      <Stack.Screen name="ride-share/seat/[tripId]" options={{ gestureEnabled: false }} />
+      {/* The target of the web invite page's `paymaxrn://…/ride-share/invite/<token>` link.
+          expo-router resolves by file structure, and its matcher ranks candidates by the number
+          of static segments they carry (node_modules/expo-router/build/fork/
+          getStateFromPath-forks.js:267 sorts `staticPartCount` descending), so `invite/<token>`
+          wins over the sibling `[offerId]` — which in any case cannot match a three-segment path.
+          The registration carries options; it does not order the match. */}
+      <Stack.Screen name="ride-share/invite/[token]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="history" />
 
       {/* Safety */}

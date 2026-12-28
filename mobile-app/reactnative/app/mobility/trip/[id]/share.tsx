@@ -13,6 +13,7 @@ import PoolingParticipantRow from '@/features/mobility/components/PoolingPartici
 import PoolingMoneyCard from '@/features/mobility/components/PoolingMoneyCard';
 import PoolingNoticeBanner from '@/features/mobility/components/PoolingNoticeBanner';
 import { errKind } from '@/features/mobility/utils/errKind';
+import { formatNaira } from '@/features/mobility/utils/mobilityFormatters';
 import {
   POOLING_ENABLED,
 } from '@/features/mobility/constants/mobility.constants';
@@ -20,6 +21,10 @@ import {
   toPoolShareRows,
   toMoneySummary,
   poolErrorMessage,
+  poolDecideErrorMessage,
+  poolParticipantName,
+  poolStateLabel,
+  poolInviteLabel,
 } from '@/features/mobility/api/pooling.api';
 import {
   usePool,
@@ -27,20 +32,24 @@ import {
   usePoolShareSummary,
   useCreateInvite,
   useRevokeInvite,
-  useWithdrawPool,
+  usePoolRequests,
+  useDecidePoolRequest,
   useClosePool,
 } from '@/features/mobility/hooks/usePooling';
-import type { PoolInvite } from '@/features/mobility/types/pooling';
+import type { PoolInvite, PoolShareRow } from '@/features/mobility/types/pooling';
 
 /**
  * Rider A's shared-ride screen for an existing solo trip.
  *
- * Flow: consent → (pool exists) → invite / share link → roster → leave or close.
+ * Flow: consent → (pool exists) → invite / share link → request queue → roster →
+ * leave or close.
  * Consent is the gate on everything else: a trip A has not opted in shows no
  * roster and gets no link (the share endpoint answers POOL_CONSENT_REQUIRED).
  *
  * Money: every naira figure on this screen is read straight off the pool quote.
- * There is no per-seat division anywhere in this file.
+ * There is no per-seat division anywhere in this file. A request the quote does not
+ * carry a row for yet falls back to the figures on the request itself, the same
+ * fallback the driver screen uses (`app/mobility/driver/pool/[id].tsx:151-168`).
  */
 export default function TripShareScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,8 +58,14 @@ export default function TripShareScreen() {
   const summary = usePoolShareSummary(id);
   const invite = useCreateInvite(pool.data?.id);
   const revoke = useRevokeInvite(pool.data?.id);
-  const withdraw = useWithdrawPool(pool.data?.id, id);
   const close = useClosePool(pool.data?.id, id);
+  // The organiser is a decider, not an onlooker. `DecidePoolRequest` accepts the pool's
+  // driver OR its organiser and records which one answered
+  // (`backend/internal/transport/pooling_service.go:3182-3187`), and the rider rail mounts both
+  // reads (`backend/internal/app/ride_pooling_routes.go:117-118`) — before this the queue was
+  // reachable by API and invisible on the only screen A is ever on.
+  const queue = usePoolRequests(pool.data?.id, { poll: pool.data?.state === 'OPEN' });
+  const decide = useDecidePoolRequest(pool.data?.id, id);
 
   // The contract has no "list my invites" read for a rider — only PoolAdminDetail
   // carries invites (see /tmp/ride/requests/wpE-invites-and-solo-reference.md), so
@@ -61,6 +76,35 @@ export default function TripShareScreen() {
 
   const p = pool.data;
   const rows = useMemo(() => toPoolShareRows(p?.quote), [p?.quote]);
+
+  // The queue read drops the organiser's own row for a non-admin caller
+  // (`pooling_service.go:3112-3114`), so everything listed here is somebody else asking.
+  const requests = queue.data?.requests ?? [];
+  const waiting = requests.filter((r) => r.state === 'PENDING');
+  const answered = requests.filter((r) => r.state !== 'PENDING');
+  // Deciding is refused once the pool leaves OPEN — 409 "its requests are already closed"
+  // (`pooling_service.go:3189-3191`) — so the buttons only exist while they can work, and a
+  // CONFIRMED pool still shows who asked.
+  const canDecide = p?.state === 'OPEN';
+
+  const rowFor = (r: (typeof requests)[number]): PoolShareRow =>
+    rows.find((x) => x.id === r.id) ?? {
+      id: r.id,
+      name: poolParticipantName(r.displayName),
+      initials: r.initials,
+      role: r.role,
+      state: r.state,
+      isMe: false,
+      area: r.pickupArea,
+      pickupM: r.pickupM ?? null,
+      dueKobo: r.dueKobo,
+      shareKobo: r.shareKobo,
+      bonusKobo: r.bonusKobo,
+      initialKobo: r.initialKobo,
+      authorisedMaxKobo: r.authorisedMaxKobo,
+      paymentMethod: r.paymentMethod,
+      receiptRef: r.receiptRef ?? null,
+    };
 
   // "Your share changed" comes off the poll, not a push (D-18): remember the
   // number we last showed and compare it with the number we are shown next.
@@ -106,6 +150,26 @@ export default function TripShareScreen() {
     );
   };
 
+  const onDecide = (participantId: string, decision: 'approved' | 'declined') => {
+    if (!p) return;
+    setError(null);
+    // The version we hold goes with the mutation (`DecideBody.expected_version`); if the
+    // driver answered first the server answers POOL_STALE_VERSION or POOL_STATE_CONFLICT
+    // ("that request was already answered", `pooling_service.go:3283-3285`) and the queue is
+    // re-read, so A decides against the manifest that is actually current.
+    decide.mutate(
+      { participantId, body: { decision, expected_version: p.stateVersion } },
+      {
+        onError: (e) => {
+          // Decide-context copy: three of these refusals are about the joiner's ceiling or the
+          // driver's wallet, and A owns neither.
+          setError(poolDecideErrorMessage(e));
+          queue.refetch();
+        },
+      },
+    );
+  };
+
   const onRevoke = (inviteId: string) => {
     setError(null);
     revoke.mutate(inviteId, {
@@ -125,16 +189,6 @@ export default function TripShareScreen() {
     } finally {
       setBusy(null);
     }
-  };
-
-  const onWithdraw = () => {
-    if (!p) return;
-    setError(null);
-    // The version we are holding goes with the mutation; a refusal refreshes.
-    withdraw.mutate(
-      { expected_version: p.stateVersion, reason: 'Plans changed' },
-      { onError: (e) => setError(poolErrorMessage(e)) },
-    );
   };
 
   const onClose = () => {
@@ -158,10 +212,17 @@ export default function TripShareScreen() {
           {!p ? (
             <View style={styles.card}>
               <Text style={styles.h}>Share this ride</Text>
+              {/* The sentence here used to promise "you approve the number before it is
+                  charged". Nothing can deliver that from this screen: a trip that has not
+                  consented has no pool and no quote at all
+                  (`backend/internal/transport/pooling_service.go:1153-1155`), and the consent
+                  checksum gate only runs when the client sends a checksum it could not have
+                  obtained (`pooling_service.go:1861-1872`). Saying the number is shown is true;
+                  saying A approves it before charge is not. */}
               <Text style={styles.p}>
-                Other passengers heading the same way can join and pay their own share. Your fare is
-                recalculated by Paymax when someone joins — you approve the number before it is
-                charged. Declining keeps your trip exactly as booked.
+                Other passengers heading the same way can join and pay their own share. When someone
+                joins, Paymax recalculates your share and this screen shows you the new number.
+                Declining keeps your trip exactly as booked.
               </Text>
               {error ? <Text style={styles.error}>{error}</Text> : null}
               <PrimaryButton label="Allow riders to join" onPress={onConsent} loading={consent.isPending} />
@@ -169,17 +230,26 @@ export default function TripShareScreen() {
           ) : (
             <>
               <View style={styles.statRow}>
-                <Stat label="State" value={p.state} />
+                {/* Rank 13's rule, still live on this screen: `maxSeatsOffered` is the server's own
+                    `seats_total − seats_taken` (`pooling_service.go:931-939`), so it counts what is
+                    still on offer, never what the organiser asked for. Naming it "Seats you offered"
+                    made a filled ride look like a mis-set limit. */}
+                <Stat label="Status" value={poolStateLabel(p.state)} />
                 <Stat label="Seats filled" value={`${p.seatsTaken} of ${p.seatsTotal}`} />
-                <Stat label="Seats you offered" value={`${p.maxSeatsOffered}`} />
+                <Stat label="Seats still open" value={`${p.maxSeatsOffered}`} />
               </View>
 
               {p.state === 'OPEN' ? (
                 <View style={styles.card}>
                   <Text style={styles.h}>Invite companions</Text>
+                  {/* The old copy said a request "still needs the driver's approval". The server
+                      answers that question the other way: the organiser or the driver may decide,
+                      and `decided_by` records which one
+                      (`backend/internal/transport/pooling_service.go:3182-3187`). */}
                   <Text style={styles.p}>
                     An invite link lets one person you name request a seat. Invites expire and can be
-                    revoked; a request still needs the driver's approval.
+                    revoked. You and the driver can each answer a request — whoever answers first
+                    decides it.
                   </Text>
                   <PrimaryButton label="Create invite link" onPress={onInvite} loading={invite.isPending} />
 
@@ -188,7 +258,7 @@ export default function TripShareScreen() {
                       {invites.map((i) => (
                         <View key={i.id} style={styles.inviteRow} testID={`invite-${i.id}`}>
                           <View style={styles.inviteText}>
-                            <Text style={styles.inviteStatus}>{i.status}</Text>
+                            <Text style={styles.inviteStatus}>{poolInviteLabel(i.status)}</Text>
                             <Text style={styles.inviteUrl} numberOfLines={1}>{i.url ?? 'Link shown once at creation'}</Text>
                           </View>
                           {i.status === 'PENDING' && i.url ? (
@@ -212,9 +282,76 @@ export default function TripShareScreen() {
                     ? 'You closed this shared ride. Existing passengers keep their seats.'
                     : p.state === 'CONFIRMED'
                       ? 'All seats are confirmed — no new passengers can join.'
-                      : `This shared ride is ${p.state.toLowerCase()}.`}
+                      : `This shared ride is ${poolStateLabel(p.state).toLowerCase()}.`}
                 </Text>
               )}
+
+              {/* The organiser's own admission queue (see the hook above for the authority). It
+                  renders after the pool leaves OPEN too — an answered list is the honest answer to
+                  "what happened to the people who asked" — but the buttons do not, because the
+                  server refuses a decide on a non-OPEN pool with 409. */}
+              {requests.length > 0 || canDecide ? (
+                <View style={styles.card}>
+                  <Text style={styles.h}>Requests</Text>
+                  {waiting.length === 0 ? (
+                    <Text style={styles.p}>
+                      {requests.length === 0
+                        ? 'No one has asked to join yet. New requests appear here.'
+                        : 'No one is waiting on a decision.'}
+                    </Text>
+                  ) : (
+                    <View style={styles.roster}>
+                      {!canDecide ? (
+                        <Text style={styles.warn}>
+                          This shared ride is {poolStateLabel(p.state).toLowerCase()}, so these requests can no
+                          longer be answered here.
+                        </Text>
+                      ) : null}
+                      {waiting.map((r) => (
+                        <View key={r.id} style={styles.request} testID={`request-${r.id}`}>
+                          <PoolingParticipantRow row={rowFor(r)} />
+                          <Text style={styles.p}>
+                            Gets in near {r.pickupArea || 'an unnamed area'}, out near{' '}
+                            {r.dropoffArea || 'an unnamed area'} · pays {formatNaira(r.dueKobo)}
+                          </Text>
+                          {canDecide ? (
+                            <View style={styles.rowActions}>
+                              <PrimaryButton
+                                label="Approve"
+                                variant="primary"
+                                fullWidth={false}
+                                onPress={() => onDecide(r.id, 'approved')}
+                                // Per-row, not per-mutation: one tap must not make every card
+                                // spin, that reads as "all of them are being answered".
+                                loading={decide.isPending && decide.variables?.participantId === r.id}
+                                disabled={decide.isPending && decide.variables?.participantId !== r.id}
+                              />
+                              <PrimaryButton
+                                label="Decline"
+                                variant="secondary"
+                                fullWidth={false}
+                                onPress={() => onDecide(r.id, 'declined')}
+                                loading={decide.isPending && decide.variables?.participantId === r.id}
+                                disabled={decide.isPending && decide.variables?.participantId !== r.id}
+                              />
+                            </View>
+                          ) : null}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {answered.length > 0 ? (
+                    <View style={styles.roster}>
+                      <Text style={styles.fine}>
+                        Already answered — whoever answered first decided these
+                      </Text>
+                      {answered.map((r) => (
+                        <PoolingParticipantRow key={r.id} row={rowFor(r)} />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
 
               {!noticeDismissed && previous !== null ? (
                 <PoolingNoticeBanner
@@ -247,12 +384,16 @@ export default function TripShareScreen() {
                   onPress={onShareText}
                   loading={busy === 'share'}
                 />
-                <PrimaryButton
-                  label="Leave this shared ride"
-                  variant="ghost"
-                  onPress={onWithdraw}
-                  loading={withdraw.isPending}
-                />
+                {/* No withdrawal here, and not because the screen forgot one. This route is the
+                    organiser's share screen — every other affordance on it is organiser-only — and
+                    the server refuses a primary's withdrawal in EVERY state:
+                    `you opened this pool — close it instead of withdrawing` (pooling_service.go
+                    :3423, after :3418's state guard). The button was therefore a guaranteed 409 with
+                    a confirmation sheet in front of it, which is the class of bug e3e633c33 removed
+                    from the seat screen. A commuter's exit is /mobility/ride-share/seat/[tripId];
+                    the organiser's is "Stop new joins" below, and once the pool has left OPEN the
+                    honest answer is that nothing on this screen can undo it — which the state line
+                    above now says in words instead of as an enum. */}
                 {p.state === 'OPEN' ? (
                   <PrimaryButton
                     label="Stop new joins"
@@ -315,6 +456,10 @@ const styles = StyleSheet.create({
   linkish: { ...Typography.labelSm, color: Colors.secondary },
   linkishDanger: { ...Typography.labelSm, color: Colors.error },
   closed: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
+  request: { gap: Spacing.xs },
+  rowActions: { flexDirection: 'row', gap: Spacing.sm },
+  warn: { ...Typography.labelSm, color: Colors.onWarning, lineHeight: 19 },
+  fine: { ...Typography.labelSm, color: Colors.onSurfaceVariant, lineHeight: 19 },
   actions: { gap: Spacing.sm },
   error: { ...Typography.labelSm, color: Colors.error },
 });

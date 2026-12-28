@@ -11,6 +11,32 @@ transport vertical exists and is live, so §1 of the brief (trace a solo booking
 first. Findings that contradict the brief or the reference model are recorded as decisions, not
 silently reconciled.
 
+The sections below cite a companion plan pack — `04-mobile.md` (§4.1, §6.4, §8.4, §10) and
+`00-oracle-findings.md` (§1) — that was **never committed to this repository** (`git ls-files` finds no
+such path). They are provenance for how this design was reached, not readable evidence: every claim
+this spec attributes to them has been re-derived from this checkout, and where the two disagreed the
+code won and is cited instead.
+
+A third family of cites is dangling in the same way, except that its target has since been deleted.
+The **Brief** path on line 4 — `/Users/paymax/Downloads/RideSharingPackage/RideSharingScope.md`, cited
+below ten times as `brief §13`, `§14`, `§64`, `§65`, `§86`, `§116`, `§117`, `§118`, `§123` — and the
+**Oracle** `RideSharing.mjs` beside it are gone: `ls` reports no such directory on this host as of this
+pass, and no `RideSharing.mjs` exists anywhere in this checkout. So every sentence this spec attributes to the brief is a record of a document
+nobody reading it can open, which is why line 8's rule (evidence from this checkout, not from the brief)
+is the load-bearing one rather than a courtesy. The same is true, but less finally, of the generators §8
+and §3.1 ran: `/tmp/ride/gen-golden.mjs`, `/tmp/ride/gen-sweep.mjs`, `/tmp/ride/ddl-validate.sql`,
+`/tmp/ride/geo-proof.sql` and the log `/tmp/ride/admin-pooling-6files-node2224.log` are all present on
+this machine right now and none of them is in the repository, so they outlive this branch only until the
+temp directory is cleared. What *is* committed is their output — `contracts/fixtures/ride-pooling-golden.json`
+and `contracts/fixtures/ride-pooling-sweep.json`, both tracked — and the lanes that read it:
+`backend/internal/transport/pooling/quote_test.go:20-21` names both by path,
+`frontend-admin/src/lib/poolMath.golden.test.ts:38` loads the golden file, and
+`mobile-app/reactnative/src/features/mobility/utils/__tests__/poolingGolden.ts:16,63` reads the golden
+file for the rider-side replay suite. The consequence for a reader: the arithmetic can be re-verified by
+anyone, the derivation that produced the tables cannot be re-run by anyone, and if the fixtures ever have
+to be regenerated the generator has to be rebuilt from the contract's own `PoolQuote` description rather
+than copied from a script.
+
 ## 1. Evidence — what the live ride path actually is
 
 | Step | Location | Fact |
@@ -20,7 +46,7 @@ silently reconciled.
 | Route mount | `backend/internal/app/finance_routes.go:2547` (`mob := finance.Group("/mobility")`), `:2560` | `mob.POST("/rides/request", transportHandler.RequestRide)` |
 | Handler → service | `backend/internal/transport/customer_handler.go:53` → `internal/transport/mobility_service.go:242` (`Service.RequestRide`) | |
 | Table written | `mobility_service.go` `INSERT INTO trips` | **`trips`**, the legacy table |
-| Commission | `dispatch.go:105-112` (feed filter) + `:166-176` (accept re-check), both through the single gate `poolEligibility` (`pool_eligibility.go:151`) → `service.go:1167 settleCashTrip` → `ledger.Debit(driver, "trip:<id>:cash_fee", "cash_fee:<id>", paymaxRevenue, fee)` at `:1201` | driver wallet is debited **only for cash trips**; for digital trips the fee is carved from escrow at `settlement.Settle` (`internal/finance/settlement/service.go:323`, `:392-396`, key `idem+":commission"`) |
+| Commission | `backend/internal/transport/dispatch.go:105-112` (feed filter) + `:166-176` (accept re-check), both through the single gate `poolEligibility` (`pool_eligibility.go:151`) → `service.go:1227 settleCashTrip` → `ledger.Debit(driver, "trip:<id>:cash_fee", "cash_fee:<id>", paymaxRevenue, fee)` at `:1261` | driver wallet is debited **only for cash trips**; for digital trips the fee is carved from escrow at `settlement.Settle` (`internal/finance/settlement/service.go:323`, `:392-396`, key `idem+":commission"`) |
 | Trip shape | `supabase/migrations/20260616290000_transport.sql:23-45` | `trips`: `rider_id NOT NULL`, `driver_id NULL`, `fare_kobo BIGINT CHECK (fare_kobo >= 150000)`, `UNIQUE (idempotency_key)`, `status ∈ requested/accepted/picked_up/completed/cancelled`; +19 later columns incl. `phase`, `payment_method`, `trip_pin`, `settlement_status` |
 | Phase ladder | `internal/transport/model.go:33-42` | `requested → fare_negotiating → driver_assigned → driver_arriving → pin_verified → in_progress → completed` (+`no_show`, `safety_hold`) |
 | Geo | `20260710000000_transport_dispatch_geo_and_shares.sql`, `dispatch.go:39-46` | PostGIS is enabled; `drivers.geog geography` + GiST index; search = `ST_DWithin` + `ORDER BY ST_Distance` |
@@ -47,9 +73,9 @@ assigned driver (brief §14 "Keep one trip and one assigned driver").
 
 **D-3 — Pool state lives on `trip_pools.state`; `trips.status`/`trips.phase` are not widened.**
 **25** switch sites across the **6** non-test files in `backend/internal/transport/` that touch
-`trips`: `service.go` 7 (`:342,:382,:394,:473,:475,:703,:947`), `admin.go` 6
+`trips`: `service.go` 7 (`:342,:382,:394,:473,:475,:719,:1007`), `admin.go` 6
 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5 (`:82,:137,:220,:237,:238`), `mobility_service.go` 5
-(`:277,:303,:304,:424,:589`), `pooling_service.go` 1 (`:1576`), `ratings.go` 1 (`:24`). Counting rule,
+(`:277,:303,:304,:424,:589`), `pooling_service.go` 1 (`:1732`), `ratings.go` 1 (`:24`). Counting rule,
 measured 2026-12-21: a line that branches on or guards against a `trips` status/phase value — SQL
 `=`, `<>`, `IN`, `NOT IN` (including guarded conditional UPDATEs) and Go `==`, `!=`, `switch`,
 `canTransition` — excluding comments, unguarded writes, other tables' status columns
@@ -57,8 +83,7 @@ measured 2026-12-21: a line that branches on or guards against a `trips` status/
 ladders instead of depending on them. The number is not load-bearing for the decision, but a
 reproducible one survives the next refactor.
 Pool states: `OPEN, CONFIRMED, IN_TRIP, SETTLED, CANCELLED`.
-Mapping: pool may only open while `phase='driver_assigned'`; `CONFIRMED` precedes
-`pin_verified`; `IN_TRIP` from the first verified pickup.
+Mapping (as built): a pool may open while the ride is anywhere short of `completed`/`cancelled`/`no_show` — `PoolConsent` refuses those three phases (`pooling_service.go:1769-1771`) and nothing else, so consenting before a driver is assigned is allowed; `CONFIRMED` precedes `pin_verified`; `IN_TRIP` comes from the first verified handover, which since `1d50966b6` is a real edge (`pool_driver_service.go:566-570`) rather than a hand-written row.
 
 **D-4 — Commission is held only where the driver actually owes it; the gate is unified for all channels.**
 The brief assumes passengers pay the driver directly and the platform bills the driver's wallet.
@@ -91,7 +116,7 @@ by `TestGoldenWithdrawal` (`internal/transport/pooling/rejections_test.go`) agai
 `withdrawal` block (`after_accept 50000, after_B 55000, after_C 58000, after_C_leaves 55000,
 available 45000`), so the hold arithmetic is deliberate and tested. The consent half is NOT: no test
 refuses a re-confirm without consent. `driver_consented_at` is written by the single seat-freeze
-statement at `pool_driver_service.go:195-200`, and `pool_handler_test.go:189/211` only mount and call
+statement at `pool_driver_service.go:214-226`, and `pool_handler_test.go:189/211` only mount and call
 the consent route. Recorded as residual gap G-1 below rather than claimed as pinned.
 
 **D-8 — Per-participant PIN, under the ADR-PR858 lockdown.**
@@ -100,8 +125,7 @@ verify one rider and claim all aboard. `trip_pool_participants.pin` is exposed o
 participant via server-side object authz, the table gets **no** authenticated SELECT policy, and
 `trip_pool_participants` is added to `pinTables` in
 `pin_tables_postgrest_lockdown_live_db_test.go`. Throttling reuses
-`transport_pin_attempts` with `entity_type='trip_participant'`, `purpose ∈ {pickup, dropoff}`
-(no new table; `entity_type` has no CHECK).
+`transport_pin_attempts` with `entity_type='trip_participant'`, `purpose='handover'` — the only value any rail passes (`pool_driver_service.go:495`); there is no drop-off PIN verification anywhere, so `{pickup, dropoff}` was never the set. (No new table; neither column has a CHECK, so nothing constrains a future value either.)
 
 **D-9 — Vehicle seats.** `seats_total` is **never** a live read of `vehicles.capacity`, and never a
 client's number: it is resolved once at pool open as `min(server class default, capacity_raw)` with
@@ -156,7 +180,7 @@ are red).
 **Six** live sites sweep `settlements WHERE reference LIKE 'trip:'||<tripID>||'%'` and settle every
 hit with **one** driver/platform `Split` — measured 2026-12-21, WP-G drift D4; the first draft said
 four and undercounted the blast radius:
-`service.go:509`, `mobility_service.go:367,374,457`, `service.go:699-708` (`stuckTripSelect`, which
+`service.go:524`, `mobility_service.go:367,374,457`, `service.go:715-724` (`stuckTripSelect`, which
 joins `settlements s ON s.reference LIKE 'trip:' || t.id || '%' AND s.status='escrowed'`), and
 `dispatch.go:377-381` (`Earnings`, `:366`; driver earnings: `ON ('trip:'||t.id) = s.reference OR
 s.reference LIKE ('trip:'||t.id||':%')`, then the float `int64(math.Round(float64(gross) *
@@ -222,8 +246,8 @@ applies to the cash rail only.** Two different failure shapes hide behind one ph
   reservation **record** and a pledge for the delta rule and support traceability, not a ledger
   movement. `eligibility.holdRequired` is `false`; the server still reports the tier so the client can
   show why.
-* **Cash pools** — today `settleCashTrip` (`internal/transport/service.go:1167-1205`) runs **after**
-  completion as a plain `ledger.Debit` (deliberately not `DebitGated`, `:1201`), and the only pre-check is
+* **Cash pools** — today `settleCashTrip` (`internal/transport/service.go:1227-1265`) runs **after**
+  completion as a plain `ledger.Debit` (deliberately not `DebitGated`, `:1261`), and the only pre-check is
   `driverCanCoverCashFee` (`pool_eligibility.go:338-349`) over an unlocked `GetBalance`. An insolvent driver therefore
   creates an unsecured debt. Pooling must move `max(0, commission − reserved_kobo)` from the driver
   wallet into `AccountCommissionHold` **at approval**, through a guarded posting primitive that
@@ -241,7 +265,7 @@ is that onboarding INSERT** (`onboarding.go:95-99`) — corrected 2026-12-21 per
 form also writes it" was false. `SetVehicleStatus` (`admin.go:223-242`) UPDATEs `status`,
 `inspection_status`, `insurance_status` and `updated_at` alone (`:231-236`). Its only readers are a display
 SELECT (`ListVehicles`, `admin.go:196-221`, `:198`) and the one-time soft ceiling taken at pool open
-(`poolVehicleCapacity`, `pooling_service.go:1429-1448`, `SELECT capacity::int` at `:1435`). So
+(`poolVehicleCapacity`, `pooling_service.go:1622-1641`, `SELECT capacity::int` at `:1591`). So
 `vehicles.capacity` is a **client-declared number with no server-side verification** — deriving a pool
 ceiling from it would let one onboarding form declare 60 passenger seats for a sedan. The rule WP-C
 implements:
@@ -438,9 +462,9 @@ mutated (optimistic concurrency, brief §117). Never trust client fares, roles o
 | `DELETE /mobility/pools/{id}/invites/{inviteId}` | A | revoke an outstanding invite (row kept, token stops working) |
 | `GET  /mobility/pool-invites/{token}` | rider | resolve an invite to a quote preview (no seat allocated); `410 POOL_INVITE_INVALID` |
 | `GET  /mobility/pools/{id}/preview` | rider | server-computed share/initial/bonus/due + cumulative detour check; moves no money |
-| `POST /mobility/pools/{id}/join` | rider | atomic seat admission then the commission reservation. The vocabulary is `PoolErrorCode` and nothing else (`transport.openapi.yaml:343-357`; status map `pooling/errors.go:50-66`): `402 POOL_COMMISSION_UNFUNDED` (cash rail; the compensation voids the participant row and returns the seat), `409 POOL_FULL`/`POOL_STALE_VERSION`/`POOL_EXPIRED`/`POOL_STATE_CONFLICT`, `410` for an invite whose pool has closed, `422 POOL_ROUTE_INFEASIBLE`/`POOL_ELIGIBILITY_UNKNOWN`/`POOL_PAYMENT_METHOD_UNSUPPORTED`, `429` rate limited, plus `404 POOL_NOT_FOUND`/`403 POOL_NOT_AUTHORIZED` (responses `:3056-3063`) |
+| `POST /mobility/pools/{id}/join` | rider | atomic seat admission then the commission reservation. The vocabulary is `PoolErrorCode` and nothing else (`transport.openapi.yaml:343-357`; status map `pooling/errors.go:50-66`): `402 POOL_COMMISSION_UNFUNDED` (cash rail; the compensation voids the participant row and returns the seat), `409 POOL_FULL`/`POOL_STALE_VERSION`/`POOL_EXPIRED`/`POOL_STATE_CONFLICT`, `410` for an invite whose pool has closed, `422 POOL_ROUTE_INFEASIBLE`/`POOL_ELIGIBILITY_UNKNOWN`/`POOL_PAYMENT_METHOD_UNSUPPORTED`, `429` rate limited, plus `404 POOL_NOT_FOUND`/`403 POOL_NOT_AUTHORIZED` (responses `contracts/transport.openapi.yaml:3151-3169`). **Those last two are emitted by the code, and as of `66667349c` they are declared by that block too**: `JoinPool` answers `CodeNotAuthorized` when the flag is off (`pooling_service.go:2525`, the gate at `:1457-1461`) and `CodeNotFound` for an unknown or malformed id (`:2492` → `loadPoolByID:353-361`), and `pooling/errors.go:52-55` maps them to 403/404. Rank 43 filed the gap for six passes because closing it moves line numbers; pass twenty-four did both in one commit, and the citations it shifted are mapped in the audit's coordinate section |
 | `GET  /mobility/pools/{id}/requests` | driver, A | pending requests with route impact, fare, incremental commission (§67) |
-| `POST /mobility/pools/{id}/requests/{participantId}/decide` | driver | approve/decline one person; approve = seat + manifest + hold updated per D-16 (escrow: pledge only; cash: the `max(0, commission − reserved_kobo)` move). Responses (`:3168-3174`): `402 POOL_COMMISSION_UNFUNDED` on the cash rail only — a wallet/escrow pool never answers 402 here because `eligibility.holdRequired` is false — `403` for a caller who may not decide, `409 POOL_STALE_VERSION`/`POOL_FULL`/`POOL_STATE_CONFLICT`, `422 POOL_CONSENT_REQUIRED` when the recomputed due exceeds `authorisedMaxKobo` |
+| `POST /mobility/pools/{id}/requests/{participantId}/decide` | driver | approve/decline one person; approve = seat + manifest + hold updated per D-16 (escrow: pledge only; cash: the `max(0, commission − reserved_kobo)` move). Responses (`:3291-3298`): `402 POOL_COMMISSION_UNFUNDED` on the cash rail only — a wallet/escrow pool never answers 402 here because `eligibility.holdRequired` is false — `403` for a caller who may not decide, `409 POOL_STALE_VERSION`/`POOL_FULL`/`POOL_STATE_CONFLICT`, `422 POOL_CONSENT_REQUIRED` when the recomputed due exceeds `authorisedMaxKobo` |
 | `POST /mobility/pools/{id}/withdraw` | rider | leave while OPEN, or while CONFIRMED before departure (D-7) |
 | `POST /mobility/pools/{id}/close` | A | early close with zero joiners after acknowledging solo price; expires pending + invites |
 | `POST /driver/trips/{id}/pooling/participants/{participantId}/verify-pin` | driver | per-participant handover PIN, throttled through `transport_pin_attempts`; refusals reuse live `PIN_MISMATCH`/`PIN_LOCKED`, no pool code |
@@ -469,10 +493,10 @@ it (brief §13 "Keep existing bookings solo by default").
 
 ## 5. Money rails
 
-`platformFeeKobo(ctx, tier, kobo)` (`backend/internal/transport/service.go:1112-1118`) stays the only
+`platformFeeKobo(ctx, tier, kobo)` (`backend/internal/transport/service.go:1172-1178`) stays the only
 commission calculator; pooling never invents a rate. `Quote()` computes shares; commission is applied
 **once** to `gross = F + Σ bonuses`. The shipped pool rails call it rather than re-deriving a rate
-(`pool_eligibility.go:185`, `service.go:1184` inside `settleCashTrip` `:1167-1205`).
+(`pool_eligibility.go:185`, `service.go:1244` inside `settleCashTrip` `:1227-1265`).
 
 Reserve (per participant, driver wallet, cash-funded pools only — D-4):
 
@@ -580,16 +604,16 @@ caller's transaction either (`ledger/service.go:269`). The live booking path alr
 `mobility_service.go:166` calls `s.escrowCheckout` **before** `mobility_service.go:197` `s.db.Begin`,
 with `refundOnFailure` (`:184-189`) as compensation and the trip INSERT wrapped by it (`:213-214`).
 So the rule is: **one transaction for admission; compensation plus the exception queue across the
-money boundary** — which is what shipped. `poolTx` (`pooling_service.go:1314-1330`) takes
-`pg_advisory_xact_lock(hashtext(key))` at `:1320` before it reads anything, and `JoinPool` (`:2323`) does
-the seat CAS (`:2398-2406`), the `reserved_kobo` record (`writePoolReservation` `:2647-2656`), the PENDING
+money boundary** — which is what shipped. `poolTx` (`pooling_service.go:1507-1523`) takes
+`pg_advisory_xact_lock(hashtext(key))` at `:1476` before it reads anything, and `JoinPool` (`:2487`) does
+the seat CAS (`:2562-2570`), the `reserved_kobo` record (`writePoolReservation` `:2811-2820`), the PENDING
 participant row, the invite spend and both audit writes inside that one tx. Only the journal sits outside
-it: `applyPoolReservation` (`:3173`) → `reserveCommission` (`pool_commission_hold.go:95`) →
+it: `applyPoolReservation` (`:3374`) → `reserveCommission` (`pool_commission_hold.go:95`) →
 `PostJournalWithGuard` (`:151-158`). When anything after the journal fails, the tx rolls back and
-`undoPoolHold` (`:2718`, called at `:2508`) reverses the hold through `releaseCommission`'s
+`undoPoolHold` (`pooling_service.go:2919`, called at `:2672` and `:3307`) reverses the hold through `releaseCommission`'s
 `PostReversal` key path (`pool_commission_hold.go:261,284`) — one key per reversal, so a retried undo
 converges on one effect; a failed undo is marked, not swallowed
-(`markPoolCompensationFailed` `:2734`, which writes the `pool.compensation_failed` row that becomes the
+(`markPoolCompensationFailed` `pooling_service.go:2951`, which writes the `pool.compensation_failed` row that becomes the
 Operations → Needs attention item) rather than being reconciled by a route (see §4 — deliberately no
 `POST /admin/transport/pools/{id}/reconcile`). This is what ADR-PR1303 records and what the contract's
 402 responses describe (a refusal voids the participant row and returns the seat). Wallet-change
@@ -675,7 +699,7 @@ follows the table, and the three cases with no merged counterpart are named inst
 | T07w | `TestWithdrawAfterConfirmReleasesExcessAndRequiresConsent` — the D-7 divergence | live |
 | T08 | `TestLiveDB_FailedReservationLeavesStateConsistent`, driver replacement releases old hold then re-gates | live |
 | T09 | `TestLiveDB_CashAndDigitalSettlement_OneCommissionDebitEach`, replay of duplicate callbacks is a no-op | live |
-| T09b | `TestLiveDB_SettlementNamespacesDisjoint` — after a 3-joiner pool completes, the `trip:<id>%` sweep sees only A's row and the `pool:<id>%` sweep sees only the joiners; Σ platform amounts == `trip_pools.commission_locked_kobo`; re-running the completion path adds no row. **Per D-13's six sites, also assert the earnings read specifically:** the `dispatch.go:377-381` driver-earnings query (which matches `('trip:'\|\|t.id) = s.reference OR s.reference LIKE ('trip:'\|\|t.id\|\|':%')`) must report the pooled commuter's fare **zero** times in A's earnings, and `stuckTripSelect` (`service.go:699-708`) must not see a `pool:` row. A prefix mistake there silently inflates a driver's paid total, which no other test catches | `pooling_settlement_live_db_test.go` |
+| T09b | `TestLiveDB_SettlementNamespacesDisjoint` — after a 3-joiner pool completes, the `trip:<id>%` sweep sees only A's row and the `pool:<id>%` sweep sees only the joiners; Σ platform amounts == `trip_pools.commission_locked_kobo`; re-running the completion path adds no row. **Per D-13's six sites, also assert the earnings read specifically:** the `dispatch.go:377-381` driver-earnings query (which matches `('trip:'\|\|t.id) = s.reference OR s.reference LIKE ('trip:'\|\|t.id\|\|':%')`) must report the pooled commuter's fare **zero** times in A's earnings, and `stuckTripSelect` (`service.go:715-724`) must not see a `pool:` row. A prefix mistake there silently inflates a driver's paid total, which no other test catches | `pooling_settlement_live_db_test.go` |
 | T10 | `TestFlagOffMidFlight` + WS reconnect dedupe | live + `test:modules` |
 | Mobile | `poolingShare.test.ts` asserts shares equal server values and forbids client arithmetic; a guard test greps `app/mobility/**` for `/`, `*`, `reduce` over `*Kobo` outside `*.mock.ts` | `npm run test:mobility` |
 | Admin | Vitest over the same fixture for the pool review screen | `frontend-admin` |
@@ -687,7 +711,7 @@ follows the table, and the three cases with no merged counterpart are named inst
 | `TestQuote_RoundingChecksum` | `TestSweep_RoundingChecksum` and `TestChecksumRound_MatchesTheRecordedFold`, `internal/transport/pooling/sweep_test.go` — the constant `1488749885` occurs there | renamed, exists |
 | T01 `TestLiveDB_SoloLifecycleUnchanged` | no test of that name; the invariant rides on `TestPoolRoutesRefuseWhilePoolingIsOff` and `TestRidePoolingViewStaysMountedWhenOff` (`pool_handler_test.go:180`), `TestRidePoolingDiscoveryFlagIsIndependent` (`app/ride_pooling_routes_test.go`), `TestEligibilityMode_ShadowNeverRelaxesASoloChannel` (`pool_eligibility_test.go`), and the pre-existing transport suites untouched (whole-backend rc 0, ledger E48) | covered by other means |
 | T02 `TestLiveDB_EligibilityBoundary_*` (one kobo short / exact / top-up / unknown) | `TestCommissionRequirement_DeltaRule`, `TestDecideCommission_BalanceEqualityIsEnough` (the exact case), `TestDecideCommission_NegativeWalletFailsClosed`, `TestDecideCommission_FailsClosedOnUnknownBalance`, `TestDecideCommission_ReservedCoversTheCommission`, `TestPoolEligibility_FailClosedWithoutLedger`, all in `pool_eligibility_test.go` | renamed, exists |
-| T03 `TestLiveDB_ConcurrentAcceptances_SingleHoldWins` (two txs, one wallet) | no two-transaction race test. Nearest: `TestLiveDB_PoolCommissionHoldRail` subtests `cash rail holds, replays, releases and captures` (replay idempotence, not concurrency) and the one-statement seat freeze at `pool_driver_service.go:195-200` | **G-2 gap** |
+| T03 `TestLiveDB_ConcurrentAcceptances_SingleHoldWins` (two txs, one wallet) | no two-transaction race test. Nearest: `TestLiveDB_PoolCommissionHoldRail` subtests `cash rail holds, replays, releases and captures` (replay idempotence, not concurrency) and the one-statement seat freeze at `pool_driver_service.go:214-226` | **G-2 gap** |
 | T04 `TestPoolRejections` | `internal/transport/pooling/rejections_test.go`: `TestRejections_GoldenMapping`, `TestRejections_HarnessRefusals` with subtests `accept_by_wrong_actor`, `join_before_driver_agrees`, `self_join_and_duplicate`, `fifth_passenger_seats4`, `insufficient_commission_on_accept`, `depart_while_open_and_close_by_driver`, `leave_after_confirm`, `cancel_twice_is_idempotent` | renamed, exists |
 | T05 in `pooling_route_test.go` | `internal/transport/pooling/route_test.go`: `TestRoute_Geometry`, `TestRoute_GeometryRefusesTheQuoteToo`, `TestRoute_OffsetBoundary`, `TestRoute_CumulativeDetourBreach`, `TestRoute_StopOrder`, `TestRoute_AssessRouteRefusesBadManifest`, `TestRoute_JoinWindow` | file renamed, exists |
 | T06 `TestLiveDB_LastSeatVsEarlyClose` | split: pure `checkLastSeat` (`pooling/rejections_test.go:221-234`, `INVALID_STATE` note at `:595`) and live `TestPoolExpirySweep_LiveDB` / `TestPoolReceiptWrittenOnce_LiveDB` (`pool_sweep_live_db_test.go`) | renamed, exists |
@@ -778,9 +802,9 @@ after launch is a flag flip or a row update, not a migration.
    `AddVehicle` stores the client's `req.Capacity` verbatim (`onboarding.go:75-78`, only `<=0 → 4`),
    the column CHECK allows `1..60`, and no fare or dispatch code reads it: its only readers are the
    admin display SELECT (`admin.go:196-221`, `:198`) and the one-time seat ceiling taken when the pool
-   opens (`poolVehicleCapacity` `pooling_service.go:1429-1448`, called once from `PoolConsent` `:1628`) —
-   there is **no** admin write path for it; `SetVehicleStatus` `:223-242` touches status, inspection and
-   insurance alone (`:231-236`, WP-G D2). So the built rule is D-17's `min(server class default, capacity_raw)`, which
+   opens (`poolVehicleCapacity` `pooling_service.go:1622-1641`, called once from `PoolConsent` `:1784`) —
+   there is **no** admin write path for it; `SetVehicleStatus` (`backend/internal/transport/admin.go:223-242`) touches status, inspection and
+   insurance alone (`admin.go:231-236`, WP-G D2). So the built rule is D-17's `min(server class default, capacity_raw)`, which
    makes a client value able to *lower* a ceiling but never raise one. What remains open is only the
    per-category default itself (is an "xl" 6 passenger seats or 6 including the driver?), and
    `capacity_raw` / `capacity_includes_driver` on every pool exist so a corrected answer can be

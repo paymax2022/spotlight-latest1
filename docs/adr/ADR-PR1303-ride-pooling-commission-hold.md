@@ -28,10 +28,10 @@ The live ride path is old, money-bearing and single-passenger by construction:
 
 | Fact | Where |
 |---|---|
-| A ride is one row in the **legacy** `trips` table, written by `Service.RequestRide` | `backend/internal/transport/mobility_service.go:213-214` (the INSERT, with its own `refundOnFailure` compensation at `:184-189`); mount at `backend/internal/app/finance_routes.go:2547`, `:2560` inside `if cfg.FeatureTransportEnabled` (`:2400`…`:2877`) |
+| A ride is one row in the **legacy** `trips` table, written by `Service.RequestRide` | `backend/internal/transport/mobility_service.go:203-208` (the INSERT, called at `:209-212` with its own `refundOnFailure` compensation at `:184-189`, applied at `:214`); mount at `backend/internal/app/finance_routes.go:2547`, `:2560` inside `if cfg.FeatureTransportEnabled` (`:2400`…`:2877`) |
 | `trips.fare_kobo` is `BIGINT NOT NULL CHECK (fare_kobo >= 150000)` | `supabase/migrations/20260616290000_transport.sql:27` — released, in production |
 | `trips` carries a two-dimensional status: `status` (`:28-29`, same file) and the later `phase` ladder | `supabase/migrations/20260623000000_transport_mobility.sql:28-30` |
-| The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1167-1205` |
+| The driver's commission is carved from **escrow** on digital trips and debited from the **driver wallet** on cash trips | `backend/internal/finance/settlement/service.go:392-397` vs `backend/internal/transport/service.go:1227-1265` |
 | Existing money sweeps match by reference prefix, not by id | six sites, see §D-13 |
 | Every balance in the ledger is a projection of `ledger_entries`, never a column | `backend/internal/finance/ledger/repository.go:127-131` |
 | Handover-secret tables hold zero client grants, by policy | `docs/adr/ADR-PR858-pin-tables-postgrest-lockdown.md`, enforced by `backend/internal/transport/pin_tables_postgrest_lockdown_live_db_test.go:65` |
@@ -64,20 +64,20 @@ E10). So the child-table shape is forced by a constraint, not chosen for tidines
 `trip_pools` row *is* "solo". No backfill, no default flip, no dual write: every existing
 booking is solo by construction, and older clients that ignore the additive
 `pooling: null` field are unaffected. `trip_pools.trip_id` is unique
-(`20273000000000_transport_trip_pooling.sql:97`), so a trip can never acquire two pools.
+(`20273000000000_transport_trip_pooling.sql:104-105`), so a trip can never acquire two pools.
 
 ### D-3 — Pool state is a separate column; `trips.status` and `trips.phase` are not widened
 
 `trip_pools.state ∈ (OPEN, CONFIRMED, IN_TRIP, SETTLED, CANCELLED)`
-(`…trip_pooling.sql:39-40`). Nothing was added to the two released CHECK ladders on `trips`.
+(`…trip_pooling.sql:47-48`). Nothing was added to the two released CHECK ladders on `trips`.
 
 **The cost this avoids.** Widening a released CHECK is a destructive edit under the CI guard,
 and — more to the point — every existing reader would have to learn new branches at once.
 Measured in this worktree: **25** lines branch on `trips.status`/`trips.phase` across the **6** non-test
 files under `backend/internal/transport/` that touch `trips` — `service.go` 7
-(`:342,:382,:394,:473,:475,:703,:947`), `admin.go` 6 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5
+(`:342,:382,:394,:473,:475,:719,:1007`), `admin.go` 6 (`:49,:50,:95,:249,:284,:295`), `dispatch.go` 5
 (`:82,:137,:220,:237,:238`), `mobility_service.go` 5 (`:277,:303,:304,:424,:589`),
-`pooling_service.go` 1 (`:1576`), `ratings.go` 1 (`:24`). A site is a SQL predicate against a ladder
+`pooling_service.go` 1 (`:1732`), `ratings.go` 1 (`:24`). A site is a SQL predicate against a ladder
 value (guarded conditional UPDATEs included) or a Go `==`/`!=`/`switch`/`canTransition` on one;
 comments, unguarded writes, other tables' status columns (`fare_offers`, `bus_tickets`, `towing_jobs`,
 scheduled bookings) and `_test.go` are excluded, because tests assert the ladders instead of depending
@@ -86,15 +86,22 @@ direction of the error matters — a separate state column means the true number
 irrelevant to correctness.
 
 The two ladders do interact, and the mapping is part of the decision, reconciled against the merged
-code: a pool row is created by `PoolConsent` (`pooling_service.go:1565`, INSERT at `:1705`) and the only
-trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1576-1579` answers
+code: a pool row is created by `PoolConsent` (`pooling_service.go:1758`, pool INSERT at `:1861`) and the only
+trip-ladder gate on that path refuses terminal phases — `switch t.Phase` at `:1732-1734` answers
 `POOL_STATE_CONFLICT` for `completed`/`cancelled`/`no_show` — so consenting **before** a driver is
-assigned is allowed, not forbidden. `CONFIRMED` is written by the last-seat, owner-close and expiry
-edges (`pooling_service.go:3093`), `CANCELLED` by decline and void (`:3435`, `pool_settlement.go:473`),
-`SETTLED` by `settlePoolMirror` (`pool_settlement.go:403`). `IN_TRIP` has no writer: it exists in the
-CHECK and is read by the settlement guard (`pool_settlement.go:532`), while `VerifyParticipantPin`
-(`pool_driver_service.go:432`) verifies the handover PIN through `checkPin` without touching the pool
-row — the state is declared and reachable only by hand today.
+assigned is allowed, not forbidden. `CONFIRMED` has exactly two writers — the last-seat approval
+(`pooling_service.go:3319`, inside `DecidePoolRequest`) and `confirmPoolTx` (`:3654`), reached only from
+`ClosePool` (`:3599`) — while `CANCELLED` is written by `cancelPoolTx`
+(`:3769`, `SET state='CANCELLED'` at `:3775` — called from `WithdrawFromPool` `:3462`, `ClosePool`
+`:3601`, the driver's decline `pool_driver_service.go:409` and the admin void `admin_pooling.go:1082`)
+and by the expiry sweep's own write (`pool_settlement.go:601`, inside `expireStalePools` at `:557`),
+`SETTLED` by `settlePoolMirror` (`pool_settlement.go:526`, `SET state='SETTLED'` at `:529`). **`IN_TRIP`
+acquired a writer after this decision was first written**: `VerifyParticipantPin`
+(`pool_driver_service.go:455`) verifies the handover PIN through `checkPin` (`:495`) and then moves the
+pool on `markPoolInTrip` (`:535`) → `casPoolInTrip` (`:566`, `SET state='IN_TRIP' … WHERE id=$1 AND
+state='CONFIRMED'` at `:569-570`). It is still read rather than written by settlement —
+`poolSettleOwns` (`pool_settlement.go:422`) against the list at `:416` — which is the point D-3 was
+making: the pool's state column exists, is legal, and is now driven by a real edge, not by hand.
 
 One operational consequence is worth stating here rather than only in the runbook: because
 pool state is independent, **turning pooling off does not cancel anything in flight**. Live
@@ -105,13 +112,13 @@ pools drain to `SETTLED`/`CANCELLED` on their own terms (runbook §6 step 3).
 The existing completion path does not settle one settlement by id; it sweeps by reference
 prefix and settles every hit with a single driver/platform `Split`:
 
-1. `backend/internal/transport/service.go:509` —
+1. `backend/internal/transport/service.go:524` —
    `SELECT id FROM settlements WHERE reference LIKE $1 AND status='escrowed'` bound to
-   `"trip:"+t.ID+"%"`, driven into `s.settlement.Settle` at `:523-527`;
+   `"trip:"+t.ID+"%"`, driven into `s.settlement.Settle` at `:538-542`;
 2. `backend/internal/transport/mobility_service.go:367` and `:374` — the rider-facing "held"
    sum, so a prefix collision would start displaying other commuters' money;
 3. `backend/internal/transport/mobility_service.go:457` — the refund sweep;
-4. `backend/internal/transport/service.go:699-708` — `stuckTripSelect`, which joins
+4. `backend/internal/transport/service.go:715-724` — `stuckTripSelect`, which joins
    `settlements s ON s.reference LIKE 'trip:' || t.id || '%'` for the reconciler;
 5. `backend/internal/transport/dispatch.go:377-381` — driver earnings
    (`Earnings`, `:366`), joining
@@ -133,7 +140,7 @@ Decision therefore:
   (`backend/internal/transport/service.go:308`), so a pool that never gains a joiner settles
   byte-identically to today;
 * every participant settlement lives in `pool:<poolID>:p:<participantID>`
-  (`contracts/transport.openapi.yaml:401`), outside the swept prefix by construction;
+  (`contracts/transport.openapi.yaml:409`), outside the swept prefix by construction;
 * the pooling completion path owns `pool:` with its own sweep and its own per-participant
   `Split`, and the two sweeps are asserted disjoint.
 
@@ -152,10 +159,10 @@ only the **cash** rail in this codebase.
   Demanding a driver wallet balance here would collect the fee twice, so
   `requiredKobo = 0` and `eligibility.holdRequired = false`. `trip_pools.reserved_kobo` on this
   rail is a **record** — a per-pool tally for the delta rule and for support
-  (`…trip_pooling.sql:63-67`, `CHECK (reserved_kobo >= 0)`) — not a balance and not a ledger
+  (`…trip_pooling.sql:71-75`, `CHECK (reserved_kobo >= 0)`) — not a balance and not a ledger
   movement.
-* **Cash pools.** `settleCashTrip` (`backend/internal/transport/service.go:1167-1205`) runs **after**
-  completion and deliberately bypasses the gated debit: `:1197-1201`, whose own comment reads
+* **Cash pools.** `settleCashTrip` (`backend/internal/transport/service.go:1227-1265`) runs **after**
+  completion and deliberately bypasses the gated debit: `:1257-1261`, whose own comment reads
   "Deliberately plain Debit (not DebitGated)". Its only pre-check,
   `driverCanCoverCashFee`, is a shim over the unified gate
   (`backend/internal/transport/pool_eligibility.go:338-349`), and the gate reads
@@ -221,12 +228,12 @@ definition of platform commission in the module — the live `Split`, the ledger
 "earning-row only" recorder wired at `backend/internal/app/finance_routes.go:2482-2489`, and
 `hail.Split`'s hardcoded 70/30 (`backend/internal/transport/hail/surge.go:22-27`) inside the
 package no route mounts — and every divergence between them is a kobo bug that shows up as a
-support ticket. `platformFeeKobo` (`backend/internal/transport/service.go:1112-1118`) stays the only
+support ticket. `platformFeeKobo` (`backend/internal/transport/service.go:1172-1178`) stays the only
 rate source, and the pooled rails call it instead of re-deriving a percentage
 (`pool_eligibility.go:185`).
 
 `settlement.Refund` is explicitly **not** the instrument: it takes no amount
-(`service.go:532 func (s *Service) Refund(ctx context.Context, settlementID, reason string)
+(`backend/internal/finance/settlement/service.go:532 func (s *Service) Refund(ctx context.Context, settlementID, reason string)
 error`), so it unwinds a whole escrow and cannot express one commuter's share.
 
 Two hazards inside that same function are part of this decision, both read from the code:
@@ -245,17 +252,22 @@ Two hazards inside that same function are part of this decision, both read from 
    amount a released share of the fare and never a tip; the ledger reference stays in the
    `pool:` namespace so no `trip:` sweep can claim it.
 
-The same silent-skip habit appears in the reconciler that would be the fallback:
-`backend/internal/transport/service.go:755` flips a trip to settled with `_, _ = s.db.Exec(…)`
-— the error discarded. A pool-aware branch must not copy that.
+The same silent-skip habit used to appear in the reconciler that would be the fallback:
+`ReconcileStuckSettlements` flipped a trip to settled with `_, _ = s.db.Exec(…)`, the error
+discarded, and did so without asking the pool whether its commuters had been paid. Rank 15 of
+the 2026-12-25 audit closed it: that site now calls `markPoolTripSettled` (the call at
+`backend/internal/transport/service.go:781`, the guard's own contract at
+`backend/internal/transport/pool_settlement.go:409-417`), so a pooled trip with an unpaid
+participant keeps its old flag and the refusal is logged. A pool-aware branch still must not
+copy the old shape.
 
 ### D-8 / ADR-PR858 — PIN-bearing tables carry zero client grants
 
 Per-participant handover PINs are a new secret at
-`trip_pool_participants.pin` (`…trip_pooling.sql:134-137`), which is why the table carries no
+`trip_pool_participants.pin` (`…trip_pooling.sql:142-145`), which is why the table carries no
 client-facing grant of any kind: RLS enabled, `REVOKE ALL … FROM PUBLIC, anon, authenticated`,
 and exactly one `*_service` policy per table
-(`:204-228`, and the same posture is why `service_role` is the only role the backend connects
+(`:212-236`, and the same posture is why `service_role` is the only role the backend connects
 as — `backend/internal/platform/db/db.go:87-90` `SET ROLE service_role`).
 
 Verified against the live local schema: `client_acl_rows=0`, `col_priv_client=0`,
@@ -263,7 +275,7 @@ Verified against the live local schema: `client_acl_rows=0`, `col_priv_client=0`
 
 **That local check was not sufficient, and CI showed why.** It asserts the *revokes*; it never
 asserted the other half of the ADR-PR858 doctrine, that `service_role` holds the privilege
-explicitly. `20273000000000_transport_trip_pooling.sql:212-214` revoked `PUBLIC, anon,
+explicitly. `20273000000000_transport_trip_pooling.sql:216-218` revoked `PUBLIC, anon,
 authenticated` and never granted anything to `service_role`, and a developer's Supabase hides
 that because its `ALTER DEFAULT PRIVILEGES` covers a table created by `postgres`. The CI live-DB
 lane boots plain `postgis/postgis:17-3.4` (`scripts/ci/start-postgres-service.sh`) with
@@ -295,13 +307,13 @@ CHECK (ADR-PR858-adjacent, `20271052000000_transport_pin_attempts.sql`). No new 
 
 `vehicles.capacity` is not a server-side fact. `AddVehicle` stores the client's number
 verbatim, with only `capacity := req.Capacity; if capacity <= 0 { capacity = 4 }`
-(`backend/internal/transport/onboarding.go:75-78`) before the INSERT at `:94-98`. The column
+(`backend/internal/transport/onboarding.go:75-78`) before the INSERT at `:95-97`. The column
 CHECK is `capacity INTEGER NOT NULL DEFAULT 4 CHECK (capacity BETWEEN 1 AND 60)`
 (`20260623000000_transport_mobility.sql:81`) — so a single onboarding form can declare 60
 passenger seats for a sedan. Nothing in the fare or dispatch path reads it; the transport readers are
 the admin display projection (`backend/internal/transport/admin.go:196-221`, column at `:198`) and the
-one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1429-1448`,
-`SELECT capacity::int` at `:1435`, called once from `PoolConsent` at `:1628`).
+one-time ceiling taken when the pool opens (`poolVehicleCapacity`, `pooling_service.go:1622-1641`,
+`SELECT capacity::int` at `:1591`, called once from `PoolConsent` at `:1784`).
 
 The design cites `admin.go:231` as a second writer ("also writes it from an admin form"). That
 is **wrong**: `SetVehicleStatus` (`admin.go:223-242`) updates status, inspection status, insurance
@@ -311,12 +323,12 @@ admin edit" flow on top of a code path that does not exist.
 
 Resolved, and deliberately one-directional: `seats_total = min(class_default, capacity_raw)`,
 `capacity_raw` stored verbatim and nullable to mean "no vehicle row"
-(`…trip_pooling.sql:46,52-53`), `capacity_includes_driver` defaulting false
-(`:53`, `seats_total` bounded `1..60` at `:46`). A client value may therefore **lower** a
+(`…trip_pooling.sql:51-53,60`), `capacity_includes_driver` defaulting false
+(`:61`, `seats_total` bounded `1..60` at `:54`). A client value may therefore **lower** a
 ceiling but never raise one. The resolved value is snapshotted at open and never re-read, so
 editing a vehicle mid-pool cannot move a seat count under a held reservation — the invariant
-`trip_pools_seats_taken_ck` (`:49-51`) plus `CHECK (state='OPEN' OR locked totals are set)`
-(`:87-90`) are what make a mid-pool widening impossible to express.
+`trip_pools_seats_taken_ck` (`:57-59`) plus `CHECK (state='OPEN' OR locked totals are set)`
+(`:95-98`) are what make a mid-pool widening impossible to express.
 
 Say it plainly to anyone asking whether the vehicle was verified: **it was not.** This is a
 soft ceiling over unverified self-reported data, not a vehicle-registry check, and per-class
@@ -354,7 +366,7 @@ back. **As written, that is not achievable against the code that exists.**
 (`backend/internal/finance/settlement/service.go:355-356`). So does the escrow checkout that
 precedes booking — `mobility_service.go:166` runs `s.escrowCheckout` **before**
 `mobility_service.go:197` `s.db.Begin`, with `refundOnFailure` (`:184-189`) as the compensation
-and `:213-214` showing the trip INSERT already wrapped in it.
+and `:214` showing that same INSERT wrapped in it.
 
 The live booking path has therefore been running a two-transaction boundary — money first,
 rows second, compensation instead of rollback — since before pooling, and pooling inherits it.
@@ -385,13 +397,13 @@ compensation plus an exception queue, not a promise of atomicity:
   the join (`POOL_ELIGIBILITY_UNKNOWN` fails closed);
 * anything that cannot be compensated becomes a **Needs-attention row** — the six detector
   queries in runbook §4, surfaced by `GET /api/finance/admin/transport/pools?exceptionOnly=true`
-  (`contracts/transport.openapi.yaml:3215`) and the admin overview row that WP-D adds beside
+  (`contracts/transport.openapi.yaml:3479`) and the admin overview row that WP-D adds beside
   the existing `overviewSpecs` module list
   (`backend/internal/handlers/admin_overview.go:95`, shape per `:178-181`);
 * the reconcile sweep runs inside the *existing* transport tick
-  (`backend/internal/transport/service.go:769-805`, wired at
+  (`backend/internal/transport/service.go:821-918`, wired at
   `backend/internal/app/finance_routes.go:2872-2876`), which already carries a second sweep
-  (`ReconcileParcelInsurance`, `service.go:795`) — the precedent for adding a sweep rather than
+  (`ReconcileParcelInsurance`, `service.go:841`) — the precedent for adding a sweep rather than
   a third goroutine. There is no cron framework in this repo; each module owns a ticker.
 
 Choosing compensation over a distributed transaction is the expensive part of this decision:
@@ -413,7 +425,7 @@ instead of one.
   rail are all checkable against `settlements` + `ledger_entries` with the queries in the
   runbook.
 * Discovery cost is bounded and provable: `trip_pools_open_geog_ix` is partial on
-  `state='OPEN'` (`…trip_pooling.sql:100-101`), and the `state` predicate is load-bearing —
+  `state='OPEN'` (`…trip_pooling.sql:108-109`), and the `state` predicate is load-bearing —
   with it the planner uses a `Bitmap Index Scan` on 2,000 seeded pools, without it a `Seq Scan`
   (evidence ledger E11). One helper owns that SQL text so no caller can widen it by accident.
 * Enabling and disabling are one flag on one service (runbook §2, §6).
@@ -432,7 +444,8 @@ instead of one.
   `supabase/migrations/20273000000002_ledger_commission_hold_type.sql` (D-16).
 * Some pool states are only reachable through compensation. A pool can exist with a hold and a
   seat and no capture for one sweep interval; that is by design and needs an operator queue, not
-  a stricter transaction.
+  a stricter transaction. (Revised by `1d50966b6`: `IN_TRIP` is no longer one of those states — the
+  first verified handover writes it. The compensation-only shapes are the money half, not the state.)
 * Drivers see stale candidate lists for up to one poll interval (D-18) until the socket work lands.
 
 **Deliberately not changed.**

@@ -194,6 +194,10 @@ func TestPoolRoutesRefuseWhilePoolingIsOff(t *testing.T) {
 	mob.POST("/pools/:id/invites", h.PoolCreateInvite)
 	mob.DELETE("/pools/:id/invites/:inviteId", h.PoolRevokeInvite)
 	mob.GET("/pool-invites/:token", h.PoolResolveInvite)
+	// The web landing page mounts the same handler on the unauthenticated group (ride_pooling_routes.go:114).
+	mobPublic := r.Group("/api/finance/mobility/public")
+	mobPublic.GET("/pool-invites/:token", h.PoolResolveInvite)
+	mob.GET("/pools/mine", h.MyPoolSeats)
 	mob.GET("/pools/:id/requests", h.PoolRequests)
 	mob.POST("/pools/:id/requests/:participantId/decide", h.PoolDecide)
 	mob.POST("/pools/:id/withdraw", h.PoolWithdraw)
@@ -216,6 +220,8 @@ func TestPoolRoutesRefuseWhilePoolingIsOff(t *testing.T) {
 		{http.MethodPost, "/api/finance/mobility/pools/p-1/invites"},
 		{http.MethodDelete, "/api/finance/mobility/pools/p-1/invites/i-1"},
 		{http.MethodGet, "/api/finance/mobility/pool-invites/tok"},
+		{http.MethodGet, "/api/finance/mobility/public/pool-invites/tok"},
+		{http.MethodGet, "/api/finance/mobility/pools/mine"},
 		{http.MethodGet, "/api/finance/mobility/pools/p-1/requests"},
 		{http.MethodPost, "/api/finance/mobility/pools/p-1/requests/m-1/decide"},
 		{http.MethodPost, "/api/finance/mobility/pools/p-1/withdraw"},
@@ -444,7 +450,13 @@ func TestPoolSettlementSummaryDistinguishesUnknownFromZero(t *testing.T) {
 	locked := int64(90_000)
 	open := &poolRow{ID: "p-1", State: "OPEN"}
 	ended := &poolRow{ID: "p-1", State: "SETTLED", CommissionLockedKobo: &locked}
-	full := poolSummaryInput{p: ended, agg: poolMemberAgg{total: 2, settled: 2, settledKobo: 400_000},
+	full := poolSummaryInput{p: ended, agg: poolMemberAgg{total: 2, approved: 2, settled: 2, settledKobo: 400_000},
+		aggOK: true, capsOK: true, captured: locked, excOK: true}
+	// The common pool: three commuters asked, two were accepted, both paid, and the whole
+	// commission was captured. The unanswered request is not a debt, so the money answer is
+	// SETTLED — while the seat count the operator reads still says three asked.
+	unanswered := poolSummaryInput{p: ended,
+		agg:   poolMemberAgg{total: 3, approved: 2, settled: 2, settledKobo: 400_000},
 		aggOK: true, capsOK: true, captured: locked, excOK: true}
 
 	cases := []struct {
@@ -461,8 +473,13 @@ func TestPoolSettlementSummaryDistinguishesUnknownFromZero(t *testing.T) {
 			capsOK: true, captured: locked, hasCritical: true, excOK: true}, poolAdminSettleDisputed, poolInt64(0)},
 		{"an OPEN pool has nothing settled yet", poolSummaryInput{p: open, aggOK: true, capsOK: true, excOK: true}, poolAdminSettleNone, nil},
 		{"an ended pool with no money moved anywhere is NONE", poolSummaryInput{p: ended, aggOK: true, capsOK: true, excOK: true}, poolAdminSettleNone, poolInt64(locked)},
-		{"captured commission but unpaid seats is PARTIAL", poolSummaryInput{p: ended, agg: poolMemberAgg{total: 2, settled: 1, settledKobo: 200_000},
+		{"captured commission but an approved seat still unpaid is PARTIAL", poolSummaryInput{p: ended,
+			agg:   poolMemberAgg{total: 2, approved: 2, settled: 1, settledKobo: 200_000},
 			aggOK: true, capsOK: true, captured: locked, excOK: true}, poolAdminSettlePartial, poolInt64(0)},
+		{"an approved seat paid but the lock not fully captured is PARTIAL", poolSummaryInput{p: ended,
+			agg:   poolMemberAgg{total: 2, approved: 2, settled: 2, settledKobo: 400_000},
+			aggOK: true, capsOK: true, captured: locked - 1, excOK: true}, poolAdminSettlePartial, poolInt64(1)},
+		{"a request nobody answered is not a debt", unanswered, poolAdminSettleSettled, poolInt64(0)},
 		{"every seat paid and the whole lock captured is SETTLED", full, poolAdminSettleSettled, poolInt64(0)},
 	}
 	for _, tc := range cases {
@@ -486,6 +503,14 @@ func TestPoolSettlementSummaryDistinguishesUnknownFromZero(t *testing.T) {
 					ptrI64(got.SettledKobo), ptrI(got.ParticipantCount))
 			}
 		}
+	}
+	// The settlement STATE ignores the unanswered request; the seat COUNTS do not. An
+	// operator looking at "2 of 3" must still be able to see that three people asked, or the
+	// console silently hides the fact that a commuter was never answered.
+	got := poolSettlementSummary(unanswered)
+	if ptrI(got.ParticipantCount) != 3 || ptrI(got.SettledCount) != 2 {
+		t.Fatalf("an answered-two-of-three pool reports %v of %v seats, want 2 of 3 — the money verdict and "+
+			"the seat tally are different questions", ptrI(got.SettledCount), ptrI(got.ParticipantCount))
 	}
 }
 
@@ -580,4 +605,41 @@ func ptrI(v *int) any {
 		return "<nil>"
 	}
 	return *v
+}
+
+// TestPoolInviteURLIsTheRouteTheWebShips pins the minted link, because the invite leg failed
+// in staging in two opposite directions and neither was visible from any package's own tests:
+// with WEB_APP_BASE_URL unset the API minted PRODUCTION links on staging (so a staging tester
+// was sent at the live customer domain), and the path it appends is the client route the web
+// app must actually serve. Base unset, base set, base with a trailing slash — the third is the
+// TrimRight at SetPoolInviteBaseURL, and a "//" in a share link is a 404 nobody reads as a bug.
+func TestPoolInviteURLIsTheRouteTheWebShips(t *testing.T) {
+	const token = "AbCdEfGhiJkLmNoPqRsTuVwXyZ0123456789_-A"
+	restore := poolInviteBase.Load()
+	t.Cleanup(func() { poolInviteBase.Store(restore) })
+
+	t.Run("base unset falls back to the production origin", func(t *testing.T) {
+		SetPoolInviteBaseURL("")
+		if got, want := poolInviteURL(token), "https://www.spotlightng.com/ride/pool/invite/"+token; got != want {
+			t.Fatalf("poolInviteURL = %q, want %q", got, want)
+		}
+	})
+	t.Run("explicit base wins", func(t *testing.T) {
+		SetPoolInviteBaseURL("https://x.test")
+		if got, want := poolInviteURL(token), "https://x.test/ride/pool/invite/"+token; got != want {
+			t.Fatalf("poolInviteURL = %q, want %q", got, want)
+		}
+	})
+	t.Run("trailing slash does not double up", func(t *testing.T) {
+		SetPoolInviteBaseURL("https://x.test/")
+		if got := poolInviteURL(token); got != "https://x.test/ride/pool/invite/"+token {
+			t.Fatalf("poolInviteURL = %q, want no empty path segment in a share link", got)
+		}
+	})
+	t.Run("whitespace-only base is unset, not a broken origin", func(t *testing.T) {
+		SetPoolInviteBaseURL("   ")
+		if got := poolInviteURL(token); !strings.HasPrefix(got, "https://www.spotlightng.com/") {
+			t.Fatalf("poolInviteURL = %q: a blank-but-set dial must not mint a link with no host", got)
+		}
+	})
 }
