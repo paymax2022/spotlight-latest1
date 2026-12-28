@@ -85,6 +85,21 @@ export default function LeaderboardScreen() {
     failed: (!activeId && contestsQuery.isError) || (!!activeId && boardError),
   });
 
+  // Shown whenever the tab chose the campaign itself, including the hidden case: a
+  // hidden board for one campaign should not dead-end the screen, since the list
+  // payload carries no leaderboard-visibility flag (only the per-contest board
+  // response does), so the rule cannot skip a hidden campaign before asking it.
+  const browseAction = !contestId ? (
+    <Pressable
+      onPress={() => router.push('/voting/contests')}
+      style={styles.emptyAction}
+      accessibilityRole="button"
+      accessibilityLabel="Browse all contests"
+    >
+      <Text style={styles.emptyActionLabel}>Browse all contests</Text>
+    </Pressable>
+  ) : null;
+
   // Only for a board with NO entries at all. FlatList draws ListHeaderComponent even
   // when its data is empty, and `data` here is the tail beyond the podium — so a
   // contest with one to three ranked contestants used to show the Top 3 AND "No
@@ -94,17 +109,7 @@ export default function LeaderboardScreen() {
     <View style={styles.empty}>
       <Text style={styles.emptyTitle}>{view.title}</Text>
       <Text style={styles.emptySub}>{view.subtitle}</Text>
-      {/* The tab picked this campaign on its own; say so and offer the rest. */}
-      {!contestId && view.kind !== 'loading' && (
-        <Pressable
-          onPress={() => router.push('/voting/contests')}
-          style={styles.emptyAction}
-          accessibilityRole="button"
-          accessibilityLabel="Browse all contests"
-        >
-          <Text style={styles.emptyActionLabel}>Browse all contests</Text>
-        </Pressable>
-      )}
+      {view.kind !== 'loading' && browseAction}
     </View>
   );
 
@@ -155,6 +160,7 @@ export default function LeaderboardScreen() {
           <EyeOff size={40} color={Colors.onSurfaceVariant} strokeWidth={1.5} />
           <Text style={styles.emptyTitle}>Leaderboard hidden</Text>
           <Text style={styles.emptySub}>{hiddenReason}</Text>
+          {browseAction}
         </View>
       ) : (
         <FlatList
