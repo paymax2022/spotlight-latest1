@@ -1,7 +1,7 @@
 import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
@@ -13,6 +13,7 @@ import PrimaryButton from '@/components/PrimaryButton';
 import { useIdNumberCheck } from '@/features/kycverify/hooks';
 import { kycVerifyDraft, markPassed } from '@/features/kycverify/draft';
 import { nextStepRoute } from '@/features/kycverify/flow';
+import { classifyCheckError, KYC_SUPPORT_EMAIL } from '@/features/kycverify/checkError';
 import type { VerificationCheck } from '@/features/kycverify/types';
 
 /**
@@ -21,6 +22,7 @@ import type { VerificationCheck } from '@/features/kycverify/types';
  *   PASSED → show the provider-returned name/DOB; Continue affirms them
  *   PENDING/REVIEW → K11 (pending review, polled)
  *   FAILED → K13 (failed, retry)
+ *   request failed → a named failure with the one action that fits it (see checkError.ts)
  */
 export default function KycIdVerifyingScreen() {
   const draft = kycVerifyDraft.current;
@@ -28,20 +30,25 @@ export default function KycIdVerifyingScreen() {
   const fired = useRef(false);
   const [result, setResult] = useState<VerificationCheck | null>(null);
 
-  useEffect(() => {
-    if (fired.current) return;
-    // No session yet (e.g. deep-linked here) → go establish one instead of
-    // spinning forever.
-    if (!draft.sessionId) {
+  // One call, two callers: the effect below and the "Try again" button. Retrying is
+  // safe by construction rather than by hope — api.ts mints a fresh Idempotency-Key
+  // per request, so the server inserts a NEW check row instead of replaying the
+  // failed one; id_reuse.go only counts PASSED rows, so an outage never burns the ID
+  // type; and Orchestrator.Recompute walks a TIER_FAILED session back through
+  // TIER_PENDING to TIER_VERIFIED when a re-run passes.
+  const fire = () => {
+    const { sessionId, idType, idNumber } = draft;
+    // No session yet (e.g. deep-linked here) → go establish one instead of firing a
+    // check the server cannot attribute, or spinning forever.
+    if (!sessionId) {
       router.replace('/kyc-verify/consent');
       return;
     }
-    fired.current = true;
     run.mutate(
       {
-        sessionId: draft.sessionId,
-        idType: draft.idType,
-        idNumber: draft.idNumber,
+        sessionId,
+        idType,
+        idNumber,
       },
       {
         onSuccess: (check) => {
@@ -59,14 +66,25 @@ export default function KycIdVerifyingScreen() {
         },
       },
     );
+  };
+
+  useEffect(() => {
+    if (fired.current) return;
+    fired.current = true;
+    fire();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const pending = run.isPending || (!result && !run.isError);
   const passed = result?.status === 'PASSED';
-  const idTypeReused = (run.error as { response?: { data?: { code?: string } } } | null)?.response?.data?.code === 'id_type_already_used';
+  const failure = run.isError
+    ? classifyCheckError(run.error, { idType: draft.idType })
+    : null;
 
   const proceed = () => router.replace(nextStepRoute(kycVerifyDraft.current));
+  const contactSupport = () => {
+    Linking.openURL(`mailto:${KYC_SUPPORT_EMAIL}?subject=KYC verification help`).catch(() => {});
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -77,15 +95,11 @@ export default function KycIdVerifyingScreen() {
             <Text style={styles.title}>Verifying your {draft.idType}…</Text>
             <Text style={styles.sub}>Matching your details against government records. This takes a few seconds.</Text>
           </>
-        ) : run.isError ? (
+        ) : failure ? (
           <>
             <View style={[styles.ring, styles.ringError]}><XCircle size={56} color={Colors.error} strokeWidth={1.8} /></View>
-            <Text style={styles.title}>{idTypeReused ? 'Use a different ID' : "Couldn't run the check"}</Text>
-            <Text style={styles.sub}>
-              {idTypeReused
-                ? `Your ${draft.idType} was already used for an earlier verification level. Choose a different ID to continue.`
-                : 'Something went wrong reaching the verification service. Please try again.'}
-            </Text>
+            <Text style={styles.title}>{failure.title}</Text>
+            <Text style={styles.sub}>{failure.message}</Text>
           </>
         ) : passed ? (
           <>
@@ -109,11 +123,37 @@ export default function KycIdVerifyingScreen() {
 
       {!pending ? (
         <SafeAreaView edges={['bottom']} style={styles.footer}>
-          {run.isError ? (
-            <PrimaryButton
-              label={idTypeReused ? 'Choose a different ID' : 'Back'}
-              onPress={() => (idTypeReused ? router.replace('/kyc-verify/id-type') : goBack('/kyc-verify'))}
-            />
+          {failure ? (
+            <>
+              {failure.action === 'retry' && (
+                <PrimaryButton label="Try again" onPress={fire} />
+              )}
+              {failure.action === 'changeId' && (
+                <PrimaryButton label="Choose a different ID" onPress={() => router.replace('/kyc-verify/id-type')} />
+              )}
+              {failure.action === 'consent' && (
+                <PrimaryButton label="Read and accept the consent notice" onPress={() => router.replace('/kyc-verify/consent')} />
+              )}
+              {failure.action === 'back' && (
+                <PrimaryButton label="Back" onPress={() => goBack('/kyc-verify')} />
+              )}
+              {failure.action !== 'back' && (
+                <PrimaryButton label="Go back" variant="ghost" onPress={() => goBack('/kyc-verify')} />
+              )}
+              {/* The address is printed rather than only wrapped in a mailto, so the
+                  member is not stranded on a device with no mail client. */}
+              {failure.support && (
+                <Pressable
+                  onPress={contactSupport}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Email ${KYC_SUPPORT_EMAIL} for help with verification`}
+                  hitSlop={8}
+                  style={styles.support}
+                >
+                  <Text style={styles.supportLabel}>Or email {KYC_SUPPORT_EMAIL}</Text>
+                </Pressable>
+              )}
+            </>
           ) : passed ? (
             <PrimaryButton label="Continue" onPress={proceed} />
           ) : null}
@@ -138,5 +178,7 @@ const styles = StyleSheet.create({
   matchRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.md },
   matchKey: { ...Typography.labelMd, color: Colors.onSurfaceVariant },
   matchVal: { ...Typography.labelMd, color: Colors.onSurface, fontWeight: '700' as const, flexShrink: 1, textAlign: 'right' },
-  footer: { paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.md, paddingTop: Spacing.sm },
+  footer: { paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.md, paddingTop: Spacing.sm, gap: Spacing.xs },
+  support: { paddingVertical: Spacing.xs, alignItems: 'center' },
+  supportLabel: { ...Typography.labelMd, color: Colors.primary, textAlign: 'center' },
 });
