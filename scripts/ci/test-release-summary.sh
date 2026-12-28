@@ -361,6 +361,29 @@ has "f2 train: says WHY production sat out, by naming the upstream leg" \
   "not attempted — deploy Staging = failure" "$SUMMARY"
 hasnt "f2 train: never claims production shipped" "production | shipped" "$SUMMARY"
 
+# --- B2b: train 50666034675 (2026-12-20), the leg results recorded above. Development
+# deployed fine and its smoke went red; the reporter called that `not-shipped`, which is
+# the word an operator rolls back on. The build WAS live on development.
+run_reporter "$(mk_report proceed e85b3b258a9f8c51e9fe7da69f7defecd836b2bb \
+  success failure failure skipped skipped skipped skipped skipped)"
+check "50666034675: exit 0 — a red probe is still a report, not a gate" "0" "$RC"
+check "50666034675: still warns, because verdict=proceed and production got nothing" "warning" "$LEVEL"
+has "50666034675: development reads deployed-unverified, not not-shipped" \
+  "development=deployed-unverified staging=not-shipped production=not-attempted" "$ANN"
+has "50666034675: the why states the build IS live before it names the red leg" \
+  "deploy Development succeeded — the build IS live" "$SUMMARY"
+hasnt "50666034675: never tells the reader development received nothing" \
+  "development=not-shipped" "$ANN"
+
+# Control for that case: when the DEPLOY itself is red there is nothing live, and the
+# new word must not leak into it. Without this, an unconditional deployed-unverified
+# would satisfy B2b and the rollback signal would be lost in the other direction.
+run_reporter "$(mk_report proceed e85b3b258a9f8c51e9fe7da69f7defecd836b2bb \
+  failure failure failure skipped skipped skipped skipped skipped)"
+has "red deploy: development stays not-shipped — a failed deploy is not a live build" \
+  "development=not-shipped" "$ANN"
+has "red deploy: names the deploy leg, not a probe" "deploy Development = failure" "$SUMMARY"
+
 # --- B3: run 45096552628, recorded. A GREEN run that deployed nothing.
 G="$ROOT/scripts/ci/fixtures/release-jobs-45096552628.json"
 check "fixture 45096552628: all eight legs are recognised" "yes" \

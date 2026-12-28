@@ -119,7 +119,11 @@ if [ -n "$unusable" ]; then
 fi
 
 # ── the per-environment evaluation ─────────────────────────────────────────────
-# Sets STATUS (shipped | not-shipped | not-attempted) and WHY.
+# Sets STATUS (shipped | deployed-unverified | not-shipped | not-attempted) and WHY.
+#
+# deployed-unverified is the state a green deploy plus a red probe produces: the code
+# is live, its verification is not. It is deliberately NOT spelled "not-shipped",
+# because that word is what an operator rolls back on.
 #
 # not-attempted means no leg of that environment ran at all, which is a different
 # fact from "a leg ran and did not succeed", and an operator reading the run page
@@ -173,6 +177,20 @@ evaluate() {
   if [ -z "$first_bad" ]; then
     STATUS="shipped"
     WHY="all $count legs green"
+    return 0
+  fi
+  # A deploy that succeeded is a deploy that happened, whatever the verifier said
+  # afterwards — so the two states must not share one word. Measured 2026-12-20 on
+  # train 50666034675: all three development deploys were green, its frontend-web
+  # smoke was red, and the line printed `development=not-shipped`. A reader trying to
+  # decide "do I roll back?" was told the opposite of the truth: the build WAS live,
+  # merely unverified. `not-shipped` is now reserved for an environment whose code did
+  # not go out, which is the distinction the whole file exists to make.
+  deploy_stage=""
+  for stage in $stages; do case "$stage" in deploy-*) deploy_stage="$stage" ;; esac; done
+  if [ -n "$deploy_stage" ] && [ "$(res_for "$deploy_stage")" = "success" ]; then
+    STATUS="deployed-unverified"
+    WHY="$(label_for "$deploy_stage") succeeded — the build IS live; $(label_for "$first_bad") = $(res_for "$first_bad")"
     return 0
   fi
   STATUS="not-shipped"

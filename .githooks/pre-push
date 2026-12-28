@@ -219,3 +219,49 @@ if (( workflows_touched )); then
     echo "      Install the version CI pins: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
   fi
 fi
+
+# ---- build gate: the COMMITS being pushed must compile ----
+# Why here and not only in ci.yml: the release train is the only compile gate, and it is the
+# slowest and most expensive place to learn that a tree does not build. Worse, `migrate <env>`
+# sits at the head of that chain, so a red lane there can leave one environment deployed and
+# the next two not (train 50666034675, 2026-12-20: development shipped, staging and production
+# stayed undeployed). A local check on the author's machine — 45 s of `go build` + `go vet` warm,
+# measured at e85b3b258 on 2026-12-21 — cannot leave the fleet in that state.
+#
+# Each pushed ref is gated on its OWN changed paths, and the build runs against that SHA's clean
+# export — not this working tree — for the same reason the actionlint block above uses
+# `git archive`: an uncommitted local fix proves nothing about what the server gets.
+if [[ "${SKIP_BUILD_GUARD:-0}" != "1" ]]; then
+  preflight="$(git rev-parse --show-toplevel)/scripts/ci/push-preflight.sh"
+  if [[ -f "$preflight" ]]; then
+    build_scope="$(mktemp -d)"
+    trap 'rm -f "$tmp_refs" "$tmp_objects" "${tmp_objects}.uniq" "${tmp_objects}.check"; rm -rf "$build_scope"' EXIT
+    while read -r local_ref local_sha remote_ref remote_sha; do
+      [[ "$local_sha" == "$zero_sha" ]] && continue
+      git cat-file -e "${local_sha}^{commit}" 2>/dev/null || continue
+      paths="$build_scope/$local_sha.paths"
+      if [[ -e "$paths" ]]; then continue; fi   # same commit pushed to several refs
+      if [[ "$remote_sha" != "$zero_sha" ]] && git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+        git diff --name-only "${remote_sha}..${local_sha}" >"$paths" 2>/dev/null || : >"$paths"
+      elif base="$(git merge-base origin/main "$local_sha" 2>/dev/null)"; then
+        git diff --name-only "${base}..${local_sha}" >"$paths" 2>/dev/null || : >"$paths"
+      else
+        git show --name-only --pretty=format: "$local_sha" >"$paths" 2>/dev/null || : >"$paths"
+      fi
+      if ! grep -q . "$paths"; then
+        echo "pre-push: $local_ref has no changed paths to build."
+        continue
+      fi
+      if ! bash "$preflight" --files-from "$paths" --sha "$local_sha"; then
+        echo
+        echo "pre-push check failed: $local_ref does not build (or a scoped guard is red)."
+        echo "Fix it, or bypass deliberately with: SKIP_BUILD_GUARD=1 git push"
+        echo "Fast iteration without the clean-export step:"
+        echo "  PUSH_PREFLIGHT_LOCAL=1 bash scripts/ci/push-preflight.sh --sha $local_sha"
+        exit 1
+      fi
+    done <"$tmp_refs"
+  else
+    echo "note: $preflight is missing from this checkout, so the build gate did not run." >&2
+  fi
+fi
