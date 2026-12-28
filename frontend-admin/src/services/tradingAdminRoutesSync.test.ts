@@ -53,37 +53,120 @@ function registerBody(src: string): string {
   return src.slice(start, end);
 }
 
+/** Split on commas that sit outside every bracket, and skip quoted runs while doing it. */
+function topLevelSplit(src: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let quote = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === '`') quote = c;
+    else if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(src.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(src.slice(start));
+  return out;
+}
+
+/** The balanced text inside the first `head(` — a parameter list or an argument list, not either's name. */
+function parenList(src: string, head: string): string {
+  const at = src.indexOf(head);
+  if (at < 0) throw new Error(`no \`${head}\` in this file — this parser is stale, not the module`);
+  let depth = 0;
+  let quote = '';
+  for (let i = at + head.length - 1; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === '`') quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') {
+      if (--depth === 0) return src.slice(at + head.length, i);
+    }
+  }
+  throw new Error(`\`${head}\` never closes — this parser is stale, not the module`);
+}
+
 /**
- * Bind Register's two `*gin.RouterGroup` parameters to the prefixes of the arguments the mount site
- * passes, positionally — exactly as Go binds them. Reading the call site instead of assuming
- * "the admin one is admin" is the point: swapping those two arguments is a silent mis-mount, and it
- * is the same class of mistake as the base builder that dropped `/api`.
+ * One entry per declared position, in order: `ctx context.Context, member, admin *gin.RouterGroup,
+ * feeBps, hurdleBps int64` -> ctx, member, admin, feeBps, hurdleBps.
+ *
+ * Why not a regex. Go shares one type across the names that sit before it, so `member, admin
+ * *gin.RouterGroup` binds TWO parameters with a single type token, and any `\w+` run written to catch
+ * it walks one token too far back and swallows the tail of the NEIGHBOURING type. That is precisely how
+ * this file went red at e85b3b258, the commit that added it: giving Register a leading
+ * `ctx context.Context` made the old match parse ["Context","member","admin"]. Expanding the list
+ * positionally cannot be fooled by a neighbour, and the position it records is the argument index the
+ * mount site has to line up with.
+ */
+function goParams(list: string): Array<{ name: string; type: string }> {
+  const out: Array<{ name: string; type: string }> = [];
+  let pending: string[] = [];
+  for (const part of topLevelSplit(list)) {
+    const toks = part.trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) continue;
+    if (toks.length === 1) {
+      pending.push(toks[0]); // name only: the next typed part carries its type
+      continue;
+    }
+    const type = toks[toks.length - 1];
+    for (const name of [...pending, ...toks.slice(0, -1)]) out.push({ name, type });
+    pending = [];
+  }
+  return out;
+}
+
+/**
+ * Bind Register's `*gin.RouterGroup` parameters to the prefixes of the arguments the mount site passes,
+ * positionally — exactly as Go binds them. Reading the call site instead of assuming "the admin one is
+ * admin" is the point: swapping those two arguments is a silent mis-mount, and it is the same class of
+ * mistake as the base builder that dropped `/api`. The binding is keyed by the Go PARAMETER NAME, so a
+ * swapped call moves `/admin/trading` off `admin` and the first case says so out loud; binding it by
+ * prefix content instead (an earlier shape of this helper) made the swap invisible.
  */
 function groups(): { byParam: Map<string, string>; admin: string; member: string } {
   const handler = readFileSync(HANDLER, 'utf8');
-  const start = handler.indexOf('func Register(');
-  const sig = handler.slice(start, handler.indexOf(') (', start));
-  const params = sig.match(/(\w+(?:\s*,\s*\w+)*)\s+\*gin\.RouterGroup/);
-  if (!params) throw new Error('Register takes no *gin.RouterGroup params — this parser is stale');
-  const names = params[1].split(/\s*,\s*/);
-  if (names.length !== 2) throw new Error(`expected 2 group params, parsed ${JSON.stringify(names)}`);
+  const params = goParams(parenList(handler, 'func Register('));
+  const groupParams = params.flatMap((p, i) => (p.type === '*gin.RouterGroup' ? [{ ...p, argIndex: i }] : []));
+  const names = groupParams.map((p) => p.name);
+  if (names.length !== 2) {
+    throw new Error(`expected 2 *gin.RouterGroup params on trading.Register, parsed ${JSON.stringify(names)} of ${JSON.stringify(params.map((p) => p.name))}`);
+  }
 
   const mountSrc = readFileSync(MOUNT, 'utf8');
-  const call = mountSrc.match(/trading\.Register\(\s*(\w+)\s*,\s*(\w+)/);
-  if (!call) throw new Error('finance_routes.go never calls trading.Register(group, group, …) — stale parser');
+  const args = topLevelSplit(parenList(mountSrc, 'trading.Register(')).map((a) => a.trim());
   const declared = new Map<string, string>();
   for (const m of mountSrc.matchAll(REGEX_GROUP)) declared.set(m[1], m[2]);
 
   const byParam = new Map<string, string>();
-  names.forEach((n, i) => {
-    const prefix = declared.get(call[i + 1]);
-    if (!prefix) throw new Error(`mount arg ${call[i + 1]} for param ${n} is not a declared .Group() in finance_routes.go`);
-    byParam.set(n, prefix);
-  });
-  const values = [...byParam.values()];
-  const admin = values.find((v) => v.includes('/admin/trading'));
-  const member = values.find((v) => v.endsWith('/trading') && !v.includes('/admin/'));
-  if (!admin || !member) throw new Error(`trading groups not found, mounted at ${JSON.stringify(values)}`);
+  for (const p of groupParams) {
+    const arg = args[p.argIndex];
+    const prefix = arg === undefined ? undefined : declared.get(arg);
+    if (!prefix) {
+      throw new Error(
+        `Register param ${p.argIndex} (${p.name}) receives mount arg ${JSON.stringify(arg)}, which finance_routes.go never declares with .Group("…") — stale parser`,
+      );
+    }
+    byParam.set(p.name, prefix);
+  }
+  const admin = byParam.get('admin');
+  const member = byParam.get('member');
+  if (!admin || !member) {
+    throw new Error(`trading.Register's group params are ${JSON.stringify(names)}, not (member, admin) — stale parser`);
+  }
   return { byParam, admin, member };
 }
 

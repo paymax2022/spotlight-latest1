@@ -84,12 +84,18 @@ describe('loadAdminOverview — tells a rejected session apart from an unreachab
     expect(await mod.loadAdminOverview()).toEqual({ status: 'unauthorized' });
   });
 
-  it('reports a 403 as unauthorized too', async () => {
+  it('reports a 403 as forbidden, which is a different instruction than a revoked session', async () => {
+    // Stale expectation, corrected here: this case was written by e5cae2f9a (2026-10-23) when 403 was
+    // lumped in with 401, and #888 (51ae53508, 2026-11-18) deliberately split them — see the
+    // OverviewResult docblock. 401 = GoTrue no longer knows the token, so sign in again; 403 = signed in
+    // but lacking the role, so a super admin has to grant access. Telling the operator to re-authenticate
+    // sends them chasing a fix that cannot work. Nothing in CI runs this package's vitest, which is why
+    // the contradiction sat red on main for four weeks.
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: false, status: 403, json: async () => ({ success: false, error: 'forbidden' }),
     })));
     const mod = await import('@/services/adminApiClient');
-    expect(await mod.loadAdminOverview()).toEqual({ status: 'unauthorized' });
+    expect(await mod.loadAdminOverview()).toEqual({ status: 'forbidden' });
   });
 
   it('reports a network failure or 5xx as unavailable', async () => {

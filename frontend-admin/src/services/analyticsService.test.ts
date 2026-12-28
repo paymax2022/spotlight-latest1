@@ -3,7 +3,14 @@ import { getNavigationAnalytics, getNavigationFunnel } from './analyticsService'
 import { AdminUsersRequestError } from './usersService';
 
 const mockFetch = (status: number, body: unknown = {}) => {
-  const f = vi.fn().mockResolvedValue({ ok: status >= 200 && status < 300, status, json: async () => body });
+  // A real Response rather than a hand-rolled {ok, status, json}. When readOrThrow switched to consuming
+  // the body with res.text() (8b66ada67, the /admin/users 500 fix), this fake silently stopped delivering
+  // a body: the TypeError inside its try/catch is swallowed, so every successful read returned {}. A stub
+  // that models only the methods you happen to call is the bug; Response models the contract.
+  const f = vi.fn(async () => new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  }));
   vi.stubGlobal('fetch', f);
   return f;
 };
@@ -36,6 +43,14 @@ describe('getNavigationAnalytics', () => {
     await expect(getNavigationAnalytics({ range: '30d', surface: 'all', search: '' })).rejects.toBeInstanceOf(
       AdminUsersRequestError,
     );
+  });
+  it('a refusal carries the backend message, not just the status', async () => {
+    // readOrThrow consumes the body with res.text(), so this is the case that proves the fake is a real
+    // Response. A stub that only implements json() yields an empty payload, and a status-only assertion
+    // would never notice that the operator-facing message lost its reason.
+    mockFetch(500, { error: 'analytics backend is restarting' });
+    await expect(getNavigationAnalytics({ range: '30d', surface: 'all', search: '' }))
+      .rejects.toThrow(/analytics backend is restarting/);
   });
   it('200 -> enabled with data', async () => {
     const data = { range: '30d', surface: 'all', topScreens: [], timeseries: [], surfaceSplit: { mobile: 0, web: 0, total: 0 } };

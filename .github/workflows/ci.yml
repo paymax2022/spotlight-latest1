@@ -17,7 +17,8 @@ name: CI — CLAUDE.md gates
 #     (test:money), contest + voting guards (tests/unit/contests and the whole
 #     tests/unit/voting directory, bridge included), contract:check,
 #     tsc --noEmit, ESLint
-#   - frontend-admin: type-check (tsc --noEmit, strict)
+#   - frontend-admin: type-check (tsc --noEmit, strict) and the vitest suite
+#     (Node 22 — see the frontend-admin-tests job for why the runtime differs)
 #   - backend (Go 1.25): go build ./... && go vet ./...
 #   - OpenAPI: YAML validity for every contract in contracts/
 #   - migrations: additive-only guard (no DROP / RENAME / type-narrowing)
@@ -111,6 +112,80 @@ jobs:
       # here rather than added to the reusable workflow because that one also
       # runs the mobile app, which has no such script.
       typecheck-command: npm run type-check && NODE_ENV=production npm run check:mock-flags
+
+  # The admin suite had NO CI lane. Two greps prove it on origin/main:
+  # `git grep -l vitest origin/main -- .github/workflows/` answers with one file,
+  # `_reusable-frontend-web.yml`, and every `npm run test` string in that directory runs
+  # with a working-directory other than frontend-admin (`test:regression` and `test:money`
+  # are the web lanes; `test:modules`/`voting`/`dues`/`crowdfunding` are mobile). So its 106
+  # spec files — the crypto fee schedule, the payments and user-finance services, the
+  # contest template gates — were a laptop-only guarantee. Same class as the mobile suites
+  # below, and the type-check job above is not a substitute: `tsc --noEmit` proves the
+  # screens compile, it says nothing about a number reaching the DOM wrong, which is what
+  # these specs assert.
+  #
+  # node-version: '22' is not a preference, it is what the manifest demands. `npm ci` inside
+  # CI's own node:20 image (node 20.20.2 / npm 10.8.2) at this commit printed EBADENGINE for
+  # 15 of the 197 packages in frontend-admin/package-lock.json, and the suite is squarely in
+  # that set:
+  #   vitest@5.1.2            requires ^22.12.0 || ^24.0.0 || >=26.0.0
+  #   jsdom@31.0.1            requires ^22.22.2 || ^24.15.0 || >=26.0.0
+  #   undici@8.12.3           requires >=22.19.0        (pulled in by jsdom@31)
+  #   whatwg-url@17.3.0       requires ^22.14.0 || >=24.0.0
+  #   w3c-xmlserializer@6.0.0 requires ^22.22.2 || ^24.15.0 || >=26.0.0
+  # The type-check lane keeps the reusable's Node 20 default rather than having
+  # its runtime raised, for the reason already written on mobile-module-tests
+  # below: it is a REQUIRED context named in .github/required-checks.txt.
+  #
+  # The grep is the load-bearing part, not the vitest call. A lane that reports
+  # green without having executed anything is worse than no lane, because it
+  # retires the question — and a red must still be able to say WHY. Both halves were
+  # measured in containers at this commit. `typeof Map.groupBy` is undefined on node
+  # 20.20.2 and function on 22.24.0, and vitest 5.1's formatErrorAttempts calls it: the
+  # node:20 run ends with `Unhandled Error: TypeError: Map.groupBy is not a function or its
+  # return value is not iterable` at cli-api.9v9AxcPO.js:9404, inside
+  # DefaultReporter.printErrorsSummary, and its log contains no `Test Files` line at all —
+  # 0 matches, checked both raw and ANSI-stripped. The node:22 run of the same tree prints
+  # the full summary. So the real exit code is preserved AND the summary line must name at
+  # least one collected file: the guard is what turns a silent reporter death into a named
+  # failure. It was mutation-proved on seven fixtures: a true green summary exits 0;
+  # `Test Files no tests`, `Test Files 0 passed (0)` and an empty log each exit 1 carrying the
+  # guard's message; a partial-red summary and an all-failed summary exit 1 on vitest's own
+  # code with the guard silent, so a real failure is never mislabelled as a missing suite.
+  # NO_COLOR is not cosmetic — the guard greps this log, and vitest colour-codes the numbers
+  # in its summary, which would break the match (measured: with NO_COLOR set, 0 lines of the
+  # captured log carry an escape sequence).
+  #
+  # Non-required on purpose, like the four mobile suite lanes below: a red here is
+  # a signal to the reviewer, not a merge block. Promoting it is one line in
+  # .github/required-checks.txt (the check name GitHub records is
+  # `frontend-admin (vitest) / typecheck` — caller name, then the reusable's job id)
+  # plus an owner-run `apply-branch-protection.sh`, and it should wait until the
+  # lane has reported on main a few times. It is stacked on #1295 for the same
+  # reason: three admin cases are red at main's HEAD (4a2194af6) — 1091 passed / 3 failed —
+  # and a required check that cannot report green holds
+  # every PR hostage.
+  frontend-admin-tests:
+    name: frontend-admin (vitest)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: frontend-admin
+      node-version: '22'
+      # `npm run test` is the manifest's own contract (`vitest run`), so the lane
+      # breaks if someone changes it, instead of quietly diverging from it.
+      # The summary test is "at least one spec file was accounted for": it reads the
+      # parenthesised total vitest prints, so a genuinely red run (104 passed | 2 failed)
+      # passes the guard and fails on vitest's own exit code with the real reasons above it,
+      # while `Test Files  no tests` and `Test Files  0 passed (0)` trip it.
+      typecheck-command: >-
+        rc=0; NO_COLOR=1 npm run test > /tmp/admin-vitest.log 2>&1 || rc=$?;
+        cat /tmp/admin-vitest.log;
+        grep -qE 'Test Files .*\(([1-9][0-9]*)\)[[:space:]]*$' /tmp/admin-vitest.log
+        || { echo 'GUARD FAIL: no "Test Files … (n)" line with n>=1 in the output above — vitest either
+        collected nothing, or its reporter died before printing the summary (Node <22 has no Map.groupBy,
+        which vitest 5.1 calls when a test fails)';
+        exit 1; };
+        exit $rc
 
   # The mobile app's whole-app tsc, ONCE. Ten module lanes each ran this same
   # `tsc --noEmit -p tsconfig.json` over the entire RN app, so a single broken
