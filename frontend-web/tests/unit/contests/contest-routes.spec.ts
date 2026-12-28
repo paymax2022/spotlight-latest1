@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Regression for two prod sweep findings on /api/v1/contests:
@@ -106,6 +106,12 @@ beforeEach(() => {
   recorded = {};
 });
 
+// Pairs with the pinned clock in the end-date test below; a fake that outlives its
+// own test would make every later date assertion lie in the same direction forever.
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('GET /api/v1/contests/categories', () => {
   it('filters on the real contest_status enum values, not connect_contests literals', async () => {
     tableResults.contests = [{ data: [{ category: 'Music' }, { category: 'Music' }, { category: 'Film' }] }];
@@ -194,6 +200,14 @@ describe('GET /api/v1/contests', () => {
     }];
     tableResults.vote_totals = [{ data: [] }];
     tableResults.contestants = [{ data: [{ contest_id: CONTEST_A }] }];
+
+    // `isLive` compares the stored deadline against the clock, so the fixtures are
+    // only "one live, one closed" relative to a stated now. Left on the real date,
+    // A's 2026-12-24 deadline passed and the suite reddened on the calendar rather
+    // than on the code. `toFake: ['Date']` moves the clock alone, so the route's
+    // real timers still run; see tests/unit/utility/vend-retry-flow.spec.ts.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
 
     const res = await listContests(new Request('http://localhost/api/v1/contests'));
     const body = (await res.json()) as Array<Record<string, unknown>>;

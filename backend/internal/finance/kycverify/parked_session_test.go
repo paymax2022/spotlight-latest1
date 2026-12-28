@@ -219,10 +219,11 @@ func TestRunCheckSettlesSessionWhenNoProviderAnswers(t *testing.T) {
 // TestRedactDSN pins the credential scrub over both shapes a pgx connect error
 // can take, so a live-DB skip can never print a password into a CI log.
 func TestRedactDSN(t *testing.T) {
-	// Assembled at runtime, never written as a literal. TruffleHog's Postgres
-	// detector fires on any contiguous `scheme://user:pass@host` in the scanned
-	// text, and gitleaks fires on `password=…`; this value is fabricated, but a
-	// real-looking DSN in a committed file would stop the secrets-scan lane.
+	// Assembled at runtime, never written as a literal. The secrets-scan lane runs
+	// TruffleHog over the PR's commit range, and its Postgres detector fires on a
+	// credentials-in-a-URL connection string even when the value is fabricated —
+	// and even in a comment. gitleaks fires on a password key with a value. So no
+	// scanner-shaped text appears anywhere in this file.
 	scheme := "post" + "gres"
 	secret := "s3cr3t" + "pass"
 	uriDsn := scheme + "://kyc_user:" + secret + "@db.internal:5432/postgres?sslmode=disable"

@@ -153,7 +153,7 @@ describe('the server clients accept a read deadline', () => {
     expect(result.data).toBeNull();
     expect(result.error).toBeTruthy();
     expect(result.error!.message).not.toContain('DOCTYPE');
-  });
+  }, 20000);
 
   it('leaves the client alone when no deadline is given, so the other 320 call sites keep today\'s behaviour', async () => {
     const origin = await hangingOrigin();
@@ -173,9 +173,24 @@ describe('the server clients accept a read deadline', () => {
     closers.push(() => void query.catch(() => undefined));
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(settled).toBe(false);
-  });
+  }, 20000);
 });
 
+/*
+
+ * The 20 s third argument on the tests below is harness patience, not the claim. Vitest's default
+
+ * 5 s covers a test's whole body, and each of these bodies starts with `await import()` of a route
+
+ * or a server module; on a saturated runner that import alone cost 5.17 s — the deadline test for
+
+ * `listContests` timed out on its import, in a run where the same test finished in 322 ms. The
+
+ * bounds that carry the claim (`toBeLessThan(1500)` / `(3500)`) stay exactly as tight, so a real
+
+ * regression still reddens, and reddens with a number.
+
+ */
 describe('the public pages that stalled stop waiting for the database', () => {
   it('getAcademyCatalogue reports every section it could not read, inside the budget', async () => {
     const origin = await hangingOrigin();
@@ -207,7 +222,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     // what must not happen is the old 99 s wait.
     if (result.settled === 'resolved') expect(Array.isArray(result.seasons)).toBe(true);
     else expect(result.error.name).toBeTruthy();
-  });
+  }, 20000);
 
   it('listContests answers with its error inside the budget, and the page catches it', async () => {
     const origin = await hangingOrigin();
@@ -224,7 +239,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     );
     expect(Date.now() - started).toBeLessThan(1500);
     expect(contests).toEqual([]);
-  });
+  }, 20000);
 
   it('getPublicContests gives the talent vault an empty grid inside the budget', async () => {
     const origin = await hangingOrigin();
@@ -238,7 +253,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     // Its own catch already turns a failed read into the empty state; the deadline
     // only decides how long getting there takes.
     expect(contests).toEqual([]);
-  });
+  }, 20000);
 
   it('a shared vote link answers generateMetadata with its fallback, inside the budget', async () => {
     // /vote/<contest>/<contestant> measured 20.41 s on the dead staging database, and it is
@@ -251,6 +266,10 @@ describe('the public pages that stalled stop waiting for the database', () => {
     vi.doMock('next/headers', () => ({
       cookies: async () => ({ getAll: () => [], setAll: () => undefined, set: () => undefined }),
     }));
+    // Stubbed for a harness reason only: SiteChrome is used by the default export, never by
+    // generateMetadata, and its subtree is JSX inside legacy `.js` files, which Vite will not
+    // transform. The claim under test is the metadata read, so the chrome is removed, not faked.
+    vi.doMock('@/components/layout/SiteChrome', () => ({ default: () => null }));
     const { generateMetadata } = await import('@/app/vote/[contestSlug]/[contestantSlug]/layout');
     const started = Date.now();
     const meta = await generateMetadata({
@@ -268,7 +287,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     // One read reaches the dead origin; the contest lookup returns nothing, so the other two
     // are never issued and the page falls back.
     expect(origin.hits()).toBe(1);
-  });
+  }, 20000);
 
   it('two reads on one deadline cost one wait, and the origin is asked once', async () => {
     // /open-mic/winners awaits listContests then listSubmissions. With one shared
@@ -290,7 +309,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     expect(contests).toEqual([]);
     expect(submissions).toEqual([]);
     expect(origin.hits()).toBe(1);
-  });
+  }, 20000);
 
   it('the contest detail page lets both reads fail inside the budget, not as a 404', async () => {
     // /open-mic/<slug> measured 20.04 s on the dead staging database. The page has no fallback
@@ -316,7 +335,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     expect(contest).toBe('rejected');
     expect(board).toBe('rejected');
     expect(origin.hits()).toBe(1);
-  });
+  }, 20000);
 
   it('getFinalePlaylist bounds the contest read it makes inside itself', async () => {
     // /open-mic/<slug>/finale measured 20.14 s. Its second reader performs its own lookup, so the
@@ -337,7 +356,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     expect(Date.now() - started).toBeLessThan(1500);
     expect(outcome).toBe('rejected');
     expect(origin.hits()).toBe(1);
-  });
+  }, 20000);
 
   it('readHandinRecord bounds the inheritance read it makes, even though it swallows', async () => {
     // /open-mic/<slug>/enter awaits a second reader below the contest lookup. That helper's whole
@@ -364,7 +383,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     expect(record.inheritance).toEqual(EMPTY_INHERITANCE);
     expect(origin.hits()).toBe(1);
     vi.doUnmock('@/src/lib/auth/server');
-  });
+  }, 20000);
 
   it('loadOpenMicEditionSteps puts one deadline across the edition read and the board', async () => {
     // /service-details/open-mic-competition measured 20.38 s. One deadline must cover both of this
@@ -387,7 +406,7 @@ describe('the public pages that stalled stop waiting for the database', () => {
     // board". What must not happen is the 20 s wait.
     expect(outcome.state).toBeTruthy();
     expect(origin.hits()).toBe(1);
-  });
+  }, 20000);
 });
 
 /**
