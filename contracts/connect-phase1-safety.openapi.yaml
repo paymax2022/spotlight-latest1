@@ -73,7 +73,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        phone: { type: string, description: Sensitive PII; owner-only, never logged. }
+        phone: { type: string, description: "Sensitive PII; owner-only, never logged." }
         relationship: { type: string }
         created_at: { type: string, format: date-time }
     DatePlan:
@@ -365,7 +365,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'OK: {success, data: CaseDetail}' }
-        '404': { description: not found, or not a flagged message }
+        '404': { description: "not found, or not a flagged message" }
         '403': { description: forbidden }
   /moderation/conversations:
     get:

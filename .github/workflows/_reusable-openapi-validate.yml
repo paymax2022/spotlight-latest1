@@ -17,6 +17,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: YAML well-formedness (all contracts)
+        # Parse success is not parse-of-intent: `{ description: PIN invalid, tier limit
+        # exceeded }` is well-formed and silently becomes two invented properties, because a
+        # comma separates entries inside a flow mapping. That class is caught by
+        # scripts/ci/check-openapi-flow-descriptions.py, which runs in the `hygiene` job of
+        # ci.yml (measured 2026-12-06: 81 such mappings across 22 contracts, none of them in
+        # the allowlist below, so neither pass here could see them).
         run: |
           set -e
           shopt -s nullglob

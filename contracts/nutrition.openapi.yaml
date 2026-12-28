@@ -314,7 +314,7 @@ paths:
       tags: [Nutrition]
       parameters: [{ $ref: '#/components/parameters/DishId' }]
       responses:
-        '200': { description: Profile approved (status → RESTAURANT_CONFIRMED, still an estimate), content: { application/json: { schema: { $ref: '#/components/schemas/DishNutritionProfile' } } } }
+        '200': { description: "Profile approved (status → RESTAURANT_CONFIRMED, still an estimate)", content: { application/json: { schema: { $ref: '#/components/schemas/DishNutritionProfile' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /nutrition/dishes/{dishId}/edit:
     post:

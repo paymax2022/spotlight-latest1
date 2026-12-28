@@ -39,23 +39,23 @@ security:
 
 tags:
   - { name: Identity, description: "Academy identity, roles, profiles, guardianship & consent" }
-  - { name: Curriculum, description: Curriculum spine — versions, classes, subjects, topics, objectives }
-  - { name: Assessment, description: Practice, mastery, progress & the question bank }
-  - { name: Exam, description: CBT exam arenas, blueprints, attempts (money-idempotent) }
-  - { name: Gamification, description: XP, badges, leaderboards, challenges }
-  - { name: Rewards, description: Learn-to-earn reward wallet, catalog, redemption (money-path) }
-  - { name: Commerce, description: Plans, exam bundles, orders, BNPL, access cards (money-path) }
-  - { name: Content, description: CMS — lessons, bundles, production board, localizations }
-  - { name: Progression, description: Adaptive learning paths, adaptive practice, recommendations }
-  - { name: Parent, description: Parent layer — child dashboards, controls, reports, purchase approvals }
-  - { name: EduPay, description: School fees, savings pots, disbursements, scholarships (money-path) }
-  - { name: Trade, description: Trade tracks — modules, projects, skill assessments, mentors }
-  - { name: Credentials, description: Issued credentials, public verification, earning opportunities }
+  - { name: Curriculum, description: "Curriculum spine — versions, classes, subjects, topics, objectives" }
+  - { name: Assessment, description: "Practice, mastery, progress & the question bank" }
+  - { name: Exam, description: "CBT exam arenas, blueprints, attempts (money-idempotent)" }
+  - { name: Gamification, description: "XP, badges, leaderboards, challenges" }
+  - { name: Rewards, description: "Learn-to-earn reward wallet, catalog, redemption (money-path)" }
+  - { name: Commerce, description: "Plans, exam bundles, orders, BNPL, access cards (money-path)" }
+  - { name: Content, description: "CMS — lessons, bundles, production board, localizations" }
+  - { name: Progression, description: "Adaptive learning paths, adaptive practice, recommendations" }
+  - { name: Parent, description: "Parent layer — child dashboards, controls, reports, purchase approvals" }
+  - { name: EduPay, description: "School fees, savings pots, disbursements, scholarships (money-path)" }
+  - { name: Trade, description: "Trade tracks — modules, projects, skill assessments, mentors" }
+  - { name: Credentials, description: "Issued credentials, public verification, earning opportunities" }
   - { name: Live, description: Live classes }
-  - { name: Community, description: Study groups, discussions, moderation }
-  - { name: Schools, description: B2B2C institutions — licences, enrolment, billing (money-path) }
-  - { name: Tutor, description: Tutor marketplace — onboarding, assignments, grading, payouts (money-path) }
-  - { name: Fees, description: EdTech School-Fees — schools, sessions, fee schedules, students, invoices, vault, promotion, competition, scholarship, trust-score, hardship, export (money-path) }
+  - { name: Community, description: "Study groups, discussions, moderation" }
+  - { name: Schools, description: "B2B2C institutions — licences, enrolment, billing (money-path)" }
+  - { name: Tutor, description: "Tutor marketplace — onboarding, assignments, grading, payouts (money-path)" }
+  - { name: Fees, description: "EdTech School-Fees — schools, sessions, fee schedules, students, invoices, vault, promotion, competition, scholarship, trust-score, hardship, export (money-path)" }
   - { name: Platform, description: EdTech platform super-admin oversight (platform_edtech_admin RBAC) }
 
 paths:

@@ -46,7 +46,7 @@ paths:
               additionalProperties: false
               properties:
                 asset: { type: string, example: USDT }
-                ngn_kobo: { type: integer, format: int64, minimum: 1, description: NGN to spend, in kobo (fee is added on top) }
+                ngn_kobo: { type: integer, format: int64, minimum: 1, description: "NGN to spend, in kobo (fee is added on top)" }
       responses:
         '201': { $ref: '#/components/responses/Swap' }
         '400': { $ref: '#/components/responses/Error' }
@@ -87,7 +87,7 @@ paths:
           description: The provider outcome is unknown; the swap is parked for review with the NGN held.
           content: { application/json: { schema: { $ref: '#/components/schemas/SwapEnvelope' } } }
         '400': { $ref: '#/components/responses/Error' }
-        '403': { description: pin_not_set, pin_invalid or trading_not_allowed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: "pin_not_set, pin_invalid or trading_not_allowed", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '410': { description: quote_expired, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: insufficient_funds or limit_exceeded, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -258,7 +258,7 @@ paths:
               additionalProperties: false
               properties:
                 decision: { type: string, enum: [release, retry] }
-                note: { type: string, minLength: 1, description: Operator reason, audited }
+                note: { type: string, minLength: 1, description: "Operator reason, audited" }
       responses:
         '200':
           description: The resolved swap
@@ -281,7 +281,7 @@ paths:
         required: true
         content: { application/json: { schema: { type: object } } }
       responses:
-        '200': { description: Processed, or an already-processed duplicate }
+        '200': { description: "Processed, or an already-processed duplicate" }
         '401': { description: Bad signature }
         '404': { description: Unknown provider }
         '413': { description: Body over 1 MiB }
@@ -436,7 +436,7 @@ components:
         asset: { type: string, description: Crypto bought (to-currency) }
         ngn_kobo: { type: integer, format: int64 }
         fee_kobo: { type: integer, format: int64 }
-        held_kobo: { type: integer, format: int64, description: ngn_kobo + fee_kobo, the NGN held from the wallet }
+        held_kobo: { type: integer, format: int64, description: "ngn_kobo + fee_kobo, the NGN held from the wallet" }
         provider: { type: string }
         provider_swap_id: { type: string, description: Omitted when the provider never returned one }
         has_provider_id: { type: boolean, description: false ⇒ provider outcome unknown; only release is safe }
@@ -453,8 +453,8 @@ components:
         ngn_kobo: { type: integer, format: int64 }
         fee_kobo: { type: integer, format: int64 }
         fee_bps: { type: integer }
-        total_kobo: { type: integer, format: int64, description: ngn_kobo + fee_kobo, the amount held from the wallet }
+        total_kobo: { type: integer, format: int64, description: "ngn_kobo + fee_kobo, the amount held from the wallet" }
         quoted_amount: { type: string, description: Decimal string of crypto quoted }
-        received_amount: { type: string, description: Decimal string, present once the provider confirms }
+        received_amount: { type: string, description: "Decimal string, present once the provider confirms" }
         price: { type: string, description: Decimal string }
         expires_at: { type: string, format: date-time }

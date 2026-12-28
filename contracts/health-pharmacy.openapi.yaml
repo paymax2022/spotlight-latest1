@@ -51,7 +51,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/OrderEnvelope' }
         '400': { description: Malformed order id }
-        '409': { description: Illegal transition, Rx not verified, or caller does not own the pharmacy }
+        '409': { description: "Illegal transition, Rx not verified, or caller does not own the pharmacy" }
   /orders/{id}/dispense:
     post:
       operationId: dispensePharmacyOrder
