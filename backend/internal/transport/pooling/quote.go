@@ -250,11 +250,25 @@ func PreviewQuote(in QuoteInput, candidate Leg) (*QuoteResult, *Share, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	last := q.Participants[len(q.Participants)-1]
-	if !last.Contributes {
+	// Find the candidate by rider, scanned from the end so the leg this call appended
+	// wins over an older row of the same id. A positional read is wrong: Quote lists the
+	// manifest's non-contributing rows LAST (the history loop above), so on any pool that
+	// already holds a PENDING/DECLINED/WITHDRAWN/VOIDED request the final entry is that
+	// other rider's zero-priced row, not the candidate — which answered every second
+	// join preview with UNKNOWN_MEMBER and, because a declined row is kept as history,
+	// made a pool permanently unjoinable after one decline.
+	last := -1
+	for i := len(q.Participants) - 1; i >= 0; i-- {
+		if q.Participants[i].RiderID == candidate.RiderID && q.Participants[i].Contributes {
+			last = i
+			break
+		}
+	}
+	if last < 0 {
 		return nil, nil, newError(RuleUnknownMember, "preview row was not allocated a seat")
 	}
-	return q, &last, nil
+	sh := q.Participants[last]
+	return q, &sh, nil
 }
 
 // PrimaryExcessKobo is F - share_A: the amount A's fare drops by because the
