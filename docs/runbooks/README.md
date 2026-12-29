@@ -10,6 +10,7 @@
 | [`feature-flag-disable.md`](feature-flag-disable.md) | Kill switch — disable a module instantly during an incident. Primary mitigation. |
 | [`livekit.md`](livekit.md) | Self-hosted LiveKit (live classes): ports, env, verification checklist, key rotation, troubleshooting, rollback. |
 | [`incident-rollback.md`](incident-rollback.md) | Something is on fire — triage, mitigate (flag first), code rollback, why there is no DB rollback. |
+| [`kyc-provider-outage.md`](kyc-provider-outage.md) | An ID-number (BVN/NIN) check fails with "couldn't reach the verification service" — the boot and hop audit lines, the four real causes, the env contract Go actually reads, and how to confirm a credential edit landed without printing it. |
 
 Related ops docs:
 - CI gates: [`../ops/CI_GATES.md`](../ops/CI_GATES.md)
