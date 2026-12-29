@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import {
+  initialAuthTab,
+  inviteCodeFrom,
   requestLoginOtpVerify,
   requestSignIn,
   requestSignUp,
@@ -48,6 +50,10 @@ function LoginPageInner() {
   const next = searchParams?.get('next') || '/user-dashboard';
   const emailHint = searchParams?.get('email') || '';
   const registered = searchParams?.get('registered') === '1';
+  // INVITE-001: `/j/<CODE>` redirects here with `?tab=signup&ref=<CODE>`. `ref` is read once,
+  // shape-checked, and handed to requestSignUp; the validation lives in loginFlow so the same
+  // rule covers a code typed into the URL bar.
+  const invite = useMemo(() => inviteCodeFrom(searchParams), [searchParams]);
 
   const [tab, setTab] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
@@ -66,7 +72,11 @@ function LoginPageInner() {
   useEffect(() => {
     if (emailHint) setEmail(emailHint);
     if (registered) setInfo('Account created! Please sign in.');
-  }, [emailHint, registered]);
+    // An invite link is the only thing that moves the page off sign-in, and it does so after
+    // mount rather than in useState: useSearchParams is empty during pre-render, so an
+    // initialiser here would hydrate a different tab than the one the visitor asked for.
+    if (initialAuthTab(searchParams?.get('tab')) === 'signup') setTab('signup');
+  }, [emailHint, registered, searchParams]);
 
   async function adoptSession(tokens: { accessToken: string; refreshToken: string }) {
     const { error: e } = await supabase.auth.setSession({
@@ -138,10 +148,17 @@ function LoginPageInner() {
       // Through the Go backend (via the /api/auth/register proxy), not Supabase
       // directly — AUTH-016. The direct call skipped referral attribution,
       // duplicate-account handling, and Go's audit event.
+      //
+      // INVITE-001: AUTH-016 moved the call but never carried the code, so the proxy's
+      // `referralCode` field was always '' — an invitee who signed up from a `/j/<CODE>` link
+      // was attributed to the house here while the same link worked in the app. `invite` is
+      // read from the URL and shape-checked in loginFlow; with no usable code the key is
+      // omitted and this sends the same body it always did.
       const outcome = await requestSignUp(fetch, {
         fullName: name.trim() || normalized,
         email: normalized,
         password,
+        referralCode: invite,
       });
 
       if (outcome.kind === 'session') {

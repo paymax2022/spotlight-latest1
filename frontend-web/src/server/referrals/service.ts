@@ -182,6 +182,78 @@ export async function resolveCodeToReferrer(code: string): Promise<string | null
   return (data as { user_id: string } | null)?.user_id ?? null;
 }
 
+// ─── invite link resolution (`/j/<slug>`, fix/invite-link-alias) ────────────
+//
+// Three reads the `/j/[slug]` route needs. They live here rather than in the route so the
+// table preference stays beside `resolveCodeToReferrer`, which encodes the same preference
+// in the other direction: `referral_links` is canonical and `finance_referral_codes` is the
+// legacy seed. If those two ever disagree, the invite link and the reward engine disagree.
+
+/**
+ * approved alias → owning user id.
+ *
+ * The `status` filter is the approval gate seen from the read side: a request the moment it
+ * is filed must NOT resolve, or "admin approves" would be decoration. Alias values are
+ * stored lowercase (CHECK in 20273200000000) so the fold happens here rather than relying on
+ * a case-insensitive collation.
+ */
+export async function findApprovedAliasUser(alias: string): Promise<string | null> {
+  const supabase = createAdminClient();
+  const normalized = alias.trim().toLowerCase();
+  if (!normalized) return null;
+  const { data, error } = await supabase
+    .from('referral_alias_requests')
+    .select('user_id')
+    .eq('alias', normalized)
+    .eq('status', 'approved')
+    .maybeSingle();
+  if (error || !data) return null;
+  return (data as { user_id: string } | null)?.user_id ?? null;
+}
+
+/**
+ * user id → the code that person is holding now.
+ *
+ * Read fresh rather than stored on the alias row: an admin can rename a code with
+ * `SetLinkCode` after an alias is approved, and a link that kept the old value would credit
+ * the rename's victim. Mirrors resolveCodeToReferrer preference order (links first, legacy
+ * seed second) so the two directions can never disagree about which code is canonical.
+ */
+export async function canonicalCodeForUser(userId: string): Promise<string | null> {
+  const supabase = createAdminClient();
+  const { data: linkData } = await supabase
+    .from('referral_links')
+    .select('code')
+    .eq('referrer_id', userId)
+    .maybeSingle();
+  const link = linkData as { code?: string } | null;
+  if (link?.code) return link.code;
+  const { data } = await supabase
+    .from('finance_referral_codes')
+    .select('code')
+    .eq('user_id', userId)
+    .maybeSingle();
+  return (data as { code?: string } | null)?.code ?? null;
+}
+
+/**
+ * Counts one open of an alias link.
+ *
+ * Atomic on purpose: two people opening a posted link in the same second is the ordinary
+ * case, and PostgREST has no increment, so the `clicks = clicks + 1` UPDATE ships as a
+ * service-role function in the migration. Best-effort — the counter is a display number for
+ * the referrer and their reviewer, and a lost increment must never cost the visitor the
+ * redirect, so failures are swallowed rather than surfaced.
+ */
+export async function recordAliasClick(alias: string): Promise<void> {
+  try {
+    const supabase = createAdminClient();
+    await supabase.rpc('record_invite_alias_click', { alias: alias.trim().toLowerCase() });
+  } catch {
+    // Intentionally silent: see above.
+  }
+}
+
 // processReferralReward
 
 export interface ReferralRewardInput {

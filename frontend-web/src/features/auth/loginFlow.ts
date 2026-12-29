@@ -88,10 +88,44 @@ export type SignUpOutcome =
   // `data?.session?.access_token` check this page used against Supabase.
   | { kind: 'needsVerification'; email: string };
 
+/**
+ * Codes are 3–15 characters (`referrals.generateCode` mints 5, admin-assigned links go to 15)
+ * from `[A-Z0-9-]` with no framing or doubled hyphen — the seeded house account is literally
+ * `SPOT-HOUSE` and REF-004's legacy rows are `SPOT-XXXXXX`. They are stored upper-case and
+ * matched upper-case. Anything else arriving in `?ref=` is a typo or a probe, and forwarding it
+ * would make Go record an entered-but-invalid code instead of a plain signup.
+ */
+function cleanInviteCode(raw?: string | null): string {
+  const value = (raw ?? '').trim().toUpperCase();
+  if (value.length < 3 || value.length > 15) return '';
+  if (!/^[A-Z0-9-]+$/.test(value)) return '';
+  if (value.startsWith('-') || value.endsWith('-') || value.includes('--')) return '';
+  return value;
+}
+
+/**
+ * The invite code an inbound `/j/<CODE>` redirect left on the URL. `''` when unusable.
+ * Structural on `get` so both `URLSearchParams` and Next's `ReadonlyURLSearchParams` fit.
+ */
+export function inviteCodeFrom(params: { get(name: string): string | null } | null | undefined): string {
+  return cleanInviteCode(params?.get('ref'));
+}
+
+export type AuthTab = 'signin' | 'signup';
+
+/** Which tab to open. Only an explicit `tab=signup` moves off sign-in. */
+export function initialAuthTab(tab: string | null | undefined): AuthTab {
+  return (tab ?? '').trim().toLowerCase() === 'signup' ? 'signup' : 'signin';
+}
+
 export async function requestSignUp(
   fetchImpl: FetchLike,
-  params: { fullName: string; email: string; password: string },
+  params: { fullName: string; email: string; password: string; referralCode?: string | null },
 ): Promise<SignUpOutcome> {
+  // INVITE-001: `referralCode` used to be dropped here. The proxy and Go have always accepted
+  // it (see app/api/auth/register/route.ts), so a web signup from an invite link attributed to
+  // the house while the identical link in the app attributed to the referrer.
+  const code = cleanInviteCode(params.referralCode);
   const res = await fetchImpl('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -99,6 +133,7 @@ export async function requestSignUp(
       fullName: params.fullName,
       email: params.email,
       password: params.password,
+      ...(code ? { referralCode: code } : {}),
     }),
   });
   const body = await res.json().catch(() => null);
