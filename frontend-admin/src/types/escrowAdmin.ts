@@ -2,7 +2,7 @@
 // Money is BIGINT kobo (minor units) throughout — display via formatNaira (kobo → ₦).
 // Invariants surfaced in the UI:
 //   NL-6  — Escrow holds, never lends: funds sit in the buyer's held sub-balance and
-//           release on confirmation or arbitration. Paymax never takes principal risk
+//           release on confirmation or arbitration. Spotlight never takes principal risk
 //           and never funds the gap.
 //   NL-10 — KYC gates & AML/velocity limits on escrow movements.
 //   NL-12 — immutable audit on every dispute decision / state change.

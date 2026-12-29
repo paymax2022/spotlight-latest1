@@ -1,4 +1,4 @@
-// Paymax Connect — Networking types (PRD §10.3 NW-*).
+// Spotlight Connect — Networking types (PRD §10.3 NW-*).
 // Self-contained networking slice. Reuses ConnectColors / USE_MOCK /
 // CONNECT_API_BASE from ../constants/connect.constants.
 // SAFETY INVARIANTS upheld here (docs/prd/dating/CLAUDE.md):

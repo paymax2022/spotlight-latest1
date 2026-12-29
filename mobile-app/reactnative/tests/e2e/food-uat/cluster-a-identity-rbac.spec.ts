@@ -109,10 +109,10 @@ test.describe('Cluster A · Customer Accounts', () => {
 
 // ───────────────────────── Owner Upgrade (0013-0025) ─────────────────────────
 test.describe('Cluster A · Owner Upgrade', () => {
-  test('RST-UAT-0013 — Find merchant upgrade from customer profile (Sell food on Paymax, same session)', async ({ page }) => {
+  test('RST-UAT-0013 — Find merchant upgrade from customer profile (Sell food on Spotlight, same session)', async ({ page }) => {
     await foodShell(page);
     await page.goto('/food', { waitUntil: 'domcontentloaded' });
-    const sell = page.getByLabel('Sell food on Paymax — set up your restaurant');
+    const sell = page.getByLabel('Sell food on Spotlight — set up your restaurant');
     await expect(sell).toBeVisible();
     await sell.click();
     await expect(page).toHaveURL(/\/food\/restaurant/);

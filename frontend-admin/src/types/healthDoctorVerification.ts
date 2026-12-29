@@ -2,8 +2,8 @@
 // vet healthVetVerification.ts shapes — but doctors are a separate vertical
 // (medical/dental) gated on RBAC `health.doctor.review`.
 // Mode B (ASSISTED): a doctor (medical or dental) submits their MDCN registration
-// number + name + documents inside Paymax. An ops reviewer (this console) reviews
-// the documents + an automatic identity cross-check (name vs the doctor's Paymax
+// number + name + documents inside Spotlight. An ops reviewer (this console) reviews
+// the documents + an automatic identity cross-check (name vs the doctor's Spotlight
 // KYC) and records a decision. A doctor can NEVER self-review/decide. On approval
 // the doctor becomes discoverable via an idempotent capability grant and a
 // licence-expiry auto-suspend is scheduled (HL-2). Every document view is

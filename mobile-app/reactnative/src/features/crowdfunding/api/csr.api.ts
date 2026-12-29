@@ -17,7 +17,7 @@ const USE_MOCK = mockAllowed(process.env.EXPO_PUBLIC_CF_USE_MOCK, true);
 const delay = (ms = 320) => new Promise((r) => setTimeout(r, ms));
 
 const PROFILE: CsrProfile = {
-  companyName: 'Paymax Foundation',
+  companyName: 'Spotlight Foundation',
   verified: true,
   annualBudgetKobo: 5_000_000_000,
   committedKobo: 1_850_000_000,
@@ -45,7 +45,7 @@ const INVOICES: CsrInvoice[] = [
 ];
 
 const EMPLOYEE_GIVING: EmployeeGivingCampaign = {
-  id: 'eg1', title: 'Paymax Staff Giving Drive 2026', goalKobo: 200_000_000, raisedKobo: 134_000_000, participants: 86, endsAt: '2026-08-31T23:59:59Z', companyMatchRatio: '1:1',
+  id: 'eg1', title: 'Spotlight Staff Giving Drive 2026', goalKobo: 200_000_000, raisedKobo: 134_000_000, participants: 86, endsAt: '2026-08-31T23:59:59Z', companyMatchRatio: '1:1',
 };
 
 export async function getCsrProfile(): Promise<CsrProfile> {

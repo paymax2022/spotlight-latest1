@@ -1,4 +1,4 @@
-// Paymax Connect — Assessed skill badge (PN-5 + PN-12).
+// Spotlight Connect — Assessed skill badge (PN-5 + PN-12).
 // PN-5  An ASSESSED skill is structurally + visually distinct from a self-reported
 //       one. This component renders the assessed variant: a FILLED gold pill with a
 //       BadgeCheck glyph. Self-reported skills use plain outline chips elsewhere

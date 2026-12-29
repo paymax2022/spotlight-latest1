@@ -31,7 +31,7 @@ export default function Contacts() {
   }, [contacts.data, q]);
 
   const invite = (name: string) =>
-    Share.share({ message: `Hi ${name}, join me on Paymax to send and receive money instantly with a @cashtag.` }).catch(() => {});
+    Share.share({ message: `Hi ${name}, join me on Spotlight to send and receive money instantly with a @cashtag.` }).catch(() => {});
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -48,7 +48,7 @@ export default function Contacts() {
         <StateView
           kind="empty"
           title="Allow contacts access"
-          message="Let Paymax read your phone contacts to find friends you can pay."
+          message="Let Spotlight read your phone contacts to find friends you can pay."
           icon="Users"
           actionLabel={Platform.OS === 'web' ? 'Try again' : 'Open settings'}
           onAction={() => (Platform.OS === 'web' ? contacts.refetch() : Linking.openSettings())}
@@ -57,7 +57,7 @@ export default function Contacts() {
         <StateView
           kind="empty"
           title="Contacts not available here"
-          message="Open Paymax on your phone to pick from your contacts, or send to a @cashtag."
+          message="Open Spotlight on your phone to pick from your contacts, or send to a @cashtag."
           icon="Users"
           actionLabel="Send to a @cashtag"
           onAction={() => router.push('/social/send')}
@@ -66,7 +66,7 @@ export default function Contacts() {
         <StateView kind="empty" title="No contacts found" message="Try a different name or number." icon="Users" />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {onPaymax.length > 0 && <Text style={styles.section}>On Paymax</Text>}
+          {onPaymax.length > 0 && <Text style={styles.section}>On Spotlight</Text>}
           {onPaymax.map((c) => (
             <View key={c.id} style={styles.row}>
               <CashtagAvatar name={c.displayName} handle={c.handle} color={c.avatarColor} verified={c.verified} />
@@ -83,7 +83,7 @@ export default function Contacts() {
               </Pressable>
             </View>
           ))}
-          {others.length > 0 && <Text style={styles.section}>Invite to Paymax</Text>}
+          {others.length > 0 && <Text style={styles.section}>Invite to Spotlight</Text>}
           {others.map((c) => (
             <View key={c.id} style={styles.row}>
               <CashtagAvatar name={c.name} handle={c.name} color={SocialColors.muted} />

@@ -221,7 +221,7 @@ export default function TripShareScreen() {
                   saying A approves it before charge is not. */}
               <Text style={styles.p}>
                 Other passengers heading the same way can join and pay their own share. When someone
-                joins, Paymax recalculates your share and this screen shows you the new number.
+                joins, Spotlight recalculates your share and this screen shows you the new number.
                 Declining keeps your trip exactly as booked.
               </Text>
               {error ? <Text style={styles.error}>{error}</Text> : null}

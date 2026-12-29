@@ -66,7 +66,7 @@ export default function AgentCommission() {
             </View>
           )}
 
-          <Text style={styles.note}>Commission is Paymax's distribution share — recorded separately from customer premium (a pass-through liability).</Text>
+          <Text style={styles.note}>Commission is Spotlight's distribution share — recorded separately from customer premium (a pass-through liability).</Text>
         </ScrollView>
       )}
     </SafeAreaView>

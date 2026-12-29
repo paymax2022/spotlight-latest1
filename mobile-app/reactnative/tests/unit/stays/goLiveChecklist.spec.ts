@@ -29,7 +29,7 @@ test('the fixture photo floor matches the backend minimum of 3', () => {
 test('business identity/documents rows stay out of the host checklist', () => {
   for (const source of [apiSource, photoGridSource]) {
     assert.doesNotMatch(source, /business_identity|business_documents/);
-    assert.doesNotMatch(source, /Send your business documents to Paymax support/);
+    assert.doesNotMatch(source, /Send your business documents to Spotlight support/);
   }
 });
 

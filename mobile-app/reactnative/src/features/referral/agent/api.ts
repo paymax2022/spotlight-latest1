@@ -140,7 +140,7 @@ function buildMemberDetail(m: TeamMember): MemberDetail {
     ...m,
     activityBasis:
       `Your override from ${m.name} is ${(OVERRIDE_RATE * 100).toFixed(0)}% of their VERIFIED activity ` +
-      `(real transactions and revenue from the people they personally refer who actually use Paymax). ` +
+      `(real transactions and revenue from the people they personally refer who actually use Spotlight). ` +
       `It is NOT a payment for recruiting ${m.name} or anyone else, and it is capped per period.`,
     rows: m.activityKobo > 0
       ? [
@@ -196,7 +196,7 @@ const MOCK_DISCLOSURE: AgentDisclosure = {
   accepted: false,
   points: [
     `Overrides are ${(OVERRIDE_RATE * 100).toFixed(0)}% of your network members' VERIFIED activity and revenue — never a payment for recruiting people.`,
-    'There is no reward for signing people up. If a member never genuinely uses Paymax, you earn nothing from them.',
+    'There is no reward for signing people up. If a member never genuinely uses Spotlight, you earn nothing from them.',
     `Overrides are capped at ${'₦' + (OVERRIDE_CAP_KOBO / 100).toLocaleString('en-NG')} per period; we do not pay uncapped multi-level downline bonuses.`,
     'Override depth is limited by policy (single level) — this is not a multi-tier MLM.',
     'You must never promise guaranteed income or exaggerate earnings to recruits.',
@@ -299,7 +299,7 @@ export async function getMemberDetail(id: string): Promise<MemberDetail> {
     // override attribution is exposed per member.
     activityBasis:
       `Your override from this member is a capped percentage of their VERIFIED activity ` +
-      `(real transactions and revenue from the people they personally refer who actually use Paymax). ` +
+      `(real transactions and revenue from the people they personally refer who actually use Spotlight). ` +
       `It is NOT a payment for recruiting them or anyone else, and it is capped per period.`,
     rows: [],
   };

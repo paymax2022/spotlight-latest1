@@ -43,7 +43,7 @@ const SHARE_LOC: LatLng = { lat: 6.44, lng: 3.46 };
  * An unlisted spelling now reads as an honest fallback instead of a wrong promise.
  */
 const PAYMENT_LABEL: Record<string, string> = {
-  wallet: 'Paymax wallet',
+  wallet: 'Spotlight wallet',
   card: 'Card',
   paystack: 'Card — paid at checkout',
   cash: 'Cash in the vehicle',
@@ -100,7 +100,7 @@ export default function TripScreen() {
   const onSos = async () => {
     if (!id) return;
     await safety.sos.mutateAsync({ id, loc: SHARE_LOC });
-    Alert.alert('SOS sent', 'Paymax safety has been alerted and your live location shared.');
+    Alert.alert('SOS sent', 'Spotlight safety has been alerted and your live location shared.');
   };
 
   // Cancel flow: always ask WHY before cancelling (reason sheet), then submit.

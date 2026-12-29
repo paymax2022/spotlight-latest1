@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight Health — Veterinary admin governance & moderation
+  title: Spotlight Health — Veterinary admin governance & moderation
   version: 1.0.0
   description: >
     Admin governance writes for the vet vertical under /api/health/vet/admin

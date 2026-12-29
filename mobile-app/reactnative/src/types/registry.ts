@@ -10,7 +10,7 @@
  *     task, a filing receipt — arrives camelCase, like the rest of this app's API.
  *
  * Money is always an integer in kobo, and the polarity is subtractive: `priceKobo` is the whole
- * amount the merchant pays, `platformFeeKobo` is Paymax's share carved OUT of it, and the sum is
+ * amount the merchant pays, `platformFeeKobo` is Spotlight's share carved OUT of it, and the sum is
  * never displayed as a total plus two lines. See src/api/business.api.ts (FeeQuote) for the same
  * rule on the registration rails.
  */

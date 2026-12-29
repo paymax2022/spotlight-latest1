@@ -48,7 +48,7 @@ export default function AjoPage() {
     <Page>
       <PageHeader title="Ajo circle monitoring" subtitle="Collections per cycle, payout queue and circle health across all rotating-savings (Ajo/Esusu) circles." actions={<Button variant="outline" onClick={load}>Refresh</Button>} />
       <SavingsTabs active="ajo" />
-      <DisclosureNote>NL-7 — Ajo is <strong>peer rotation</strong>: members fund each other. Paymax is ledger + escrow only and never advances credit or guarantees a cycle. NL-2 — no yield on held contributions.</DisclosureNote>
+      <DisclosureNote>NL-7 — Ajo is <strong>peer rotation</strong>: members fund each other. Spotlight is ledger + escrow only and never advances credit or guarantees a cycle. NL-2 — no yield on held contributions.</DisclosureNote>
 
       <FilterBar>
         <div style={{ minWidth: 200 }}>

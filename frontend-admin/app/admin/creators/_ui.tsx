@@ -4,10 +4,10 @@ import Link from 'next/link';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { colors } from '@/components/ui/vuexy';
 
-// Shared presentational helpers for the Paymax Top-5 Phase-3 admin consoles:
+// Shared presentational helpers for the Spotlight Top-5 Phase-3 admin consoles:
 //   • Creators  (app/admin/creators/*)
 //   • Social Escrow / dispute arbitration (app/admin/social-escrow/*)
-//   • Paymax Black + partners (app/admin/loyalty-black/*)
+//   • Spotlight Black + partners (app/admin/loyalty-black/*)
 // Copied from app/admin/events/_ui.tsx (light-card inline-style convention shared
 // across Connect / Insurance / Stays / Savings / Events admin). All three page
 // trees import from this single file.

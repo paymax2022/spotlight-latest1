@@ -185,7 +185,7 @@ export async function searchAuditLog(q: { module?: string; entity?: string; scho
 }
 
 const MOCK_COMPETITIONS: Competition[] = [
-  { id: 'cmp_01', name: 'Spotlight Schools Cup 2027 — National', scope: 'national', status: 'open_registration', participating_schools: 128, sponsor: 'Paymax Foundation', start_date: dstr(30), end_date: dstr(75), broadcast_ready: false },
+  { id: 'cmp_01', name: 'Spotlight Schools Cup 2027 — National', scope: 'national', status: 'open_registration', participating_schools: 128, sponsor: 'Spotlight Foundation', start_date: dstr(30), end_date: dstr(75), broadcast_ready: false },
   { id: 'cmp_02', name: 'Lagos Inter-School Maths Challenge', scope: 'state', status: 'in_progress', participating_schools: 40, sponsor: 'GTBank', start_date: dstr(-5), end_date: dstr(10), broadcast_ready: true },
   { id: 'cmp_03', name: 'Rivers City Quiz Bowl', scope: 'city', status: 'results_pending', participating_schools: 16, start_date: dstr(-20), end_date: dstr(-2), broadcast_ready: true },
   { id: 'cmp_04', name: 'Kano Regional Science Fair', scope: 'state', status: 'draft', participating_schools: 0, start_date: dstr(60), end_date: dstr(95), broadcast_ready: false },
@@ -265,7 +265,7 @@ export async function actionSupportTicket(input: TicketActionInput): Promise<Sup
 
 const MOCK_FLAGS: FeatureFlag[] = [
   { key: 'FEATURE_ACADEMY_FEES_ENABLED', label: 'Academy Fees module', description: 'Master flag for the EdTech fees domain.', scope_type: 'global', scope_ref: '', enabled: true, updated_at: iso(24 * 30) },
-  { key: 'fees.installments', label: 'Installment payments (Model A)', description: 'Guardian-pays-school-over-time only. Never Paymax fronting fees.', scope_type: 'tier', scope_ref: 'verified', enabled: true, updated_at: iso(24 * 12) },
+  { key: 'fees.installments', label: 'Installment payments (Model A)', description: 'Guardian-pays-school-over-time only. Never Spotlight fronting fees.', scope_type: 'tier', scope_ref: 'verified', enabled: true, updated_at: iso(24 * 12) },
   { key: 'competition.schools_cup', label: 'Schools Cup (E12)', description: 'Cross-school tournament pipeline.', scope_type: 'region', scope_ref: 'Lagos', enabled: true, updated_at: iso(24 * 5) },
   { key: 'gov.sync', label: 'Gov/regulator sync', description: 'Opt-in per school, per data category (SF-11).', scope_type: 'school', scope_ref: 'sch_003', enabled: true, updated_at: iso(24 * 3) },
 ];

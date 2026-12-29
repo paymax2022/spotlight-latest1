@@ -38,7 +38,7 @@ const REASONS = [
   { key: 'prohibited_item', label: 'Prohibited or illegal item' },
   { key: 'counterfeit', label: 'Counterfeit / fake goods' },
   { key: 'scam_or_fraud', label: 'Scam or fraud attempt' },
-  { key: 'off_platform', label: 'Trying to take the deal off Paymax' },
+  { key: 'off_platform', label: 'Trying to take the deal off Spotlight' },
   { key: 'harassment', label: 'Harassment or abusive messages' },
   { key: 'misleading', label: 'Misleading listing / wrong details' },
   { key: 'other', label: 'Something else' },

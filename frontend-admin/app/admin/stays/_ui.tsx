@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
 
-// Shared presentational helpers for the Paymax Stays ops console — matches the
+// Shared presentational helpers for the Spotlight Stays ops console — matches the
 // Connect / Insurance admin light-card inline-style convention. All stays pages
 // import from this file via relative path.
 

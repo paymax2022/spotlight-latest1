@@ -68,7 +68,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <AuthScreenWrapper title="Welcome back" subtitle="Sign in to continue to your Paymax account.">
+    <AuthScreenWrapper title="Welcome back" subtitle="Sign in to continue to your Spotlight account.">
       <Controller
         name="identifier"
         control={control}

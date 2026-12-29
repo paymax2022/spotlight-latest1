@@ -61,7 +61,7 @@ export default function TradeHubScreen() {
           <View style={styles.bridgeIcon}><Briefcase size={20} color={Colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.bridgeTitle}>{credentialEarned ? 'Credential earned — unlock earning' : 'Finish to earn a credential'}</Text>
-            <Text style={styles.bridgeSub}>Unlocks Paymax roles: {track.unlocksRoles.join(', ')}</Text>
+            <Text style={styles.bridgeSub}>Unlocks Spotlight roles: {track.unlocksRoles.join(', ')}</Text>
           </View>
           <ChevronRight size={18} color={Colors.onSurfaceVariant} />
         </Pressable>

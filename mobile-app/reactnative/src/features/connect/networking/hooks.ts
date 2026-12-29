@@ -1,4 +1,4 @@
-// Paymax Connect — Networking React Query hooks (PRD §10.3 NW-*).
+// Spotlight Connect — Networking React Query hooks (PRD §10.3 NW-*).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as networkingApi from './api';

@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Stays (SM2) — trips / confirmation / trip-management segment (PRD §17 E).
+ * Spotlight Stays (SM2) — trips / confirmation / trip-management segment (PRD §17 E).
  * Owned by SM2; registered separately from SM1's app/stays/_layout.tsx.
  */
 export default function StaysTripsLayout() {

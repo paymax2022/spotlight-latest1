@@ -32,7 +32,7 @@ export default function OnboardingIntroScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="Paymax Invest" />
+      <ScreenHeader title="Spotlight Invest" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View style={styles.hero}>

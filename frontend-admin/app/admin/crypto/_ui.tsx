@@ -6,7 +6,7 @@ import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { hasAnyPermission, type AuthUser } from '@/features/auth/rbac';
 import { colors, tint } from '@/components/ui/vuexy';
 
-// Shared presentational + RBAC helpers for the Paymax Crypto admin console.
+// Shared presentational + RBAC helpers for the Spotlight Crypto admin console.
 // Matches the marketplace/savings/_ui.tsx light-card inline-style convention.
 // Backend RBAC (guard("crypto.admin")) is authoritative — everything here is a
 // UX-only gate.

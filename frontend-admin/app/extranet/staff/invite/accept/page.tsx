@@ -72,7 +72,7 @@ function AcceptInviteBody() {
 export default function AcceptStaffInvitePage() {
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Join your team's property" subtitle="Accepting this invite links your Paymax account to the property with the role you were assigned." />
+      <PageHeader title="Join your team's property" subtitle="Accepting this invite links your Spotlight account to the property with the role you were assigned." />
       <Card title="Staff invite">
         <Suspense fallback={null}>
           <AcceptInviteBody />

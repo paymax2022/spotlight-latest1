@@ -29,7 +29,7 @@ export default function TierBenefits() {
         <StateView kind="error" title="Couldn't load tiers" message="Please try again." actionLabel="Retry" onAction={() => { tiers.refetch(); account.refetch(); }} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          <Text style={styles.intro}>Earn points across Paymax to climb the ladder. Each tier unlocks better earn rates and perks.</Text>
+          <Text style={styles.intro}>Earn points across Spotlight to climb the ladder. Each tier unlocks better earn rates and perks.</Text>
           {tiers.data.map((t, idx) => {
             const current = t.id === account.data?.tierId;
             const reached = (account.data?.lifetimePoints ?? 0) >= t.minPoints;

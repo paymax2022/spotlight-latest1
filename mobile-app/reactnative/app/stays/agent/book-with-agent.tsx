@@ -23,7 +23,7 @@ export default function BookWithAgentScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}><Headset size={28} color={Colors.primary} /></View>
-          <Text style={styles.title}>Let a Paymax agent help you book</Text>
+          <Text style={styles.title}>Let a Spotlight agent help you book</Text>
           <Text style={styles.sub}>Prefer a hand? An agent can find a stay, hold the rate and prepare your booking — you just pay securely from your wallet or card.</Text>
         </View>
 

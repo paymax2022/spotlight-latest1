@@ -59,7 +59,7 @@ const MOCK_CATALOG: CatalogItem[] = [
   { id: 'r_air500',  title: '₦500 Airtime',       description: 'Any network, instant top-up.',          kind: 'airtime',  costPoints: 500,  valueKobo: 50_000,  emoji: '📱' },
   { id: 'r_air1000', title: '₦1,000 Airtime',     description: 'Any network, instant top-up.',          kind: 'airtime',  costPoints: 1000, valueKobo: 100_000, emoji: '📱' },
   { id: 'r_bill1k',  title: '₦1,000 Bill Credit', description: 'Apply to your next utility bill.',       kind: 'bill',     costPoints: 1000, valueKobo: 100_000, emoji: '🧾' },
-  { id: 'r_food10',  title: '10% Food Discount',  description: 'One Paymax Food order, up to ₦2,000.',   kind: 'discount', costPoints: 300,  valueKobo: null,    emoji: '🍔' },
+  { id: 'r_food10',  title: '10% Food Discount',  description: 'One Spotlight Food order, up to ₦2,000.',   kind: 'discount', costPoints: 300,  valueKobo: null,    emoji: '🍔' },
   { id: 'r_ride15',  title: '15% Ride Discount',  description: 'One Ride trip, up to ₦1,500.',           kind: 'discount', costPoints: 350,  valueKobo: null,    emoji: '🚗' },
   { id: 'r_event',   title: 'Event Fast-Track',   description: 'Skip-the-line entry at partner events.', kind: 'perk',     costPoints: 2000, valueKobo: null,    emoji: '🎟️', minTierId: 'TIER2' },
   { id: 'r_concierge', title: 'Gold Concierge',   description: '1 month dedicated concierge support.',   kind: 'perk',     costPoints: 5000, valueKobo: null,    emoji: '👑', minTierId: 'TIER3' },

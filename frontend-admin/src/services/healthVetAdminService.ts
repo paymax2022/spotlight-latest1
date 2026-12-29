@@ -375,7 +375,7 @@ export async function decidePayout(id: string, decision: VetPayoutDecision, note
 // G · Content / credential moderation
 const MODERATION: ModerationItem[] = [
   { id: 'mod_3310', kind: 'credential_mismatch', subject_masked: 'Dr E. Adeyemi•••', summary: 'Profile lists VCN/2018/06602 but VCN register lookup returns a different name — credential claim under review (HL-2).', severity: 'high', status: 'open', vcn_licence_no: 'VCN/2018/06602', reporter_masked: 'system', created_at: iso(4) },
-  { id: 'mod_3320', kind: 'unlicensed_advice', subject_masked: 'Reviewer J•••', summary: 'Public review thread contains unlicensed dosing advice — Paymax never provides clinical advice (HL-1); content flagged.', severity: 'medium', status: 'investigating', vcn_licence_no: null, reporter_masked: 'pt Aisha•••', created_at: iso(12) },
+  { id: 'mod_3320', kind: 'unlicensed_advice', subject_masked: 'Reviewer J•••', summary: 'Public review thread contains unlicensed dosing advice — Spotlight never provides clinical advice (HL-1); content flagged.', severity: 'medium', status: 'investigating', vcn_licence_no: null, reporter_masked: 'pt Aisha•••', created_at: iso(12) },
   { id: 'mod_3330', kind: 'review_abuse', subject_masked: 'Dr T. Wodu•••', summary: 'Coordinated 1-star review spike flagged by anomaly detection.', severity: 'low', status: 'open', vcn_licence_no: null, reporter_masked: null, created_at: iso(20) },
   { id: 'mod_3340', kind: 'image_violation', subject_masked: 'QuickVet Express•••', summary: 'Clinic premises photo appears stock/duplicated; verification photo re-requested.', severity: 'medium', status: 'resolved', vcn_licence_no: null, reporter_masked: 'system', created_at: iso(48) },
 ];

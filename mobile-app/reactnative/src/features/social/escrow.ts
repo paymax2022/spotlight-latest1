@@ -25,9 +25,9 @@ const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 export const ESCROW_DISCLOSURE =
-  'Paymax holds your payment in escrow. Funds are only released to the seller ' +
+  'Spotlight holds your payment in escrow. Funds are only released to the seller ' +
   'once you confirm you received the item. If something goes wrong, raise a ' +
-  'dispute and Paymax will review it — your money stays protected meanwhile.';
+  'dispute and Spotlight will review it — your money stays protected meanwhile.';
 
 export type ListingStatus = 'active' | 'sold' | 'paused';
 export type ListingCondition = 'new' | 'used' | 'refurbished';

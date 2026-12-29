@@ -80,12 +80,12 @@ export const HARDSHIP_STATUS_META: Record<
 };
 
 export const PAYMENT_METHODS: { value: 'wallet' | 'card' | 'transfer'; label: string; hint: string; icon: string }[] = [
-  { value: 'wallet',   label: 'Paymax wallet',   hint: 'Instant · from your balance',       icon: 'Wallet' },
+  { value: 'wallet',   label: 'Spotlight wallet',   hint: 'Instant · from your balance',       icon: 'Wallet' },
   { value: 'card',     label: 'Debit card',      hint: 'Paystack secure checkout',           icon: 'CreditCard' },
   { value: 'transfer', label: 'Bank transfer',   hint: 'Dedicated virtual account',          icon: 'Landmark' },
 ];
 
-// over time — Paymax NEVER fronts fees (SF/§4 receivables-factoring bar). ─────
+// over time — Spotlight NEVER fronts fees (SF/§4 receivables-factoring bar). ─────
 export const INSTALLMENT_PLANS: { value: number; label: string; hint: string }[] = [
   { value: 2, label: '2 installments', hint: 'Half now, half mid-term' },
   { value: 3, label: '3 installments', hint: 'Spread across the term' },
@@ -96,7 +96,7 @@ export const INSTALLMENT_PLANS: { value: number; label: string; hint: string }[]
 // terms are locked at invoice issuance (FeeSchedule immutability, SF-1) and shown
 // verbatim here; the parent must acknowledge before the plan activates.
 export const INSTALLMENT_DISCLOSURE_COPY =
-  'This is a fixed installment plan agreed with the school. Paymax does NOT lend you the fees or advance money to the school — you pay the school directly over time. The amounts and dates below are locked and cannot change once you begin. Missing a scheduled installment may affect your standing with the school (it will never block your child’s learning, report card, or competition access). By continuing you confirm you have read and accept these terms.';
+  'This is a fixed installment plan agreed with the school. Spotlight does NOT lend you the fees or advance money to the school — you pay the school directly over time. The amounts and dates below are locked and cannot change once you begin. Missing a scheduled installment may affect your standing with the school (it will never block your child’s learning, report card, or competition access). By continuing you confirm you have read and accept these terms.';
 
 // SF-7 — minor-safe leaderboard note surfaced on the cross-school board.
 export const MINOR_SAFE_NOTE =

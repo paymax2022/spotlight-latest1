@@ -26,7 +26,7 @@ const TABS: { key: Tab; label: string }[] = [
 
 /**
  * Investment landing — one screen, a tab at the top pointing to each module.
- * Stocks → the Paymax Invest module (/invest); Crypto → the crypto module
+ * Stocks → the Spotlight Invest module (/invest); Crypto → the crypto module
  * (/crypto). Shared quick links below for Learn, AI and Wealth.
  */
 export default function InvestmentLanding() {

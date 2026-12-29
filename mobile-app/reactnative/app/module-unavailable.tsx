@@ -33,7 +33,7 @@ export default function ModuleUnavailableScreen() {
           Not available yet
         </Text>
         <Text style={styles.body_}>
-          {label} isn&apos;t live on Paymax yet. It&apos;ll appear here as soon as it launches —
+          {label} isn&apos;t live on Spotlight yet. It&apos;ll appear here as soon as it launches —
           nothing is wrong with your account.
         </Text>
 

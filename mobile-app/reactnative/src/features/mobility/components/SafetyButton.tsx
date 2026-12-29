@@ -61,7 +61,7 @@ export default function SafetyButton({ onSos, onShare, sosPending, variant = 'ba
             </View>
             <Text style={styles.sheetTitle}>Trigger emergency SOS?</Text>
             <Text style={styles.sheetBody}>
-              This alerts Paymax safety, shares your live location, and opens a safety case. Only use it in a genuine emergency.
+              This alerts Spotlight safety, shares your live location, and opens a safety case. Only use it in a genuine emergency.
             </Text>
             <Pressable style={styles.confirmBtn} onPress={handleConfirm} disabled={sosPending}>
               {sosPending

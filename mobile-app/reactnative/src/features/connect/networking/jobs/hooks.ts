@@ -1,4 +1,4 @@
-// Paymax Connect — Jobs React Query hooks (PRD §6.1 JB-*).
+// Spotlight Connect — Jobs React Query hooks (PRD §6.1 JB-*).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as jobsApi from './api';

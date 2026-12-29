@@ -1,4 +1,4 @@
-// Paymax Connect — LIVE STREAMING api (mock-first via USE_MOCK).
+// Spotlight Connect — LIVE STREAMING api (mock-first via USE_MOCK).
 // Live path hits `${CONNECT_API_BASE}/live/...` on the Go backend; Phase 0 is mock.
 // Money is ALWAYS kobo. Every gift send carries an Idempotency-Key (real money).
 

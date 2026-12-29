@@ -35,7 +35,7 @@ export default function EscrowDashboardPage() {
 
       <DisclosureNote>
         <strong>NL-6 — escrow holds, never lends.</strong> Funds sit in the buyer&apos;s held sub-balance and release on confirmation or arbitration.
-        Paymax never takes principal risk and never funds the gap. Held balances are a ledger projection (NL-8) reconciled against custody. Every state change posts an immutable audit event (NL-12). Amounts shown ₦ (stored as kobo).
+        Spotlight never takes principal risk and never funds the gap. Held balances are a ledger projection (NL-8) reconciled against custody. Every state change posts an immutable audit event (NL-12). Amounts shown ₦ (stored as kobo).
       </DisclosureNote>
 
       <StateBlock loading={loading} error={error} empty={!data} emptyText="No dashboard data available.">

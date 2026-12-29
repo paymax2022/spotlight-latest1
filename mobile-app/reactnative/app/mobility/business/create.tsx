@@ -96,7 +96,7 @@ export default function CreateDeliveryScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Text style={styles.fareNote}>Fare is calculated by Paymax from size and route — shown once created.</Text>
+        <Text style={styles.fareNote}>Fare is calculated by Spotlight from size and route — shown once created.</Text>
         <PrimaryButton label="Create delivery" onPress={onSubmit} loading={create.isPending} disabled={!canSubmit} />
       </View>
     </SafeAreaView>

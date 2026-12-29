@@ -36,7 +36,7 @@ export default function ResponsibleEarning() {
         <DisclosureCard
           tone="warn"
           title="Watch out for scams"
-          body="If anyone promises guaranteed income, asks you to pay to join, or pushes you to recruit rather than refer real users — that is not how Paymax referrals work. Report it."
+          body="If anyone promises guaranteed income, asks you to pay to join, or pushes you to recruit rather than refer real users — that is not how Spotlight referrals work. Report it."
         />
       </ScrollView>
     </SafeAreaView>

@@ -43,9 +43,9 @@ const MOCK_DASHBOARD: AmbassadorDashboard = {
 
 const MOCK_ASSETS: CreativeAsset[] = [
   { id: 'a1', kind: 'banner', title: 'Hero banner — "Earn with friends"', content: null, approved: true, icon: 'Image' },
-  { id: 'a2', kind: 'caption', title: 'Instagram caption', content: 'Join me on Paymax — real rewards for real activity, not sign-up gimmicks. Use my link 👇', approved: true, icon: 'MessageSquare' },
+  { id: 'a2', kind: 'caption', title: 'Instagram caption', content: 'Join me on Spotlight — real rewards for real activity, not sign-up gimmicks. Use my link 👇', approved: true, icon: 'MessageSquare' },
   { id: 'a3', kind: 'vanity_link', title: 'Your vanity link', content: 'https://pmx.ng/r/ada-amb', approved: true, icon: 'Link' },
-  { id: 'a4', kind: 'caption', title: 'WhatsApp status', content: 'Earn when your friends actually use Paymax. Tap my link to start.', approved: true, icon: 'MessageSquare' },
+  { id: 'a4', kind: 'caption', title: 'WhatsApp status', content: 'Earn when your friends actually use Spotlight. Tap my link to start.', approved: true, icon: 'MessageSquare' },
   { id: 'a5', kind: 'video', title: '15s explainer reel', content: null, approved: false, icon: 'Megaphone' },
 ];
 

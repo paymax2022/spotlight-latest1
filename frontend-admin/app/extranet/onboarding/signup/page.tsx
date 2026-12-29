@@ -75,7 +75,7 @@ function HotelierAuthForm() {
       {error ? <p style={{ color: '#b91c1c', fontSize: '0.82rem', margin: 0 }}>{error}</p> : null}
       <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: 0 }}>
         {mode === 'signup'
-          ? 'Creating an account adds the Hotelier capability to your Paymax identity. It does not change your existing wallet or KYC tier.'
+          ? 'Creating an account adds the Hotelier capability to your Spotlight identity. It does not change your existing wallet or KYC tier.'
           : 'Sign in with the account you used to register your property.'}
       </p>
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -102,8 +102,8 @@ export default function HotelierSignupPage() {
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
       <PageHeader
-        title="Become a Paymax Stays partner"
-        subtitle="Sign in or create your Paymax hotelier account to list your property and start receiving bookings settled in Naira."
+        title="Become a Spotlight Stays partner"
+        subtitle="Sign in or create your Spotlight hotelier account to list your property and start receiving bookings settled in Naira."
       />
       <ExtranetTabs active="onboarding" />
       <PropertyScopeNote propertyName="your new property" />

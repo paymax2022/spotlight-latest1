@@ -1,4 +1,4 @@
-// Paymax Connect — GAMIFICATION hooks (React Query v5).
+// Spotlight Connect — GAMIFICATION hooks (React Query v5).
 // Everything here deals in NON-CASH points/coins. Never money.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as gameApi from './api';

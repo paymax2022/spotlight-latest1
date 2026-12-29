@@ -2,7 +2,7 @@
 // NEXT_PUBLIC_SAVINGS_USE_MOCK=false to hit the live Go backend at /api/savings/admin/*.
 // RBAC: savings.admin.* gates wired on the sidebar.
 // Money is BIGINT kobo (minor units) throughout. Surfaces NL-2 (no yield),
-// NL-7 (Ajo peer rotation — Paymax is ledger/escrow only), NL-8 (ledger),
+// NL-7 (Ajo peer rotation — Spotlight is ledger/escrow only), NL-8 (ledger),
 // NL-12 (immutable audit on every state change).
 
 import { apiRoot } from '@/config/env';

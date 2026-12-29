@@ -2,7 +2,7 @@
  * Unified transfers feature — shared types.
  *
  * Three transfer flows live behind one screen:
- *   - wallet_wallet : Paymax P2P (wallet → wallet)
+ *   - wallet_wallet : Spotlight P2P (wallet → wallet)
  *   - wallet_bank   : disburse from wallet to a Nigerian bank account
  *   - bank_bank     : provider pass-through; user funds from a source bank
  *                     (a pay-in / collection step) and we disburse to a

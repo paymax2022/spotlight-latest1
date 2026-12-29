@@ -1,4 +1,4 @@
-// Paymax Connect — Messaging React Query hooks (PRD §10.5 MS-*).
+// Spotlight Connect — Messaging React Query hooks (PRD §10.5 MS-*).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as messagingApi from './api';

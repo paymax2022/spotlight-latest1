@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Paymax × Spotlight Voting API (drift-closing fragment)
+  title: Spotlight Voting API (drift-closing fragment)
   version: 1.0.0
   description: >
     Standalone OpenAPI fragment documenting the live-but-undocumented voting

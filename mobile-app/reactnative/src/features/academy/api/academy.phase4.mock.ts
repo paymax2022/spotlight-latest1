@@ -33,7 +33,7 @@ export const MOCK_TUTOR_PROFILE: TutorProfile = {
   availability: ['Mon 4–6pm', 'Wed 4–6pm', 'Sat 10am–1pm'],
   hourlyRateKobo: 350_000, // ₦3,500/hr
   payoutMethods: [
-    { id: 'po_wallet', kind: 'wallet', label: 'Paymax wallet', isDefault: true },
+    { id: 'po_wallet', kind: 'wallet', label: 'Spotlight wallet', isDefault: true },
     { id: 'po_gtb', kind: 'bank', label: 'GTBank •••• 4471', bankName: 'GTBank', accountLast4: '4471', isDefault: false },
   ],
   avatarColorKey: 'iconBgPurple',

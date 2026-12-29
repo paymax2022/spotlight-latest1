@@ -1,6 +1,6 @@
-// Paymax Connect — Wallet / Gifting / Tier-KYC / Payout types (PRD §6.4, §7, §10.9 WL-*).
+// Spotlight Connect — Wallet / Gifting / Tier-KYC / Payout types (PRD §6.4, §7, §10.9 WL-*).
 // SAFETY INVARIANTS (docs/prd/dating/CLAUDE.md):
-//  • Payments ONLY via the Paymax wallet. Gifting is wallet-to-wallet REAL Naira.
+//  • Payments ONLY via the Spotlight wallet. Gifting is wallet-to-wallet REAL Naira.
 //    projections of backend-owned config + verification state.
 //  • Every money-moving surface shows tier + daily limit + remaining allowance.
 //  • Every mutation carries an Idempotency-Key.
@@ -17,7 +17,7 @@ export type { ConnectTier, TierStatus, WalletSummary };
 export type WalletEntryDirection = 'credit' | 'debit';
 
 export type WalletEntryKind =
-  | 'fund'          // top-up from Paymax wallet
+  | 'fund'          // top-up from Spotlight wallet
   | 'gift_sent'     // wallet-to-wallet gift out
   | 'gift_received' // wallet-to-wallet gift in
   | 'payout'        // creator gift-revenue withdrawal

@@ -826,7 +826,7 @@ export function buildBreakdown(input: PrebookInput, addOns: AddOn[], priceBumpPc
   lines.push({ label: 'Service charge (5%)', amountKobo: service, kind: 'fee' });
   if (useLoyalty) {
     const disc = -Math.round(roomKobo * 0.08);
-    lines.push({ label: 'Paymax Stays loyalty (-8%)', amountKobo: disc, kind: 'discount' });
+    lines.push({ label: 'Spotlight Stays loyalty (-8%)', amountKobo: disc, kind: 'discount' });
   }
   if (promoCode && promoCode.trim().toUpperCase() === 'PAYMAX10') {
     const disc = -Math.round(roomKobo * 0.1);

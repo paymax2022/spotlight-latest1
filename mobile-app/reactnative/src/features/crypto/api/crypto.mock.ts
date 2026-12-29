@@ -102,7 +102,7 @@ export const MOCK_ASSETS: CryptoAsset[] = [
     description:
       'XRP is the native asset of the XRP Ledger, designed for fast, low-cost cross-border value transfer.',
     riskDisclosure:
-      'XRP is a higher-risk asset and is temporarily paused for trading on Paymax.',
+      'XRP is a higher-risk asset and is temporarily paused for trading on Spotlight.',
     kycTierRequired: 2,
   },
 ];

@@ -259,7 +259,7 @@ const GIFTS: ConnectGift[] = [
 const COMMS: ConnectComm[] = [
   { id: 'cm_1', title: 'Verify to unlock matching', type: 'announcement', audience: 'Unverified users', status: 'sent', body: 'Complete verification to start matching safely.', scheduled_at: null, sent_at: iso(6) },
   { id: 'cm_2', title: 'Harmattan Hearts is live', type: 'push', audience: 'All verified · Nigeria', status: 'scheduled', body: 'Join the season and climb the leaderboard.', scheduled_at: iso(-12), sent_at: null },
-  { id: 'cm_3', title: 'Stay safe: never send money', type: 'banner', audience: 'All users', status: 'sent', body: 'Paymax Connect never asks you to send money to other users.', scheduled_at: null, sent_at: iso(72) },
+  { id: 'cm_3', title: 'Stay safe: never send money', type: 'banner', audience: 'All users', status: 'sent', body: 'Spotlight Connect never asks you to send money to other users.', scheduled_at: null, sent_at: iso(72) },
   { id: 'cm_4', title: 'Networking weekend draft', type: 'push', audience: 'Professional mode', status: 'draft', body: '', scheduled_at: null, sent_at: null },
 ];
 

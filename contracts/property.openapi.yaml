@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Property Suite API (cross-vertical)
+  title: Spotlight — Property Suite API (cross-vertical)
   version: 1.0.0
   description: >
     Property-suite endpoints that span the Estate and Realtor verticals:
@@ -21,7 +21,7 @@ info:
 
 servers:
   - url: /api/finance
-    description: Go backend — property suite (Paymax v2)
+    description: Go backend — property suite (Spotlight v2)
 
 tags:
   - { name: PropertyContext, description: Active property role / scope }

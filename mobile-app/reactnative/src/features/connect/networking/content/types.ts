@@ -1,4 +1,4 @@
-// Paymax Connect — Networking CONTENT / FEED types (PRD §6.2 CN-*).
+// Spotlight Connect — Networking CONTENT / FEED types (PRD §6.2 CN-*).
 // Self-contained content slice for the professional feed. Reuses USE_MOCK /
 // CONNECT_API_BASE from ../../constants/connect.constants and the shared axios
 // `api` client. All fields are camelCase to match the backend {data:...} contract.

@@ -18,7 +18,7 @@ import { useRideSettings, useUpdateRideSettings } from '@/features/mobility/hook
 import type { PaymentMethod } from '@/features/mobility/types/mobility.types';
 
 const PAYMENT_METHODS: { value: PaymentMethod; label: string; hint: string; icon: typeof Wallet }[] = [
-  { value: 'wallet', label: 'Paymax wallet', hint: 'Fare held and settled in-app.', icon: Wallet },
+  { value: 'wallet', label: 'Spotlight wallet', hint: 'Fare held and settled in-app.', icon: Wallet },
   { value: 'card', label: 'Card', hint: 'Fare charged in-app at request time.', icon: CreditCard },
   { value: 'cash', label: 'Cash', hint: 'Pay the driver directly — nothing is charged in-app.', icon: Banknote },
 ];

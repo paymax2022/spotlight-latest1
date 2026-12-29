@@ -44,7 +44,7 @@ export default function StaysDashboardPage() {
       <StaysTabs active="overview" />
 
       <DisclosureNote>
-        Inventory spans a dual rail: bedbank suppliers (RateHawk, ZentrumHub) and Paymax direct
+        Inventory spans a dual rail: bedbank suppliers (RateHawk, ZentrumHub) and Spotlight direct
         hotels. Supplier source and FX are disclosed at quote and booking; cross-currency net rates
         are converted to ₦ at the applied FX rate. Money is held in escrow until supplier confirms.
       </DisclosureNote>

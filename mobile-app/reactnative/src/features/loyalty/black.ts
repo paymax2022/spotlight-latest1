@@ -149,7 +149,7 @@ export async function getPartnerOffers(): Promise<PartnerOffer[]> {
 // (or an admin-triggered enrolment flow) ships.
 export async function upgradeToBlack(): Promise<{ ok: boolean; memberSinceISO: string }> {
   // Reporting success here told a member they were on Black when nothing changed.
-  if (!USE_MOCK) throw new Error('Paymax Black upgrades are by invitation for now.');
+  if (!USE_MOCK) throw new Error('Spotlight Black upgrades are by invitation for now.');
   await delay();
   return { ok: true, memberSinceISO: new Date().toISOString() };
 }

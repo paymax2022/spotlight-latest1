@@ -91,7 +91,7 @@ export default function DeviceOptIn() {
         </View>
 
         <Text style={styles.note}>
-          Premium is debited from your wallet and passed through to the underwriter; Paymax earns only a distribution commission. If binding fails, your premium is automatically refunded.
+          Premium is debited from your wallet and passed through to the underwriter; Spotlight earns only a distribution commission. If binding fails, your premium is automatically refunded.
         </Text>
       </ScrollView>
 

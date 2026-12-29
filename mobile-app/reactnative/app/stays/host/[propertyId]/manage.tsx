@@ -42,11 +42,11 @@ const TYPE_LABEL: Record<PropertyTypeValue, string> = {
 const RATE_PLAN_TYPES = ['BAR', 'NON_REFUNDABLE', 'BREAKFAST', 'MOBILE_ONLY', 'LOS_DISCOUNT', 'EARLY_BIRD', 'LAST_MINUTE'];
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: 'Draft — add rooms, rates & photos, then request review to go live',
-  PENDING_REVIEW: 'Pending review — Paymax is checking your listing',
+  PENDING_REVIEW: 'Pending review — Spotlight is checking your listing',
   ACTIVE: 'Live — bookable now',
   SUSPENDED: 'Suspended',
 };
-const SUBMITTED_LABEL = 'Submitted — Paymax is reviewing your listing';
+const SUBMITTED_LABEL = 'Submitted — Spotlight is reviewing your listing';
 
 export default function ManagePropertyScreen() {
   const { propertyId } = useLocalSearchParams<{ propertyId: string }>();
@@ -303,8 +303,8 @@ function VerificationCard({ propertyId, propertyStatus }: { propertyId: string; 
         const fresh = await vs.refetch();
         const confirmed = Boolean(fresh.data?.submittedForReviewAt);
         showToast(confirmed
-          ? { variant: 'success', title: 'Submitted', message: 'Paymax will review your listing shortly.' }
-          : { variant: 'error', title: 'Submission not confirmed', message: 'Paymax has no record of this submission yet. Please try again.' });
+          ? { variant: 'success', title: 'Submitted', message: 'Spotlight will review your listing shortly.' }
+          : { variant: 'error', title: 'Submission not confirmed', message: 'Spotlight has no record of this submission yet. Please try again.' });
       },
     });
   };
@@ -342,7 +342,7 @@ function VerificationCard({ propertyId, propertyStatus }: { propertyId: string; 
           <Text style={styles.muted}>
             {submittedAt
               ? `Sent for review on ${new Date(submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.`
-              : 'Sent for review.'} Paymax will check your listing shortly.
+              : 'Sent for review.'} Spotlight will check your listing shortly.
           </Text>
         </>
       ) : (

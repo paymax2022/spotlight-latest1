@@ -60,7 +60,7 @@ export default function NewBeneficiaryScreen() {
     rail.value === 'mobile_money' ? 'Mobile money number'
     : rail.value === 'iban' ? 'IBAN'
     : rail.value === 'stablecoin' ? 'Wallet address'
-    : rail.value === 'wallet' ? 'Paymax tag / email'
+    : rail.value === 'wallet' ? 'Spotlight tag / email'
     : 'Account number';
 
   const bankLabel = rail.value === 'mobile_money' ? 'Network / operator' : 'Bank name';

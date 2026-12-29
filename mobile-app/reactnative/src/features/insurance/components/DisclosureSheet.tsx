@@ -13,7 +13,7 @@ import type { Disclosure } from '../types';
 
 /**
  * Underwriter disclosure bottom sheet (PRD §5/§15.1). Explains the
- * Partnering-Insurtech model: Paymax distributes, a NAICOM-licensed insurer
+ * Partnering-Insurtech model: Spotlight distributes, a NAICOM-licensed insurer
  * underwrites, an aggregator intermediates. Reused by IM2.
  */
 export default function DisclosureSheet({
@@ -48,13 +48,13 @@ export default function DisclosureSheet({
               icon={<Building2 size={20} color={InsuranceColors.accent} />}
               title="Distributed via"
               value={disclosure.aggregator}
-              note="An embedded-insurance aggregator that connects Paymax to the insurer."
+              note="An embedded-insurance aggregator that connects Spotlight to the insurer."
             />
             <Row
               icon={<FileText size={20} color={InsuranceColors.muted} />}
-              title="Paymax's role"
+              title="Spotlight's role"
               value="Distribution channel"
-              note="Paymax does not underwrite or hold your premium beyond settlement. Premium is passed through to the underwriter; Paymax earns only a distribution commission."
+              note="Spotlight does not underwrite or hold your premium beyond settlement. Premium is passed through to the underwriter; Spotlight earns only a distribution commission."
             />
 
             <View style={styles.regBox}>

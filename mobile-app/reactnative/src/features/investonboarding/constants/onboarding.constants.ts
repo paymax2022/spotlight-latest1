@@ -165,9 +165,9 @@ export const AGREEMENTS: Agreement[] = [
     title: 'Investment Terms of Service',
     version: '2026-01',
     required: true,
-    summary: 'The rules that govern your Paymax Invest account.',
+    summary: 'The rules that govern your Spotlight Invest account.',
     body:
-      'By accepting, you agree to the Paymax Invest Terms of Service, including how orders are placed, settled and reported, and the fees that may apply. You confirm the information you provided is accurate.',
+      'By accepting, you agree to the Spotlight Invest Terms of Service, including how orders are placed, settled and reported, and the fees that may apply. You confirm the information you provided is accurate.',
   },
   {
     id: 'risk_disclosure',
@@ -183,9 +183,9 @@ export const AGREEMENTS: Agreement[] = [
     title: 'No Financial Advice Acknowledgement',
     version: '2026-01',
     required: true,
-    summary: 'Paymax does not give personal investment advice.',
+    summary: 'Spotlight does not give personal investment advice.',
     body:
-      'Paymax provides general information and tools, not personal financial advice or recommendations. Any decision to invest is yours. Consider seeking independent advice if you are unsure.',
+      'Spotlight provides general information and tools, not personal financial advice or recommendations. Any decision to invest is yours. Consider seeking independent advice if you are unsure.',
   },
   {
     id: 'privacy',
@@ -194,7 +194,7 @@ export const AGREEMENTS: Agreement[] = [
     required: true,
     summary: 'How we collect and use your verification data.',
     body:
-      'You consent to Paymax collecting and processing your identity and suitability information to verify you, meet legal obligations and provide the service, as described in our Privacy Policy.',
+      'You consent to Spotlight collecting and processing your identity and suitability information to verify you, meet legal obligations and provide the service, as described in our Privacy Policy.',
   },
   {
     id: 'marketing',

@@ -30,7 +30,7 @@ export default function StaysLoyaltyPage() {
     <Page>
       <PageHeader
         title="Loyalty program"
-        subtitle="Paymax Stays Rewards — members, points outstanding, points liability (a real ₦ obligation) and tier earn rates & perks."
+        subtitle="Spotlight Stays Rewards — members, points outstanding, points liability (a real ₦ obligation) and tier earn rates & perks."
         actions={<Button variant="outline" sm onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="growth" />

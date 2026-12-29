@@ -119,7 +119,7 @@ const QUICK_AMOUNTS = ['1000', '2500', '5000', '10000'];
 /**
  * Turn a money-path failure into toast copy the user can act on.
  *
- * The resolve endpoint answers 404 for "no Paymax account has this phone/email",
+ * The resolve endpoint answers 404 for "no Spotlight account has this phone/email",
  * which is a normal outcome of typing an unknown number — not a crash. Showing
  * the raw axios "Request failed with status code 404" tells the user nothing,
  * so the actionable cases get their own copy and everything else falls through
@@ -133,7 +133,7 @@ function showTransferError(error: unknown, fallbackTitle: string) {
     showToast({
       variant: 'error',
       title: 'Recipient not found',
-      message: 'No Paymax account matches that phone number or email. Check it and try again.',
+      message: 'No Spotlight account matches that phone number or email. Check it and try again.',
     });
     return;
   }
@@ -163,7 +163,7 @@ function DynamicIcon({ name, color, size = 24 }: { name: string; color: string; 
   return <Icon size={size} color={color} strokeWidth={2.2} />;
 }
 
-// Paymax wallet-to-wallet transfer flow: 'form' → 'confirm' → 'success'
+// Spotlight wallet-to-wallet transfer flow: 'form' → 'confirm' → 'success'
 type TransferStep = 'form' | 'confirm' | 'success';
 
 // Bank transfer flow: 'pick' → 'manual' → 'confirm' → 'success'
@@ -180,7 +180,7 @@ export default function PaymentActionScreen({ kind }: { kind: ActionKind }) {
   const [reference, setReference] = useState('');
   const [narration, setNarration] = useState('');
 
-  // Paymax transfer state
+  // Spotlight transfer state
   const [transferStep, setTransferStep] = useState<TransferStep>('form');
   const [resolvedRecipient, setResolvedRecipient] = useState<TransferRecipient | null>(null);
   const [completedTransfer, setCompletedTransfer] = useState<WalletTransfer | null>(null);
@@ -612,7 +612,7 @@ export default function PaymentActionScreen({ kind }: { kind: ActionKind }) {
             onNewAccount={() => setBankStep('manual')}
           />
 
-        /* ── Paymax wallet-to-wallet transfer flow ────────────────── */
+        /* ── Spotlight wallet-to-wallet transfer flow ────────────────── */
         ) : kind === 'transfer' && transferStep === 'success' && completedTransfer ? (
           <TransferSuccessCard transfer={completedTransfer} />
         ) : kind === 'transfer' && transferStep === 'confirm' && resolvedRecipient ? (

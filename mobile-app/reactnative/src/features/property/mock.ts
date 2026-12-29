@@ -12,7 +12,7 @@ import type {
 export const MOCK_CONTEXTS: PropertyContext[] = [
   { type: 'estate',   id: 'est_lekki_gardens', name: 'Lekki Gardens Estate', roles: ['resident', 'tenant'] },
   { type: 'property', id: 'prop_12b_admiralty', name: '12B Admiralty Way',    roles: ['landlord'] },
-  { type: 'agency',   id: 'agy_paymax_realty',  name: 'Paymax Realty',        roles: ['agent'] },
+  { type: 'agency',   id: 'agy_paymax_realty',  name: 'Spotlight Realty',        roles: ['agent'] },
 ];
 
 export function mockContextEnvelope(): ContextEnvelope {

@@ -40,7 +40,7 @@ import ProviderPoliciesPanel from './ProviderPoliciesPanel';
  * unbuilt should not blank a screen the other endpoint can still fill.
  *
  * Nothing on this page is synthesised. Every figure is either a value the API
- * returned or the words "not reported". Paymax has sold zero policies so far, so
+ * returned or the words "not reported". Spotlight has sold zero policies so far, so
  * the honest render of this screen today is a set of explicit zeroes and an
  * explanation — not a chart.
  */
@@ -134,7 +134,7 @@ export default function InsuranceDashboardPage() {
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
       <PageHeader
         title="Insurance overview"
-        subtitle="Policies sold, gross premium, Paymax's distributor commission, claims and loss ratio — read live from /api/insurance/admin. No sample data is shown on this screen."
+        subtitle="Policies sold, gross premium, Spotlight's distributor commission, claims and loss ratio — read live from /api/insurance/admin. No sample data is shown on this screen."
         action={
           <button onClick={loadAll} style={btn()}>
             Refresh
@@ -144,9 +144,9 @@ export default function InsuranceDashboardPage() {
       <InsuranceTabs active="dashboard" />
 
       <DisclosureNote>
-        Paymax does <strong>not</strong> underwrite. It distributes cover written by NAICOM-licensed
+        Spotlight does <strong>not</strong> underwrite. It distributes cover written by NAICOM-licensed
         insurers, sourced through the MyCover.ai aggregator. Premium is a pass-through liability; only
-        the <strong>distributor commission</strong> below is Paymax revenue.
+        the <strong>distributor commission</strong> below is Spotlight revenue.
       </DisclosureNote>
 
       <FloatAlarm
@@ -167,7 +167,7 @@ export default function InsuranceDashboardPage() {
         ) : (
           <>
             <p style={{ fontSize: '0.82rem', color: colors.text, marginTop: 0, lineHeight: 1.55 }}>
-              Every bind debits a wallet Paymax funds in advance with the aggregator — it is not charged per
+              Every bind debits a wallet Spotlight funds in advance with the aggregator — it is not charged per
               transaction. This balance, not our own wallet, is what decides whether a policy can be issued
               at all.
             </p>
@@ -194,7 +194,7 @@ export default function InsuranceDashboardPage() {
                     lineHeight: 1.5,
                   }}
                 >
-                  <strong>No policies have been sold through Paymax yet.</strong> Policies bought directly at the provider are listed separately above. Every figure below is a real zero
+                  <strong>No policies have been sold through Spotlight yet.</strong> Policies bought directly at the provider are listed separately above. Every figure below is a real zero
                   returned by the API, not a placeholder. Ratios that are undefined on an empty book
                   (loss ratio, average premium) are shown as <NotReported /> rather than 0%, because a
                   0% loss ratio on zero premium would read as a perfectly performing book.
@@ -225,9 +225,9 @@ export default function InsuranceDashboardPage() {
                 <MetricTile
                   label="Our commission"
                   value={money(kpi.commission_kobo)}
-                  sub="Paymax distributor share"
+                  sub="Spotlight distributor share"
                   accent={colors.success}
-                  hint="The distributor_commission slice of the sharing formula — this is Paymax revenue, unlike premium."
+                  hint="The distributor_commission slice of the sharing formula — this is Spotlight revenue, unlike premium."
                 />
                 <MetricTile label="Claims" value={n(kpi.claims_count)} sub={kpi.claims_open !== null && kpi.claims_open !== undefined ? `${n(kpi.claims_open)} open` : undefined} />
                 <MetricTile label="Claims paid" value={money(kpi.claims_paid_kobo)} />

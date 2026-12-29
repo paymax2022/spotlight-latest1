@@ -1,4 +1,4 @@
-// Paymax Connect — Jobs API (PRD §6.1 JB-*).
+// Spotlight Connect — Jobs API (PRD §6.1 JB-*).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/networking/...`.
 // Money is ALWAYS kobo. Every apply carries an Idempotency-Key.
 

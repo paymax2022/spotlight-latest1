@@ -1,4 +1,4 @@
-// Paymax Connect — Networking PROFILE API (PRD §6.3 PR-07..11, §6.5 RC-02/03).
+// Spotlight Connect — Networking PROFILE API (PRD §6.3 PR-07..11, §6.5 RC-02/03).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/networking/...`.
 // Contract (camelCase, {data:...}):
 //   Recs inbox:  GET /networking/recommendations/inbox            (subject's pending)
@@ -34,7 +34,7 @@ const MOCK_EXPERIENCE: Experience[] = [
   {
     id: 'x1',
     title: 'Product Engineer',
-    company: 'Paymax',
+    company: 'Spotlight',
     employmentType: 'Full-time',
     location: 'Lagos, Nigeria',
     startDate: '2023-02',

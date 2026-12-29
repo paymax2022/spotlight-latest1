@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Paymax × Spotlight Super App API
+  title: Spotlight Super App API
   version: 2.0.0
   contact:
-    name: Paymax API Support
+    name: Spotlight API Support
     url: https://paymax.ng
   description: >
     Fintech super-app layer — wallet, KYC, FX, transfers, referrals, VA, and vertical modules.
@@ -15,7 +15,7 @@ info:
 
 servers:
   - url: /api/finance
-    description: Go backend — financial core (Paymax v2)
+    description: Go backend — financial core (Spotlight v2)
   - url: /api/v1
     description: Stable fintech API (Next.js route handlers, v1 blocks 0-12)
   - url: /api/v2
@@ -2227,7 +2227,7 @@ components:
         reserve_bps: { type: integer }
         refunds_kobo: { type: integer, format: int64, description: "Refunded orders snapshot at request time" }
         disputed_kobo: { type: integer, format: int64, description: "Dispute-held orders snapshot at request time" }
-        destination: { type: string, enum: [wallet], description: "Funds land in the organiser's Paymax wallet; bank withdrawal uses the shared transfers rail" }
+        destination: { type: string, enum: [wallet], description: "Funds land in the organiser's Spotlight wallet; bank withdrawal uses the shared transfers rail" }
         idempotency_key: { type: string }
         requested_by: { type: string, format: uuid }
         approved_by: { type: string, format: uuid, nullable: true }
@@ -7753,7 +7753,7 @@ paths:
   /api/v1/fx/rates:
     get:
       operationId: fxGetRates
-      summary: Indicative mid + Paymax sell rates (display/alerts only)
+      summary: Indicative mid + Spotlight sell rates (display/alerts only)
       tags: [FX Orchestration]
       security: [{ bearerAuth: [] }]
       responses:
@@ -8926,7 +8926,7 @@ paths:
   /transfers/paymax/resolve:
     get:
       operationId: resolvePaymaxRecipient
-      summary: Resolve a Paymax user by phone, email, or cashtag for transfer
+      summary: Resolve a Spotlight user by phone, email, or cashtag for transfer
       tags: [Transfers]
       parameters:
         - name: identifier
@@ -8934,7 +8934,7 @@ paths:
           required: true
           schema: { type: string }
           description: |
-            Phone number, email address, or Paymax cashtag. A cashtag MUST carry a leading
+            Phone number, email address, or Spotlight cashtag. A cashtag MUST carry a leading
             `@` or `$` sigil (`@bisi`, `$BISI`); it is matched on the normalised handle —
             lower-cased, sigil stripped — against the cashtag directory, which guarantees one
             account per handle. A bare `bisi` with no sigil is never guessed at: it is read as a
@@ -8956,7 +8956,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: |
-            No Paymax user found for this identifier. Phone identifiers are matched on the
+            No Spotlight user found for this identifier. Phone identifiers are matched on the
             10-digit national significant number, so "08159491618", "8159491618" and
             "+2348159491618" all resolve to the same account; a 404 means no account carries
             that number, not that the caller used the wrong format. For a `@`/`$` cashtag a
@@ -8997,7 +8997,7 @@ paths:
       operationId: initiateWalletToWalletTransfer
       summary: >
         Instantly transfer funds from the authenticated user's wallet to another
-        Paymax user. Atomic — sender is debited and receiver is credited in a
+        Spotlight user. Atomic — sender is debited and receiver is credited in a
         single DB transaction. Idempotent on the provided key.
       tags: [Transfers]
       parameters:
@@ -9013,7 +9013,7 @@ paths:
                 recipient_identifier:
                   type: string
                   description: >
-                    Recipient's phone, email, or Paymax cashtag — the same identifier the
+                    Recipient's phone, email, or Spotlight cashtag — the same identifier the
                     resolve endpoint took, resolved by the same rules. A `@`/`$` sigil means
                     the cashtag directory; anything else means phone or email. Either way the
                     transfer is the same wallet-to-wallet mutation: PIN second factor, tier
@@ -9130,7 +9130,7 @@ paths:
       operationId: initiateCryptoWalletToWalletTransfer
       summary: >
         Instantly transfer a crypto holding from the authenticated user's wallet to
-        another Paymax user. Atomic and idempotent on the provided key.
+        another Spotlight user. Atomic and idempotent on the provided key.
       description: |
         Moves `units` of `asset` from the caller's crypto holding to the recipient's
         holding in a single DB transaction (internal transfer — no on-chain movement,
@@ -9171,7 +9171,7 @@ paths:
               properties:
                 recipient_identifier:
                   type: string
-                  description: Recipient's phone, email, or Paymax username (same resolution rules as `/transfers/paymax`)
+                  description: Recipient's phone, email, or Spotlight username (same resolution rules as `/transfers/paymax`)
                 asset:
                   type: string
                   example: USDT
@@ -10465,7 +10465,7 @@ paths:
   /events/wallet/{walletId}/topup:
     post:
       operationId: topUpEventWallet
-      summary: Add float to an event wallet (closed-loop — wallet source debits the main Paymax wallet into escrow)
+      summary: Add float to an event wallet (closed-loop — wallet source debits the main Spotlight wallet into escrow)
       tags: [Events]
       security: [{ bearerAuth: [] }]
       parameters:
@@ -10573,7 +10573,7 @@ paths:
         configured reserve. Creates a PENDING payout; an admin checker must
         approve it before the escrow -> organiser wallet / escrow ->
         paymax_revenue legs post. The payee is always the event's organiser_id
-        and funds land in their Paymax wallet — bank withdrawal then runs
+        and funds land in their Spotlight wallet — bank withdrawal then runs
         through the shared transfers rail (which owns bank-change controls), so
         an in-flight payout can never be redirected by a bank-account change.
       tags: [Events]
@@ -14225,7 +14225,7 @@ paths:
   /api/finance/loyalty/black/redeem:
     post:
       operationId: loyaltyBlackRedeem
-      summary: Redeem a Paymax Black perk — mints a single-use credential (idempotent per key)
+      summary: Redeem a Spotlight Black perk — mints a single-use credential (idempotent per key)
       tags: [Loyalty]
       security: [{ bearerAuth: [] }]
       parameters:
@@ -19843,9 +19843,9 @@ paths:
   /api/insurance/admin/provider-policies:
     get:
       operationId: insuranceAdminListProviderPolicies
-      summary: Policies the provider (MyCover) holds for us, and whether Paymax's own book has each
+      summary: Policies the provider (MyCover) holds for us, and whether Spotlight's own book has each
       description: >-
-        Read-only mirror populated by POST .../sync. NOT Paymax's book: these rows
+        Read-only mirror populated by POST .../sync. NOT Spotlight's book: these rows
         are never added to the dashboard's gross premium or commission, because a
         policy bought directly at the provider moved no money through our ledger.
         Carries no personal data (the provider's own rows include the holder's

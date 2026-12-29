@@ -219,7 +219,7 @@ export default function FeesSetupWizardPage() {
               <div><label style={label()}>Cadence (days)</label><Input type="number" disabled={!policy.enabled} value={policy.cadence_days} onChange={(e) => setPolicy({ ...policy, cadence_days: Number(e.target.value) })} /></div>
               <div><Button onClick={addSchedule} disabled={busy === 'sched'} variant="primary" sm>Create draft schedule</Button></div>
             </div>
-            <p style={{ fontSize: '0.75rem', color: colors.muted, marginTop: '0.5rem' }}>Installments are <strong>guardian-pays-school-over-time only</strong> — Paymax never fronts fees (Model A). Terms lock at issuance (SF-1 / SF-6).</p>
+            <p style={{ fontSize: '0.75rem', color: colors.muted, marginTop: '0.5rem' }}>Installments are <strong>guardian-pays-school-over-time only</strong> — Spotlight never fronts fees (Model A). Terms lock at issuance (SF-1 / SF-6).</p>
           </div>
           {notice && <p style={{ fontSize: '0.8rem', color: colors.text, marginTop: '0.6rem' }}>{notice}</p>}
           <AuditNote>School / session / class creation, schedule drafts and issuance are recorded to the immutable audit log (module <code>academy.fees</code>).</AuditNote>

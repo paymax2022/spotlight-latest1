@@ -160,16 +160,16 @@ export function classifySendFailure(error: unknown, ctx: SendFailureContext = {}
     return make(
       'recipient_not_found',
       'Recipient not found',
-      'No Paymax account has that @cashtag. Check the spelling, or ask the person to claim their handle first.',
+      'No Spotlight account has that @cashtag. Check the spelling, or ask the person to claim their handle first.',
     );
   }
 
-  // 5. The request never reached Paymax.
+  // 5. The request never reached Spotlight.
   if (unreachable) {
     return make(
       'network',
       'No connection',
-      'We could not reach Paymax to send this money. Check your internet connection and try again.',
+      'We could not reach Spotlight to send this money. Check your internet connection and try again.',
     );
   }
 
@@ -179,10 +179,10 @@ export function classifySendFailure(error: unknown, ctx: SendFailureContext = {}
   if (typeof status === 'number' && status >= 500) {
     return make(
       'unavailable',
-      'Paymax could not process this send',
+      'Spotlight could not process this send',
       'Something went wrong on our side. Please try again shortly — if it keeps failing, check your activity to see whether the send went through.',
     );
   }
 
-  return make('failed', 'Send not completed', serverMessage || 'Paymax refused this send. Please check the details and try again.');
+  return make('failed', 'Send not completed', serverMessage || 'Spotlight refused this send. Please check the details and try again.');
 }

@@ -105,7 +105,7 @@ export default function AdminSettingsScreen() {
           <ListCard title="System" flush>
             <DataRow label="Environment" value={ENV} />
             <DataRow label="App version" value={VERSION} />
-            <DataRow label="Console" value="Paymax Admin" last />
+            <DataRow label="Console" value="Spotlight Admin" last />
           </ListCard>
         </ScrollView>
       )}

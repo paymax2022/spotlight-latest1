@@ -41,13 +41,13 @@ export default function StaysBreaksPage() {
     <Page>
       <PageHeader
         title="Settlement break resolution"
-        subtitle="Hands-on queue of open reconciliation breaks. Compare Paymax vs supplier amounts side-by-side and resolve with a documented note."
+        subtitle="Hands-on queue of open reconciliation breaks. Compare Spotlight vs supplier amounts side-by-side and resolve with a documented note."
         actions={<Button variant="outline" sm onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="money" />
 
       <DisclosureNote>
-        This is the focused resolution view for <strong>open</strong> breaks — the variance between the Paymax ledger and the supplier statement. SLA-breached breaks are flagged; clear those first. The full filterable table lives on the reconciliation workbench.
+        This is the focused resolution view for <strong>open</strong> breaks — the variance between the Spotlight ledger and the supplier statement. SLA-breached breaks are flagged; clear those first. The full filterable table lives on the reconciliation workbench.
       </DisclosureNote>
 
       <StateBlock loading={loading} error={error} empty={breaks.length === 0} emptyText="No open breaks — all settlements reconciled.">
@@ -72,7 +72,7 @@ export default function StaysBreaksPage() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.75rem' }}>
                   <div style={{ border: `1px solid ${colors.border}`, borderRadius: '0.5rem', padding: '0.6rem 0.75rem' }}>
-                    <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: 0.3, color: colors.muted, fontWeight: 600 }}>Paymax ledger</div>
+                    <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: 0.3, color: colors.muted, fontWeight: 600 }}>Spotlight ledger</div>
                     <div style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: '0.2rem' }}>{formatNaira(b.paymax_amount_kobo)}</div>
                   </div>
                   <div style={{ border: `1px solid ${colors.border}`, borderRadius: '0.5rem', padding: '0.6rem 0.75rem' }}>

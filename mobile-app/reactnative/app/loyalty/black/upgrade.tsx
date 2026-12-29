@@ -31,7 +31,7 @@ export default function BlackUpgrade() {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}><Pressable onPress={() => router.replace('/loyalty/black')} hitSlop={10} style={styles.iconBtn}><X size={22} color={Colors.onSurface} /></Pressable><Text style={styles.headerTitle}>Welcome to Black</Text><View style={styles.iconBtn} /></View>
-        <StateView kind="empty" icon="Crown" title="You're now Paymax Black" message="All Black perks are unlocked. Enjoy early tickets, the lounge, zero fees and partner offers." actionLabel="Explore Black" onAction={() => router.replace('/loyalty/black')} />
+        <StateView kind="empty" icon="Crown" title="You're now Spotlight Black" message="All Black perks are unlocked. Enjoy early tickets, the lounge, zero fees and partner offers." actionLabel="Explore Black" onAction={() => router.replace('/loyalty/black')} />
       </SafeAreaView>
     );
   }
@@ -53,7 +53,7 @@ export default function BlackUpgrade() {
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
             <View style={styles.card}>
               <Crown size={36} color={Colors.gold} />
-              <Text style={styles.title}>Paymax Black</Text>
+              <Text style={styles.title}>Spotlight Black</Text>
               <Text style={styles.sub}>The top of the loyalty ladder — invite-by-merit, unlocked at {formatPoints(BLACK_THRESHOLD_POINTS)} lifetime.</Text>
               <Text style={styles.points}>You have {formatPoints(status.data.lifetimePoints)}</Text>
             </View>
@@ -66,7 +66,7 @@ export default function BlackUpgrade() {
             </View>
 
             {!eligible ? (
-              <View style={styles.notEligible}><Text style={styles.notEligibleText}>You need {formatPoints(status.data.pointsToUnlock)} more lifetime points to upgrade. Keep earning across Paymax.</Text></View>
+              <View style={styles.notEligible}><Text style={styles.notEligibleText}>You need {formatPoints(status.data.pointsToUnlock)} more lifetime points to upgrade. Keep earning across Spotlight.</Text></View>
             ) : null}
 
             <View style={{ height: 120 }} />

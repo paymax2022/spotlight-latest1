@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Paymax React Native",
+    "name": "Spotlight React Native",
     "slug": "paymax-react-native-app",
     "scheme": "paymaxrn",
     "icon": "./assets/images/icon.png",
@@ -17,7 +17,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Paymax uses your contacts to find friends you can pay and invite."
+          "contactsPermission": "Spotlight uses your contacts to find friends you can pay and invite."
         }
       ],
       [

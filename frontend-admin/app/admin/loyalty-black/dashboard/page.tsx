@@ -39,7 +39,7 @@ export default function BlackDashboardPage() {
   return (
     <Page>
       <PageHeader
-        title="Paymax Black overview"
+        title="Spotlight Black overview"
         subtitle="Premium membership: members, perk redemptions, perk cost/liability, partner offers and partner settlement due."
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />

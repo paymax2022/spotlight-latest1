@@ -221,7 +221,7 @@ describe('resolvePaymaxUser', () => {
 });
 
 // Cashtag addressing (contracts/openapi.yaml: the recipient identifier is
-// "phone, email, or Paymax username"). A `@`/`$`-sigil'd handle is looked up in
+// "phone, email, or Spotlight username"). A `@`/`$`-sigil'd handle is looked up in
 // cashtag_handles, which the schema makes unique per handle — so unlike the
 // phone leg there is no ambiguity to refuse, and unlike the phone leg the match
 // must stay EXACT: the loose digit LIKE pattern that is correct for a phone

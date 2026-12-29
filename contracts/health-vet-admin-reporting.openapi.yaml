@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight Health — Veterinary admin dashboard & reporting
+  title: Spotlight Health — Veterinary admin dashboard & reporting
   version: 1.0.0
   description: >
     Read-only admin aggregates for the vet vertical under /api/health/vet/admin

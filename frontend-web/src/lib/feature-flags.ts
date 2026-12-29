@@ -144,7 +144,7 @@ export const featureFlags = {
    */
   utilityBillsGoProxy: () => envFlag('FEATURE_UTILITY_BILLS_GO_PROXY_ENABLED'),
 
-  /** Block 10 — Paymax-to-Paymax instant wallet transfer */
+  /** Block 10 — Spotlight-to-Paymax instant wallet transfer */
   walletTransfers: () => envFlag('FEATURE_WALLET_TRANSFERS_ENABLED'),
 
   /** Block 11 — Wallet-to-bank account transfer via Paystack Transfers */

@@ -129,7 +129,7 @@ const MOCK_CAMPAIGNS: CampaignSummary[] = [
   {
     id: 'cmp2',
     title: 'Bills bonanza',
-    blurb: 'Earn when a friend pays their first 3 bills on Paymax.',
+    blurb: 'Earn when a friend pays their first 3 bills on Spotlight.',
     icon: 'ReceiptText',
     vertical: 'bills',
     status: 'active',
@@ -177,12 +177,12 @@ function buildDetail(c: CampaignSummary): CampaignDetail {
     ...c,
     reward: { ...c.reward },
     explanation:
-      'You earn only when the friend you refer genuinely uses Paymax — completing KYC and the qualifying ' +
+      'You earn only when the friend you refer genuinely uses Spotlight — completing KYC and the qualifying ' +
       'actions below. Rewards vest as your friend proves real activity, and are capped per campaign. ' +
       'No reward is paid for signups or recruitment alone.',
     eligibility: [
       'Open to all verified referrers',
-      'Friend must be a brand-new Paymax user (no prior KYC identity)',
+      'Friend must be a brand-new Spotlight user (no prior KYC identity)',
       'Self-referrals and duplicate identities are blocked',
     ],
     qualifyingActions: [

@@ -209,7 +209,7 @@ export async function submitBusiness(id: string): Promise<Business> {
 
 // ── Live pricing (never hardcode a fee in a client) ──────────────────────────
 //
-// POLARITY: priceKobo is the WHOLE amount the merchant pays. platformFeeKobo is Paymax's
+// POLARITY: priceKobo is the WHOLE amount the merchant pays. platformFeeKobo is Spotlight's
 // share carved OUT of it, and cacFeeKobo is the remainder owed onward to the registry.
 // Render priceKobo as the bill and the other two only as a breakdown — presenting
 // cacFeeKobo + platformFeeKobo as two additions on top of the bill would overstate it.
@@ -225,7 +225,7 @@ export interface FeeQuote {
   entityType: string;
   /** Merchant-payable total, kobo. */
   priceKobo: number;
-  /** Paymax's share OF priceKobo, kobo. */
+  /** Spotlight's share OF priceKobo, kobo. */
   platformFeeKobo: number;
   /** priceKobo − platformFeeKobo — the pass-through leg, kobo. */
   cacFeeKobo: number;

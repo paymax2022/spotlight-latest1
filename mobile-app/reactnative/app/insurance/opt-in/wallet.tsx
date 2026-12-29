@@ -67,7 +67,7 @@ export default function WalletOptIn() {
         <View style={styles.hero}>
           <View style={styles.heroIcon}><Wallet size={28} color={InsuranceColors.brand} strokeWidth={2} /></View>
           <Text style={styles.heroTitle}>Protect your wallet balance</Text>
-          <Text style={styles.heroSub}>Cover against fraud and unauthorised transactions on your Paymax wallet.</Text>
+          <Text style={styles.heroSub}>Cover against fraud and unauthorised transactions on your Spotlight wallet.</Text>
         </View>
 
         <UnderwriterBadge disclosure={o.disclosure} />
@@ -87,7 +87,7 @@ export default function WalletOptIn() {
         </View>
 
         <Text style={styles.note}>
-          Voluntary cover. Premium is debited from your wallet and passed through to the underwriter; Paymax earns only a distribution commission. Cancel anytime.
+          Voluntary cover. Premium is debited from your wallet and passed through to the underwriter; Spotlight earns only a distribution commission. Cancel anytime.
         </Text>
       </ScrollView>
 

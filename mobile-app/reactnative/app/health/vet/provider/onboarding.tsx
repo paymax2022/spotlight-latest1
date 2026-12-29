@@ -147,7 +147,7 @@ export default function ProviderOnboardingScreen() {
         <View style={styles.intro}>
           <ShieldCheck size={18} color={Colors.teal} strokeWidth={2} />
           <Text style={styles.introText}>
-            Paymax is a marketplace — all clinical care is delivered by VCN-registered vets. You become
+            Spotlight is a marketplace — all clinical care is delivered by VCN-registered vets. You become
             discoverable only after verification (HL-2).
           </Text>
         </View>

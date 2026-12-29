@@ -259,7 +259,7 @@ export default function KYBScreen() {
           <ShieldCheck size={18} color={Colors.primary} />
           <Text style={styles.muted}>
             Opening for orders requires an approved business verification. Closing is always allowed.{'\n'}
-            Earnings are paid into your Paymax wallet — choose a bank account when you withdraw, not here.
+            Earnings are paid into your Spotlight wallet — choose a bank account when you withdraw, not here.
           </Text>
         </View>
 

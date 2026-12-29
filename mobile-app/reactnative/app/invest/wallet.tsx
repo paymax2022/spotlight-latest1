@@ -40,7 +40,7 @@ export default function InvestWalletScreen() {
       else await withdraw.mutateAsync({ amountKobo, pin });
       setAmount('');
       setPin('');
-      Alert.alert('Success', mode === 'deposit' ? 'Funds added to your invest wallet.' : 'Withdrawal to your Paymax wallet is on its way.');
+      Alert.alert('Success', mode === 'deposit' ? 'Funds added to your invest wallet.' : 'Withdrawal to your Spotlight wallet is on its way.');
     } catch (e: any) {
       if (e?.response?.data?.code === 'pin_not_set') {
         const ok = await confirmAsync({ title: 'Set a transaction PIN', message: 'You need a transaction PIN before you can withdraw.', confirmLabel: 'Set PIN' });
@@ -80,7 +80,7 @@ export default function InvestWalletScreen() {
 
           <View style={styles.amountBlock}>
             <Text style={styles.amountLabel}>
-              {mode === 'deposit' ? 'Amount to add from Paymax wallet' : 'Amount to withdraw to Paymax wallet'}
+              {mode === 'deposit' ? 'Amount to add from Spotlight wallet' : 'Amount to withdraw to Spotlight wallet'}
             </Text>
             <View style={styles.amountInputRow}>
               <Text style={styles.currency}>₦</Text>
@@ -130,7 +130,7 @@ export default function InvestWalletScreen() {
           </View>
 
           <Text style={styles.note}>
-            Your investment cash is held separately from your main Paymax wallet. Every movement is
+            Your investment cash is held separately from your main Spotlight wallet. Every movement is
             recorded as a double-entry ledger transaction.
           </Text>
         </ScrollView>

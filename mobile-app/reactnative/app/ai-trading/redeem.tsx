@@ -1,4 +1,4 @@
-// Redeems units at the current NAV, paying cash back to the base Paymax wallet.
+// Redeems units at the current NAV, paying cash back to the base Spotlight wallet.
 // Supports "withdraw all" and shows the cash the redemption will pay.
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import Info from 'lucide-react-native/icons/info';
@@ -32,7 +32,7 @@ export default function RedeemScreen() {
     if (!valid) return;
     try {
       const r = await redeem.mutateAsync(units);
-      await alertAsync({ title: 'Withdrawal submitted', message: `${formatNaira(r.cashKobo)} paid to your Paymax wallet at ${formatNaira(r.navPerUnitKobo)} / unit.`, buttonLabel: 'Done' });
+      await alertAsync({ title: 'Withdrawal submitted', message: `${formatNaira(r.cashKobo)} paid to your Spotlight wallet at ${formatNaira(r.navPerUnitKobo)} / unit.`, buttonLabel: 'Done' });
       goBack('/ai-trading');
     } catch (e) {
       alertAsync({ title: 'Could not withdraw', message: e instanceof Error ? e.message : 'Please try again.' });

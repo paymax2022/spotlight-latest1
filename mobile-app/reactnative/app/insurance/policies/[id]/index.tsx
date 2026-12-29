@@ -88,7 +88,7 @@ export default function PolicyDetail() {
     });
     if (!ok) return;
     try {
-      await cancel.mutateAsync('Cancelled by the policyholder in the Paymax app');
+      await cancel.mutateAsync('Cancelled by the policyholder in the Spotlight app');
     } catch {
       await alertAsync({
         title: "We couldn't cancel it",
@@ -200,7 +200,7 @@ export default function PolicyDetail() {
         </View>
 
         <Text style={styles.disclaimer}>
-          This policy is underwritten by {p.underwriter || 'a NAICOM-licensed insurer'}. Paymax
+          This policy is underwritten by {p.underwriter || 'a NAICOM-licensed insurer'}. Spotlight
           distributes it and does not carry the risk. Your full policy wording is issued with your
           certificate.
         </Text>

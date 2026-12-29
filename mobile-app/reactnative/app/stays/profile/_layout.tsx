@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
-/** Paymax Stays (SM2) — profile / saved guests / wallet overview (PRD §17 G). */
+/** Spotlight Stays (SM2) — profile / saved guests / wallet overview (PRD §17 G). */
 export default function StaysProfileLayout() {
   return (
     <Stack

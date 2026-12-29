@@ -75,7 +75,7 @@ export function parseCashtagIdentifier(raw: string): string | null {
 // resolvePaymaxUser
 
 /**
- * Look up a Paymax user by cashtag, phone number, or email address.
+ * Look up a Spotlight user by cashtag, phone number, or email address.
  * Returns a safe preview — no full phone or sensitive PII exposed.
  *
  * A `@`/`$` sigil means the cashtag directory; anything else means phone or
@@ -116,7 +116,7 @@ export async function resolvePaymaxUser(
   // Not an email and not a usable Nigerian mobile — no match. Never fall back to
   // a looser comparison: that is what let a crafted identifier match everyone.
   if (!isEmail && !nsn) {
-    throw new ApiError('No Paymax user found for this identifier', 404);
+    throw new ApiError('No Spotlight user found for this identifier', 404);
   }
 
   const supabase = createAdminClient();
@@ -167,7 +167,7 @@ export async function resolvePaymaxUser(
   }
 
   if (candidates.length === 0) {
-    throw new ApiError('No Paymax user found for this identifier', 404);
+    throw new ApiError('No Spotlight user found for this identifier', 404);
   }
 
   const distinct = new Set(candidates.map(p => p.id));
@@ -179,7 +179,7 @@ export async function resolvePaymaxUser(
 
   return {
     userId: profile.id,
-    displayName: profile.full_name ?? 'Paymax User',
+    displayName: profile.full_name ?? 'Spotlight User',
     maskedPhone: maskPhone(profile.phone ?? ''),
     avatarUrl: profile.avatar_url ?? null,
   };
@@ -219,7 +219,7 @@ async function resolveByCashtag(
   // gives for "no such recipient", so the response never reveals which. The
   // directory hit settles it — no profile row is read.
   if (!ownerId || ownerId === requestingUserId) {
-    throw new ApiError('No Paymax user found for this identifier', 404);
+    throw new ApiError('No Spotlight user found for this identifier', 404);
   }
 
   const { data: profile, error } = await supabase
@@ -235,11 +235,11 @@ async function resolveByCashtag(
   const row = profile as
     | { id: string; full_name: string | null; phone: string | null; avatar_url: string | null }
     | null;
-  if (!row) throw new ApiError('No Paymax user found for this identifier', 404);
+  if (!row) throw new ApiError('No Spotlight user found for this identifier', 404);
 
   return {
     userId: row.id,
-    displayName: row.full_name ?? 'Paymax User',
+    displayName: row.full_name ?? 'Spotlight User',
     maskedPhone: maskPhone(row.phone ?? ''),
     avatarUrl: row.avatar_url ?? null,
     handle: `@${handle}`,
@@ -355,7 +355,7 @@ export async function initiateWalletToWallet(
       feeKobo: row.fee_kobo,
       senderEntryId: row.sender_entry_id,
       receiverEntryId: row.receiver_entry_id,
-      receiverDisplayName: (receiverProfile as { full_name?: string } | null)?.full_name ?? 'Paymax User',
+      receiverDisplayName: (receiverProfile as { full_name?: string } | null)?.full_name ?? 'Spotlight User',
       createdAt: row.created_at,
     };
   }

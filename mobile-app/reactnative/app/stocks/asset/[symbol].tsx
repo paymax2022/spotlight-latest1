@@ -123,7 +123,7 @@ export default function StockDetailScreen() {
             <Ban size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
             <Text style={styles.unavailableText}>
               {a.status === 'delisted'
-                ? `${a.symbol} has been delisted and is no longer tradable on Paymax.`
+                ? `${a.symbol} has been delisted and is no longer tradable on Spotlight.`
                 : `Trading for ${a.symbol} is temporarily paused. You can still track its price here.`}
             </Text>
           </View>

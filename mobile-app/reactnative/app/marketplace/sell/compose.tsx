@@ -60,7 +60,7 @@ const VEHICLE_CONDITIONS: ListingCondition[] = ['new', 'foreign_used', 'local_us
 const DEFAULT_CONDITIONS: ListingCondition[] = ['new', 'used', 'refurbished'];
 const DELIVERY_OPTIONS: Array<{ key: DeliveryOption | 'seller_arranged'; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }> = [
   { key: 'pickup', label: 'Pickup', icon: MapPin },
-  { key: 'rider_delivery', label: 'Paymax logistics', icon: Truck },
+  { key: 'rider_delivery', label: 'Spotlight logistics', icon: Truck },
   { key: 'seller_arranged', label: 'Seller-arranged', icon: Handshake },
 ];
 
@@ -408,7 +408,7 @@ export default function SellWizard() {
                     <ShieldCheck size={18} color={MarketColors.ok} />
                     <Text style={styles.escrowTitle}>Escrow-ready</Text>
                   </View>
-                  <Text style={styles.escrowSub}>Buyers pay into Paymax escrow — safer for both sides and boosts conversions.</Text>
+                  <Text style={styles.escrowSub}>Buyers pay into Spotlight escrow — safer for both sides and boosts conversions.</Text>
                 </View>
                 <Switch value={escrowReady} onValueChange={setEscrowReady} trackColor={{ true: MarketColors.ok }} />
               </View>
@@ -574,7 +574,7 @@ function ListingPreview(props: {
       {escrowReady ? (
         <View style={styles.escrowStrip}>
           <ShieldCheck size={16} color={MarketColors.ok} />
-          <Text style={styles.escrowStripText}>Buyer-protected with Paymax escrow.</Text>
+          <Text style={styles.escrowStripText}>Buyer-protected with Spotlight escrow.</Text>
         </View>
       ) : null}
 

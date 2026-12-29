@@ -41,7 +41,7 @@ export const SWAP_SPREAD_BPS = 80;     // 0.80%
 export const SWAP_FEE_BPS = 30;        // 0.30% swap fee
 
 export const CRYPTO_FEE_LABEL: Record<CryptoFeeType, string> = {
-  paymax_fee: 'Paymax fee',
+  paymax_fee: 'Spotlight fee',
   provider_fee: 'Provider fee',
   spread: 'Spread',
   network_fee: 'Network fee',
@@ -97,10 +97,10 @@ export const SIDE_LABEL: Record<TxKind, string> = {
 };
 
 export const VOLATILITY_DISCLOSURE =
-  'Crypto prices are highly volatile and can fall sharply. Only invest what you can afford to lose. Paymax never guarantees returns.';
+  'Crypto prices are highly volatile and can fall sharply. Only invest what you can afford to lose. Spotlight never guarantees returns.';
 
 export const NO_ADVICE_DISCLOSURE =
-  'This is general information, not financial advice. Paymax does not recommend specific assets.';
+  'This is general information, not financial advice. Spotlight does not recommend specific assets.';
 
 /** Min KYC tier required to withdraw crypto. */
 export const WITHDRAWAL_MIN_KYC_TIER = 2;

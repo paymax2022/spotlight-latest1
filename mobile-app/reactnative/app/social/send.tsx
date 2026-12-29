@@ -152,7 +152,7 @@ export default function SendMoney() {
                 </View>
               </>
             ) : (
-              <Text style={styles.recipientHandle}>No Paymax account found for {target}</Text>
+              <Text style={styles.recipientHandle}>No Spotlight account found for {target}</Text>
             )}
           </View>
         )}

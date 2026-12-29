@@ -21,7 +21,7 @@ export default function ProviderOnboardingCard() {
         <BriefcaseMedical size={20} color={Colors.primary} strokeWidth={2} />
       </View>
       <Text style={styles.eyebrow}>FOR HEALTHCARE PROVIDERS</Text>
-      <Text style={styles.title}>List your practice on Paymax</Text>
+      <Text style={styles.title}>List your practice on Spotlight</Text>
       <Text style={styles.sub}>
         Doctors, pharmacies, diagnostic labs, HMOs, vets and clinics — get verified, publish
         your services and get paid into your wallet.

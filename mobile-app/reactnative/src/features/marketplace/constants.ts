@@ -68,11 +68,11 @@ export const FAIR_PRICE_LABEL: Record<FairPriceVerdict, string> = {
   unknown: '',
 };
 
-// Connect model: Paymax lists services and connects both parties — it never
+// Connect model: Spotlight lists services and connects both parties — it never
 // holds funds. These strings frame the off-platform, meet-in-person safety
 // message that replaces the old escrow copy everywhere it was shown.
 export const CONNECT_SAFETY_STRIP =
-  "Meet in a safe place — Paymax connects buyers and sellers but doesn't hold funds for this deal.";
+  "Meet in a safe place — Spotlight connects buyers and sellers but doesn't hold funds for this deal.";
 
 export const MEETUP_SAFETY_NUDGE =
-  "Meet in a safe public place — Paymax doesn't hold funds for this deal. Pay only in person, once you've seen the item.";
+  "Meet in a safe public place — Spotlight doesn't hold funds for this deal. Pay only in person, once you've seen the item.";

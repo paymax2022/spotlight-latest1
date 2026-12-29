@@ -120,7 +120,7 @@ export const MOCK_STOCKS: StockAsset[] = [
     summary:
       'Nestlé Nigeria manufactures food and beverage products including Maggi, Milo and Golden Morn.',
     riskDisclosure:
-      'Consumer-goods shares can be affected by input costs and consumer spending. This stock is temporarily paused on Paymax.',
+      'Consumer-goods shares can be affected by input costs and consumer spending. This stock is temporarily paused on Spotlight.',
     feeBps: 25, settlementCycle: 'T+3',
     minOrderAmount: ngn(1_000), maxOrderAmount: ngn(20_000_000), kycTierRequired: 2,
   },

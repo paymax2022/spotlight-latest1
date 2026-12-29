@@ -1,4 +1,4 @@
-// Paymax Connect — Unified Profile React Query hooks (PRD §10.4 PR-*).
+// Spotlight Connect — Unified Profile React Query hooks (PRD §10.4 PR-*).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as profileApi from './api';

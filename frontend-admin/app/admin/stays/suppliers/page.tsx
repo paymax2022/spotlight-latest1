@@ -30,7 +30,7 @@ export default function StaysSuppliersPage() {
     <Page>
       <PageHeader
         title="Suppliers & connectivity"
-        subtitle="Rail A bedbank adapters (RateHawk, ZentrumHub) plus Paymax direct inventory — health, latency, prebook/book success and live property counts."
+        subtitle="Rail A bedbank adapters (RateHawk, ZentrumHub) plus Spotlight direct inventory — health, latency, prebook/book success and live property counts."
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="supply" />

@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Invest · Learn Center stack. Mirrors the crypto module's navigation
+ * Spotlight Invest · Learn Center stack. Mirrors the crypto module's navigation
  * conventions (slide-from-right default). The whole surface sits behind the
  * `invest_learn` feature flag.
  */

@@ -29,7 +29,7 @@ const SEED: Notif[] = [
   { id: 'n2', icon: 'Wallet', tone: 'ok', title: 'Refund credited', body: '₦96,000 was credited to your wallet for PMX-KAN5WD.', time: '1d ago', unread: true, route: '/stays/profile/wallet-overview' },
   { id: 'n3', icon: 'MessageSquare', tone: 'info', title: 'New message', body: 'The George Lagos replied to your chat.', time: '2d ago', unread: false, route: '/stays/support/help' },
   { id: 'n4', icon: 'Star', tone: 'info', title: 'Review unlocked', body: 'Your stay at Hotel Presidential PH is now reviewable.', time: '3d ago', unread: false, route: '/stays/reviews/mine' },
-  { id: 'n5', icon: 'BadgePercent', tone: 'warn', title: 'Loyalty progress', body: 'One more stay to reach Paymax Stays Level 2.', time: '5d ago', unread: false, route: '/stays/loyalty' },
+  { id: 'n5', icon: 'BadgePercent', tone: 'warn', title: 'Loyalty progress', body: 'One more stay to reach Spotlight Stays Level 2.', time: '5d ago', unread: false, route: '/stays/loyalty' },
 ];
 
 const TONE: Record<string, string> = {

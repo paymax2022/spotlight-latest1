@@ -1291,9 +1291,9 @@ export async function activateAccessCard(cardCode: string): Promise<AccessCardRe
 export async function getWallet(): Promise<AcademyWallet> {
   if (USE_MOCK) { await delay(); return wallet; }
   // ⚠ NO BACKEND ROUTE: there is no academy `wallet` package. The academy wallet is the
-  // Paymax finance wallet (finance/ledger) surfaced elsewhere in the app, not under
+  // Spotlight finance wallet (finance/ledger) surfaced elsewhere in the app, not under
   // /api/finance/academy/wallet. BLOCKED — keep mock until a wallet read is exposed here
-  // (or point this at the existing Paymax wallet endpoint). See checklist §W.
+  // (or point this at the existing Spotlight wallet endpoint). See checklist §W.
   const { data } = await api.get<AcademyWallet>(`${B}/wallet`);
   return data;
 }
@@ -1897,7 +1897,7 @@ export interface TakeAssessmentInput {
 
 /**
  * S4 — Take a practical skill assessment. On pass, a verifiable trade credential
- * is minted (S5) and the matching Paymax earning roles flip to eligible (S6).
+ * is minted (S5) and the matching Spotlight earning roles flip to eligible (S6).
  * Server-authoritative on the live path; the mock simulates scoring + issuance.
  */
 export async function takeAssessment(assessmentId: string, input: TakeAssessmentInput): Promise<AssessmentResult> {
@@ -2009,7 +2009,7 @@ export async function verifyCredential(verificationId: string): Promise<Credenti
   return data;
 }
 
-/** S6 — Earning opportunities feed (Paymax roles unlocked by credentials). */
+/** S6 — Earning opportunities feed (Spotlight roles unlocked by credentials). */
 export async function getOpportunities(): Promise<EarningOpportunity[]> {
   if (USE_MOCK) { await delay(); return opportunities; }
   // role='service_provider'→'service'). Shared mapOpportunity contract with getOpportunity.
@@ -2032,7 +2032,7 @@ export async function getOpportunity(id: string): Promise<EarningOpportunity> {
 
 /**
  * S7 — Apply to an earning opportunity. This does NOT rebuild onboarding: it is a
- * bridge that hands off into the EXISTING Paymax role-upgrade / KYC flow via a
+ * bridge that hands off into the EXISTING Spotlight role-upgrade / KYC flow via a
  * deep link. The mock returns the handoff payload the screen uses to route out.
  */
 export async function applyOpportunity(opportunityId: string): Promise<EarningApplication> {
@@ -2047,11 +2047,11 @@ export async function applyOpportunity(opportunityId: string): Promise<EarningAp
       opportunityId,
       role: opp.role,
       status: 'handoff',
-      // Deep-link concept into the existing Paymax onboarding (not rebuilt here).
+      // Deep-link concept into the existing Spotlight onboarding (not rebuilt here).
       onboardingDeepLink: `paymax://onboarding/role-upgrade?role=${opp.role}&source=academy&opportunity=${opportunityId}`,
       nextStep: needsKyc
-        ? 'Continue in Paymax to complete KYC and activate this role.'
-        : 'Continue in Paymax to confirm and activate this role.',
+        ? 'Continue in Spotlight to complete KYC and activate this role.'
+        : 'Continue in Spotlight to confirm and activate this role.',
     };
     track('opportunity_applied', { opportunity: opportunityId, role: opp.role });
     return application;
@@ -2248,7 +2248,7 @@ export async function onboardTutor(input: TutorOnboardInput): Promise<TutorProfi
       methods.unshift({
         id: `po_${Date.now()}`,
         kind: input.payout.kind,
-        label: input.payout.kind === 'wallet' ? 'Paymax wallet' : `${input.payout.bankName ?? 'Bank'} •••• ${last4 ?? '0000'}`,
+        label: input.payout.kind === 'wallet' ? 'Spotlight wallet' : `${input.payout.bankName ?? 'Bank'} •••• ${last4 ?? '0000'}`,
         bankName: input.payout.bankName,
         accountLast4: last4,
         isDefault: true,
@@ -2379,7 +2379,7 @@ export async function getTutorEarnings(): Promise<TutorEarnings> {
 /**
  * T7 — Request a payout on the payout rail. Fail-closed: must be verified, above
  * the minimum, and within the available balance. Debits available, posts a ledger
- * row, settles T+1 (mock copy). Mirrors the Paymax withdrawal concept.
+ * row, settles T+1 (mock copy). Mirrors the Spotlight withdrawal concept.
  */
 export async function requestPayout(amountKobo: number, methodId?: string): Promise<PayoutRequest> {
   if (USE_MOCK) {
@@ -2398,7 +2398,7 @@ export async function requestPayout(amountKobo: number, methodId?: string): Prom
       ?? tutorProfile.payoutMethods[0];
     const entry: TutorLedgerEntry = {
       id: `tl_${Date.now()}`, ts: new Date().toISOString(), kind: 'payout',
-      label: `Withdrawal to ${method?.label ?? 'Paymax wallet'}`, amountKobo: -amountKobo, settled: false,
+      label: `Withdrawal to ${method?.label ?? 'Spotlight wallet'}`, amountKobo: -amountKobo, settled: false,
     };
     tutorEarnings = {
       ...tutorEarnings,
@@ -2409,7 +2409,7 @@ export async function requestPayout(amountKobo: number, methodId?: string): Prom
     return {
       id: `pay_${Date.now()}`,
       amountKobo,
-      method: method ?? { id: 'po_wallet', kind: 'wallet', label: 'Paymax wallet', isDefault: true },
+      method: method ?? { id: 'po_wallet', kind: 'wallet', label: 'Spotlight wallet', isDefault: true },
       status: 'processing',
       requestedAt: new Date().toISOString(),
       expectedSettlement: 'Settles to your account by the next business day (T+1).',
@@ -2481,7 +2481,7 @@ function issueCredentialLocal(trackSlug: TradeSlug | undefined, trackId: string,
     id: `cred_${Date.now()}`,
     kind: 'trade',
     title: `${trackObj?.name ?? 'Trade skill'} — Level 1`,
-    issuer: 'Spotlight Academy · Paymax Skills',
+    issuer: 'Spotlight Academy · Spotlight Skills',
     recipientName: profile.displayName,
     issuedAt: new Date().toISOString(),
     verificationId: code,

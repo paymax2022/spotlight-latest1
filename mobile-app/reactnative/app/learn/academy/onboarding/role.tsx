@@ -20,7 +20,7 @@ const ROLES: { value: AcademyRole; title: string; sub: string; icon: typeof Grad
   { value: 'parent', title: 'I’m a Parent / Guardian', sub: 'Track and support my child', icon: Users },
 ];
 
-/** A5 — Role selection (additive). Reuses Paymax SSO conceptually; role is mocked. */
+/** A5 — Role selection (additive). Reuses Spotlight SSO conceptually; role is mocked. */
 export default function RoleSelectScreen() {
   const [role, setRole] = useState<AcademyRole>('learner');
   const setRoleMut = useSetRole();

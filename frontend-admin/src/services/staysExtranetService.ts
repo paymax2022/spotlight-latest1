@@ -282,7 +282,7 @@ const PROMOTIONS: Promotion[] = [
 ];
 
 const LOYALTY: LoyaltyOptIn = {
-  program_name: 'Paymax Stays Rewards',
+  program_name: 'Spotlight Stays Rewards',
   enrolled_rate_plans: RATE_PLANS.map((rp) => ({ rate_plan_id: rp.id, name: rp.name, opted_in: rp.loyalty_opt_in, earn_rate_pct: rp.loyalty_opt_in ? 0.05 : 0 })),
   member_bookings_30d: 88,
   member_gmv_30d_kobo: 11_240_000_00,
@@ -293,7 +293,7 @@ const VISIBILITY: VisibilityBooster = {
   enabled: false,
   current_rank: 7,
   suggested_commission_uplift_pct: 0.02,
-  note: 'Visibility Booster (commission-for-ranking) launches in Phase 3. Opt-in will let you trade a small commission uplift for higher placement in Paymax Stays search.',
+  note: 'Visibility Booster (commission-for-ranking) launches in Phase 3. Opt-in will let you trade a small commission uplift for higher placement in Spotlight Stays search.',
 };
 
 const OPPORTUNITIES: Opportunity[] = [
@@ -409,7 +409,7 @@ const MARKET: MarketContext = {
     { name: 'Victoria Island — 4★ avg', adr_kobo: 134_000_00, occupancy_pct: 0.71 },
     { name: 'Ikoyi — 4★ avg', adr_kobo: 145_000_00, occupancy_pct: 0.66 },
   ],
-  note: 'Market context is anonymised and aggregated from comparable Paymax Stays properties in your area.',
+  note: 'Market context is anonymised and aggregated from comparable Spotlight Stays properties in your area.',
 };
 
 const STAFF: StaffMember[] = [
@@ -668,7 +668,7 @@ const STAFF_ROLE_TO_BACKEND: Record<Exclude<StaffMember['role'], 'owner'>, strin
 };
 
 // Invites via POST /properties/:propertyId/staff/invite {name, email, role}. If
-// a Paymax platform user already owns that email the grant lands immediately
+// a Spotlight platform user already owns that email the grant lands immediately
 // grant lands once they accept (status 'invited' here in the meantime).
 export async function inviteStaff(name: string, email: string, role: Exclude<StaffMember['role'], 'owner'>): Promise<StaffMember> {
   if (USE_MOCK) throw new Error(`Inviting a staff member ${NOT_IN_FIXTURE_MODE}`);

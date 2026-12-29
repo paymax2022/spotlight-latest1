@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax AI Symptom Checker stack (mock-first). Mounts under the shared health
+ * Spotlight AI Symptom Checker stack (mock-first). Mounts under the shared health
  * platform (app/health/_layout.tsx). Triage = navigation guidance only, never a
  * diagnosis (SC-1). The Emergency screen is presented full-screen.
  */

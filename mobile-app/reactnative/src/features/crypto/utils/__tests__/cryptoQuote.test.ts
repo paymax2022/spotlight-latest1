@@ -51,7 +51,7 @@ test('BUG1: buy/fiat — trade value + percentage fees reconcile to the entered 
   const q = buildQuote(makeAsset(), { assetId: 'cr_test', side: 'buy', basis: 'fiat', amount: ENTERED, currency: 'NGN' });
   const feeSum = fee(q, 'paymax_fee') + fee(q, 'provider_fee');
   assert.ok(q.fiat.amount < ENTERED, 'reported trade value must be below the gross (fees live inside it)');
-  assert.equal(q.fiat.amount + feeSum, ENTERED, 'trade value + Paymax + provider fees must sum to the entered gross');
+  assert.equal(q.fiat.amount + feeSum, ENTERED, 'trade value + Spotlight + provider fees must sum to the entered gross');
   assert.ok(feeSum > 0, 'percentage fees must be non-zero');
 });
 

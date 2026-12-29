@@ -116,7 +116,7 @@ const MOCK_DETAILS: Record<string, RewardDetail> = Object.fromEntries(
       explanation:
         row.kind === 'mission'
           ? 'Earned for completing a referral mission. Mission rewards still require your invited friends to be genuine, verified users.'
-          : `Tied to ${row.inviteeName ?? 'your friend'}'s real, verified activity (${humanAction(row.qualifyingAction)}). You earn because they actually use Paymax — not because they signed up.`,
+          : `Tied to ${row.inviteeName ?? 'your friend'}'s real, verified activity (${humanAction(row.qualifyingAction)}). You earn because they actually use Spotlight — not because they signed up.`,
       timeline: buildTimeline(row.state, row.createdAt, row.updatedAt),
     };
     return [row.id, detail];
@@ -253,7 +253,7 @@ export async function getRewardDetail(id: string): Promise<RewardDetail> {
       row.kind === 'mission'
         ? 'Earned for completing a referral mission.'
         : `Tied to your friend's real, verified activity on the ${found.module} module. ` +
-          'You earn because they actually use Paymax — not because they signed up.',
+          'You earn because they actually use Spotlight — not because they signed up.',
     timeline: buildTimeline(row.state, row.createdAt, row.updatedAt),
   };
 }

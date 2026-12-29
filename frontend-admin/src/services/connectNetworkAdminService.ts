@@ -161,7 +161,7 @@ export async function reviewMentorshipReport(id: string, action: ReviewAction, r
   return postJson<ReviewResult>(`/networking/mentorship/reports/${encodeURIComponent(id)}/review`, { action, reason });
 }
 
-// ADM-GM-01 — Loyalty event audit (trace Paymax Black grants → Phase-6 source)
+// ADM-GM-01 — Loyalty event audit (trace Spotlight Black grants → Phase-6 source)
 const LOYALTY_AUDIT: LoyaltyAuditEntry[] = [
   { id: 'la_1', module: 'connect', subjectId: 'usr_a', eventType: 'connect.event.attended', points: 50, sourceRef: 'networking_event:evt_18', grantedAt: iso(1) },
   { id: 'la_2', module: 'connect', subjectId: 'usr_c', eventType: 'connect.referral.bounty', points: 120, sourceRef: 'bounty:bty_3', grantedAt: iso(4) },

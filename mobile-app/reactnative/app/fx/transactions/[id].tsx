@@ -33,7 +33,7 @@ export default function TransactionDetailScreen() {
 
   const shareReceipt = async () => {
     const lines = [
-      `Paymax FX receipt`,
+      `Spotlight FX receipt`,
       `${tx.title}`,
       `Amount: ${formatMoneyObj(tx.source)} → ${formatMoneyObj(tx.destination)}`,
       `Status: ${(TX_STATUS_STYLE[tx.status]?.label ?? tx.status)}`,

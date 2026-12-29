@@ -80,7 +80,7 @@ export default function KycConsentScreen() {
             checked={dataConsent}
             onToggle={() => setDataConsent((v) => !v)}
             label={
-              'I consent to Paymax and its verification partners processing my personal data (name, ID number, date of birth) to confirm my identity, in line with the Nigeria Data Protection Act (NDPA) and CBN KYC rules.'
+              'I consent to Spotlight and its verification partners processing my personal data (name, ID number, date of birth) to confirm my identity, in line with the Nigeria Data Protection Act (NDPA) and CBN KYC rules.'
             }
           />
           {needsBio ? (

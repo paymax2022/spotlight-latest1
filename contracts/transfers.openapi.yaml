@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Bank Transfers API (multi-provider)
+  title: Spotlight — Bank Transfers API (multi-provider)
   version: 2.0.0
   description: >
     Multi-provider bank transfers (ADR-011): real wallet→bank and bank→bank

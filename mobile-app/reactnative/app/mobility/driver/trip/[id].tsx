@@ -83,7 +83,7 @@ export default function DriverTripScreen() {
   });
   const onSos = async () => {
     await driverSos({ lat: 6.45, lng: 3.46 }, id);
-    Alert.alert('SOS sent', 'Paymax safety has been alerted.');
+    Alert.alert('SOS sent', 'Spotlight safety has been alerted.');
   };
 
   if (trip.isLoading) {

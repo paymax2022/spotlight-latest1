@@ -1,6 +1,6 @@
 // The conversion moment. Photo gallery, fair-price chip (server-computed band),
 // PERMANENT seller trust card (never boost-gated), schema-driven attribute table,
-// description, a fixed off-platform safety nudge (Paymax connects, never holds
+// description, a fixed off-platform safety nudge (Spotlight connects, never holds
 // funds), and CTAs: Contact seller (opens the Deal Room) with Make Offer as a
 // non-binding price proposal, plus a tertiary tap-to-reveal seller phone that, once
 // shown, offers WhatsApp / Call / Copy. Sold/expired
@@ -126,7 +126,7 @@ export default function ListingDetail() {
     setContactNotice(null);
     const url = whatsappUrl(
       revealedPhone,
-      `Hi, I'm interested in your listing "${l.title}" on Paymax Marketplace.`,
+      `Hi, I'm interested in your listing "${l.title}" on Spotlight Marketplace.`,
     );
     if (!url) { setContactNotice("This number can't be used on WhatsApp — try Call or Copy."); return; }
     try { await Linking.openURL(url); }
@@ -264,7 +264,7 @@ export default function ListingDetail() {
             <Text style={styles.description}>{l.description}</Text>
           </View>
 
-          {/* Off-platform safety nudge — fixed, non-dismissible. Paymax connects
+          {/* Off-platform safety nudge — fixed, non-dismissible. Spotlight connects
               both parties but never holds funds for the deal (Meetup framing). */}
           <View style={[styles.safetyStrip, styles.safetyStripWarn]}>
             <ShieldAlert size={16} color={MarketColors.warnText} />

@@ -305,10 +305,10 @@ const navItemsBase: NavItem[] = [
   { label: 'Escrow Dashboard', href: '/admin/social-escrow/dashboard', section: 'Social Escrow', permissions: ['p2p.admin.dashboard', 'p2p.admin.view'] },
   { label: 'Dispute Arbitration', href: '/admin/social-escrow/disputes', section: 'Social Escrow', permissions: ['p2p.admin.disputes'] },
   { label: 'Fraud / AML', href: '/admin/social-escrow/fraud', section: 'Social Escrow', permissions: ['p2p.admin.fraud'] },
-  { label: 'Black Dashboard', href: '/admin/loyalty-black/dashboard', section: 'Paymax Black', permissions: ['loyalty.black.admin.dashboard', 'loyalty.black.admin.view'] },
-  { label: 'Perks', href: '/admin/loyalty-black/perks', section: 'Paymax Black', permissions: ['loyalty.black.admin.perks'] },
-  { label: 'Partners', href: '/admin/loyalty-black/partners', section: 'Paymax Black', permissions: ['loyalty.black.admin.partners'] },
-  { label: 'Partner Settlement', href: '/admin/loyalty-black/settlement', section: 'Paymax Black', permissions: ['loyalty.black.admin.settlement'] },
+  { label: 'Black Dashboard', href: '/admin/loyalty-black/dashboard', section: 'Spotlight Black', permissions: ['loyalty.black.admin.dashboard', 'loyalty.black.admin.view'] },
+  { label: 'Perks', href: '/admin/loyalty-black/perks', section: 'Spotlight Black', permissions: ['loyalty.black.admin.perks'] },
+  { label: 'Partners', href: '/admin/loyalty-black/partners', section: 'Spotlight Black', permissions: ['loyalty.black.admin.partners'] },
+  { label: 'Partner Settlement', href: '/admin/loyalty-black/settlement', section: 'Spotlight Black', permissions: ['loyalty.black.admin.settlement'] },
   { label: 'FX Overview', href: '/admin/fx', section: 'FX Orchestration' },
   { label: 'Transactions', href: '/admin/fx/transactions', section: 'FX Orchestration' },
   { label: 'Routing Config', href: '/admin/fx/routing', section: 'FX Orchestration' },
@@ -513,7 +513,7 @@ const navItemsBase: NavItem[] = [
   { label: 'Analytics', href: '/extranet/analytics/performance', section: 'Stays Extranet', permissions: ['stays.hotelier.analytics', 'stays.hotelier.view'] },
   { label: 'Users & Roles', href: '/extranet/staff', section: 'Stays Extranet', permissions: ['stays.hotelier.staff', 'stays.hotelier.view'] },
   { label: 'Onboarding', href: '/extranet/onboarding/go-live', section: 'Stays Extranet', permissions: ['stays.hotelier.onboarding', 'stays.hotelier.view'] },
-  // ── Paymax Marketplace (Jiji-style classifieds; listings + connect, no escrow — ADR-023; RBAC marketplace.admin.*) ──
+  // ── Spotlight Marketplace (Jiji-style classifieds; listings + connect, no escrow — ADR-023; RBAC marketplace.admin.*) ──
   { label: 'Marketplace Overview', href: '/admin/marketplace', section: 'Marketplace', permissions: ['marketplace.admin.moderation', 'marketplace.admin.audit.read'] },
   { label: 'Moderation Queue', href: '/admin/marketplace/moderation', section: 'Marketplace', permissions: ['marketplace.admin.moderation'] },
   { label: 'Flags Queue', href: '/admin/marketplace/flags', section: 'Marketplace', permissions: ['marketplace.admin.flags.action'] },
@@ -533,7 +533,7 @@ const navItemsBase: NavItem[] = [
   // Separate capability on purpose: approving an applicant and setting what applicants pay
   // are different jobs. The wider operations review grant must not inherit re-pricing.
   { label: 'Registry Pricing', href: '/admin/business/pricing', section: 'Business Registry', permissions: ['business.registry.pricing'] },
-  // Checkpoint E — RBAC scope separation. This is a Paymax PLATFORM-OPERATOR
+  // Checkpoint E — RBAC scope separation. This is a Spotlight PLATFORM-OPERATOR
   // surface, NOT an escalated school-admin surface. It is registered as its OWN
   // top-level section ('Platform · EdTech'), entirely separate from the per-school
   // 'Academy' section above. Every item is gated on the SINGLE capability
@@ -614,7 +614,7 @@ const NAV_DOMAINS: NavDomain[] = [
       { label: 'Referral Programme', prefixes: ['/admin/referral'] },
       { label: 'Referral Rewards', prefixes: ['/admin/referral-rewards'] },
       { label: 'Loyalty & Points', prefixes: ['/admin/loyalty', '/admin/points'] },
-      { label: 'Paymax Black', prefixes: ['/admin/loyalty-black'] },
+      { label: 'Spotlight Black', prefixes: ['/admin/loyalty-black'] },
       { label: 'Creators', prefixes: ['/admin/creators'] },
     ],
   },

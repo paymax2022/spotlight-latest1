@@ -56,7 +56,7 @@ export default function SavingsDashboardPage() {
 
       <DisclosureNote>
         NL-2 — Savings products earn <strong>zero yield</strong>: vaults, Ajo pools and group targets hold
-        principal only. NL-7 — Ajo is <strong>peer rotation</strong>; Paymax provides ledger + escrow only and
+        principal only. NL-7 — Ajo is <strong>peer rotation</strong>; Spotlight provides ledger + escrow only and
         never advances credit. NL-8 — every balance is a projection of the immutable double-entry ledger.
       </DisclosureNote>
 

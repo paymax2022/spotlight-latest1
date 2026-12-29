@@ -42,7 +42,7 @@ export default function LabDashboardPage() {
       <LabTabs active="overview" />
 
       <DisclosureNote>
-        Paymax is the marketplace layer — MLSCN-licensed labs and registered scientists run all testing (HL-1).
+        Spotlight is the marketplace layer — MLSCN-licensed labs and registered scientists run all testing (HL-1).
         Supply is credential-gated (HL-2). Every sample is tracked on an immutable chain-of-custody; any break
         forces recollection and no result releases on a broken chain (HL-6). Abnormal/critical values trigger a
         defined human escalation — never silent (HL-7). Health data is sensitive under NDPA — results release only

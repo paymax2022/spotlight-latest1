@@ -22,7 +22,7 @@ export default function InvestOverviewPage() {
   return (
     <Page>
       <PageHeader
-        title="Paymax Invest"
+        title="Spotlight Invest"
         subtitle="Stock-trading control plane — assets, orders, settlement, fees and audit."
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />

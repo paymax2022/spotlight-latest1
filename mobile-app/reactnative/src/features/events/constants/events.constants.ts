@@ -71,10 +71,10 @@ export const EventColors = {
 // Surfaced verbatim on the event-wallet top-up / withdraw screens.
 export const EVENT_WALLET_DISCLOSURE =
   'Your event wallet is closed-loop: balance is spendable only with vendors inside ' +
-  'this event. After the event, any unspent balance refunds to your main Paymax wallet.';
+  'this event. After the event, any unspent balance refunds to your main Spotlight wallet.';
 
 export const RESIDUAL_REFUND_DISCLOSURE =
-  'Unspent event-wallet balance is refunded to your main Paymax wallet. ' +
+  'Unspent event-wallet balance is refunded to your main Spotlight wallet. ' +
   'Event wallets cannot be cashed out directly or used outside the event.';
 
 // Money formatting — kobo (minor units) → ₦ string. Mirrors the per-module

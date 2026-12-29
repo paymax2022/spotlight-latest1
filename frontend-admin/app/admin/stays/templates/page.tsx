@@ -33,7 +33,7 @@ export default function StaysTemplatesPage() {
     <Page>
       <PageHeader
         title="Notifications & templates"
-        subtitle="Guest- and hotelier-facing message templates across email, SMS, push and WhatsApp, keyed to Paymax Stays lifecycle triggers."
+        subtitle="Guest- and hotelier-facing message templates across email, SMS, push and WhatsApp, keyed to Spotlight Stays lifecycle triggers."
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="platform" />

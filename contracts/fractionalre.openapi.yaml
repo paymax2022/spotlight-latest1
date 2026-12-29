@@ -22,7 +22,7 @@
 # start in contracts/openapi.yaml).
 openapi: 3.1.0
 info:
-  title: Paymax Fractional Real Estate API (merged into openapi.yaml on 2026-07-03)
+  title: Spotlight Fractional Real Estate API (merged into openapi.yaml on 2026-07-03)
   version: 1.1.0
   description: >
     Pointer stub. The fractionalre module's contract now lives in

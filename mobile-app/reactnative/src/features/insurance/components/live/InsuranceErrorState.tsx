@@ -28,7 +28,7 @@ function describe(error: InsuranceError | null | undefined): {
   if (status == null) {
     return {
       Icon: WifiOff,
-      title: "Can't reach Paymax",
+      title: "Can't reach Spotlight",
       detail:
         error?.message ||
         'Check your connection and try again. Nothing was charged.',

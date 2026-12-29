@@ -57,7 +57,7 @@ export default function AnalyticsPage() {
       />
       <MarketplaceTabs active="analytics" />
       <DisclosureNote>
-        Read-only. GMV is the transaction value <em>facilitated</em> (Paymax connects buyers and sellers; it does not hold
+        Read-only. GMV is the transaction value <em>facilitated</em> (Spotlight connects buyers and sellers; it does not hold
         deal funds — ADR-023). Revenue is the platform take (category commission + boost ad revenue). Figures are
         window totals/averages; timezone Africa/Lagos.
       </DisclosureNote>

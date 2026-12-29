@@ -21,7 +21,7 @@ import { SocialColors } from '@/features/social/constants/social.constants';
 import { HomeMenuButton } from '@/components/HomeMenu';
 
 const DISPUTE_STATUS_LABEL: Record<string, string> = {
-  open: 'Under review by Paymax',
+  open: 'Under review by Spotlight',
   resolved_release: 'Resolved — funds released to seller',
   resolved_refund: 'Resolved — you were refunded',
 };
@@ -117,7 +117,7 @@ export default function EscrowDetail() {
               <Text style={styles.sheetTitle}>Raise a dispute</Text>
               <Pressable onPress={() => setDisputeOpen(false)} hitSlop={10}><X size={22} color={SocialColors.muted} /></Pressable>
             </View>
-            <Text style={styles.sheetSub}>Tell us what went wrong. Paymax will review and your funds stay held meanwhile.</Text>
+            <Text style={styles.sheetSub}>Tell us what went wrong. Spotlight will review and your funds stay held meanwhile.</Text>
             <TextInput style={[styles.input, styles.multiline]} placeholder="Describe the issue…" placeholderTextColor={SocialColors.muted} value={reason} onChangeText={setReason} multiline />
             <PrimaryButton label="Submit dispute" variant="danger" onPress={submitDispute} disabled={reason.trim().length < 5} loading={dispute.isPending} style={{ marginTop: Spacing.md }} />
           </View>

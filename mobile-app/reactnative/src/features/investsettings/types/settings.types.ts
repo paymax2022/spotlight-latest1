@@ -1,4 +1,4 @@
-// ── Paymax Invest · Settings / Security / Support — Type Contract ────────────
+// ── Spotlight Invest · Settings / Security / Support — Type Contract ────────────
 // Source of truth the invest-settings screens code against (Backend role owns
 // this file). Mirrors the crypto module's typing conventions: a small set of
 // plain interfaces the API layer and hooks share, with no UI concerns leaking in.

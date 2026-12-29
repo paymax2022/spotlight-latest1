@@ -36,7 +36,7 @@ export default function HostPropertiesScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader
         title="Your properties"
-        subtitle="Hotels & shortlets you list on Paymax"
+        subtitle="Hotels & shortlets you list on Spotlight"
         rightSlot={
           <Pressable onPress={() => router.push('/stays/host/create')} hitSlop={8} accessibilityLabel="List a new property">
             <Plus size={22} color={Colors.primary} strokeWidth={2.2} />

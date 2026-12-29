@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight Health — Veterinary admin payouts
+  title: Spotlight Health — Veterinary admin payouts
   version: 1.0.0
   description: >
     Admin payout review for the vet vertical, served under /api/health/vet/admin

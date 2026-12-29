@@ -35,7 +35,7 @@ export default function InsuranceNewProductPage() {
       <InsuranceTabs active="catalog" />
 
       <DisclosureNote>
-        Paymax distributes cover written by NAICOM-licensed insurers and sourced through MyCover.ai.
+        Spotlight distributes cover written by NAICOM-licensed insurers and sourced through MyCover.ai.
         Product terms, pricing and the commission split are set by the underwriter and the aggregator —
         not by this console.
       </DisclosureNote>

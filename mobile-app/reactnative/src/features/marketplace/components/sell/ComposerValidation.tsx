@@ -85,7 +85,7 @@ export default function ComposerValidation({ state }: { state: ComposerValidatio
         <View style={styles.warnBanner}>
           <AlertTriangle size={16} color={MarketColors.warnText} />
           <Text style={styles.warnText}>
-            Remove {state.bannedMatches.join(', ')} from your description. Keep deals inside Paymax escrow — it's what protects you if a buyer disputes.
+            Remove {state.bannedMatches.join(', ')} from your description. Keep deals inside Spotlight escrow — it's what protects you if a buyer disputes.
           </Text>
         </View>
       ) : null}

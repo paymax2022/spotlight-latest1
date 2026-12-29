@@ -36,7 +36,7 @@ test.describe('Stays hotelier E2E - host properties', () => {
     await page.goto('/stays/host');
 
     await expect(page.getByText('Your properties')).toBeVisible();
-    await expect(page.getByText('Hotels & shortlets you list on Paymax')).toBeVisible();
+    await expect(page.getByText('Hotels & shortlets you list on Spotlight')).toBeVisible();
     await expect(page.getByText('Sunrise Suites')).toBeVisible();
     await expect(page.getByText('Lagos · OWNER')).toBeVisible();
     await expect(page.getByText('Live', { exact: true })).toBeVisible();

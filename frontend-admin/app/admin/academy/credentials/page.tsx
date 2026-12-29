@@ -65,7 +65,7 @@ export default function CredentialsPage() {
   }
 
   async function addOpportunity() {
-    if (!oppForm.title || !oppForm.trade_track || !oppForm.paymax_role || !oppForm.rule) { setNotice('Title, trade track, Paymax role and eligibility rule are required.'); return; }
+    if (!oppForm.title || !oppForm.trade_track || !oppForm.paymax_role || !oppForm.rule) { setNotice('Title, trade track, Spotlight role and eligibility rule are required.'); return; }
     setBusy('opp'); setNotice(null);
     try {
       const o = await createEarningOpportunity({ title: oppForm.title, trade_track: oppForm.trade_track, paymax_role: oppForm.paymax_role, eligibility_rule: oppForm.rule, min_credential_status: oppForm.min as EarningOpportunity['min_credential_status'] });
@@ -81,10 +81,10 @@ export default function CredentialsPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Credentials & earning bridge" subtitle="Certificate templates, issuance registry, verification lookup and revocation; trade-credential → Paymax earning-role mapping with eligibility rules and applicant routing." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Credentials & earning bridge" subtitle="Certificate templates, issuance registry, verification lookup and revocation; trade-credential → Spotlight earning-role mapping with eligibility rules and applicant routing." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <AcademyTabs active="credentials" />
       <DisclosureNote>
-        Requires <code>academy.credentials</code>. A <strong>trade-track credential</strong> maps to a Paymax earning role; learners apply, are checked against the eligibility rule, and routed onto the Paymax rail once eligible. Issuance &amp; revocation are recorded to the immutable audit log.
+        Requires <code>academy.credentials</code>. A <strong>trade-track credential</strong> maps to a Spotlight earning role; learners apply, are checked against the eligibility rule, and routed onto the Spotlight rail once eligible. Issuance &amp; revocation are recorded to the immutable audit log.
       </DisclosureNote>
 
       <StateBlock loading={loading} error={error} empty={false}>
@@ -161,9 +161,9 @@ export default function CredentialsPage() {
           </table>
         </Card>
 
-        <Card title="Earning opportunities (trade credential → Paymax role)">
+        <Card title="Earning opportunities (trade credential → Spotlight role)">
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th style={th()}>Opportunity</th><th style={th()}>Required track</th><th style={th()}>Paymax role</th><th style={th()}>Eligibility rule</th><th style={th()}>Applicants</th><th style={th()}>Routed</th><th style={th()}>Status</th></tr></thead>
+            <thead><tr><th style={th()}>Opportunity</th><th style={th()}>Required track</th><th style={th()}>Spotlight role</th><th style={th()}>Eligibility rule</th><th style={th()}>Applicants</th><th style={th()}>Routed</th><th style={th()}>Status</th></tr></thead>
             <tbody>
               {opps.map((o) => (
                 <tr key={o.id}>
@@ -181,7 +181,7 @@ export default function CredentialsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.6rem', alignItems: 'end', marginTop: '0.75rem', borderTop: '1px solid #f3f4f6', paddingTop: '0.75rem' }}>
             <div><label style={label()}>Title</label><input style={input()} value={oppForm.title} onChange={(e) => setOppForm({ ...oppForm, title: e.target.value })} /></div>
             <div><label style={label()}>Required trade track</label><select style={select()} value={oppForm.trade_track} onChange={(e) => setOppForm({ ...oppForm, trade_track: e.target.value })}>{templates.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}</select></div>
-            <div><label style={label()}>Paymax role</label><input style={input()} value={oppForm.paymax_role} onChange={(e) => setOppForm({ ...oppForm, paymax_role: e.target.value })} placeholder="field_agent" /></div>
+            <div><label style={label()}>Spotlight role</label><input style={input()} value={oppForm.paymax_role} onChange={(e) => setOppForm({ ...oppForm, paymax_role: e.target.value })} placeholder="field_agent" /></div>
             <div><label style={label()}>Eligibility rule</label><input style={input()} value={oppForm.rule} onChange={(e) => setOppForm({ ...oppForm, rule: e.target.value })} placeholder="Active credential + Tier-2 KYC" /></div>
             <div><label style={label()}>Min credential status</label><select style={select()} value={oppForm.min} onChange={(e) => setOppForm({ ...oppForm, min: e.target.value })}><option value="issued">issued</option><option value="active">active</option></select></div>
             <div><button onClick={addOpportunity} disabled={busy === 'opp'} style={btnPrimary()}>Create opportunity</button></div>

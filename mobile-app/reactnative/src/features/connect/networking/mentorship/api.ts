@@ -1,4 +1,4 @@
-// Paymax Connect — Mentorship API (Phase 6 §6.6 MN-01..03).
+// Spotlight Connect — Mentorship API (Phase 6 §6.6 MN-01..03).
 // Mock-first (USE_MOCK) — fully walkable offline. Live path hits
 // `${CONNECT_API_BASE}/networking/mentorship…`.
 // joined in. PN-9: opt-in is self-service, no approval gate.

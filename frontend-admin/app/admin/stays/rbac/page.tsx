@@ -33,7 +33,7 @@ export default function StaysRbacPage() {
     <Page>
       <PageHeader
         title="Users & roles"
-        subtitle="Read-only view of admin users holding stays.admin.* grants — roles, permissions and last activity across the Paymax Stays ops console."
+        subtitle="Read-only view of admin users holding stays.admin.* grants — roles, permissions and last activity across the Spotlight Stays ops console."
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="platform" />

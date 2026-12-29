@@ -66,7 +66,7 @@ export default function ReferralsScreen() {
 
   const code = data.code;
   const onShare = () => {
-    Share.share({ message: `Invest in real estate fractions on Paymax. Use my code ${code} to get started.` }).catch(() => {});
+    Share.share({ message: `Invest in real estate fractions on Spotlight. Use my code ${code} to get started.` }).catch(() => {});
   };
 
   return (

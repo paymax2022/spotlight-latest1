@@ -62,7 +62,7 @@ export default function ProtectionHub() {
           <ArrowLeft size={22} color={Colors.onSurface} strokeWidth={2} />
         </Pressable>
         <View style={styles.grow}>
-          <Text style={styles.eyebrow}>Paymax</Text>
+          <Text style={styles.eyebrow}>Spotlight</Text>
           <Text style={styles.headerTitle}>Protection</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -173,7 +173,7 @@ export default function ProtectionHub() {
         <View style={styles.complianceNote}>
           <Text style={styles.complianceText}>
             Every plan here is underwritten by a NAICOM-licensed insurer and distributed through
-            MyCover.ai. Paymax does not carry the risk — the insurer named on your certificate does.
+            MyCover.ai. Spotlight does not carry the risk — the insurer named on your certificate does.
           </Text>
         </View>
       </ScrollView>

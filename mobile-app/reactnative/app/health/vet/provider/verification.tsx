@@ -220,7 +220,7 @@ export default function VetVcnVerificationScreen() {
             {consent ? <Check size={14} color={Colors.surfaceContainerLowest} strokeWidth={3} /> : null}
           </View>
           <Text style={styles.consentText}>
-            I consent to Paymax verifying my veterinary credentials with the relevant authority.
+            I consent to Spotlight verifying my veterinary credentials with the relevant authority.
           </Text>
         </Pressable>
         {errors.consent ? <Text style={styles.error}>{errors.consent}</Text> : null}

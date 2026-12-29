@@ -91,7 +91,7 @@ export default function CredentialsScreen() {
 
         <Text style={styles.note}>
           Anyone can verify a credential without an account by scanning its QR. Credentials are independently
-          revocable and do not affect your other Paymax capabilities.
+          revocable and do not affect your other Spotlight capabilities.
         </Text>
       </ScrollView>
     </SafeAreaView>

@@ -1,4 +1,4 @@
-// Paymax Connect — VOTING api (mock-first via USE_MOCK).
+// Spotlight Connect — VOTING api (mock-first via USE_MOCK).
 // Paid votes move REAL money (kobo) and MUST carry an Idempotency-Key.
 
 import { api } from '@/api/client';

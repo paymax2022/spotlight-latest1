@@ -12,9 +12,9 @@ import { Card, Badge, btn, btnPrimary, th, td, fmtDate } from '../_ui';
 import { colors } from '@/components/ui/vuexy';
 
 /**
- * What the PROVIDER (MyCover) holds for our account, beside Paymax's own book.
+ * What the PROVIDER (MyCover) holds for our account, beside Spotlight's own book.
  *
- * The KPI tiles above count only policies bought through the Paymax app. A policy
+ * The KPI tiles above count only policies bought through the Spotlight app. A policy
  * bought directly at MyCover is invisible to them, which read as "your purchases
  * did not reflect". This panel shows those policies, clearly separated: the
  * premium here is NOT revenue and is never added to the figures above, because
@@ -78,8 +78,8 @@ export default function ProviderPoliciesPanel() {
       right={<button type="button" style={syncing ? { ...btn(), opacity: 0.6 } : btnPrimary()} onClick={sync} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
     >
       <p style={{ margin: '0 0 0.75rem', fontSize: '0.8rem', color: colors.muted, lineHeight: 1.5 }}>
-        The figures above count only policies bought through the Paymax app. This list is what MyCover holds
-        for our account, so purchases made directly there show up here. Their premium is <strong>not</strong> Paymax
+        The figures above count only policies bought through the Spotlight app. This list is what MyCover holds
+        for our account, so purchases made directly there show up here. Their premium is <strong>not</strong> Spotlight
         revenue and is not included above.
       </p>
 
@@ -89,8 +89,8 @@ export default function ProviderPoliciesPanel() {
 
       {ov ? (
         <p style={{ margin: '0 0 0.75rem', fontSize: '0.88rem' }}>
-          <strong>{ov.total}</strong> at the provider · <strong>{ov.in_paymax}</strong> also in Paymax&apos;s book ·{' '}
-          <strong>{ov.not_in_paymax}</strong> not in Paymax ({formatNaira(ov.not_in_paymax_premium_kobo)} premium).{' '}
+          <strong>{ov.total}</strong> at the provider · <strong>{ov.in_paymax}</strong> also in Spotlight&apos;s book ·{' '}
+          <strong>{ov.not_in_paymax}</strong> not in Spotlight ({formatNaira(ov.not_in_paymax_premium_kobo)} premium).{' '}
           <span style={{ color: colors.muted }}>
             {ov.last_synced_at ? `Last synced ${new Date(ov.last_synced_at).toLocaleString('en-NG')}.` : 'Never synced. Press Sync now.'}
           </span>
@@ -102,7 +102,7 @@ export default function ProviderPoliciesPanel() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                {['Product', 'Policy no.', 'Status', 'Premium', 'Starts', 'Expires', 'Bought', 'In Paymax'].map((h) => (
+                {['Product', 'Policy no.', 'Status', 'Premium', 'Starts', 'Expires', 'Bought', 'In Spotlight'].map((h) => (
                   <th key={h} style={th()}>{h}</th>
                 ))}
               </tr>

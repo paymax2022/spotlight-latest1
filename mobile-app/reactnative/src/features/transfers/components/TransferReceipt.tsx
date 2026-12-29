@@ -48,7 +48,7 @@ export default function TransferReceipt({ receipt, onDone }: Props) {
   const onShare = () => {
     void Share.share({
       message:
-        `Paymax transfer receipt\n` +
+        `Spotlight transfer receipt\n` +
         `Amount: ${formatNaira(receipt.amountKobo)}\n` +
         `To: ${receipt.destinationName}${receipt.destinationDetail ? ` (${receipt.destinationDetail})` : ''}\n` +
         `Reference: ${receipt.reference}\n` +

@@ -36,7 +36,7 @@ export default function ShareByNameScreen() {
           <DisclosureCard
             tone="compliant"
             title="It still depends on real activity"
-            body="Being named gets the attribution right, but you only earn once your friend verifies and genuinely uses Paymax."
+            body="Being named gets the attribution right, but you only earn once your friend verifies and genuinely uses Spotlight."
           />
 
           <Pressable

@@ -78,7 +78,7 @@ export default function ReceiptScreen() {
   const handleShare = async () => {
     if (!receipt) return;
     const text = [
-      `Paymax Receipt`,
+      `Spotlight Receipt`,
       `Service: ${receipt.serviceType}`,
       `Status: ${receipt.status}`,
       `Amount: ${formatNaira(receipt.amount)}`,

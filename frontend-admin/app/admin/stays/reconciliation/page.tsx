@@ -46,13 +46,13 @@ export default function StaysReconciliationPage() {
     <Page>
       <PageHeader
         title="Reconciliation workbench"
-        subtitle="Supplier statement vs Paymax ledger break management (PRD §12). Money is ₦ kobo; supplier rail + currency disclosed per break."
+        subtitle="Supplier statement vs Spotlight ledger break management (PRD §12). Money is ₦ kobo; supplier rail + currency disclosed per break."
         actions={<Button variant="outline" onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="money" />
 
       <DisclosureNote>
-        Breaks are differences between <strong>supplier statements</strong> and the <strong>Paymax double-entry ledger</strong>. A negative delta means the supplier billed more than Paymax booked. Resolve only after the variance is explained and any corrective ledger entry posted.
+        Breaks are differences between <strong>supplier statements</strong> and the <strong>Spotlight double-entry ledger</strong>. A negative delta means the supplier billed more than Spotlight booked. Resolve only after the variance is explained and any corrective ledger entry posted.
       </DisclosureNote>
 
       <StateBlock loading={loading} error={error} empty={!data} emptyText="No reconciliation data available.">
@@ -106,7 +106,7 @@ export default function StaysReconciliationPage() {
                         <th style={thCell}>Rail</th>
                         <th style={thCell}>Type</th>
                         <th style={thCell}>Reservation</th>
-                        <th style={thCell}>Paymax</th>
+                        <th style={thCell}>Spotlight</th>
                         <th style={thCell}>Supplier</th>
                         <th style={thCell}>Delta</th>
                         <th style={thCell}>Currency</th>

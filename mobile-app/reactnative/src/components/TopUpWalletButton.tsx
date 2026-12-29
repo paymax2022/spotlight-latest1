@@ -10,7 +10,7 @@ import { Typography } from '@/constants/tokens';
 /**
  * The escape hatch shown wherever a wallet debit is refused for insufficient
  * balance: a compact pill that opens the funding flow for that wallet.
- * `/wallet/add` funds the NGN Paymax wallet; FX currency wallets fund through
+ * `/wallet/add` funds the NGN Spotlight wallet; FX currency wallets fund through
  * `/fx/receive` and the invest wallet through `/invest/wallet`.
  */
 export default function TopUpWalletButton({

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight Health — Veterinary (owner-facing listings)
+  title: Spotlight Health — Veterinary (owner-facing listings)
   version: 1.0.0
   description: >
     Owner-facing vet listings served by the Go backend under

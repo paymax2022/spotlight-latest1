@@ -97,7 +97,7 @@ export default function TutorOnboard() {
           <View style={styles.kycIcon}><ShieldCheck size={20} color={Colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.kycTitle}>Verification (KYC)</Text>
-            <Text style={styles.kycSub}>We reuse your Paymax KYC. Submitting requests tutor verification — you can’t receive payouts until it clears.</Text>
+            <Text style={styles.kycSub}>We reuse your Spotlight KYC. Submitting requests tutor verification — you can’t receive payouts until it clears.</Text>
           </View>
         </View>
 
@@ -138,7 +138,7 @@ export default function TutorOnboard() {
         <Pressable style={[styles.method, payout === 'wallet' && styles.methodActive]} onPress={() => setPayout('wallet')}>
           <Wallet size={18} color={payout === 'wallet' ? Colors.primary : Colors.onSurfaceVariant} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.methodTitle}>Paymax wallet</Text>
+            <Text style={styles.methodTitle}>Spotlight wallet</Text>
             <Text style={styles.methodSub}>Instant, no fees</Text>
           </View>
         </Pressable>

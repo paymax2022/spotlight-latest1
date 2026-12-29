@@ -1,4 +1,4 @@
-// Paymax Connect — Discovery React Query hooks (PRD §10.2 DC-*).
+// Spotlight Connect — Discovery React Query hooks (PRD §10.2 DC-*).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as discoveryApi from './api';

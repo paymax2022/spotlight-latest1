@@ -26,7 +26,7 @@ export default function LoyaltyPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Loyalty — Paymax Stays Rewards" subtitle="Opt rate plans into the loyalty programme. Members earn points and tend to book more and cancel less." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Loyalty — Spotlight Stays Rewards" subtitle="Opt rate plans into the loyalty programme. Members earn points and tend to book more and cancel less." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="promotions" />
       <PropertyScopeNote propertyName="Lekki Grand Hotel & Suites" />
 

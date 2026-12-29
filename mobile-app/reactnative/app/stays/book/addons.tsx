@@ -53,7 +53,7 @@ export default function AddOnsScreen() {
                     {a.crossSellRoute ? (
                       <Pressable style={styles.crossSell} onPress={() => router.push(a.crossSellRoute as any)}>
                         <Text style={styles.crossSellText}>
-                          {a.key === 'airport_pickup' ? 'Open Paymax Transport' : 'Open Paymax Protection'}
+                          {a.key === 'airport_pickup' ? 'Open Spotlight Transport' : 'Open Spotlight Protection'}
                         </Text>
                         <ChevronRight size={14} color={Colors.secondary} />
                       </Pressable>
@@ -73,7 +73,7 @@ export default function AddOnsScreen() {
                 </View>
               );
             })}
-            <Text style={styles.note}>Airport pickup and travel insurance are provided by Paymax Transport and Protection. Add-ons are charged in Naira.</Text>
+            <Text style={styles.note}>Airport pickup and travel insurance are provided by Spotlight Transport and Protection. Add-ons are charged in Naira.</Text>
           </ScrollView>
 
           <View style={styles.footer}>

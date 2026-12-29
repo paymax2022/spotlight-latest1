@@ -81,7 +81,7 @@ export function PlatformGuard({ children }: PropsWithChildren) {
       <div style={{ padding: '2rem 0.5rem' }}>
         <h1 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0 }}>Platform EdTech Console</h1>
         <div style={{ marginTop: '1rem', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', borderRadius: '0.5rem', padding: '1rem 1.25rem', maxWidth: 720 }}>
-          <strong>Access denied.</strong> This is a Paymax platform-operator surface. It requires the{' '}
+          <strong>Access denied.</strong> This is a Spotlight platform-operator surface. It requires the{' '}
           <code>platform_edtech_admin</code> capability, which is entirely separate from any school-level
           role. A school owner, bursar, or teacher has zero visibility here regardless of their
           school-scoped permissions.

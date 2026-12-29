@@ -40,7 +40,7 @@ export default function VetModerationPage() {
       <VetTabs active="moderation" />
 
       <DisclosureNote>
-        Paymax never provides clinical advice — unlicensed dosing/advice content is flagged (HL-1). Credential
+        Spotlight never provides clinical advice — unlicensed dosing/advice content is flagged (HL-1). Credential
         claims are validated against the VCN register; a confirmed mismatch can suspend the provider and revoke
         discoverability fail-closed (HL-2). Every moderation action is written to the immutable audit log (HL-12).
       </DisclosureNote>

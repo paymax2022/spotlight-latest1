@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Paymax Invest (Stocks) API
+  title: Spotlight Invest (Stocks) API
   version: 1.0.0
   description: >
-    Stock-only investing module inside the Paymax super app. NGN equities & ETFs,
+    Stock-only investing module inside the Spotlight super app. NGN equities & ETFs,
     public offers, rights issues, dividends, corporate actions, watchlists, alerts.
     All monetary amounts are integers in minor units (kobo). Every financial POST
     requires an `Idempotency-Key` header and passes server-side pre-trade checks.
@@ -198,7 +198,7 @@ paths:
     get: { summary: Investment wallet snapshot, responses: { '200': { description: OK } } }
   /invest/wallet/deposit:
     post:
-      summary: Fund invest wallet from main Paymax wallet (double-entry both sides)
+      summary: Fund invest wallet from main Spotlight wallet (double-entry both sides)
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       responses: { '200': { description: OK }, '400': { description: Missing Idempotency-Key, or malformed body }, '422': { description: Insufficient funds } }
   /invest/wallet/withdraw:

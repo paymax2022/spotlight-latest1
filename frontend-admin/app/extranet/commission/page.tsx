@@ -21,7 +21,7 @@ export default function CommissionPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Commission overview" subtitle="The Paymax commission applied to your bookings, and your net earnings — last 30 days." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Commission overview" subtitle="The Spotlight commission applied to your bookings, and your net earnings — last 30 days." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="finance" />
       <PropertyScopeNote propertyName="Lekki Grand Hotel & Suites" />
 

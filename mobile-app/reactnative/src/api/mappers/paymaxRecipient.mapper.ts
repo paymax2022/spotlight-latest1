@@ -15,7 +15,7 @@ type ApiRecord = Record<string, unknown>;
 export function toPaymaxRecipient(recipient: ApiRecord): TransferRecipient {
   return {
     userId:      String(recipient.user_id ?? ''),
-    displayName: String(recipient.display_name ?? 'Paymax User'),
+    displayName: String(recipient.display_name ?? 'Spotlight User'),
     maskedPhone: String(recipient.masked_phone ?? ''),
     avatarUrl:   (recipient.avatar_url as string | null) ?? null,
     // Present only for a `@`/`$` send; `?? null` (not `as string | null`) so a

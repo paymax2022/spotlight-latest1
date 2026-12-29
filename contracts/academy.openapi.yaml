@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Academy (K-12 EdTech) Module API
+  title: Spotlight — Academy (K-12 EdTech) Module API
   version: 1.0.0
   description: >
-    Spotlight Academy vertical — K-12 EdTech super-app on the Paymax rails.
+    Spotlight Academy vertical — K-12 EdTech super-app on the Spotlight rails.
     Covers identity/guardianship, curriculum spine, assessment + CBT exam arenas,
     gamification, learn-to-earn rewards, commerce (plans/bundles/BNPL), CMS content,
     adaptive progression, the parent layer, EduPay (school fees / savings pots /

@@ -1,4 +1,4 @@
-// Paymax does not underwrite. Ten real insurers do (AIICO, Sovereign Trust,
+// Spotlight does not underwrite. Ten real insurers do (AIICO, Sovereign Trust,
 // Coronation, Sanlam, SanlamAllianz, Leadway, Bastion Health, Goxi, Tangerine,
 // MyCoverGenius), and a person is entitled to know whose paper their cover is on
 // before they pay — so this mark appears on every card, quote and policy.

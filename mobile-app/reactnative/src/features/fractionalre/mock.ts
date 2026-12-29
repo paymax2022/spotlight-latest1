@@ -25,7 +25,7 @@ const baseDocs = (seed: string): OfferingDetail['documents'] => [
 ];
 
 const baseFaq = (): OfferingDetail['faq'] => [
-  { q: 'How are payouts made?', a: 'Net income is distributed to your Paymax wallet on the stated schedule after costs and fees.' },
+  { q: 'How are payouts made?', a: 'Net income is distributed to your Spotlight wallet on the stated schedule after costs and fees.' },
   { q: 'Can I sell early?', a: 'You may list your fraction on the secondary market, subject to a buyer being available at your price.' },
   { q: 'Who holds the asset?', a: 'The asset is held by a special purpose vehicle (SPV). You hold fractional units in that SPV.' },
   { q: 'Are returns guaranteed?', a: 'No. Projected yields are estimates and your capital is at risk.' },
@@ -39,7 +39,7 @@ export const MOCK_OFFERINGS: OfferingDetail[] = [
     raisedKobo: 312_500_000_00, targetKobo: 500_000_000_00, status: 'funding',
     titleVerified: true, closesAt: iso(9), payoutFrequency: 'quarterly', watched: false,
     summary: 'A block of 24 fully serviced apartments generating short-let and long-let rental income in the heart of Lekki Phase 1.',
-    sponsor: 'Paymax Realty Partners', spvName: 'Lekki Towers SPV Ltd', assetDescription: '24-unit serviced apartment block, 90% occupancy, professional facility management.',
+    sponsor: 'Spotlight Realty Partners', spvName: 'Lekki Towers SPV Ltd', assetDescription: '24-unit serviced apartment block, 90% occupancy, professional facility management.',
     lat: 6.4426, lng: 3.4715, riskFactors: ['Occupancy may fall below projections.', 'Short-let demand is seasonal.', 'Service charges may rise.'],
     capTable: [{ label: 'Investors', pct: 70 }, { label: 'Sponsor', pct: 20 }, { label: 'Reserve', pct: 10 }],
     documents: baseDocs('lekki'), faq: baseFaq(), platformFeeBps: 150, offerRiskAckId: null,

@@ -23,7 +23,7 @@ import (
 	"spotlight/backend/internal/services"
 )
 
-// RegisterHealthTriage wires the Paymax AI Symptom Checker (triage & navigation,
+// RegisterHealthTriage wires the Spotlight AI Symptom Checker (triage & navigation,
 // NOT diagnosis) under FeatureHealthTriageEnabled, fully functional on real rails:
 //   - clinical engine: Infermedica when configured, else deterministic mock
 //   - NLU: LLM evidence-extractor (EN/Pidgin → structured evidence only, SC-10), mock fallback
@@ -212,10 +212,10 @@ func (d *triageWADriver) StartOrContinue(ctx context.Context, externalID, text, 
 	if language == "" {
 		language = "en"
 	}
-	// Resolve the Paymax user by phone. Unknown numbers are guided to the app.
+	// Resolve the Spotlight user by phone. Unknown numbers are guided to the app.
 	userID := resolveUserIDByPhone(ctx, d.pool, externalID)
 	if userID == "" {
-		return "We couldn't find a Paymax account for this number. Please open the Spotlight app to use the Symptom Checker.", false, nil
+		return "We couldn't find a Spotlight account for this number. Please open the Spotlight app to use the Symptom Checker.", false, nil
 	}
 
 	// Existing open session for this WhatsApp conversation, or start one.
@@ -266,7 +266,7 @@ func formatWAReply(v *core.SessionView) (string, bool, error) {
 	return "Thanks — tell me more about your symptoms.", false, nil
 }
 
-// resolveUserIDByPhone looks up the Paymax account behind a WhatsApp number.
+// resolveUserIDByPhone looks up the Spotlight account behind a WhatsApp number.
 // user_profiles.phone is the only place a registered user's real phone number
 // lives: RegisterUser (services/auth_service.go) PATCHes it there after signup.
 // auth.users.phone (GoTrue's own column) and its platform_users mirror are

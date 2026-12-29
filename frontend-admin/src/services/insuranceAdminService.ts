@@ -907,7 +907,7 @@ export async function probe<T>(path: string): Promise<T> {
 
 // ── Provider (MyCover) policy mirror ──────────────────────────────────────────
 // Read-only mirror of the policies the PROVIDER holds for our account. It is NOT
-// Paymax's book: these never feed the dashboard's premium/commission figures,
+// Spotlight's book: these never feed the dashboard's premium/commission figures,
 // because a policy bought directly at the provider moved no money through our
 // ledger. Backend: backend/internal/insurance/providerimport. The routes exist
 // only when FEATURE_INSURANCE_PROVIDER_IMPORT_ENABLED is on; otherwise they 404.

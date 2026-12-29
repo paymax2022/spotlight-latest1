@@ -1,5 +1,5 @@
 /**
- * CROSS-003 — user→user money transfer (wallet-to-wallet / Paymax handle).
+ * CROSS-003 — user→user money transfer (wallet-to-wallet / Spotlight handle).
  *
  * Chains the real surfaces:
  *   - recipient discovery  GET /api/finance/transfers/paymax/resolve?phone=

@@ -48,14 +48,14 @@ export const GRACE_WINDOW_HOURS = 24;
 // Theme 1 (the pyramid-scheme line): every naira earned ties to a friend's real,
 // verified product activity/revenue — NEVER to recruitment or signups alone.
 export const COMPLIANT_EARN_LINE =
-  'You earn when friends you invite use Paymax for real — complete KYC and make genuine ' +
+  'You earn when friends you invite use Spotlight for real — complete KYC and make genuine ' +
   'transactions. Earnings are tied to your friends’ verified activity, never to recruitment.';
 
 export const COMPLIANT_EARN_SHORT =
   'Earnings come from friends’ real activity — not from signing people up.';
 
 export const RESPONSIBLE_EARNING_POINTS: string[] = [
-  'There is no guaranteed income. You only earn when a referred friend genuinely uses Paymax.',
+  'There is no guaranteed income. You only earn when a referred friend genuinely uses Spotlight.',
   'Never pay anyone to "join" or promise people money for signing up — that is not how this works.',
   'Rewards vest over time as your friend proves real activity (KYC, first transaction, staying active).',
   'Caps apply. We do not pay multi-level "downline" bonuses for recruitment.',

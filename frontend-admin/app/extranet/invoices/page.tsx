@@ -23,7 +23,7 @@ export default function InvoicesPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Invoices" subtitle="Commission and service-fee invoices issued by Paymax. Amounts in Naira." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Invoices" subtitle="Commission and service-fee invoices issued by Spotlight. Amounts in Naira." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="finance" />
       <PropertyScopeNote propertyName="Lekki Grand Hotel & Suites" />
 

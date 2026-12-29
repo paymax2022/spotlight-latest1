@@ -74,7 +74,7 @@ export interface InsuranceProduct {
    * `active` is our decision ("do we offer this?"). `purchasable` is MyCover's
    * ("can this be bought at all?"). Seven products are broken on the provider's
    * side: four have no purchase config and return an empty field schema, and
-   * three have no sharing formula, meaning Paymax would earn nothing even if
+   * three have no sharing formula, meaning Spotlight would earn nothing even if
    * pricing were fixed. A product can be active and unpurchasable, which is the
    * combination worth showing loudly.
    *
@@ -326,7 +326,7 @@ export interface ProviderWebhookStatus {
  * The PREFUNDED DISTRIBUTOR FLOAT — modelled as an OBSERVED CIRCUIT BREAKER,
  * not as a balance.
  *
- * MyCover settles binds from a wallet Paymax funds in advance, and its
+ * MyCover settles binds from a wallet Spotlight funds in advance, and its
  * `/wallet/balance` returns 403 for our credential. We therefore cannot read the
  * balance at all, and the backend deliberately does not pretend to: it records
  * what the provider was OBSERVED to do. The first bind refused for

@@ -281,7 +281,7 @@ export async function initiateWalletToBank(
   const accountId = await getOrCreateAccount(input.userId);
   const { dailyLimitKobo } = await enforceWalletLimit(input.userId, input.amountKobo + feeKobo);
 
-  // Generate Paymax reference
+  // Generate Spotlight reference
   const reference = `BTF_${crypto.randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
 
   // ① Reserve funds atomically (debit ledger + create bank_transfer row)

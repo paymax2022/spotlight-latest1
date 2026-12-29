@@ -53,7 +53,7 @@ export const CONTEST_STATUS_LABELS: Record<string, string> = {
 };
 
 export const PAYMENT_METHODS = [
-  { id: 'WALLET',        label: 'Wallet Balance', icon: 'Wallet',       description: 'Pay from your Paymax wallet' },
+  { id: 'WALLET',        label: 'Wallet Balance', icon: 'Wallet',       description: 'Pay from your Spotlight wallet' },
   { id: 'CARD',          label: 'Debit Card',     icon: 'CreditCard',   description: 'Visa, Mastercard accepted' },
   { id: 'BANK_TRANSFER', label: 'Bank Transfer',  icon: 'Building2',    description: 'Direct bank transfer' },
   { id: 'USSD',          label: 'USSD',           icon: 'Hash',         description: 'Pay via USSD code' },

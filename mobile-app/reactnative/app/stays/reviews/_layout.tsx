@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
-/** Paymax Stays (SM2) — reviews segment (PRD §17 G, screens 49–50). */
+/** Spotlight Stays (SM2) — reviews segment (PRD §17 G, screens 49–50). */
 export default function StaysReviewsLayout() {
   return (
     <Stack

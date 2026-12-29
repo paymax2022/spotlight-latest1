@@ -145,7 +145,7 @@ const savedGuests: SavedGuest[] = [
 const LOYALTY_TIERS: LoyaltyTier[] = [
   {
     level: 1,
-    name: 'Paymax Stays Level 1',
+    name: 'Spotlight Stays Level 1',
     staysRequired: 1,
     perks: [
       { icon: 'BadgePercent', label: '5% off eligible rate plans' },
@@ -154,7 +154,7 @@ const LOYALTY_TIERS: LoyaltyTier[] = [
   },
   {
     level: 2,
-    name: 'Paymax Stays Level 2',
+    name: 'Spotlight Stays Level 2',
     staysRequired: 5,
     perks: [
       { icon: 'BadgePercent', label: '8% off eligible rate plans' },
@@ -164,7 +164,7 @@ const LOYALTY_TIERS: LoyaltyTier[] = [
   },
   {
     level: 3,
-    name: 'Paymax Stays Level 3',
+    name: 'Spotlight Stays Level 3',
     staysRequired: 15,
     perks: [
       { icon: 'BadgePercent', label: '10% off eligible rate plans' },

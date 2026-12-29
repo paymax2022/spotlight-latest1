@@ -71,9 +71,9 @@ export async function getOrProvisionVirtualAccount(
     // Split full_name as a fallback so Paystack still gets two non-empty
     // names — a customer record with no name at all is a Paystack rejection,
     // not a graceful degradation, so it must not be reachable.
-    const full = ((row.full_name as string) || email.split('@')[0] || 'Paymax User').trim();
+    const full = ((row.full_name as string) || email.split('@')[0] || 'Spotlight User').trim();
     const parts = full.split(/\s+/);
-    firstName = parts[0] || 'Paymax';
+    firstName = parts[0] || 'Spotlight';
     lastName = parts.slice(1).join(' ') || 'User';
   }
 

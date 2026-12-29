@@ -9,7 +9,7 @@ import type {
   MktBoostDailyRate,
 } from '@/types/marketplaceAdmin';
 
-// Paymax Marketplace admin console — service layer.
+// Spotlight Marketplace admin console — service layer.
 // most other modules (placement/arena/etc.), RegisterMarketplace groups routes
 // directly off the raw *gin.Engine at "/v1/marketplace" — there is NO "/api"
 // prefix for this module. Admin routes: /v1/marketplace/admin/*, each mutating

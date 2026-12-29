@@ -37,7 +37,7 @@ export default function CryptoOverviewPage() {
   return (
     <Page>
       <PageHeader
-        title="Paymax Crypto — Ops Console"
+        title="Spotlight Crypto — Ops Console"
         subtitle="Order oversight and admin-curated asset catalogue for the crypto buy/sell module. Money path reuses the shared finance ledger (idempotent, double-entry, audited)."
       />
       <CryptoTabs active="overview" />

@@ -1,6 +1,6 @@
 /**
  * Pins the contract of the provider-policy panel: the provider's policies are
- * listed beside (never inside) Paymax's book, the premium is labelled as not
+ * listed beside (never inside) Spotlight's book, the premium is labelled as not
  * revenue, a disabled backend degrades to an explanation, and Sync reloads.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -44,7 +44,7 @@ describe('ProviderPoliciesPanel', () => {
     await waitFor(() => expect(screen.getByText('Hospicash Mini')).toBeTruthy());
     expect(screen.getByText('TESTGCM/OP/26/1')).toBeTruthy();
     expect(screen.getByText(/not in paymax/i)).toBeTruthy();
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && /is not Paymax\s*revenue/i.test(el.textContent ?? ''))).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /is not Spotlight\s*revenue/i.test(el.textContent ?? ''))).toBeTruthy();
   });
 
   it('explains itself when the backend flag is off (route 404s)', async () => {

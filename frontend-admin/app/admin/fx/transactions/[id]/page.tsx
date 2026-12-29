@@ -7,7 +7,7 @@ import type { FxTxDetail } from '@/types/fxAdmin';
 import { PageHeader, Card, Badge, moneyFull } from '../../_ui';
 import { Button, colors, thCell, tdCell, tint } from '@/components/ui/vuexy';
 
-const FEE_LABEL: Record<string, string> = { provider_fee: 'Provider fee', rail_fee: 'Network fee', paymax_spread: 'Paymax spread' };
+const FEE_LABEL: Record<string, string> = { provider_fee: 'Provider fee', rail_fee: 'Network fee', paymax_spread: 'Spotlight spread' };
 
 export default function FxTransactionDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);

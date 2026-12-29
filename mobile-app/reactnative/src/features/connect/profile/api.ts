@@ -1,4 +1,4 @@
-// Paymax Connect — Unified Profile API (PRD §10.4 PR-*).
+// Spotlight Connect — Unified Profile API (PRD §10.4 PR-*).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/profile/...` on the
 // Go backend.
 // The backend stores ONE profile per member (details + photos) plus per-mode

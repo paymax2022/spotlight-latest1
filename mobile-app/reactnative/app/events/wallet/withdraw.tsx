@@ -47,7 +47,7 @@ export default function WithdrawResidual() {
         <View style={styles.successWrap}>
           <CheckCircle2 size={64} color={EventColors.ok} />
           <Text style={styles.successTitle}>Refunded {formatNaira(refunded)}</Text>
-          <Text style={styles.successSub}>Your unspent event-wallet balance has been moved to your main Paymax wallet.</Text>
+          <Text style={styles.successSub}>Your unspent event-wallet balance has been moved to your main Spotlight wallet.</Text>
           <PrimaryButton label="Back to event wallet" onPress={() => router.replace({ pathname: '/events/wallet/top-up', params: { eventId } })} />
         </View>
       ) : (

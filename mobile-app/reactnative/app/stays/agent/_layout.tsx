@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Stays (SM2) — agent segment. Covers BOTH the traveller-context
+ * Spotlight Stays (SM2) — agent segment. Covers BOTH the traveller-context
  * agent-assisted flow (PRD §17 H, screens 55–58) and the agent app (PRD §20,
  * ~9 screens). In the agent app the agent acts on the CUSTOMER's identity.
  */

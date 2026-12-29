@@ -110,7 +110,7 @@ export interface LoyaltyAuditEntry {
   module: string; // always 'connect' for Phase-6 grants
   subjectId: string;
   eventType: string; // e.g. connect.event.attended, connect.referral.bounty
-  points: number; // non-cash Paymax Black points, not money
+  points: number; // non-cash Spotlight Black points, not money
   sourceRef: string; // trace pointer back to originating Phase-6 action
   grantedAt: string;
 }

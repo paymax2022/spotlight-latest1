@@ -29,7 +29,7 @@ export default function MyBookingsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="My bookings" subtitle="Your Paymax Stays trips" />
+      <ScreenHeader title="My bookings" subtitle="Your Spotlight Stays trips" />
 
       <View style={styles.tabs}>
         {TABS.map((t) => {

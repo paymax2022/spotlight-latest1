@@ -44,7 +44,7 @@ export default function EarnHistory() {
       ) : isError ? (
         <StateView kind="error" title="Couldn't load history" message="Please try again." actionLabel="Retry" onAction={() => refetch()} />
       ) : (data?.length ?? 0) === 0 ? (
-        <StateView kind="empty" title="No points yet" message="Use Paymax services to start earning points." icon="Sparkles" />
+        <StateView kind="empty" title="No points yet" message="Use Spotlight services to start earning points." icon="Sparkles" />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.note}><Text style={styles.noteText}>Points are promotional and not cash.</Text></View>

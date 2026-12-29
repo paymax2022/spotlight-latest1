@@ -29,20 +29,20 @@ export default function BlackLanding() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => goBack('/loyalty')} hitSlop={10} style={styles.iconBtn} accessibilityLabel="Go back"><ArrowLeft size={22} color={Colors.onSurface} /></Pressable>
-        <Text style={styles.headerTitle}>Paymax Black</Text>
+        <Text style={styles.headerTitle}>Spotlight Black</Text>
         <HomeMenuButton />
       </View>
 
       {status.isLoading ? (
-        <StateView kind="loading" message="Loading Paymax Black…" />
+        <StateView kind="loading" message="Loading Spotlight Black…" />
       ) : status.isError || !status.data ? (
-        <StateView kind="error" title="Couldn't load Paymax Black" actionLabel="Retry" onAction={() => status.refetch()} />
+        <StateView kind="error" title="Couldn't load Spotlight Black" actionLabel="Retry" onAction={() => status.refetch()} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {/* Hero card */}
           <View style={styles.heroCard}>
             <Crown size={32} color={Colors.gold} />
-            <Text style={styles.heroTitle}>Paymax Black</Text>
+            <Text style={styles.heroTitle}>Spotlight Black</Text>
             <Text style={styles.heroSub}>
               {status.data.isBlack
                 ? `You're a Black member${status.data.memberSinceISO ? ` since ${new Date(status.data.memberSinceISO).getFullYear()}` : ''}.`

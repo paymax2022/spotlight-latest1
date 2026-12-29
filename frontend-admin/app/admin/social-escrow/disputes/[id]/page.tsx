@@ -51,7 +51,7 @@ export default function DisputeDetailPage() {
       />
 
       <DisclosureNote>
-        Decide <strong>RELEASE</strong> (escrow → seller) or <strong>REFUND</strong> (escrow → buyer). Paymax holds, never lends — funds remain in the buyer&apos;s held sub-balance until you decide (NL-6).
+        Decide <strong>RELEASE</strong> (escrow → seller) or <strong>REFUND</strong> (escrow → buyer). Spotlight holds, never lends — funds remain in the buyer&apos;s held sub-balance until you decide (NL-6).
         <strong> Separation-of-duties:</strong> you cannot arbitrate a dispute whose underlying release you approved. Every decision posts an immutable audit event (NL-12).
       </DisclosureNote>
 

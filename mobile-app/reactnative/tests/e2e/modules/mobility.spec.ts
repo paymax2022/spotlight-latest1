@@ -34,7 +34,7 @@ test.describe('Mobility E2E - rider hub', () => {
     await expect(page.getByText('Car hire')).toBeVisible();
     // Mock safety reminder + driver-mode banner.
     await expect(page.getByText(/confirm the plate number and your trip PIN/)).toBeVisible();
-    await expect(page.getByText('Drive with Paymax')).toBeVisible();
+    await expect(page.getByText('Drive with Spotlight')).toBeVisible();
   });
 
   test('trip history entry opens the seeded past-rides list', async ({ page }) => {

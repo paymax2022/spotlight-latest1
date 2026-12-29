@@ -1,5 +1,5 @@
 // Typed data layer the screens code against (Backend role owns this file).
-// the real Paymax /api/v1/crypto endpoints (docs/crypto/api.md) land.
+// the real Spotlight /api/v1/crypto endpoints (docs/crypto/api.md) land.
 // IRON RULES honoured here (docs/crypto/architecture.md):
 //  • the client never computes fees/eligibility authoritatively — server wins.
 

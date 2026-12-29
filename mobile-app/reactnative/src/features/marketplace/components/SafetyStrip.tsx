@@ -1,4 +1,4 @@
-// The persistent "meet safely, Paymax doesn't hold funds" reassurance strip.
+// The persistent "meet safely, Spotlight doesn't hold funds" reassurance strip.
 // Uses the shared CONNECT_SAFETY_STRIP copy so it reads identically everywhere.
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import React from 'react';

@@ -64,7 +64,7 @@ test('a locked or absent PIN is not a tier problem', () => {
 
 test('insufficient balance and a missing recipient are not tier problems', () => {
   assert.equal(kycBlockFor(nextErr(402, { error: 'Insufficient wallet balance', code: 'insufficient_funds' })), null);
-  assert.equal(kycBlockFor(nextErr(404, { error: 'No Paymax account matches that number.', code: 'recipient_not_found' })), null);
+  assert.equal(kycBlockFor(nextErr(404, { error: 'No Spotlight account matches that number.', code: 'recipient_not_found' })), null);
 });
 
 // Only the 403 gate carries a tier refusal. A 400 that happens to mention KYC is

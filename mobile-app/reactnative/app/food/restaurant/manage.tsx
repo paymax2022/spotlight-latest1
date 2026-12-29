@@ -557,7 +557,7 @@ function PackagingPrice({ storeId, store }: { storeId: string; store: MerchantSt
   return (
     <Card>
       <Text style={styles.muted}>
-        Charged once for every takeaway pack in an order. You keep all of it — Paymax and the
+        Charged once for every takeaway pack in an order. You keep all of it — Spotlight and the
         rider take no cut.
       </Text>
 

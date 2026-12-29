@@ -24,6 +24,6 @@ test.describe('Food E2E - discovery hub', () => {
   test('offers the sell-on-Paymax entry point', async ({ page }) => {
     await page.goto('/food');
 
-    await expect(page.getByText('Sell food on Paymax')).toBeVisible();
+    await expect(page.getByText('Sell food on Spotlight')).toBeVisible();
   });
 });

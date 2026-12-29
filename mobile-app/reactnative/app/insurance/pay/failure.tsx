@@ -55,14 +55,14 @@ function copyFor(code: string): { title: string; body: string; canRetry: boolean
       return {
         title: 'One more verification step',
         body:
-          'This cover needs a higher verification level on your Paymax account before it can be issued. You have not been charged.',
+          'This cover needs a higher verification level on your Spotlight account before it can be issued. You have not been charged.',
         canRetry: false,
       };
     case 'INSUFFICIENT_FUNDS':
       return {
         title: 'Not enough in your wallet',
         body:
-          'There wasn’t enough in your Paymax wallet to pay this premium. Nothing was taken — top up and try again.',
+          'There wasn’t enough in your Spotlight wallet to pay this premium. Nothing was taken — top up and try again.',
         canRetry: true,
       };
     case 'NO_POLICY_RETURNED':

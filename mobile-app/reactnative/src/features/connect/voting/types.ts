@@ -1,4 +1,4 @@
-// Paymax Connect — VOTING types (PRD §6.3, §10.8 VT-*).
+// Spotlight Connect — VOTING types (PRD §6.3, §10.8 VT-*).
 // SAFETY: PAID votes = REAL Naira wallet money (kobo) → tier limits + AML.
 // Free polls never move money. Results are auditable; integrity note shown.
 

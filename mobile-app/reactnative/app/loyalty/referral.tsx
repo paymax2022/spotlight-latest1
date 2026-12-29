@@ -26,7 +26,7 @@ export default function LoyaltyReferral() {
         <View style={styles.hero}>
           <View style={styles.heroIcon}><Users size={32} color={Colors.onPrimary} /></View>
           <Text style={styles.heroTitle}>Earn {formatPoints(REFERRAL_POINTS)} per friend</Text>
-          <Text style={styles.heroSub}>When a friend joins Paymax with your link and completes their first transaction, you both earn points.</Text>
+          <Text style={styles.heroSub}>When a friend joins Spotlight with your link and completes their first transaction, you both earn points.</Text>
         </View>
 
         <View style={styles.steps}>

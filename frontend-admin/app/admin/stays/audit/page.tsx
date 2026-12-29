@@ -33,7 +33,7 @@ export default function StaysAuditPage() {
     <Page>
       <PageHeader
         title="Audit log & exports"
-        subtitle="Immutable record of admin actions across Paymax Stays, plus scheduled compliance exports. Entries are append-only and cannot be edited or deleted."
+        subtitle="Immutable record of admin actions across Spotlight Stays, plus scheduled compliance exports. Entries are append-only and cannot be edited or deleted."
         actions={<Button variant="outline" sm onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="platform" />

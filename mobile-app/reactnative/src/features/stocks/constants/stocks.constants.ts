@@ -32,7 +32,7 @@ export const PROVIDER_FEE_BPS = 10;     // 0.10% broker/provider fee
 
 export const STOCK_FEE_LABEL: Record<string, string> = {
   commission: 'Commission',
-  paymax_fee: 'Paymax fee',
+  paymax_fee: 'Spotlight fee',
   provider_fee: 'Provider fee',
 };
 
@@ -109,7 +109,7 @@ export const SIDE_LABEL: Record<OrderSide, string> = {
 };
 
 export const NO_ADVICE_DISCLOSURE =
-  'This is general information, not financial advice. Paymax does not recommend specific stocks.';
+  'This is general information, not financial advice. Spotlight does not recommend specific stocks.';
 
 export const SETTLEMENT_NOTE =
   'Trades settle on the exchange settlement cycle. Sale proceeds are available to withdraw once the trade has settled.';

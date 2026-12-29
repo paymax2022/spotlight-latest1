@@ -24,7 +24,7 @@ export default function DepositReconPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Deposit / pay-at-property reconciliation" subtitle="Match deposits held by Paymax against amounts you collected at the property. Flagged rows need attention." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Deposit / pay-at-property reconciliation" subtitle="Match deposits held by Spotlight against amounts you collected at the property. Flagged rows need attention." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="finance" />
       <PropertyScopeNote propertyName="Lekki Grand Hotel & Suites" />
 

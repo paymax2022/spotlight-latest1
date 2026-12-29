@@ -7,7 +7,7 @@
  *   member: /api/finance/academy/commerce/*
  *   admin : /api/academy/commerce/admin/*
  *
- * Money doctrine: PayNow debits the member's Paymax wallet via academyLedgerRail
+ * Money doctrine: PayNow debits the member's Spotlight wallet via academyLedgerRail
  * (ledgerSvc) — fundWallet posts the same balanced journal the top-up webhook
  * posts, and kyc_tier is raised because the strict debit gate refuses Tier-0.
  * BNPL uses the HTTP rail (BNPL_BASE_URL=127.0.0.1:9101 fake): the fake's async

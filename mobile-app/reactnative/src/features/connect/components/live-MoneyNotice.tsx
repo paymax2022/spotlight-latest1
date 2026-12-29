@@ -23,7 +23,7 @@ export default function LiveMoneyNotice({ variant = 'real-money', message }: Pro
     message ??
     (solicitation
       ? 'Never send money off-platform. Requests for gift cards, crypto, bank transfers, or "emergency funds" are scams — report them.'
-      : 'This uses real Naira from your Paymax wallet. The amount below will be debited immediately.');
+      : 'This uses real Naira from your Spotlight wallet. The amount below will be debited immediately.');
   return (
     <View style={[styles.box, solicitation && styles.warn]}>
       <ShieldAlert

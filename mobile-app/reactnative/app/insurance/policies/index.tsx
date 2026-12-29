@@ -82,7 +82,7 @@ export default function PolicyWallet() {
           </View>
           <Text style={styles.emptyTitle}>Your policy wallet is empty</Text>
           <Text style={styles.emptyBody}>
-            Every policy you buy through Paymax lands here — with its certificate, its renewal date,
+            Every policy you buy through Spotlight lands here — with its certificate, its renewal date,
             and a claim you can start in two taps. Nothing to dig out of an email.
           </Text>
 

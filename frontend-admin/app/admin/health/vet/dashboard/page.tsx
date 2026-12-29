@@ -34,7 +34,7 @@ export default function VetDashboardPage() {
       <VetTabs active="overview" />
 
       <DisclosureNote>
-        Paymax is the marketplace layer — VCN-licensed vets deliver all clinical care (HL-1). Supply is
+        Spotlight is the marketplace layer — VCN-licensed vets deliver all clinical care (HL-1). Supply is
         credential-gated on a verified VCN practising licence; expiry auto-suspends discoverability (HL-2).
         e-Prescriptions are issued by a licensed vet and enforce dispense-once with POM gating (HL-3). Health
         data is sensitive under NDPA — masked, consent-gated (HL-8). Patient payment is held in escrow and

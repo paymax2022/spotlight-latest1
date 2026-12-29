@@ -1,4 +1,4 @@
-// Paymax Connect — Skill Assessments types (Phase 6 §6.7, SA-01..04).
+// Spotlight Connect — Skill Assessments types (Phase 6 §6.7, SA-01..04).
 // Self-contained slice alongside ../types.ts. Reuses USE_MOCK / CONNECT_API_BASE
 // from ../../constants/connect.constants and the arena quiz runner's question
 // shape so SA-02 can drive the EXISTING QuizRunner with no remapping.

@@ -38,7 +38,7 @@ export default function PlatformDirectoryPage() {
   return (
     <PlatformGuard>
       <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-        <PageHeader title="Platform School Directory" subtitle="Every school on the Paymax EdTech platform — verification tier, operating status, lifetime collections and trust score." action={<button onClick={load} style={{ padding: '0.35rem 0.8rem' }}>Refresh</button>} />
+        <PageHeader title="Platform School Directory" subtitle="Every school on the Spotlight EdTech platform — verification tier, operating status, lifetime collections and trust score." action={<button onClick={load} style={{ padding: '0.35rem 0.8rem' }}>Refresh</button>} />
         <PlatformTabs active="directory" />
         <DisclosureNote>Platform-operator surface. Requires <code>platform_edtech_admin</code> — a school owner/bursar has zero visibility (Checkpoint E). Read-only directory; verification changes happen in the Verification queue (SU-02).</DisclosureNote>
 

@@ -191,7 +191,7 @@ export async function getCertificate(id: string): Promise<{ certificateUrl: stri
 /**
  * Registration pricing — the live, admin-editable price list.
  *
- * POLARITY: priceKobo is the WHOLE amount the merchant pays. platformFeeKobo is Paymax's
+ * POLARITY: priceKobo is the WHOLE amount the merchant pays. platformFeeKobo is Spotlight's
  * share carved OUT of it, and cacFeeKobo is the remainder owed onward to the registry, so
  * cacFeeKobo + platformFeeKobo === priceKobo. Rendering them as two additions on top of a
  * third total would overstate the bill.
@@ -207,7 +207,7 @@ export interface FeeQuote {
   entityType: string;
   /** Merchant-payable total, kobo. */
   priceKobo: number;
-  /** Paymax's share OF priceKobo, kobo. */
+  /** Spotlight's share OF priceKobo, kobo. */
   platformFeeKobo: number;
   /** priceKobo − platformFeeKobo — the pass-through leg, kobo. */
   cacFeeKobo: number;

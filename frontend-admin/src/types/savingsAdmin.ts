@@ -122,7 +122,7 @@ export interface AjoCycle {
 }
 export interface AjoCircleDetail extends AjoCircleSummary {
   payout_order_locked: boolean;    // NL-7 — rotation is peer-defined, immutable once active
-  escrow_held_kobo: number;        // funds held by Paymax escrow only (no lending)
+  escrow_held_kobo: number;        // funds held by Spotlight escrow only (no lending)
   members: AjoMember[];
   cycles: AjoCycle[];
 }

@@ -280,11 +280,11 @@ export function requestFailure(err: FailureSignals, ctx: FailureContext = {}): R
     );
   }
 
-  // 5. The request never reached Paymax (errorMapper's own no-response codes).
+  // 5. The request never reached Spotlight (errorMapper's own no-response codes).
   if (code === 'NETWORK_ERROR' || code === 'TIMEOUT' || (status === undefined && /network|offline|timed?[ ]?out|econn|fetch failed/.test(lower))) {
     return view(
       'No connection',
-      'We could not reach Paymax to record this. Check your internet connection and try again.',
+      'We could not reach Spotlight to record this. Check your internet connection and try again.',
     );
   }
 
@@ -292,10 +292,10 @@ export function requestFailure(err: FailureSignals, ctx: FailureContext = {}): R
   //    ledger is authoritative, so the user is pointed at their activity.
   if (typeof status === 'number' && status >= 500) {
     return view(
-      'Paymax could not process this',
+      'Spotlight could not process this',
       'Something went wrong on our side. Please try again shortly — if it keeps failing, check your activity to see whether it went through.',
     );
   }
 
-  return view('Not completed', serverMessage || 'Paymax refused this. Please check the details and try again.');
+  return view('Not completed', serverMessage || 'Spotlight refused this. Please check the details and try again.');
 }

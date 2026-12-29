@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
 
-// Shared presentational helpers for the Paymax Events (Ticketing + Cashless) and
+// Shared presentational helpers for the Spotlight Events (Ticketing + Cashless) and
 // Loyalty ops consoles. Matches the Connect / Insurance / Stays / Savings admin
 // light-card inline-style convention (copied from savings/_ui.tsx). Both
 // app/admin/events/* and app/admin/loyalty/* import from this single file.

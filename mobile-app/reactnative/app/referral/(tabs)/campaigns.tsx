@@ -46,7 +46,7 @@ export default function ReferralCampaignsTab() {
           <DisclosureCard
             tone="compliant"
             title="Earnings tie to real activity"
-            body="Every campaign reward is paid only when the friend you refer genuinely uses Paymax — completes KYC and qualifying actions. Rewards vest and are capped per campaign."
+            body="Every campaign reward is paid only when the friend you refer genuinely uses Spotlight — completes KYC and qualifying actions. Rewards vest and are capped per campaign."
           />
 
           <Text style={styles.sectionTitle}>Active campaigns</Text>

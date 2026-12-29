@@ -81,8 +81,8 @@ const TRACKS: Track[] = [
 ];
 
 const BENEFITS = [
-  { icon: Users,       label: 'Reach patients already on Paymax' },
-  { icon: Wallet,      label: 'Get paid into your Paymax wallet' },
+  { icon: Users,       label: 'Reach patients already on Spotlight' },
+  { icon: Wallet,      label: 'Get paid into your Spotlight wallet' },
   { icon: ShieldCheck, label: 'Verified badge once your licence checks out' },
 ];
 
@@ -91,7 +91,7 @@ export default function HealthProviderOnboarding() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader
         title="List your practice"
-        subtitle="Join Paymax as a healthcare provider"
+        subtitle="Join Spotlight as a healthcare provider"
         backFallback="/services/telemedicine"
       />
 

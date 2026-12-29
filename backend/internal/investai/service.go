@@ -254,7 +254,7 @@ func (s *Service) ExplainAsset(ctx context.Context, symbol string) (*ExplainAsse
 		return nil, ErrBadInput
 	}
 	text := "Here's a neutral overview of " + sym + ". " + sym + " is an asset that can be bought " +
-		"and sold on Paymax where it's enabled and you meet the eligibility checks. Like most " +
+		"and sold on Spotlight where it's enabled and you meet the eligibility checks. Like most " +
 		"tradable assets, its price can be volatile and move sharply in either direction, and it " +
 		"is not a bank deposit. Before trading, it helps to understand the asset's risk disclosure, " +
 		"the fees and spread shown on the quote, and how much you'd be comfortable risking. This is " +

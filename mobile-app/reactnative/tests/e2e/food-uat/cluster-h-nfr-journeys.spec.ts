@@ -321,7 +321,7 @@ test.describe('Cross-role journeys', () => {
 
   test('EEJ-01 — Customer→Merchant Upgrade (surface smoke: customer entry → owner KYB; admin gate)', async ({ page, request }) => {
     await openFood(page);
-    await expect(page.getByText('Sell food on Paymax')).toBeVisible();
+    await expect(page.getByText('Sell food on Spotlight')).toBeVisible();
     await page.goto('/food/restaurant/kyb');
     await page.waitForLoadState('domcontentloaded');
     expect(page.url()).toContain('/food/restaurant/kyb');

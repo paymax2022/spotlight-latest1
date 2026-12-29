@@ -200,7 +200,7 @@ export default function ProductDetail() {
 
         <Text style={styles.disclaimer}>
           Cover is provided by {selected.underwriter || 'the insurer named on your certificate'},
-          a NAICOM-licensed insurer. Paymax distributes this policy and does not carry the risk.
+          a NAICOM-licensed insurer. Spotlight distributes this policy and does not carry the risk.
         </Text>
       </ScrollView>
 

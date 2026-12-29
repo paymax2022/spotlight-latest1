@@ -72,7 +72,7 @@ export default function Tier1BvnNin() {
           <CheckRow
             checked={consent}
             onToggle={() => setConsent((v) => !v)}
-            label={`I consent to Paymax and its verification partners processing my ${type.toUpperCase()} to confirm my identity, in line with the Nigeria Data Protection Act (NDPA) and CBN KYC rules.`}
+            label={`I consent to Spotlight and its verification partners processing my ${type.toUpperCase()} to confirm my identity, in line with the Nigeria Data Protection Act (NDPA) and CBN KYC rules.`}
           />
         </View>
 

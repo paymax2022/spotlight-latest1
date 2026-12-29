@@ -71,7 +71,7 @@ export default function CredentialDetailScreen() {
             <View style={styles.bridgeIcon}><Briefcase size={20} color={Colors.primary} /></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.bridgeTitle}>Unlocks earning roles</Text>
-              <Text style={styles.bridgeSub}>{c.unlocksRoles.join(', ')} · apply on Paymax</Text>
+              <Text style={styles.bridgeSub}>{c.unlocksRoles.join(', ')} · apply on Spotlight</Text>
             </View>
             <ChevronRight size={18} color={Colors.onSurfaceVariant} />
           </Pressable>

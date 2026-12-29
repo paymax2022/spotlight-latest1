@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Featured Placement Module API
+  title: Spotlight — Featured Placement Module API
   version: 1.0.0
   description: >
     Featured Placement vertical: merchants pay to promote a subject (listing,

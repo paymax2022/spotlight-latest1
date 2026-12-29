@@ -171,7 +171,7 @@ export default function LearnAdminPage() {
     <Page>
       <PageHeader
         title="Learn Center content"
-        subtitle="Author learning paths, lessons and glossary terms for the Paymax Invest Learn Center. Quiz answer keys are edited via the quiz JSON payload (POST/PUT /admin/quizzes)."
+        subtitle="Author learning paths, lessons and glossary terms for the Spotlight Invest Learn Center. Quiz answer keys are edited via the quiz JSON payload (POST/PUT /admin/quizzes)."
         actions={<Button onClick={load}>Refresh</Button>}
       />
 

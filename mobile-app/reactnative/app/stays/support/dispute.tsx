@@ -85,7 +85,7 @@ export default function DisputeScreen() {
           <Zap size={22} color={Colors.primary} />
           <View style={{ flex: 1 }}>
             <Text style={styles.bannerTitle}>"Hotel has no record"? We've got you.</Text>
-            <Text style={styles.bannerSub}>Paymax guarantees confirmed inventory. Your money was held — not charged — until the hotel confirmed, so you're protected.</Text>
+            <Text style={styles.bannerSub}>Spotlight guarantees confirmed inventory. Your money was held — not charged — until the hotel confirmed, so you're protected.</Text>
           </View>
         </View>
 

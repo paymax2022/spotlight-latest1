@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Paymax Connect — Phase 1 Core (profile / verification / matching / discovery / search)
+  title: Spotlight Connect — Phase 1 Core (profile / verification / matching / discovery / search)
   version: 1.0.0
   description: >
-    Phase-1 vertical slice of Paymax Connect. All member routes sit under
+    Phase-1 vertical slice of Spotlight Connect. All member routes sit under
     /api/v1/connect/* behind RequireAuthContext and the FeatureConnectEnabled gate
     (OFF by default). Admin routes sit under /api/connect/admin/* and require the
     relevant connect.* RBAC permission. Safety invariants enforced server-side:

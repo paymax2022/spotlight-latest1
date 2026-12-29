@@ -41,7 +41,7 @@ import type { ServiceType, PricingMode, PaymentMethod, Place, RideEstimate, Trip
 const FALLBACK_PICKUP: Place = { address: '14 Admiralty Way, Lekki Phase 1', lat: 6.4459, lng: 3.4730, label: 'Set pickup location' };
 
 const PAYMENT_METHODS: { value: PaymentMethod; label: string; icon: typeof Wallet }[] = [
-  { value: 'wallet', label: 'Paymax wallet', icon: Wallet },
+  { value: 'wallet', label: 'Spotlight wallet', icon: Wallet },
   { value: 'card', label: 'Card', icon: CreditCard },
   { value: 'cash', label: 'Cash', icon: Banknote },
 ];

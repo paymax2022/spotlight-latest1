@@ -1,5 +1,5 @@
 // Deterministic seed data + a tiny in-memory state machine so every onboarding
-// hit the real Paymax endpoints (onboarding.api.ts).
+// hit the real Spotlight endpoints (onboarding.api.ts).
 
 import { AGREEMENTS } from '../constants/onboarding.constants';
 import { scoreSuitability } from '../utils/onboarding.utils';
@@ -40,7 +40,7 @@ export function buildEligibility(): EligibilityResult {
     region: 'Nigeria',
     residency: 'Nigeria',
     investEnabled: true,
-    message: 'Paymax Invest is available in your region.',
+    message: 'Spotlight Invest is available in your region.',
   };
 }
 

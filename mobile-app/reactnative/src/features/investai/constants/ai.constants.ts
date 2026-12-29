@@ -10,7 +10,7 @@ import type { SuggestedQuestion } from '../types/ai.types';
 
 /** Standing disclaimer footnoted on every assistant message. */
 export const DISCLAIMER =
-  'Educational information only — not financial advice. Paymax does not recommend ' +
+  'Educational information only — not financial advice. Spotlight does not recommend ' +
   'specific assets or predict prices. Investing carries risk, including loss of ' +
   'capital. Consider your own circumstances and, where needed, a licensed adviser.';
 
@@ -28,7 +28,7 @@ export const REFUSAL =
  * layer; in production this is enforced server-side too.
  */
 export const SYSTEM_GUARDRAIL =
-  'You are an investment EDUCATION assistant for Paymax. Educate and explain ' +
+  'You are an investment EDUCATION assistant for Spotlight. Educate and explain ' +
   'only. Never give personalized buy/sell advice, never predict prices as ' +
   'certainty, never promise or imply guaranteed returns, never encourage ' +
   'leverage or high-risk trading, and never recommend a specific or ineligible ' +

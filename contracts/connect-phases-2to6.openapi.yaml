@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Paymax Connect — Phases 2,3,4,6 (Professional / Event networking / Creator / Monetization)
+  title: Spotlight Connect — Phases 2,3,4,6 (Professional / Event networking / Creator / Monetization)
   version: 1.0.0
   description: >
-    Growth verticals of Paymax Connect. All member routes sit under
+    Growth verticals of Spotlight Connect. All member routes sit under
     /api/v1/connect/* behind RequireAuthContext and the FeatureConnectEnabled gate
     (OFF by default). Admin routes sit under /api/connect/admin/* and require the
     relevant connect.* RBAC permission. Safety invariants enforced server-side:
@@ -290,7 +290,7 @@ paths:
         content: { application/json: { schema: { type: object, properties: { accept: { type: boolean } } } } }
       responses: { '200': { description: OK }, '403': { description: not creator }, '409': { description: bad transition } }
 
-  # ════════════════ Phase 6 — Monetization (Paymax wallet; kobo; idempotent) ════
+  # ════════════════ Phase 6 — Monetization (Spotlight wallet; kobo; idempotent) ════
   /plans:
     get:
       summary: List the backend-owned plan/boost/pass catalogue
@@ -298,7 +298,7 @@ paths:
       responses: { '200': { description: OK } }
   /subscriptions:
     post:
-      summary: Subscribe via Paymax wallet (balanced double-entry debit; entitlement granted server-side)
+      summary: Subscribe via Spotlight wallet (balanced double-entry debit; entitlement granted server-side)
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
       responses:
@@ -308,13 +308,13 @@ paths:
         '409': { description: duplicate request }
   /boosts:
     post:
-      summary: Buy a profile boost via Paymax wallet
+      summary: Buy a profile boost via Spotlight wallet
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
       responses: { '201': { description: OK }, '402': { description: insufficient balance } }
   /passes:
     post:
-      summary: Buy a super-like (etc.) pass via Paymax wallet
+      summary: Buy a super-like (etc.) pass via Spotlight wallet
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseRequest' } } } }
       responses: { '201': { description: OK }, '402': { description: insufficient balance } }

@@ -219,7 +219,7 @@ const MOCK_TOURNAMENTS: Tournament[] = [
   {
     id: 'trn_1', title: 'Schools Cup — Maths', subject: 'Mathematics', scope: 'national', scopeLabel: 'Nationwide',
     status: 'live', startsAt: '2026-07-06', endsAt: '2026-07-13', participantCount: 18240, schoolCount: 612,
-    rewardPoints: 2000, sponsor: 'Paymax', joined: true, icon: 'Trophy',
+    rewardPoints: 2000, sponsor: 'Spotlight', joined: true, icon: 'Trophy',
   },
   {
     id: 'trn_2', title: 'State Science Sprint', subject: 'Basic Science', scope: 'state', scopeLabel: 'Lagos State',

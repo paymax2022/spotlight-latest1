@@ -93,7 +93,7 @@ export const FOOD_PROVIDER_RULES: readonly GateRule[] = [
  * /mobility/driver stays OPEN to everyone — `''` is in its open list. That
  * screen (DriverHomeScreen) is the funnel itself: with no driver record the
  * backend answers driver/me 404, the client maps it to `not_started`, and the
- * screen renders "Drive with Paymax → Start onboarding". Gating it would deny
+ * screen renders "Drive with Spotlight → Start onboarding". Gating it would deny
  * the switchboard that earns the capability — the trap 1f36fd1f7 fixed for
  * /food/restaurant/manage. The console children (requests, earnings, trips)
  * stay gated.

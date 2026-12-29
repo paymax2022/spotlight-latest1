@@ -38,7 +38,7 @@ export default function StaysAgentsPage() {
     <Page>
       <PageHeader
         title="Agent management & commissions"
-        subtitle="Travel agents and resellers booking on Paymax Stays — performance, tier and commission accruals across a 30-day window."
+        subtitle="Travel agents and resellers booking on Spotlight Stays — performance, tier and commission accruals across a 30-day window."
         actions={<Button variant="outline" sm onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="trust" />

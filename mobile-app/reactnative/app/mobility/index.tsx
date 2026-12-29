@@ -89,7 +89,7 @@ export default function MobilityHomeScreen() {
           <ArrowLeft size={22} color={Colors.onSurface} strokeWidth={2} />
         </Pressable>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.eyebrow}>Paymax</Text>
+          <Text style={styles.eyebrow}>Spotlight</Text>
           <Text style={styles.headerTitle}>Mobility</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -220,7 +220,7 @@ export default function MobilityHomeScreen() {
             <Pressable style={styles.driverBanner} onPress={() => router.push('/mobility/driver')} accessibilityLabel="Switch to driver mode">
               <View style={styles.driverIcon}><Star size={18} color={Colors.onPrimary} strokeWidth={2.2} fill={Colors.onPrimary} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.driverTitle}>Drive with Paymax</Text>
+                <Text style={styles.driverTitle}>Drive with Spotlight</Text>
                 <Text style={styles.driverSub}>Go online and earn on your schedule</Text>
               </View>
               <ChevronRight size={20} color={Colors.onPrimary} />

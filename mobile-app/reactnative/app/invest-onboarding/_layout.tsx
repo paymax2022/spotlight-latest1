@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Invest · Onboarding stack — the compliance gate users clear before
+ * Spotlight Invest · Onboarding stack — the compliance gate users clear before
  * trading. Mirrors the crypto module's navigation conventions (slide-from-right
  * default; success/complete screens lock the gesture and fade in). The whole
  * surface sits behind the `invest_onboarding` feature flag.

@@ -1,4 +1,4 @@
-// Paymax Connect — Mentorship React Query hooks (Phase 6 §6.6).
+// Spotlight Connect — Mentorship React Query hooks (Phase 6 §6.6).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as mentorshipApi from './api';

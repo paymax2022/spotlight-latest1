@@ -1,4 +1,4 @@
-// Paymax Crypto admin console — domain types.
+// Spotlight Crypto admin console — domain types.
 // Mirrors backend/internal/crypto/model.go. Admin routes are mounted at
 // /api/v1/admin/crypto (member routes at /api/v1/crypto), gated by
 // FEATURE_CRYPTO_ENABLED and RBAC guard(crypto.admin) — see

@@ -46,7 +46,7 @@ export default function BlackSettlementPage() {
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
               <Kpi label="Total gross perk value" value={formatNaira(data.total_gross_kobo)} accent={colors.primary} />
-              <Kpi label="Platform-funded" value={formatNaira(data.total_platform_funded_kobo)} sub="Paymax cost" />
+              <Kpi label="Platform-funded" value={formatNaira(data.total_platform_funded_kobo)} sub="Spotlight cost" />
               <Kpi label="Partner-funded" value={formatNaira(data.total_partner_funded_kobo)} />
               <Kpi label="Net due to partners" value={formatNaira(data.total_net_due_kobo)} accent={data.total_net_due_kobo > 0 ? colors.warning : undefined} />
               <Kpi label="Total break" value={formatNaira(data.total_break_kobo)} accent={data.total_break_kobo !== 0 ? colors.danger : colors.success} />

@@ -55,7 +55,7 @@ export default function PromoScreen() {
           </View>
         ) : null}
 
-        <Text style={styles.section}>Paymax Stays loyalty</Text>
+        <Text style={styles.section}>Spotlight Stays loyalty</Text>
         <Pressable style={[styles.loyaltyCard, useLoyalty && styles.loyaltyOn]} onPress={() => setUseLoyalty(!useLoyalty)}>
           <View style={styles.loyaltyIcon}><Star size={20} color={Colors.gold} fill={useLoyalty ? Colors.gold : 'transparent'} strokeWidth={2} /></View>
           <View style={{ flex: 1 }}>

@@ -2,7 +2,7 @@
 // backs the Chat inbox + Deal Room: since no dedicated marketplace messaging
 // shell exists in the app yet, we model each conversation ("thread") around its
 // listing + its offers, and keep the free chat text local (see MockMessage).
-// TODO(messaging): when a shared Paymax messaging shell is wired for the
+// TODO(messaging): when a shared Spotlight messaging shell is wired for the
 // marketplace, replace MockMessage/thread storage with it and keep offers here.
 import type { CreateOfferInput, Offer, OfferStatus } from '../types';
 import { MOCK_LISTINGS } from './discovery.mock';

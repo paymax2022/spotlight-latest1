@@ -87,14 +87,14 @@ export default function InsurancePoliciesPage() {
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
       <PageHeader
         title="Policies"
-        subtitle="Every policy Paymax has bound, with the underwriter carrying it and the premium collected. Read live from /api/insurance/admin/policies."
+        subtitle="Every policy Spotlight has bound, with the underwriter carrying it and the premium collected. Read live from /api/insurance/admin/policies."
         action={<button onClick={load} style={btn()}>Refresh</button>}
       />
       <InsuranceTabs active="policies" />
 
       <DisclosureNote>
         Premium shown here is the customer&rsquo;s payment to the underwriter, held as a pass-through
-        liability. Only the commission column is Paymax revenue.
+        liability. Only the commission column is Spotlight revenue.
       </DisclosureNote>
 
       <Card

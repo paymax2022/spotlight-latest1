@@ -1,5 +1,5 @@
 // guidance copy. It must NEVER render MDCN/register data, reviewer identity,
-// internal reviewer notes, or matched-field detail — Paymax verifies out-of-band
+// internal reviewer notes, or matched-field detail — Spotlight verifies out-of-band
 // (assisted Mode B) and the doctor never sees the MDCN portal.
 import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
 import CheckCircle2 from 'lucide-react-native/icons/circle-check';
@@ -24,7 +24,7 @@ import type { VerificationStatus } from '@/types/doctor';
 
 const STATUS_CONFIG: Record<VerificationStatus, { icon: LucideIcon; color: string; bg: string; title: string; sub: string }> = {
   unsubmitted: { icon: FileCheck2,   color: Colors.onSurfaceVariant, bg: Colors.surfaceContainerLow, title: 'Not submitted',        sub: 'Submit your documents to begin verification.' },
-  pending:     { icon: Clock,        color: Colors.secondary,        bg: Colors.iconBgBlue,          title: 'Verification pending', sub: 'Your documents are under review. This usually takes 24–48 hours. You do not need to visit any external portal — Paymax handles verification for you.' },
+  pending:     { icon: Clock,        color: Colors.secondary,        bg: Colors.iconBgBlue,          title: 'Verification pending', sub: 'Your documents are under review. This usually takes 24–48 hours. You do not need to visit any external portal — Spotlight handles verification for you.' },
   needs_info:  { icon: AlertCircle,  color: Colors.secondary,        bg: Colors.iconBgBlue,          title: 'More information needed', sub: 'We need a little more from you to finish verification. Please re-upload the requested documents.' },
   approved:    { icon: CheckCircle2, color: Colors.teal,             bg: Colors.iconBgTeal,          title: 'Verified',             sub: 'You are verified and can accept consultations.' },
   rejected:    { icon: XCircle,      color: Colors.error,            bg: Colors.errorContainer,      title: 'Verification rejected', sub: 'Please review the reason below and resubmit.' },

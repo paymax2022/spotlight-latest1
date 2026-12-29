@@ -22,7 +22,7 @@ import { fetchExtraPrefillSources } from '@/features/connect/lib/fetchPrefillSou
 // HARD 18+ AGE GATE (SAFETY INVARIANT §1): DOB is validated; suspected minors are
 // flagged and routed to the underage block screen.
 // PREFILLED from the account: the user gave all four of these when they set up
-// their Paymax profile, so the step opens with them filled in rather than blank.
+// their Spotlight profile, so the step opens with them filled in rather than blank.
 // Everything stays EDITABLE — a Connect display name is a chosen name, not a
 // legal one, and someone may well present differently here than on their KYC
 // `features/connect/lib/profilePrefill`. The 18+ gate is unaffected: it is

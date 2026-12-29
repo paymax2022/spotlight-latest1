@@ -98,7 +98,7 @@ export default function VcnVerificationPage() {
 
       <DisclosureNote>
         Documents are access-logged server-side on every view (HL-8 / NDPA). The identity cross-check
-        (name / DOB vs the vet&apos;s Paymax KYC) is <strong>advisory</strong> — it flags, it never auto-decides.
+        (name / DOB vs the vet&apos;s Spotlight KYC) is <strong>advisory</strong> — it flags, it never auto-decides.
         A vet can never self-approve: only this RBAC-gated console (<code>health.vet.review</code>) records the decision.
       </DisclosureNote>
 

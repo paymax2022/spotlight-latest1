@@ -42,7 +42,7 @@ export default function EligibilityScreen() {
           kind="empty"
           icon="MapPinOff"
           title="Not available in your region yet"
-          message={data.message || 'Paymax Invest is not available where you are right now. We are working to expand — check back soon.'}
+          message={data.message || 'Spotlight Invest is not available where you are right now. We are working to expand — check back soon.'}
           actionLabel="Back to home"
           onAction={() => router.dismissAll()}
         />

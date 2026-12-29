@@ -231,7 +231,7 @@ test('no connection and a server outage are told apart', () => {
 
   // ≥500 promises nothing about whether money moved, because only the ledger knows.
   const boom = requestFailure({ status: 503, message: 'upstream error' });
-  assert.equal(boom.title, 'Paymax could not process this');
+  assert.equal(boom.title, 'Spotlight could not process this');
   assert.match(boom.message, /activity/);
   assert.equal(boom.cta, 'none');
 });
@@ -275,7 +275,7 @@ test('a shortfall wrapped in the module chain is still read as a shortfall', () 
 test('a refusal with nothing to say still says something', () => {
   const empty = requestFailure({ status: 400 });
   assert.equal(empty.title, 'Not completed');
-  assert.equal(empty.message, 'Paymax refused this. Please check the details and try again.');
+  assert.equal(empty.message, 'Spotlight refused this. Please check the details and try again.');
   assert.equal(empty.cta, 'none');
 });
 

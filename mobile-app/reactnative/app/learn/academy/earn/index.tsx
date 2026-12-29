@@ -25,16 +25,16 @@ const ELIG: Record<EligibilityState, { label: string; color: string; bg: string 
   locked:           { label: 'Locked',           color: Colors.onSurfaceVariant, bg: Colors.surfaceContainerHigh },
 };
 
-/** S6 — Earning opportunities feed: Paymax roles unlocked by your credentials. */
+/** S6 — Earning opportunities feed: Spotlight roles unlocked by your credentials. */
 export default function EarningFeedScreen() {
   const opps = useOpportunities();
   if (opps.isLoading) return <SafeAreaView style={styles.safe} edges={['top']}><ScreenHeader title="Trade & Earn" /><StateView kind="loading" message="Finding opportunities…" /></SafeAreaView>;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="Trade & Earn" subtitle="Turn skills into income on Paymax" />
+      <ScreenHeader title="Trade & Earn" subtitle="Turn skills into income on Spotlight" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.note}>These roles run in the Paymax super app. Applying hands you off to Paymax onboarding (role upgrade + KYC) — your academy credentials carry over.</Text>
+        <Text style={styles.note}>These roles run in the Spotlight super app. Applying hands you off to Spotlight onboarding (role upgrade + KYC) — your academy credentials carry over.</Text>
         {opps.data?.map((o) => {
           const Icon = iconByName(o.icon) ?? Briefcase;
           const e = ELIG[o.eligibility];

@@ -58,7 +58,7 @@ export default function FxSecurityScreen() {
             />
           </View>
 
-          <Text style={styles.hint}>Your PIN authorises payments. Never share it with anyone — Paymax will never ask for it.</Text>
+          <Text style={styles.hint}>Your PIN authorises payments. Never share it with anyone — Spotlight will never ask for it.</Text>
         </ScrollView>
       )}
     </SafeAreaView>

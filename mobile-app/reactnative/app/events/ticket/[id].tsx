@@ -90,7 +90,7 @@ export default function TicketPassScreen() {
               <Text style={styles.sheetTitle}>Transfer or gift</Text>
               <Pressable onPress={() => setShowTransfer(false)} hitSlop={10}><X size={22} color={EventColors.muted} /></Pressable>
             </View>
-            <Text style={styles.sheetSub}>Send this ticket to another Paymax user by cashtag. They receive it instantly; your copy is voided.</Text>
+            <Text style={styles.sheetSub}>Send this ticket to another Spotlight user by cashtag. They receive it instantly; your copy is voided.</Text>
             <TextInputField
               label="Recipient cashtag"
               placeholder="@username"

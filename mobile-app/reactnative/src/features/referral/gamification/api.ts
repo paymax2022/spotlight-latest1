@@ -171,7 +171,7 @@ const MOCK_MISSIONS: MissionSummary[] = [
   {
     id: 'm2',
     title: 'Bill-pay booster',
-    blurb: 'A friend you referred pays their first bill on Paymax.',
+    blurb: 'A friend you referred pays their first bill on Spotlight.',
     icon: 'ReceiptText',
     status: 'available',
     progress: 0,
@@ -349,7 +349,7 @@ const MOCK_RANK_UP: RankUpEvent = {
   bonusPoints: 500,
   badge: 'Gold Climber',
   unlockedPerks: ['Higher mission cash rewards', 'Featured on leaderboards', 'Early access to contests'],
-  shareHook: 'I just hit Gold on Paymax Earn! Real rewards for real activity.',
+  shareHook: 'I just hit Gold on Spotlight Earn! Real rewards for real activity.',
 };
 
 export async function getMissions(): Promise<MissionSummary[]> {
@@ -391,7 +391,7 @@ export async function getMissionDetail(id: string): Promise<MissionDetail> {
       ...m,
       reward: { ...m.reward },
       explanation:
-        'You and your friend both earn when they genuinely use Paymax — completing KYC and making real ' +
+        'You and your friend both earn when they genuinely use Spotlight — completing KYC and making real ' +
         'transactions. Points are status rewards (not money); any cash reward is paid only on verified activity, ' +
         'never on signups alone.',
       steps: (MISSION_STEPS[id] ?? []).map((s) => ({ ...s })),

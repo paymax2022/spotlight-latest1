@@ -191,7 +191,7 @@ export default function AcademyHome() {
             <View style={styles.tradeIcon}><Wrench size={22} color={Colors.onPrimary} /></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.tradeTitle}>Learn a trade, earn a credential</Text>
-              <Text style={styles.tradeSub}>Build a portfolio, pass a practical assessment, unlock Paymax earning roles.</Text>
+              <Text style={styles.tradeSub}>Build a portfolio, pass a practical assessment, unlock Spotlight earning roles.</Text>
             </View>
             <ChevronRight size={20} color={Colors.onPrimary} />
           </LinearGradient>

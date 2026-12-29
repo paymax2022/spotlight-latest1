@@ -153,7 +153,7 @@ function composeName(profile?: Partial<ProfileDetails>, fallback?: string) {
   const displayName = profile?.displayName?.trim();
   if (displayName) return displayName;
   const joined = [profile?.firstName, profile?.lastName].map((v) => v?.trim()).filter(Boolean).join(' ');
-  return joined || fallback || 'Paymax user';
+  return joined || fallback || 'Spotlight user';
 }
 
 function formFromProfile(profile?: ProfileDetails): ProfileForm {
@@ -525,7 +525,7 @@ export default function ProfileScreen() {
               </View>
               <View style={styles.sectionHeaderText}>
                 <Text style={styles.sectionTitle}>User Information</Text>
-                <Text style={styles.sectionSub}>Update the details attached to your Paymax account.</Text>
+                <Text style={styles.sectionSub}>Update the details attached to your Spotlight account.</Text>
               </View>
               {profileExpanded
                 ? <ChevronUp size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
@@ -903,7 +903,7 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
 
-          <Text style={styles.version}>Paymax v1.0.0</Text>
+          <Text style={styles.version}>Spotlight v1.0.0</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

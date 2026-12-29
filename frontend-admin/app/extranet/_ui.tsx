@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 
-// Shared presentational helpers for the Paymax Stays HOTELIER EXTRANET — mirrors
+// Shared presentational helpers for the Spotlight Stays HOTELIER EXTRANET — mirrors
 // the ops console kit (app/admin/stays/_ui.tsx) inline-style convention so both
 // surfaces look identical. This surface is OBJECT-SCOPED to the signed-in
 // hotelier's own property. Money is kobo → ₦ (Naira settlement).

@@ -1,6 +1,6 @@
 // Typed data layer the invest-settings screens code against (Backend role owns
 // this file). Mirrors crypto.api.ts: mock-flagged behind EXPO_PUBLIC_SETTINGS_USE_MOCK.
-// Flip to false once the real Paymax /api/v1/* endpoints land.
+// Flip to false once the real Spotlight /api/v1/* endpoints land.
 // Conventions honoured here:
 //  • support threads are append-only from the client's perspective.
 

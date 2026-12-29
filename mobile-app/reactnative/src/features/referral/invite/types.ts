@@ -19,7 +19,7 @@ export interface InviteContact {
   name: string;
   /** Masked phone for display. */
   phoneMasked: string;
-  /** True when this contact already has a Paymax account (cannot re-invite). */
+  /** True when this contact already has a Spotlight account (cannot re-invite). */
   alreadyJoined: boolean;
 }
 

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Crypto Swaps API
+  title: Spotlight — Crypto Swaps API
   version: 1.0.0
   description: >
     Provider-driven crypto buy (NGN to crypto) swaps over the Quidax adapter: quote, confirm

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Paymax × Spotlight — one-command local bring-up against the repo's Supabase.
+# Spotlight — one-command local bring-up against the repo's Supabase.
 #
 # Installs the toolchain (Go, Supabase CLI) if missing, starts the LOCAL
 # Supabase stack defined in supabase/config.toml, applies all migrations,

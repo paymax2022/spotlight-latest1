@@ -6,7 +6,7 @@ import { Page, colors } from '@/components/ui/vuexy';
 export default function ConnectOverviewPage() {
   return (
     <Page>
-      <PageHeader title="Paymax Connect" subtitle="Trust-first, verified, 18+ dating & networking — moderation, safety cases and audit." />
+      <PageHeader title="Spotlight Connect" subtitle="Trust-first, verified, 18+ dating & networking — moderation, safety cases and audit." />
       <ConnectTabs active="overview" />
       <Card title="Phase 0 — foundation">
         <p style={{ color: colors.text, fontSize: '0.9rem', lineHeight: 1.6, margin: 0 }}>

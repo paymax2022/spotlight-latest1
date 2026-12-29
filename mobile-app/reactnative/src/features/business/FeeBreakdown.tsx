@@ -13,7 +13,7 @@ interface Props {
   /** Whole amount the merchant pays, kobo. */
   priceKobo: number;
   /**
-   * Paymax's share carved OUT of priceKobo, kobo. Omit it when the read does not return a split —
+   * Spotlight's share carved OUT of priceKobo, kobo. Omit it when the read does not return a split —
    * the quote rails give a total and CAC's own cost, and inventing a platform figure here would put
    * a number on the member's bill that the ledger does not hold. The receipt always has it.
    */
@@ -66,7 +66,7 @@ export function FeeBreakdown({ priceKobo, platformFeeKobo, label, walletKobo, ca
             <Row k="You pay" v={formatNaira(priceKobo)} strong />
             {platformFeeKobo != null ? (
               <>
-                <Row k="Includes Paymax platform fee" v={formatNaira(platformFeeKobo)} />
+                <Row k="Includes Spotlight platform fee" v={formatNaira(platformFeeKobo)} />
                 <Row k="Passed to CAC for the filing" v={formatNaira(cacKobo)} />
               </>
             ) : null}

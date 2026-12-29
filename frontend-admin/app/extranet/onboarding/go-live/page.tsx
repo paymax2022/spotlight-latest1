@@ -29,7 +29,7 @@ export default function GoLivePage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Go-live checklist" subtitle="Confirm every required step is complete, then submit your property for review. Paymax verifies and publishes it to travellers." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Go-live checklist" subtitle="Confirm every required step is complete, then submit your property for review. Spotlight verifies and publishes it to travellers." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="onboarding" />
       {data && <PropertyScopeNote propertyName={data.property_name} />}
 

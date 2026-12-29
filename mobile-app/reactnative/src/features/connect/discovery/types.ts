@@ -1,4 +1,4 @@
-// Paymax Connect — Discovery & Matching types (PRD §10.2 DC-*).
+// Spotlight Connect — Discovery & Matching types (PRD §10.2 DC-*).
 // Self-contained discovery slice. Reuses ConnectColors / USE_MOCK /
 // CONNECT_API_BASE from ../constants/connect.constants and the shared
 // ConnectIntent / TierStatus shapes are mirrored locally so this slice never

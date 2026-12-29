@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
 
-// Shared presentational helpers for the Paymax HEALTH ops consoles — pharmacy,
+// Shared presentational helpers for the Spotlight HEALTH ops consoles — pharmacy,
 // path. Matches the Connect / Insurance / Stays / Savings / Events admin
 // light-card inline-style convention (copied from events/_ui.tsx).
 // Lab + Vet admin (added later) reuse the same primitives + their own *Tabs.

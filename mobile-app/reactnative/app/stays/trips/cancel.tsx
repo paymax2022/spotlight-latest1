@@ -87,7 +87,7 @@ export default function CancelBookingScreen() {
             </View>
             <Text style={styles.refundVal}>{formatNaira(p.refundableKobo)}</Text>
           </View>
-          {p.instant ? <Text style={styles.instant}>Instant credit to your Paymax wallet on cancellation.</Text> : null}
+          {p.instant ? <Text style={styles.instant}>Instant credit to your Spotlight wallet on cancellation.</Text> : null}
         </View>
 
         <Pressable style={styles.consent} onPress={() => setConfirm((c) => !c)}>

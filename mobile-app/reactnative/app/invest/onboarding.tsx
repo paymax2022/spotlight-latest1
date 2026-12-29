@@ -65,7 +65,7 @@ export default function OnboardingScreen() {
             <View style={styles.heroIcon}><TrendingUp size={28} color={Colors.primary} /></View>
             <Text style={styles.h1}>Own the companies shaping your future</Text>
             <Text style={styles.body}>
-              Invest in Nigerian stocks and ETFs from your Paymax wallet. Before you trade we’ll
+              Invest in Nigerian stocks and ETFs from your Spotlight wallet. Before you trade we’ll
               confirm a few things so you can invest responsibly.
             </Text>
             <Bullet text="Learn how shares, dividends and settlement work" />

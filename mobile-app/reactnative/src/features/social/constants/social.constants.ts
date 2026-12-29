@@ -34,7 +34,7 @@ export const SocialColors = {
 export const AML_DAILY_LIMIT_KOBO = 50_000_000; // ₦500,000 Tier-2 daily ceiling
 
 export const AML_LIMIT_NOTICE =
-  'Send limits keep Paymax safe (anti-money-laundering rules). Your daily limit ' +
+  'Send limits keep Spotlight safe (anti-money-laundering rules). Your daily limit ' +
   'depends on your KYC tier — upgrade your tier to raise it.';
 
 export function amlMessageFor(amountKobo: number, remainingKobo: number): string | null {

@@ -238,7 +238,7 @@ function MerchantEntryCard() {
         <Store size={20} color={Colors.primary} strokeWidth={2} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={s.merchantTitle}>{hasStore ? 'Your restaurant' : 'Sell on Paymax Food'}</Text>
+        <Text style={s.merchantTitle}>{hasStore ? 'Your restaurant' : 'Sell on Spotlight Food'}</Text>
         <Text style={s.merchantSubtitle} numberOfLines={1}>{subtitle}</Text>
       </View>
       <ChevronRight size={16} color={Colors.outline} strokeWidth={2} />

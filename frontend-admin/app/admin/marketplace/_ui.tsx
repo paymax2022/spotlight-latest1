@@ -9,7 +9,7 @@ import { USE_MOCK, USE_MOCK_ENV } from '@/services/marketplaceAdminService';
 import type { MktListingStatus, MktOrderStatus, MktDisputeStatus, MktBoostStatus, MktFlagStatus } from '@/types/marketplaceAdmin';
 import { colors, tint } from '@/components/ui/vuexy';
 
-// Shared presentational + RBAC helpers for the Paymax Marketplace admin console.
+// Shared presentational + RBAC helpers for the Spotlight Marketplace admin console.
 // Matches the existing admin light-card inline-style convention (arena/_ui.tsx,
 // kyc-verify/_ui.tsx). Backend RBAC (guard("marketplace.admin.<perm>")) is
 // authoritative — everything here is a UX-only gate.

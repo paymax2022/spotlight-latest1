@@ -49,7 +49,7 @@ export default function OnboardSubsScreen() {
         <DisclosureCard
           tone="compliant"
           title="Build a real team, not a downline"
-          body="Invite people who will genuinely use and promote Paymax. You only earn from your team's verified activity — never for recruiting them."
+          body="Invite people who will genuinely use and promote Spotlight. You only earn from your team's verified activity — never for recruiting them."
         />
 
         {/* Invite form */}

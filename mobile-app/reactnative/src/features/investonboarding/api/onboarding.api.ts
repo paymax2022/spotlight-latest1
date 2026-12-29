@@ -1,5 +1,5 @@
 // Typed data layer the onboarding screens code against (Backend role owns this).
-// once the real Paymax endpoints land. Maps entirely under /api/v1/invest/*
+// once the real Spotlight endpoints land. Maps entirely under /api/v1/invest/*
 // (backend/internal/invest/routes.go) — suitability lives at
 // /api/v1/invest/suitability/*, not a top-level /api/v1/suitability/*.
 

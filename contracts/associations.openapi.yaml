@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Associations (Group Membership) API
+  title: Spotlight — Associations (Group Membership) API
   version: 1.0.0
   description: >
     Group / Association membership management consumed by the mobile app's live

@@ -36,7 +36,7 @@ export const FAQ_LIST: FaqItem[] = [
     id: 'faq_funding',
     question: 'How do I fund my invest wallet?',
     answer:
-      'Link a bank account under Linked banks, then transfer from any bank to your unique Paymax account number. Funds reflect within minutes.',
+      'Link a bank account under Linked banks, then transfer from any bank to your unique Spotlight account number. Funds reflect within minutes.',
   },
   {
     id: 'faq_withdrawal',

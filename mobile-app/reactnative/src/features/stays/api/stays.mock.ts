@@ -396,7 +396,7 @@ export const MOCK_DEALS: Deal[] = [
   {
     id: 'deal3',
     kind: 'loyalty',
-    title: 'Paymax Stays loyalty',
+    title: 'Spotlight Stays loyalty',
     subtitle: 'Extra 8% for members',
     property: MOCK_PROPERTIES[6],
   },
@@ -420,7 +420,7 @@ export const MOCK_ADDONS: AddOn[] = [
   {
     key: 'airport_pickup',
     label: 'Airport pickup',
-    description: 'Book a ride to the hotel via Paymax Transport',
+    description: 'Book a ride to the hotel via Spotlight Transport',
     priceMinor: 1_200_000, // ₦12,000
     currency: 'NGN',
     crossSellRoute: '/mobility',
@@ -428,7 +428,7 @@ export const MOCK_ADDONS: AddOn[] = [
   {
     key: 'travel_insurance',
     label: 'Travel insurance',
-    description: 'Add trip cover via Paymax Protection',
+    description: 'Add trip cover via Spotlight Protection',
     priceMinor: 350_000, // ₦3,500
     currency: 'NGN',
     crossSellRoute: '/insurance',

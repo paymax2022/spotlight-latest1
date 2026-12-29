@@ -227,7 +227,7 @@ function CommissionCard({ product }: { product: InsuranceProduct }) {
           <thead>
             <tr>
               <th style={th()}>Band</th>
-              <th style={th()}>Paymax (distributor)</th>
+              <th style={th()}>Spotlight (distributor)</th>
               <th style={th()}>MyCover (mca)</th>
               <th style={th()}>Underwriter (provider)</th>
               <th style={th()}>Computed from</th>

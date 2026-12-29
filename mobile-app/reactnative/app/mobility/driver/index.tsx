@@ -63,7 +63,7 @@ export default function DriverHomeScreen() {
         <ScreenHeader title="Become a driver" />
         <View style={styles.gateBody}>
           <View style={styles.gateIcon}><TrendingUp size={32} color={Colors.primary} strokeWidth={2} /></View>
-          <Text style={styles.gateTitle}>Drive with Paymax</Text>
+          <Text style={styles.gateTitle}>Drive with Spotlight</Text>
           <Text style={styles.gateSub}>
             {profile.verificationStatus === 'not_started'
               ? 'Complete a quick onboarding to start earning. Submit your details, upload documents and add your vehicle.'

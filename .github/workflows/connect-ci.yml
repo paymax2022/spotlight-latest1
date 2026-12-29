@@ -6,7 +6,7 @@
 # jobs report inside that one run. Paths live ONLY in module-filters.json now.
 name: Connect CI
 
-# Formal verification gate for the Paymax Connect (dating/networking) module.
+# Formal verification gate for the Spotlight Connect (dating/networking) module.
 # The authoring sandbox had no Go toolchain and no time for a full mobile/admin
 # tsc, so the slices were static-verified only — this workflow is the real gate.
 # Blocks merges on red. See docs/prd/dating/PHASE-0-PLAN.md §P0-G.

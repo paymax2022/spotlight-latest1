@@ -45,7 +45,7 @@ export default function PoolDetail() {
     });
   };
 
-  const share = () => Share.share({ message: `Contribute to "${p.title}" on Paymax Social Pay.` }).catch(() => {});
+  const share = () => Share.share({ message: `Contribute to "${p.title}" on Spotlight Social Pay.` }).catch(() => {});
 
   return (
     <Shell onShare={share}>

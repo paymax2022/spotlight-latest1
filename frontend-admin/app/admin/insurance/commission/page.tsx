@@ -35,7 +35,7 @@ import {
 import { colors } from '@/components/ui/vuexy';
 
 /**
- * Commission — Paymax's actual revenue from insurance distribution.
+ * Commission — Spotlight's actual revenue from insurance distribution.
  *
  * Two halves, and keeping them apart is the entire point of the screen:
  *
@@ -138,14 +138,14 @@ export default function InsuranceCommissionPage() {
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
       <PageHeader
         title="Commission"
-        subtitle="What Paymax earns for distributing cover. Realised commission comes from the ledger; the rate card below comes from each product's sharing formula."
+        subtitle="What Spotlight earns for distributing cover. Realised commission comes from the ledger; the rate card below comes from each product's sharing formula."
         action={<button onClick={loadAll} style={btn()}>Refresh</button>}
       />
       <InsuranceTabs active="commission" />
 
       <DisclosureNote>
         Premium is a <strong>pass-through liability</strong> owed to the underwriter. The{' '}
-        <strong>distributor_commission</strong> slice below is the only part that is Paymax income, and it
+        <strong>distributor_commission</strong> slice below is the only part that is Spotlight income, and it
         is recognised on a separate ledger account from premium.
       </DisclosureNote>
 

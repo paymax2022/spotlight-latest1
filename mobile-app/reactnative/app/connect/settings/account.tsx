@@ -19,7 +19,7 @@ export default function AccountSettings() {
     {
       title: 'Linked account',
       rows: [
-        { icon: 'Smartphone', label: 'Paymax super-app', sub: 'Single sign-on — managed in Paymax', href: '/(tabs)/profile' },
+        { icon: 'Smartphone', label: 'Spotlight super-app', sub: 'Single sign-on — managed in Spotlight', href: '/(tabs)/profile' },
       ],
     },
   ];
@@ -39,7 +39,7 @@ export default function AccountSettings() {
           </View>
           <SettingsList groups={groups} />
           <Text style={styles.note}>
-            Your login, password and MFA are managed by your Paymax account. Connect uses single sign-on.
+            Your login, password and MFA are managed by your Spotlight account. Connect uses single sign-on.
           </Text>
         </ScrollView>
       )}

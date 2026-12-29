@@ -310,7 +310,7 @@ export function DisclosureNote({ children }: PropsWithChildren) {
 }
 
 // Provider float — the prefunded distributor wallet
-// MyCover settles binds against a balance Paymax funds in advance. When it
+// MyCover settles binds against a balance Spotlight funds in advance. When it
 // empties, EVERY purchase fails at the provider, and any customer already
 // debited is owed a refund. That makes the float the highest-consequence number
 // in this module, so it gets a page-top alarm rather than a tile in a grid.
@@ -384,7 +384,7 @@ export function FloatAlarm({ severity, reason, providerLabel = 'MyCover', failur
         {empty ? (
           <>
             {reason ??
-              "Every purchase debits a wallet Paymax funds in advance with the provider, and a bind was refused for insufficient funds. Binding is now paused so that no member is charged for cover that cannot be issued."}{' '}
+              "Every purchase debits a wallet Spotlight funds in advance with the provider, and a bind was refused for insufficient funds. Binding is now paused so that no member is charged for cover that cannot be issued."}{' '}
             <strong>No policy can be sold until the wallet is topped up at the provider and the breaker is
             reset.</strong>
           </>

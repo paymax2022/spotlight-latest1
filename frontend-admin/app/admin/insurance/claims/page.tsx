@@ -82,7 +82,7 @@ export default function InsuranceClaimsPage() {
       <InsuranceTabs active="claims" />
 
       <DisclosureNote>
-        Claims are assessed and paid by the <strong>underwriter</strong>, not by Paymax. This register
+        Claims are assessed and paid by the <strong>underwriter</strong>, not by Spotlight. This register
         tracks them; it does not decide them.
       </DisclosureNote>
 

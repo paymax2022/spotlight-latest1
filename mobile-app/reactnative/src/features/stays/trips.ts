@@ -141,7 +141,7 @@ export interface CancellationPreview {
   legs: RefundLeg[];
   freeCancel: boolean;
   policyText: string;
-  /** Refund settles to the Paymax wallet instantly when free-cancel. */
+  /** Refund settles to the Spotlight wallet instantly when free-cancel. */
   instant: boolean;
 }
 

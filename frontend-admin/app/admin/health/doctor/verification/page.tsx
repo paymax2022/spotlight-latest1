@@ -111,7 +111,7 @@ export default function MdcnVerificationPage() {
 
       <DisclosureNote>
         Documents are access-logged server-side on every view (HL-8 / NDPA). The identity cross-check
-        (doctor name vs the doctor&apos;s Paymax KYC) is <strong>advisory</strong> — it flags, it never auto-decides.
+        (doctor name vs the doctor&apos;s Spotlight KYC) is <strong>advisory</strong> — it flags, it never auto-decides.
         A doctor can never self-approve: only this RBAC-gated console (<code>health.doctor.review</code>) records the decision.
       </DisclosureNote>
 

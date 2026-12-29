@@ -244,10 +244,10 @@ func NewResendStaffInviteMailer(apiKey, from string) StaffInviteMailer {
 
 func (m *resendStaffInviteMailer) SendInvite(email, name, propertyName, role, acceptURL string) {
 	greet := strutil.FirstNonEmpty(name, email)
-	subject := fmt.Sprintf("You've been invited to join %s on Paymax Stays", propertyName)
+	subject := fmt.Sprintf("You've been invited to join %s on Spotlight Stays", propertyName)
 	body := fmt.Sprintf(
-		"Hi %s,\n\n%s has invited you to help manage their property on Paymax Stays as %s.\n\n"+
-			"Sign up or log in to Paymax with this email address, then open this link to accept the invite:\n%s\n\n"+
+		"Hi %s,\n\n%s has invited you to help manage their property on Spotlight Stays as %s.\n\n"+
+			"Sign up or log in to Spotlight with this email address, then open this link to accept the invite:\n%s\n\n"+
 			"This invite expires in 7 days. If you weren't expecting this, you can ignore this email.",
 		greet, propertyName, humanizeStaffRole(role), acceptURL)
 	m.send(email, subject, body)
@@ -255,9 +255,9 @@ func (m *resendStaffInviteMailer) SendInvite(email, name, propertyName, role, ac
 
 func (m *resendStaffInviteMailer) SendGrantNotice(email, name, propertyName, role string) {
 	greet := strutil.FirstNonEmpty(name, email)
-	subject := fmt.Sprintf("You now have access to %s on Paymax Stays", propertyName)
+	subject := fmt.Sprintf("You now have access to %s on Spotlight Stays", propertyName)
 	body := fmt.Sprintf(
-		"Hi %s,\n\nYou've been added as %s on %s's Paymax Stays extranet. Log in to get started.",
+		"Hi %s,\n\nYou've been added as %s on %s's Spotlight Stays extranet. Log in to get started.",
 		greet, humanizeStaffRole(role), propertyName)
 	m.send(email, subject, body)
 }

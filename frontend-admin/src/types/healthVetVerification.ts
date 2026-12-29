@@ -1,8 +1,8 @@
 // HL-8 sensitive health/identity data NDPA, HL-12 immutable audit).
 // Mode B (ASSISTED): a veterinarian submits their VCN registration number + name
-// + DOB + documents inside Paymax. An ops reviewer (this console, RBAC
+// + DOB + documents inside Spotlight. An ops reviewer (this console, RBAC
 // `health.vet.review`) reviews the documents + an automatic identity cross-check
-// (name/DOB vs the vet's Paymax KYC) and records a decision. A vet can NEVER
+// (name/DOB vs the vet's Spotlight KYC) and records a decision. A vet can NEVER
 // self-review/decide. On approval the vet capability is granted idempotently and a
 // licence-expiry auto-suspend is scheduled (HL-2). Every document view is
 // access-logged server-side (HL-8 / NDPA).

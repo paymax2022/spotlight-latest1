@@ -1,5 +1,5 @@
 // The user already gave their name, date of birth, gender and state when they
-// set up their Paymax profile. Re-typing all four to enter Connect is friction
+// set up their Spotlight profile. Re-typing all four to enter Connect is friction
 // for no gain, so this maps a stored profile onto the step's controls.
 // ONE RULE governs everything here: a value is only offered when the control can
 // actually DISPLAY it. Every field on this step is a picker over a fixed list

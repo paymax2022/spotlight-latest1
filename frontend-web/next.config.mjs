@@ -115,7 +115,7 @@ const nextConfig = {
     ];
   },
 
-  // The Go financial backend (Paymax v2) is reached through the Next gateway so
+  // The Go financial backend (Spotlight v2) is reached through the Next gateway so
   // mobile and web share one base URL for /api/finance/* and the mobile-aligned
   // /api/v1/* surface (connect, crypto, invest, stocks, telemedicine, learn,
   // spotlight, investai, ai/invest, mobility, …). Set GO_BACKEND_URL to the

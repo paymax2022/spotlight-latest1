@@ -62,7 +62,7 @@ export default function ReferralMissionsTab() {
           <DisclosureCard
             tone="compliant"
             title="How missions pay"
-            body="You and your friend earn when they genuinely use Paymax. Points are status rewards — not money. Any cash reward is paid only on your friend's verified activity."
+            body="You and your friend earn when they genuinely use Spotlight. Points are status rewards — not money. Any cash reward is paid only on your friend's verified activity."
           />
 
           <View style={styles.pointsBanner}>

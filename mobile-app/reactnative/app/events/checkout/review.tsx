@@ -266,7 +266,7 @@ export default function CheckoutReview() {
           </View>
         ) : null}
 
-        <Text style={styles.note}>Tickets are issued instantly to your Paymax account. Amounts are in Naira.</Text>
+        <Text style={styles.note}>Tickets are issued instantly to your Spotlight account. Amounts are in Naira.</Text>
         <View style={{ height: 120 }} />
       </ScrollView>
 

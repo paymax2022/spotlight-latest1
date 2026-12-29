@@ -3,7 +3,7 @@
 // A9 — Credential issuance / revocation. RBAC: arena.admin.manage (Competition
 // Admin). Issue credentials (only from Merit-derived state), revoke with reason,
 // view verification logs. Credentials are independently revocable without
-// touching unrelated Paymax capabilities (NDC-7). Audited.
+// touching unrelated Spotlight capabilities (NDC-7). Audited.
 
 import { useCallback, useEffect, useState } from 'react';
 import { listCompetitions, listCredentials, listCredentialVerifyLogs, issueCredential, revokeCredential } from '@/services/arenaAdminService';

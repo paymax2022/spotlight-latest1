@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Invest · Settings / Security / Support stack. Mirrors the crypto module's
+ * Spotlight Invest · Settings / Security / Support stack. Mirrors the crypto module's
  * navigation conventions (slide-from-right default; the "new" forms present as
  * bottom-sheet modals). The whole surface sits behind the `invest_settings` flag.
  */

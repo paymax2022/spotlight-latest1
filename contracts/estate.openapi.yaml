@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Paymax × Spotlight — Estate Super-App Module API
+  title: Spotlight — Estate Super-App Module API
   version: 1.0.0
   description: >
     Estate vertical (Blocks 29–46): dues/payments, meetings, tasks, maintenance,

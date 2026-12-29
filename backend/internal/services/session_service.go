@@ -529,7 +529,7 @@ func (n *resendNotifier) deliver(userID, email, eventType string) {
 		return // nothing we can do; stay silent
 	}
 
-	subject := "Security alert on your Paymax account"
+	subject := "Security alert on your Spotlight account"
 	body := fmt.Sprintf(
 		"We detected a security event (%s) on your account. If this was you, no action is needed. "+
 			"If you do not recognise this activity, reset your password and review your active sessions immediately.",

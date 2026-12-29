@@ -46,7 +46,7 @@ export default function CryptoSwapsPage() {
     <Page>
       <PageHeader
         title="Crypto — Swap Monitoring"
-        subtitle="Recent asset→asset swaps across all users, with realised rates, spread (Paymax revenue), volume and anomaly detection. Read-only oversight — swaps are immutable ledger records."
+        subtitle="Recent asset→asset swaps across all users, with realised rates, spread (Spotlight revenue), volume and anomaly detection. Read-only oversight — swaps are immutable ledger records."
         actions={<Button variant="outline" onClick={() => void load(offset)}>Refresh</Button>}
       />
       <CryptoTabs active="swaps" />

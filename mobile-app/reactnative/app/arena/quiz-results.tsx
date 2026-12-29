@@ -53,7 +53,7 @@ export default function QuizResultsScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const shareMessage =
     `I scored ${score}/${total} (${pct}%) on Stage ${stage} of the "Are You a Naija Driver?" quiz` +
-    `${passed ? ' and earned my Certified Safe Driver badge! 🚗🛡️' : '! 🚗'} Test yourself on Paymax:`;
+    `${passed ? ' and earned my Certified Safe Driver badge! 🚗🛡️' : '! 🚗'} Test yourself on Spotlight:`;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

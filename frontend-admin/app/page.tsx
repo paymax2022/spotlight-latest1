@@ -35,7 +35,7 @@ export default function AdminHome() {
         Spotlight Admin
       </h1>
       <p style={{ color: '#64748b', marginBottom: '2rem' }}>
-        Paymax × Spotlight Super App — internal operations dashboard
+        Spotlight Super App — internal operations dashboard
       </p>
 
       {quickLinks.map(({ section, items }) => (

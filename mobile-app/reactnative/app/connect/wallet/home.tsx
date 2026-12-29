@@ -52,7 +52,7 @@ export default function WalletHome() {
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>Wallet balance</Text>
           <MoneyAmount kobo={balanceKobo} size="xl" style={styles.balanceValue} />
-          <Text style={styles.balanceHint}>Real Naira · funded from your Paymax wallet</Text>
+          <Text style={styles.balanceHint}>Real Naira · funded from your Spotlight wallet</Text>
         </View>
 
         <View style={styles.actions}>

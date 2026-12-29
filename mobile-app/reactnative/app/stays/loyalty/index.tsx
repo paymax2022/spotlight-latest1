@@ -25,7 +25,7 @@ export default function LoyaltyScreen() {
   if (loyalty.isLoading) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ScreenHeader title="Paymax Stays" />
+        <ScreenHeader title="Spotlight Stays" />
         <StateView kind="loading" message="Loading your loyalty status…" />
       </SafeAreaView>
     );
@@ -33,7 +33,7 @@ export default function LoyaltyScreen() {
   if (loyalty.isError || !loyalty.data) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ScreenHeader title="Paymax Stays" />
+        <ScreenHeader title="Spotlight Stays" />
         <StateView kind="error" title="Couldn't load loyalty" actionLabel="Retry" onAction={() => loyalty.refetch()} />
       </SafeAreaView>
     );
@@ -46,7 +46,7 @@ export default function LoyaltyScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="Paymax Stays" subtitle="Loyalty & perks" />
+      <ScreenHeader title="Spotlight Stays" subtitle="Loyalty & perks" />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}><Award size={28} color={Colors.gold} /></View>
@@ -76,7 +76,7 @@ export default function LoyaltyScreen() {
         <View style={styles.savingsCard}>
           <PiggyBank size={20} color={Colors.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.savingsLabel}>Lifetime savings with Paymax Stays</Text>
+            <Text style={styles.savingsLabel}>Lifetime savings with Spotlight Stays</Text>
             <Text style={styles.savingsVal}>{formatNaira(l.lifetimeSavingsKobo)}</Text>
           </View>
         </View>

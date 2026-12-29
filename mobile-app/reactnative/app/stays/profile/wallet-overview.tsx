@@ -44,7 +44,7 @@ export default function WalletOverviewScreen() {
         <View style={styles.balanceCard}>
           <View style={styles.balanceHead}>
             <Wallet size={20} color={Colors.onPrimary} />
-            <Text style={styles.balanceLabel}>Paymax wallet balance</Text>
+            <Text style={styles.balanceLabel}>Spotlight wallet balance</Text>
           </View>
           {wallet.isLoading ? (
             <Text style={styles.balance}>—</Text>

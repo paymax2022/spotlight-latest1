@@ -1,7 +1,7 @@
 // Self-serve resolution before escalating. Searchable FAQ (escrow / dispute /
 // fee explainers — static content) + "Contact support" that PRE-ATTACHES context
 // (an active order/listing, if the screen was opened from one) rather than a blank
-// form, then routes into the existing Paymax support surface.
+// form, then routes into the existing Spotlight support surface.
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import ChevronUp from 'lucide-react-native/icons/chevron-up';
 import LifeBuoy from 'lucide-react-native/icons/life-buoy';
@@ -28,7 +28,7 @@ interface FaqItem { q: string; a: string; tags: string[] }
 const FAQ: FaqItem[] = [
   {
     q: 'How does escrow protect my money?',
-    a: 'When you fund an order, Paymax holds the money in escrow — the seller does not get it yet. The seller is only paid after you confirm the item was received in good condition, or after the 48-hour inspection window passes with no dispute. If something is wrong, open a dispute before confirming and your money stays protected while we review.',
+    a: 'When you fund an order, Spotlight holds the money in escrow — the seller does not get it yet. The seller is only paid after you confirm the item was received in good condition, or after the 48-hour inspection window passes with no dispute. If something is wrong, open a dispute before confirming and your money stays protected while we review.',
     tags: ['escrow', 'money', 'protection', 'hold', 'inspection'],
   },
   {
@@ -48,7 +48,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: 'Is a cash / meetup deal covered by escrow?',
-    a: 'No. Meetup (cash) deals are not covered by Paymax buyer protection. Use Meetup Mode’s verified safe-spots, trip-share and check-in for safety, but only escrow-funded orders carry the money-back guarantee.',
+    a: 'No. Meetup (cash) deals are not covered by Spotlight buyer protection. Use Meetup Mode’s verified safe-spots, trip-share and check-in for safety, but only escrow-funded orders carry the money-back guarantee.',
     tags: ['meetup', 'cash', 'safe spot', 'safety', 'protection'],
   },
   {
@@ -77,7 +77,7 @@ export default function HelpCenter() {
   const contextLabel = params.orderId ? `order ${params.orderId.slice(0, 8)}` : params.listingId ? `listing ${params.listingId.slice(0, 8)}` : null;
 
   const contactSupport = () => {
-    // Route into the existing Paymax support surface, pre-attaching context so the
+    // Route into the existing Spotlight support surface, pre-attaching context so the
     // agent starts with the order/listing already in view (not a blank form).
     router.push({
       pathname: '/voting/support' as never,

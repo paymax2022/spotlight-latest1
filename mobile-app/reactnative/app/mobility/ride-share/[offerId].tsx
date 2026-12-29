@@ -162,7 +162,7 @@ export default function RideShareOfferScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.body}>
           <Text style={styles.intro}>
-            Pick where you would get in and out. Paymax checks the detour and prices your share of
+            Pick where you would get in and out. Spotlight checks the detour and prices your share of
             this exact route — nothing is charged until you join, and the driver still has to admit you.
           </Text>
 

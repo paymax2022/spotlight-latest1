@@ -24,7 +24,7 @@ export default function PayoutsPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Payouts & statements" subtitle="Your settlement statements. Paymax pays out net (after commission) in Nigerian Naira to your verified bank account." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Payouts & statements" subtitle="Your settlement statements. Spotlight pays out net (after commission) in Nigerian Naira to your verified bank account." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="finance" />
       <PropertyScopeNote propertyName="Lekki Grand Hotel & Suites" />
 

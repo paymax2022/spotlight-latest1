@@ -1,5 +1,5 @@
 -- =============================================================================
--- Paymax Connect — Discovery seed (LOCAL DEV ONLY)
+-- Spotlight Connect — Discovery seed (LOCAL DEV ONLY)
 -- =============================================================================
 -- Inserts 8 discoverable dating profiles so GET /api/v1/connect/discovery/stack
 -- returns candidates for any logged-in viewer who has created their own profile

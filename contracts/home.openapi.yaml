@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Paymax × Spotlight — Home Dashboard Aggregate API
+  title: Spotlight — Home Dashboard Aggregate API
   version: 1.0.0
   contact:
-    name: Paymax API Support
+    name: Spotlight API Support
     url: https://paymax.ng
   description: >
     One read for the dashboard's first frame: greeting, balance, recent activity and

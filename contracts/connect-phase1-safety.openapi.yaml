@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Paymax Connect — Phase 1 Safety + Phase 5 Trust
+  title: Spotlight Connect — Phase 1 Safety + Phase 5 Trust
   version: 0.1.0
   description: >
     Chat (mutual-match-gated), report/block, the date-safety center, the

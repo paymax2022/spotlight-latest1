@@ -16,9 +16,9 @@ import type { NudgeResult } from '@/features/referral/invite/types';
 
 // M-INV-08 — Nudge a pending invitee (gentle reminder to a friend who hasn't activated).
 const PRESETS = [
-  'Hey! Still keen to try Paymax? It only takes a minute to verify and send your first transaction.',
+  'Hey! Still keen to try Spotlight? It only takes a minute to verify and send your first transaction.',
   'No pressure — but once you make a real transaction we both unlock a reward. Here when you are ready!',
-  'Quick reminder: finish setting up Paymax whenever it suits you.',
+  'Quick reminder: finish setting up Spotlight whenever it suits you.',
 ];
 
 const ERROR_COPY: Record<NonNullable<NudgeResult['error']>, string> = {

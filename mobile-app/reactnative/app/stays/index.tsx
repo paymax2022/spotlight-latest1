@@ -58,7 +58,7 @@ export default function StaysHome() {
           </View>
           <View style={styles.heroEyebrow}>
             <Sparkles size={12} color={Colors.white} strokeWidth={2} />
-            <Text style={styles.heroEyebrowText}>Paymax Stays</Text>
+            <Text style={styles.heroEyebrowText}>Spotlight Stays</Text>
           </View>
           <Text style={styles.heroTitle}>Find your{'\n'}next stay</Text>
           <Text style={styles.heroSubtitle}>Hotels & shortlets — confirmed inventory, instant wallet refunds.</Text>
@@ -102,20 +102,20 @@ export default function StaysHome() {
           <QuickLink icon={<Heart size={20} color={Colors.gold} />} label="Saved" onPress={() => router.push('/stays/saved')} />
         </View>
 
-        {/* Become a host — same shape as "Sell food on Paymax" on /food: one
+        {/* Become a host — same shape as "Sell food on Spotlight" on /food: one
             plain-language door into the owner/manager console, rather than
             expecting an owner to guess a hidden icon exists for it. */}
         <Pressable
           onPress={() => router.push('/stays/host')}
           style={({ pressed }) => [styles.hostRow, pressed && { opacity: 0.9 }]}
           accessibilityRole="button"
-          accessibilityLabel="List your property on Paymax — for owners and managers"
+          accessibilityLabel="List your property on Spotlight — for owners and managers"
         >
           <View style={styles.hostIcon}>
             <BedDouble size={20} color={Colors.primary} strokeWidth={2} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.hostTitle}>List your property on Paymax</Text>
+            <Text style={styles.hostTitle}>List your property on Spotlight</Text>
             <Text style={styles.hostSub}>Owners & managers: add your hotel or shortlet, set rooms and rates.</Text>
           </View>
           <ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />

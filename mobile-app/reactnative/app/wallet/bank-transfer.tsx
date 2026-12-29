@@ -75,7 +75,7 @@ export default function BankTransferScreen() {
           kind="empty"
           icon="Landmark"
           title="Bank deposits aren't live yet"
-          message="Your dedicated Paymax account number isn't available on this deployment yet, so there's nothing to show here. You can still fund your wallet by card."
+          message="Your dedicated Spotlight account number isn't available on this deployment yet, so there's nothing to show here. You can still fund your wallet by card."
           actionLabel="Top up by card"
           onAction={() => router.push('/wallet/add')}
         />
@@ -101,7 +101,7 @@ export default function BankTransferScreen() {
 
           <View style={styles.noteCard}>
             <Text style={styles.noteText}>
-              This account number is yours — transfers into it credit your Paymax wallet automatically,
+              This account number is yours — transfers into it credit your Spotlight wallet automatically,
               usually within a minute of the transfer clearing.
             </Text>
           </View>

@@ -73,7 +73,7 @@ export default function AgentDashboardScreen() {
           <DisclosureCard
             tone="compliant"
             title="How overrides work"
-            body="Your override is a capped percentage of the verified activity and revenue of your network members. You earn nothing for signing people up — only when they genuinely use Paymax. This is not a multi-level recruitment scheme."
+            body="Your override is a capped percentage of the verified activity and revenue of your network members. You earn nothing for signing people up — only when they genuinely use Spotlight. This is not a multi-level recruitment scheme."
           />
 
           <View style={styles.links}>

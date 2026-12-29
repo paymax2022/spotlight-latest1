@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Stays (SM2) — confirmation/voucher segment (PRD §17 E, screens 34–36).
+ * Spotlight Stays (SM2) — confirmation/voucher segment (PRD §17 E, screens 34–36).
  * `confirmed` is the success target after a successful book; `voucher` is the
  * downloadable/shareable e-receipt. Owned by SM2.
  */

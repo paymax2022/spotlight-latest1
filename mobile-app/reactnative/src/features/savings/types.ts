@@ -81,7 +81,7 @@ export interface AjoCircle {
   members:          AjoMember[];
   cycles:           AjoCycle[];
   currentCycle:     number;
-  /** NL-7 — Paymax is ledger/escrow only, never guarantor. Always false. */
+  /** NL-7 — Spotlight is ledger/escrow only, never guarantor. Always false. */
   paymaxGuarantees: false;
 }
 

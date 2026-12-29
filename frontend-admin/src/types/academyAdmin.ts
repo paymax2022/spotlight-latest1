@@ -465,7 +465,7 @@ export type NotificationTemplateInput = {
 //   · Moderation & trust/safety    (RBAC academy.moderation)
 // (Additive — Phase 0/1/2 shapes untouched.)
 
-// registry → revocation. A "trade track" credential maps to a Paymax earning
+// registry → revocation. A "trade track" credential maps to a Spotlight earning
 // role + eligibility rule; learners apply and are routed once eligible.
 export type CredentialTemplate = {
   id: string;
@@ -510,10 +510,10 @@ export type CredentialVerification = {
   verified_at: string;
 };
 
-// Earning opportunity — a trade credential unlocks a Paymax earning role.
+// Earning opportunity — a trade credential unlocks a Spotlight earning role.
 export type EarningOpportunity = {
   id: string;
-  title: string;                  // 'Solar Installer (Paymax Field Agent)'
+  title: string;                  // 'Solar Installer (Spotlight Field Agent)'
   trade_track: string;           // credential track / template name it requires
   paymax_role: string;           // role granted on eligibility, e.g. 'field_agent'
   eligibility_rule: string;      // human-readable rule, e.g. 'active credential + Tier-2 KYC'

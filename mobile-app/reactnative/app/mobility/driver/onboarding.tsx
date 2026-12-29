@@ -211,7 +211,7 @@ export default function DriverOnboardingScreen() {
             {isTowing && (
               <View style={styles.towBanner}>
                 <Text style={styles.towBannerTitle}>Towing van service</Text>
-                <Text style={styles.towBannerText}>Register your tow truck and documents to start receiving tow & roadside jobs on Paymax.</Text>
+                <Text style={styles.towBannerText}>Register your tow truck and documents to start receiving tow & roadside jobs on Spotlight.</Text>
               </View>
             )}
             {!accountPhone && (

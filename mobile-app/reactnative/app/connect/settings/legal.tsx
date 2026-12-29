@@ -42,7 +42,7 @@ export default function Legal() {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.note}>Paymax Connect · v1.0.0</Text>
+          <Text style={styles.note}>Spotlight Connect · v1.0.0</Text>
         </ScrollView>
       )}
     </SafeAreaView>

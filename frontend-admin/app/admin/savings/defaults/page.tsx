@@ -60,7 +60,7 @@ export default function DefaultsPage() {
     <Page>
       <PageHeader title="Default queue" subtitle="Missed-contribution defaults across all Ajo circles, with policy-driven, audited handling." actions={<Button variant="outline" onClick={load}>Refresh</Button>} />
       <SavingsTabs active="defaults" />
-      <DisclosureNote>NL-7 — Paymax never advances credit to cover a default; resolution is per the circle&apos;s configured policy (grace, make-good, or member removal). Every action posts an immutable audit event (NL-12).</DisclosureNote>
+      <DisclosureNote>NL-7 — Spotlight never advances credit to cover a default; resolution is per the circle&apos;s configured policy (grace, make-good, or member removal). Every action posts an immutable audit event (NL-12).</DisclosureNote>
 
       {msg && <AuditNote>{msg}</AuditNote>}
 

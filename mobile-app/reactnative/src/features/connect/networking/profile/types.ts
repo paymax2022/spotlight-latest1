@@ -1,4 +1,4 @@
-// Paymax Connect — Networking PROFILE types (PRD §6.3 PR-*, §6.5 RC-*).
+// Spotlight Connect — Networking PROFILE types (PRD §6.3 PR-*, §6.5 RC-*).
 // Covers Experience (PR-07), Education (PR-08), About (PR-09), Profile Strength
 // (PR-11) and Recommendations (RC-02/RC-03). camelCase to match {data:...}.
 // INVARIANTS:

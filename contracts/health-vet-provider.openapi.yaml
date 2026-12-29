@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Paymax Health — Veterinary provider workspace
+  title: Spotlight Health — Veterinary provider workspace
   version: 1.0.0
   description: |
     The vet-facing half of the Veterinary API, mounted on the authenticated member
@@ -225,7 +225,7 @@ paths:
     post:
       summary: Not a money route — always refused
       description: |
-        Released earnings are already in the vet's Paymax wallet; withdrawing is the wallet's
+        Released earnings are already in the vet's Spotlight wallet; withdrawing is the wallet's
         own idempotent, KYC/tier-gated bank transfer. This route requires an Idempotency-Key
         and answers 409 `payout_via_wallet`; it never moves funds.
       parameters:

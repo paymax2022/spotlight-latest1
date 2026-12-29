@@ -165,7 +165,7 @@ export default function ConfirmBookingScreen() {
             <View style={styles.walletLeft}>
               <View style={styles.walletIcon}><WalletIcon size={18} color={Colors.primary} strokeWidth={2} /></View>
               <View>
-                <Text style={styles.walletLabel}>Paymax Wallet</Text>
+                <Text style={styles.walletLabel}>Spotlight Wallet</Text>
                 <Text style={styles.walletBalance}>Balance: {formatKobo(balanceKobo)}</Text>
               </View>
             </View>

@@ -233,7 +233,7 @@ export default function TransferScreen() {
         amountKobo: data.amountKobo,
         feeKobo: data.feeKobo,
         totalKobo: data.totalDebitKobo || data.amountKobo + data.feeKobo,
-        destinationName: data.receiverDisplayName || (resolvedRecipient?.displayName ?? 'Paymax user'),
+        destinationName: data.receiverDisplayName || (resolvedRecipient?.displayName ?? 'Spotlight user'),
         destinationDetail: resolvedRecipient ? recipientAddressLine(resolvedRecipient) : undefined,
         sourceLabel: 'Wallet',
         status: data.status === 'successful' ? 'successful' : data.status,
@@ -712,7 +712,7 @@ function ReviewStep(props: {
   const { type, amountKobo, feeKobo, narration, resolvedRecipient, dest, source, saveBeneficiary, onToggleSave } = props;
 
   const destName =
-    type === 'wallet_wallet' ? resolvedRecipient?.displayName ?? 'Paymax user' : dest.resolved?.accountName ?? '';
+    type === 'wallet_wallet' ? resolvedRecipient?.displayName ?? 'Spotlight user' : dest.resolved?.accountName ?? '';
   const destDetail =
     type === 'wallet_wallet'
       ? (resolvedRecipient ? recipientAddressLine(resolvedRecipient) : undefined)

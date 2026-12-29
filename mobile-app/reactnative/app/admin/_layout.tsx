@@ -3,7 +3,7 @@ import { Colors } from '@/constants/tokens';
 import { AdminRoleProvider } from '@/features/admin/context/AdminRole';
 
 /**
- * Paymax · Admin Console stack. Mirrors the crypto module's navigation
+ * Spotlight · Admin Console stack. Mirrors the crypto module's navigation
  * conventions (slide-from-right default, headers hidden — each screen renders
  * its own AdminHeader). The whole surface is wrapped in the AdminRoleProvider so
  * every screen can read/select the current admin role (sent as X-Admin-Role on

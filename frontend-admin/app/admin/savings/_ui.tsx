@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { colors, tint } from '@/components/ui/vuexy';
 
-// Shared presentational helpers for the Paymax Savings + Social Pay ops consoles.
+// Shared presentational helpers for the Spotlight Savings + Social Pay ops consoles.
 // Matches the Vuexy light-theme kit (see @/components/ui/vuexy, app/admin/roles/page.tsx).
 // relative path.
 

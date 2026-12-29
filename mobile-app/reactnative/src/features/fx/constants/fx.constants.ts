@@ -39,7 +39,7 @@ export const RAILS: { value: Rail; label: string; icon: string; scheme: Benefici
   { value: 'bank_transfer', label: 'Bank account',   icon: 'Landmark',    scheme: 'BANK' },
   { value: 'mobile_money',  label: 'Mobile money',    icon: 'Smartphone',  scheme: 'MOBILEMONEY' },
   { value: 'iban',          label: 'IBAN (SEPA/ACH)', icon: 'Globe',       scheme: 'IBAN' },
-  { value: 'wallet',        label: 'Paymax wallet',   icon: 'Wallet',      scheme: 'WALLET' },
+  { value: 'wallet',        label: 'Spotlight wallet',   icon: 'Wallet',      scheme: 'WALLET' },
   { value: 'stablecoin',    label: 'Stablecoin',      icon: 'Coins',       scheme: 'STABLECOIN' },
 ];
 
@@ -47,7 +47,7 @@ export const RAIL_LABEL: Record<Rail, string> = {
   bank_transfer: 'Bank account',
   mobile_money: 'Mobile money',
   iban: 'IBAN',
-  wallet: 'Paymax wallet',
+  wallet: 'Spotlight wallet',
   stablecoin: 'Stablecoin',
 };
 
@@ -58,7 +58,7 @@ export const SUGGESTED_AMOUNTS: Partial<Record<CurrencyCode, number[]>> = {
   GBP: [50_00, 100_00, 500_00, 1_000_00],
 };
 
-// Paymax spread is a markup in basis points over the provider all-in rate.
+// Spotlight spread is a markup in basis points over the provider all-in rate.
 
 export const PAYMAX_SPREAD_BPS = 105;       // 1.05% default spread (corridor-configurable)
 export const PROVIDER_FEE_BPS = 25;         // 0.25% provider fee (illustrative)
@@ -243,5 +243,5 @@ export const FX_ANNOUNCEMENTS: FxAnnouncement[] = [
 export const FEE_LABEL: Record<string, string> = {
   provider_fee: 'Provider fee',
   rail_fee: 'Network fee',
-  paymax_spread: 'Paymax spread',
+  paymax_spread: 'Spotlight spread',
 };

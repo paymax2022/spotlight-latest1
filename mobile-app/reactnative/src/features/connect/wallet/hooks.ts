@@ -1,4 +1,4 @@
-// Paymax Connect — Wallet / Gifting / Tier-KYC / Payout React Query hooks (v5).
+// Spotlight Connect — Wallet / Gifting / Tier-KYC / Payout React Query hooks (v5).
 // Mutations invalidate the wallet summary + history + tier so the projected
 // balance and remaining allowance refresh after every money move.
 

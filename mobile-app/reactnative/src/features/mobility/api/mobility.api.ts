@@ -456,7 +456,7 @@ export async function getDriverMe(): Promise<DriverProfile> {
   } catch (e) {
     // Backend answers 404 "driver not found" for a user who has never started
     // onboarding. That is the normal first-visit state, not a failure: show the
-    // "Drive with Paymax" onboarding gate instead of the generic error screen.
+    // "Drive with Spotlight" onboarding gate instead of the generic error screen.
     if ((e as { response?: { status?: number } })?.response?.status === 404) {
       return normalizeDriverProfile({});
     }

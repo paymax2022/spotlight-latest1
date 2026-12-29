@@ -292,7 +292,7 @@ export async function annualReturnsQuote(rc: string, type?: string): Promise<Reg
 /**
  * POST /purchases — one priced rail, charged in the same call.
  *
- * The debit is two ledger legs (the CAC credit and Paymax's platform fee), and an unaffordable
+ * The debit is two ledger legs (the CAC credit and Spotlight's platform fee), and an unaffordable
  * wallet refuses before anything is sent to CAC. `replayed` is the idempotent answer: the same
  * key returns the original receipt, so a retry after a timeout never files or pays twice.
  */

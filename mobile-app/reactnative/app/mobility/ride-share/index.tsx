@@ -295,7 +295,7 @@ function PoolCard({ pool, seatId }: { pool: NearbyPool; seatId?: string }) {
         <Text style={styles.state}>{poolStateLabel(pool.state)}</Text>
       </View>
 
-      <Text style={styles.host}>Hosted by {host?.displayName || 'a Paymax rider'}</Text>
+      <Text style={styles.host}>Hosted by {host?.displayName || 'a Spotlight rider'}</Text>
 
       <View style={styles.metaRow}>
         <View style={styles.meta}>

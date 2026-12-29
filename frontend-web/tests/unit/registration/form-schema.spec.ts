@@ -45,7 +45,7 @@ describe('schema-driven registration form', () => {
 
     const steps = buildRegistrationSteps(draft);
     // Account registration step is intentionally absent — the applicant is
-    // already an authenticated Paymax user before reaching this form.
+    // already an authenticated Spotlight user before reaching this form.
     expect(steps.map((s) => s.key)).toEqual([
       'contest_selection',
       'personal_information',

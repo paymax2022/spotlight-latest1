@@ -60,7 +60,7 @@ const TOPICS: Topic[] = [
       'Investing usually involves several kinds of cost. Common ones include a ' +
       'platform or transaction fee, a spread (the gap between buy and sell prices), ' +
       'and — for crypto — a network fee paid to move assets on-chain. Fees reduce ' +
-      'your net return, so it helps to understand them before you trade. In Paymax, ' +
+      'your net return, so it helps to understand them before you trade. In Spotlight, ' +
       'fees are itemised on the quote screen before you confirm an order.',
   },
   {
@@ -104,7 +104,7 @@ const TOPICS: Topic[] = [
   {
     keys: /\border|\bbuy how|\bhow.*(buy|sell|trade)|\bquote\b/,
     answer:
-      'When you place an order in Paymax you first get a quote that shows the price, ' +
+      'When you place an order in Spotlight you first get a quote that shows the price, ' +
       'the spread, and every fee, plus how much asset you would receive. The quote ' +
       'is time-limited because prices move, so you confirm against that locked ' +
       'figure. After you confirm, the order processes and then settles. This ' +
@@ -150,7 +150,7 @@ export function explainAssetFor(symbol: string): string {
   const s = symbol.trim().toUpperCase();
   return (
     `Here's a neutral overview of ${s}. ${s} is a digital asset that can be bought ` +
-    `and sold on Paymax where it's enabled and you meet the eligibility checks. ` +
+    `and sold on Spotlight where it's enabled and you meet the eligibility checks. ` +
     `Like most crypto assets, its price can be volatile and move sharply in either ` +
     `direction, and it is not a bank deposit. Before trading, it helps to ` +
     `understand the asset's risk disclosure, the fees and spread shown on the ` +

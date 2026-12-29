@@ -1,4 +1,4 @@
-// Paymax Connect — Skill Assessments API (Phase 6 §6.7 SA-01..04).
+// Spotlight Connect — Skill Assessments API (Phase 6 §6.7 SA-01..04).
 // Mock-first (USE_MOCK): the whole flow is walkable offline. Live path hits
 // `${CONNECT_API_BASE}/networking/assessments…`. Every mutating call sends an
 // Idempotency-Key (money/state safety convention).

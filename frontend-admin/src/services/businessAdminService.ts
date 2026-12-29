@@ -245,7 +245,7 @@ export { displayName };
 // (GET/PUT /api/business/admin/pricing, gated in internal/business/handler.go).
 //
 // POLARITY — read this before touching the numbers. priceKobo is the WHOLE amount the
-// merchant pays; platformFeeKobo is Paymax's share carved OUT of it, so the CAC
+// merchant pays; platformFeeKobo is Spotlight's share carved OUT of it, so the CAC
 // pass-through is priceKobo − platformFeeKobo. A UI that let an operator type "₦20,000
 // fee + ₦2,000 charge" would overcharge by the markup. The backend refuses that shape
 // (422, and a DB CHECK), and the panel below shows the derived remainder so the split an
@@ -256,7 +256,7 @@ export interface RegistryPrice {
   label: string;
   /** Merchant-payable total, integer kobo (2_000_000 = ₦20,000). */
   priceKobo: number;
-  /** Paymax's share OF priceKobo, credited to paymax_revenue. */
+  /** Spotlight's share OF priceKobo, credited to paymax_revenue. */
   platformFeeKobo: number;
   isActive: boolean;
   reason?: string;

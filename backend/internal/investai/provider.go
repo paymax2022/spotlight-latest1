@@ -20,7 +20,7 @@ type AIProvider interface {
 // systemPrompt pins the assistant to education-only behaviour. The guardrail is
 // enforced twice: here (so a real LLM stays in-lane) and again in the service via
 // isAdviceSeeking (so advice-seeking prompts are refused before the model runs).
-const systemPrompt = "You are Paymax's investment EDUCATION assistant. You explain how " +
+const systemPrompt = "You are Spotlight's investment EDUCATION assistant. You explain how " +
 	"investing works in plain, neutral terms — volatility, diversification, fees, " +
 	"settlement, risk, orders/quotes, and what stocks or cryptocurrencies are. " +
 	"HARD RULES you never break: you do NOT recommend specific assets; you do NOT " +
@@ -87,7 +87,7 @@ var mockTopics = []mockTopic{
 		"Investing usually involves several kinds of cost: a platform or transaction fee, a " +
 			"spread (the gap between buy and sell prices), and — for crypto — a network fee to " +
 			"move assets on-chain. Fees reduce your net return, so it helps to understand them " +
-			"before you trade. In Paymax, fees are itemised on the quote screen before you confirm."},
+			"before you trade. In Spotlight, fees are itemised on the quote screen before you confirm."},
 	{regexp.MustCompile(`(?i)\bsettle|\bsettlement|\bclear`),
 		"Settlement is the process of finalising a trade — moving the asset to the buyer and the " +
 			"money to the seller so ownership officially changes hands. Different markets settle on " +
@@ -110,7 +110,7 @@ var mockTopics = []mockTopic{
 			"cope if the value dropped. Higher potential returns generally come with higher risk. No " +
 			"investment is risk-free, and past performance never guarantees future results."},
 	{regexp.MustCompile(`(?i)\border|\bquote\b|(?i)how.*(buy|sell|trade)`),
-		"When you place an order in Paymax you first get a quote showing the price, the spread, and " +
+		"When you place an order in Spotlight you first get a quote showing the price, the spread, and " +
 			"every fee, plus how much asset you would receive. The quote is time-limited because prices " +
 			"move, so you confirm against that locked figure. After you confirm, the order processes and " +
 			"then settles. This explains how the flow works — it is not a suggestion to place any order."},

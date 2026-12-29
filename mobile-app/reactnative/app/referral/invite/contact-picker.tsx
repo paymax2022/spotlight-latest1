@@ -53,7 +53,7 @@ export default function ContactPickerScreen() {
           kind="empty"
           icon="CircleCheck"
           title={`${done} invite${done === 1 ? '' : 's'} sent`}
-          message="We'll let you know when they sign up and start using Paymax."
+          message="We'll let you know when they sign up and start using Spotlight."
           actionLabel="Track invites"
           onAction={() => router.replace('/referral/invite/tracking')}
         />
@@ -96,7 +96,7 @@ export default function ContactPickerScreen() {
                   <View style={styles.avatar}><Users size={16} color={Colors.onSurfaceVariant} strokeWidth={2} /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.contactName}>{item.name}</Text>
-                    <Text style={styles.contactPhone}>{item.alreadyJoined ? 'Already on Paymax' : item.phoneMasked}</Text>
+                    <Text style={styles.contactPhone}>{item.alreadyJoined ? 'Already on Spotlight' : item.phoneMasked}</Text>
                   </View>
                   {!item.alreadyJoined && (
                     <View style={[styles.checkbox, isSel && styles.checkboxOn]}>

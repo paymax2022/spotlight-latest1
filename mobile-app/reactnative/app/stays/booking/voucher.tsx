@@ -44,7 +44,7 @@ export default function VoucherScreen() {
   async function onShare() {
     try {
       await Share.share({
-        message: `Paymax Stays voucher ${t.reference}\n${t.propertyName}, ${t.city}\n${formatStayRange(t.checkIn, t.checkOut)}\n${t.voucherUrl}`,
+        message: `Spotlight Stays voucher ${t.reference}\n${t.propertyName}, ${t.city}\n${formatStayRange(t.checkIn, t.checkOut)}\n${t.voucherUrl}`,
       });
     } catch {
       /* user cancelled */
@@ -69,7 +69,7 @@ export default function VoucherScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.voucher}>
           <View style={styles.vHeader}>
-            <Text style={styles.brand}>Paymax Stays</Text>
+            <Text style={styles.brand}>Spotlight Stays</Text>
             <Text style={styles.vRef}>{t.reference}</Text>
           </View>
 

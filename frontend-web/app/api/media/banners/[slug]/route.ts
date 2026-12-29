@@ -76,7 +76,7 @@ const BANNERS: Record<string, Banner> = {
   'food-hero': {
     cloudinaryPublicId: 'Happy_Lagos_restaurant_delivery_nd1gdd',
     width: 1774, height: 887,
-    alt: 'Paymax Food — restaurants near you, delivered fast.',
+    alt: 'Spotlight Food — restaurants near you, delivered fast.',
   },
   association: {
     cloudinaryPublicId: 'SPOTLIGHT/Banners/banner-association_survj3',

@@ -44,14 +44,14 @@ func TenureLabel(now, since time.Time) string {
 		return "New seller"
 	case days < 365:
 		if months := days / 30; months > 1 {
-			return fmt.Sprintf("%d months on Paymax", months)
+			return fmt.Sprintf("%d months on Spotlight", months)
 		}
-		return "1 month on Paymax"
+		return "1 month on Spotlight"
 	default:
 		years := days / 365
 		if years == 1 {
-			return "1 year on Paymax"
+			return "1 year on Spotlight"
 		}
-		return fmt.Sprintf("%d years on Paymax", years)
+		return fmt.Sprintf("%d years on Spotlight", years)
 	}
 }

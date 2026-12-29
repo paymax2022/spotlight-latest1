@@ -1,4 +1,4 @@
-// Paymax Marketplace admin console — domain types.
+// Spotlight Marketplace admin console — domain types.
 // snake_case mirrors the Go backend / contracts/openapi.yaml (Marketplace* schemas,
 // tag MarketplaceAdmin). Admin routes are mounted at Gin engine root /v1/marketplace/admin
 // (NOT under /api — marketplace_routes.go groups directly off *gin.Engine, per

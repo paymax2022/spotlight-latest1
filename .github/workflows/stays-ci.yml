@@ -6,7 +6,7 @@
 # jobs report inside that one run. Paths live ONLY in module-filters.json now.
 name: Stays CI
 
-# Formal verification gate for the Paymax Hotel Booking / Stays module (Property
+# Formal verification gate for the Spotlight Hotel Booking / Stays module (Property
 # Suite): supply-gateway + bedbank/direct adapters, ari-svc, prebook→book saga,
 # hotelier extranet, settlement/reconciliation. The authoring sandbox has no Go
 # toolchain (proxy blocked), so the Go packages were verified static-only

@@ -26,7 +26,7 @@ export default function ScamWarningBanner({
         <Text style={styles.title}>Careful — this looks risky</Text>
       </View>
       <Text style={styles.body}>
-        We noticed talk of {hint}. Payments made outside Paymax escrow are not protected — if something goes wrong, we
+        We noticed talk of {hint}. Payments made outside Spotlight escrow are not protected — if something goes wrong, we
         cannot refund you. Keep the deal in-app so your money stays covered.
       </Text>
       {showBridge && onContinueSafely ? (

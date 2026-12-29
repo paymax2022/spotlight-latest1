@@ -1,7 +1,7 @@
 /**
  * GET /api/v1/transfers/paymax/resolve?identifier=<cashtag|phone|email>
  *
- * Resolve a Paymax recipient by cashtag, phone number, or email.
+ * Resolve a Spotlight recipient by cashtag, phone number, or email.
  * Returns a safe preview (masked phone, display name) — no PII exposed.
  * For a `@`/`$` cashtag the normalised `handle` is echoed, so the confirmation
  * screen can show what the sender typed instead of a number they never used.

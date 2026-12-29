@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Telemedicine Pre-Consultation Intake API
+  title: Spotlight — Telemedicine Pre-Consultation Intake API
   version: 1.0.0
   description: >
     Pre-Consultation Health Intake for the Telemedicine module: a guarded

@@ -15,11 +15,11 @@ import ScreenHeader from '@/components/ScreenHeader';
 
 const FAQS = [
   { q: 'When am I charged for my booking?', a: 'Money is held — not charged — until the hotel confirms (two-step prebook → book). If the hotel cannot confirm, the hold is released automatically and you are never charged.' },
-  { q: 'How do refunds work?', a: 'Free cancellation before the deadline gives an instant reversing credit to your Paymax wallet. Refunds are ledger entries, never a manual queue.' },
-  { q: 'The hotel says it has no record of my booking. What do I do?', a: 'Use the dispute fast-path. Paymax guarantees confirmed inventory — we will resolve it directly with the property and protect your money.' },
+  { q: 'How do refunds work?', a: 'Free cancellation before the deadline gives an instant reversing credit to your Spotlight wallet. Refunds are ledger entries, never a manual queue.' },
+  { q: 'The hotel says it has no record of my booking. What do I do?', a: 'Use the dispute fast-path. Spotlight guarantees confirmed inventory — we will resolve it directly with the property and protect your money.' },
   { q: 'Can I change my dates or guests?', a: 'Yes. Modify your booking and we re-prebook for the delta; any difference is charged or refunded via your wallet.' },
   { q: 'How do I pay if my wallet is short?', a: 'Top up instantly with your virtual account, or pay the balance by card via Paystack at checkout.' },
-  { q: 'What is Paymax Stays loyalty?', a: 'A free, account-based tier programme. Completed stays unlock discounts on eligible rate plans and perks like free breakfast and late checkout.' },
+  { q: 'What is Spotlight Stays loyalty?', a: 'A free, account-based tier programme. Completed stays unlock discounts on eligible rate plans and perks like free breakfast and late checkout.' },
 ];
 
 export default function HelpCenterScreen() {

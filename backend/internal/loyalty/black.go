@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Phase-3 Paymax Black extension. ADDITIVE to the P2 loyalty engine: Black is the
+// Phase-3 Spotlight Black extension. ADDITIVE to the P2 loyalty engine: Black is the
 // top tier ABOVE TIER3. It does NOT rewrite the P2 tier engine — it adds a separate
 // Black membership table, configurable perks, perk redemption via the shared
 // credential primitive (single-use at an event gate), and partner-offer settlement.
@@ -26,7 +26,7 @@ import (
 // TierBlack is the top membership level (above TIER3).
 const TierBlack Tier = "BLACK"
 
-// BlackMember is a Paymax Black enrolment. Eligibility is decided by the admin/
+// BlackMember is a Spotlight Black enrolment. Eligibility is decided by the admin/
 // upgrade flow (spend + tenure); this row is the granted standing.
 type BlackMember struct {
 	UserID      string     `json:"user_id"`
@@ -66,7 +66,7 @@ type Partner struct {
 	Active bool   `json:"active"`
 }
 
-// PartnerSettlement records what Paymax owes/collects with a partner for redeemed
+// PartnerSettlement records what Spotlight owes/collects with a partner for redeemed
 // offers (settlement is non-cash to the member — it reconciles partner billing).
 type PartnerSettlement struct {
 	ID         string    `json:"id"`
@@ -332,7 +332,7 @@ func (b *BlackService) perkRedemptionByIdem(ctx context.Context, userID, idemKey
 
 // RecordPartnerSettlement books a partner-funded offer redemption for billing
 // reconciliation. The member never receives cash (NL-5) — this settles partner ↔
-// Paymax, not Paymax ↔ member.
+// Spotlight, not Spotlight ↔ member.
 //
 // idemKey is the REQUIRED client Idempotency-Key (iron rule — this is a money
 // mutation: a retried booking must never double-book partner billing). Dedupe is
@@ -429,11 +429,11 @@ func (b *BlackService) settlementByIdem(ctx context.Context, actorUserID, idemKe
 
 // Sentinel errors.
 var (
-	ErrNotBlack       = errors.New("loyalty: not an active Paymax Black member")
+	ErrNotBlack       = errors.New("loyalty: not an active Spotlight Black member")
 	ErrPerkCapReached = errors.New("loyalty: monthly perk redemption cap reached")
 )
 
-// BlackHandler exposes Paymax Black member + admin endpoints. Member endpoints let
+// BlackHandler exposes Spotlight Black member + admin endpoints. Member endpoints let
 // a Black member view standing + perks and redeem a perk; enrolment, partner and
 // settlement management are RBAC-gated admin actions (loyalty.black.manage).
 type BlackHandler struct {

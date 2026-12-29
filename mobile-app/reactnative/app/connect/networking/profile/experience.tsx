@@ -116,7 +116,7 @@ export default function ExperienceScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <Text style={styles.formTitle}>{editingId === 'new' ? 'Add a role' : 'Edit role'}</Text>
           <TextInputField label="Title" value={form.title} onChangeText={(v) => set('title', v)} placeholder="e.g. Product Engineer" />
-          <TextInputField label="Company" value={form.company} onChangeText={(v) => set('company', v)} placeholder="e.g. Paymax" />
+          <TextInputField label="Company" value={form.company} onChangeText={(v) => set('company', v)} placeholder="e.g. Spotlight" />
           <TextInputField label="Employment type" value={form.employmentType ?? ''} onChangeText={(v) => set('employmentType', v)} placeholder="Full-time / Contract / Internship" />
           <TextInputField label="Location" value={form.location ?? ''} onChangeText={(v) => set('location', v)} placeholder="e.g. Lagos, Nigeria" />
           <TextInputField label="Start (YYYY-MM)" value={form.startDate} onChangeText={(v) => set('startDate', v)} placeholder="2023-02" />

@@ -59,7 +59,7 @@ export default function SignupScreen() {
   };
 
   return (
-    <AuthScreenWrapper title="Create account" subtitle="Join millions on the Paymax ecosystem." showBack>
+    <AuthScreenWrapper title="Create account" subtitle="Join millions on the Spotlight ecosystem." showBack>
       <Controller name="fullName" control={control} render={({ field }) => (
         <TextInputField label="Full name" placeholder="Jane Smith" autoCapitalize="words"
           leftIcon={<User size={18} color={Colors.outline} strokeWidth={1.8} />}

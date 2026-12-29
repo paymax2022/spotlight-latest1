@@ -19,7 +19,7 @@ import (
 //   - email to parcels.receiver_email, which only the sender sets, at booking
 //     (FEATURE_PARCEL_RECEIVER_PIN_NOTIFY; free)
 //   - SMS to receiver_phone (FEATURE_PARCEL_RECEIVER_PIN_SMS; paid)
-// The receiver's own Paymax account is deliberately NOT a channel (no push, no
+// The receiver's own Spotlight account is deliberately NOT a channel (no push, no
 // account email): user_profiles.phone / phone_verified are writable by their
 // owner over PostgREST and nothing server-side proves them, so "the account
 // whose verified phone is the receiver's" can be anyone who claims that number
@@ -38,7 +38,7 @@ import (
 //   - Only a PAID booking (it has a fare settlement) with a server-shaped PIN
 //     (exactly 4 digits) is texted. parcels is writable over PostgREST by its
 //     sender, so without both checks a self-dealing courier could insert a row
-//     whose "PIN" is arbitrary text and have Paymax SMS it to any number.
+//     whose "PIN" is arbitrary text and have Spotlight SMS it to any number.
 //   - A process killed between the claim and the send leaves 'sending': that
 //     receiver is never texted (at most once), and the sender sees
 //     receiverNotifiedAt = null.
@@ -142,14 +142,14 @@ func maskReceiverPhone(p string) string {
 }
 
 func receiverPinMessage(pin string) string {
-	return "Paymax: a parcel is on its way to you. When the courier hands it over, give them this delivery PIN: " +
+	return "Spotlight: a parcel is on its way to you. When the courier hands it over, give them this delivery PIN: " +
 		pin + ". Do not share it before you have the parcel."
 }
 
-const receiverPinEmailSubject = "Your Paymax delivery PIN"
+const receiverPinEmailSubject = "Your Spotlight delivery PIN"
 
 func receiverPinEmail(pin string) string {
-	return "A parcel is on its way to you through Paymax.\n\n" +
+	return "A parcel is on its way to you through Spotlight.\n\n" +
 		"When the courier hands it over, give them this delivery PIN: " + pin + "\n\n" +
 		"Do not share the PIN before you have the parcel. If you are not expecting a parcel, you can ignore this email."
 }

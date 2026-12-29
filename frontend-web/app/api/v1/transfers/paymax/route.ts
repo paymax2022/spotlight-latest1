@@ -2,7 +2,7 @@
  * POST /api/v1/transfers/paymax
  *
  * Instantly transfer funds from the authenticated user's wallet to another
- * Paymax user. Atomic: sender is debited and receiver is credited in a single
+ * Spotlight user. Atomic: sender is debited and receiver is credited in a single
  * DB transaction via transfer_wallet_atomic RPC.
  *
  * Requires:

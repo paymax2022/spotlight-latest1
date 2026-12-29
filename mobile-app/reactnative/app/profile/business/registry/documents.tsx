@@ -219,7 +219,7 @@ export default function RegistryDocumentsScreen() {
               walletKobo={walletKobo}
               loading={pricing.isPending}
               label={rail.label}
-              note={priceRow ? `Includes Paymax’s fee of ${formatNaira(priceRow.platformFeeKobo)}; the rest is the registry charge.` : undefined}
+              note={priceRow ? `Includes Spotlight’s fee of ${formatNaira(priceRow.platformFeeKobo)}; the rest is the registry charge.` : undefined}
             />
           </View>
 

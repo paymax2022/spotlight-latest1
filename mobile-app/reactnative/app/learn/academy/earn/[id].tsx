@@ -22,7 +22,7 @@ import type { EarningApplication } from '@/features/academy/types';
 
 /**
  * S7 — Opportunity detail & apply. Applying does NOT rebuild onboarding: it calls
- * POST /earning/apply and routes the learner into the EXISTING Paymax role-upgrade
+ * POST /earning/apply and routes the learner into the EXISTING Spotlight role-upgrade
  * / KYC flow via a deep link (mock-first; the link is surfaced, not navigated by us).
  */
 export default function OpportunityDetailScreen() {
@@ -42,7 +42,7 @@ export default function OpportunityDetailScreen() {
     apply.mutate(o.id, { onSuccess: (a) => setApplication(a) });
   };
 
-  // The deep link concept: hand off to the existing Paymax onboarding. We attempt
+  // The deep link concept: hand off to the existing Spotlight onboarding. We attempt
   // to open it (no-op in Expo Go for a custom scheme) and always show the next step.
   const openPaymax = (deepLink: string) => { Linking.openURL(deepLink).catch(() => {}); };
 
@@ -69,11 +69,11 @@ export default function OpportunityDetailScreen() {
           ))}
         </View>
 
-        {/* Paymax bridge explanation */}
+        {/* Spotlight bridge explanation */}
         <View style={[styles.bridge, shadow1]}>
           <ArrowRight size={18} color={Colors.primary} />
           <Text style={styles.bridgeText}>
-            Applying takes you into the Paymax super app to finish role upgrade and KYC. You will not re-enter your academy details — your credentials carry over.
+            Applying takes you into the Spotlight super app to finish role upgrade and KYC. You will not re-enter your academy details — your credentials carry over.
           </Text>
         </View>
 
@@ -82,15 +82,15 @@ export default function OpportunityDetailScreen() {
             <CheckCircle2 size={20} color={Colors.teal} />
             <Text style={styles.handoffTitle}>Application started</Text>
             <Text style={styles.handoffBody}>{application.nextStep}</Text>
-            <PrimaryButton label="Continue in Paymax" onPress={() => openPaymax(application.onboardingDeepLink)} />
+            <PrimaryButton label="Continue in Spotlight" onPress={() => openPaymax(application.onboardingDeepLink)} />
             <View style={styles.linkRow}><ExternalLink size={12} color={Colors.onSurfaceVariant} /><Text style={styles.linkText} numberOfLines={1}>{application.onboardingDeepLink}</Text></View>
             <PrimaryButton label="Back to opportunities" onPress={() => router.replace('/learn/academy/earn')} variant="ghost" />
           </View>
         ) : o.applied ? (
-          <PrimaryButton label="Already applied — continue in Paymax" onPress={onApply} loading={apply.isPending} variant="secondary" />
+          <PrimaryButton label="Already applied — continue in Spotlight" onPress={onApply} loading={apply.isPending} variant="secondary" />
         ) : (
           <>
-            <PrimaryButton label={eligible ? 'Apply & continue in Paymax' : 'Apply (you may need to finish KYC)'} onPress={onApply} loading={apply.isPending} />
+            <PrimaryButton label={eligible ? 'Apply & continue in Spotlight' : 'Apply (you may need to finish KYC)'} onPress={onApply} loading={apply.isPending} />
             {apply.isError ? <Text style={styles.err}>{(apply.error as Error).message}</Text> : null}
           </>
         )}

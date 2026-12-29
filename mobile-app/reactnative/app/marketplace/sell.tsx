@@ -91,7 +91,7 @@ function SellEntry() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.sellEntryScroll} showsVerticalScrollIndicator={false}>
         <View style={styles.entryWrap}>
-          <Text style={styles.entryTitle}>Sell on Paymax</Text>
+          <Text style={styles.entryTitle}>Sell on Spotlight</Text>
           <Text style={styles.entryBody}>List an item in minutes — snap a few photos and our composer does the rest. Escrow-ready by default, so buyers trust you faster.</Text>
           <View style={styles.entryCta}>
             <PrimaryButton label="Start a listing" onPress={() => router.push('/marketplace/sell/compose' as never)} />
@@ -272,7 +272,7 @@ function ListingRow({ listing, selectMode = false, selected = false, onToggleSel
     const viaEscrow = await confirmAsync({
       title: 'How did you sell it?',
       message: 'Escrow sales count towards your seller-protection record.',
-      confirmLabel: 'Via Paymax escrow',
+      confirmLabel: 'Via Spotlight escrow',
       cancelLabel: 'Sold elsewhere',
     });
     markSold.mutate({ id: listing.id, viaEscrow });

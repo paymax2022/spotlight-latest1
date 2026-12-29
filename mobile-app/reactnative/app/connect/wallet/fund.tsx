@@ -20,7 +20,7 @@ import { moneyErrorMessage, isDuplicateReplay } from '@/features/connect/wallet/
 import { useIdempotencyKey } from '@/utils/idempotency';
 import { sanitizeMoneyInput, nairaStringToKobo } from '@/utils/money';
 
-// WL-02 — Fund the Connect wallet FROM the Paymax super-app wallet (the only
+// WL-02 — Fund the Connect wallet FROM the Spotlight super-app wallet (the only
 // funding rail). Amount entered in Naira, converted to kobo for the mutation.
 const PRESETS_KOBO = [200_000, 500_000, 1_000_000, 2_500_000];
 
@@ -82,7 +82,7 @@ export default function FundWallet() {
           <View style={styles.sourceIcon}><Wallet size={20} color={Colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sourceLabel}>From</Text>
-            <Text style={styles.sourceValue}>Paymax super-app wallet</Text>
+            <Text style={styles.sourceValue}>Spotlight super-app wallet</Text>
           </View>
         </View>
 
@@ -116,7 +116,7 @@ export default function FundWallet() {
         <View style={styles.note}>
           <Info size={14} color={Colors.onSurfaceVariant} />
           <Text style={styles.noteText}>
-            Funds move from your Paymax wallet into Connect. Your tier sets how much you can spend
+            Funds move from your Spotlight wallet into Connect. Your tier sets how much you can spend
             per day — funding does not change your tier.
           </Text>
         </View>

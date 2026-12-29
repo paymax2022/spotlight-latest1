@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paymax × Spotlight — Visitor & Estate Election API
+  title: Spotlight — Visitor & Estate Election API
   version: 1.0.0
   description: >
     Estate Visitor/Gate management (Sections E & F) and Estate Elections (Section J),

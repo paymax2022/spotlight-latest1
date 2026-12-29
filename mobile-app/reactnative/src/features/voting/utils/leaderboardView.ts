@@ -11,7 +11,7 @@
 // The rule is here rather than in the screen because this app has no component-test
 // harness — no .spec.tsx files, no @testing-library/react-native — so a screen's copy
 // is only reviewable as prose. Pulled out, it is a decision table that node:test can
-// actually run. (Paymax Connect's own board, app/connect/voting/leaderboard.tsx, was
+// actually run. (Spotlight Connect's own board, app/connect/voting/leaderboard.tsx, was
 // checked against this: it resolves contests[0] and renders SegmentedControl, so it
 // never made the claim being fixed here.)
 //

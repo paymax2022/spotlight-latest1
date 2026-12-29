@@ -10,7 +10,7 @@
  * retry of the same transfer after a timeout replays the same key.
  * The PIN is a real gate — it is verified before any transfer is initiated.
  *
- * Wallet → wallet (Paymax P2P) keeps using the existing transfers.api.ts so the
+ * Wallet → wallet (Spotlight P2P) keeps using the existing transfers.api.ts so the
  * P2P flow is unchanged.
  */
 import { mockAllowed } from '@/config/mockPolicy';

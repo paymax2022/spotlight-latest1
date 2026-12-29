@@ -30,7 +30,7 @@ export default function EarningsScreen() {
         <View style={styles.totalCard}>
           <Text style={styles.totalLabel}>Total this stream</Text>
           <Text style={styles.totalValue}>{formatKobo(s.totalEarningsKobo)}</Text>
-          <Text style={styles.totalSub}>Real Naira credited to your Paymax wallet</Text>
+          <Text style={styles.totalSub}>Real Naira credited to your Spotlight wallet</Text>
         </View>
 
         <View style={styles.breakdown}>

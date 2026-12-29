@@ -76,5 +76,5 @@ func (c *TermiiClient) SendSMS(ctx context.Context, to, body string) error {
 
 // SendOTP implements otp.EmailSender for SMS: `to` is the phone number.
 func (c *TermiiClient) SendOTP(ctx context.Context, to, _name, code string, ttl time.Duration) error {
-	return c.SendSMS(ctx, to, fmt.Sprintf("Your Paymax verification code is %s. It expires in %d minutes.", code, int(ttl.Minutes())))
+	return c.SendSMS(ctx, to, fmt.Sprintf("Your Spotlight verification code is %s. It expires in %d minutes.", code, int(ttl.Minutes())))
 }

@@ -118,7 +118,7 @@ export const MOCK_CREDENTIALS: Credential[] = [
   },
   {
     id: 'cred_solar_demo', kind: 'trade', title: 'Solar Installation — Level 1',
-    issuer: 'Spotlight Academy · Paymax Skills', recipientName: 'Ada Obi', issuedAt: daysAgo(8),
+    issuer: 'Spotlight Academy · Spotlight Skills', recipientName: 'Ada Obi', issuedAt: daysAgo(8),
     verificationId: 'VC-TR-7H3M2', verifyUrl: `${VERIFY_BASE}/VC-TR-7H3M2`,
     unlocksRoles: ['service', 'agent'], scorePct: 82, trackSlug: 'solar',
   },
@@ -127,19 +127,19 @@ export const MOCK_CREDENTIALS: Credential[] = [
 export const MOCK_OPPORTUNITIES: EarningOpportunity[] = [
   {
     id: 'opp_solar_service', role: 'service', title: 'Solar service technician',
-    partner: 'Paymax Energy', summary: 'Install and service home solar kits for Paymax customers in your area.',
+    partner: 'Spotlight Energy', summary: 'Install and service home solar kits for Spotlight customers in your area.',
     icon: 'Sun', earningsLabel: '₦60k–₦180k / month', requiredCredentialKinds: ['solar'],
     eligibility: 'eligible', requirements: ['Solar Installation — Level 1 credential', 'Tier-1 KYC (BVN/NIN)'], applied: false,
   },
   {
-    id: 'opp_agent', role: 'agent', title: 'Paymax community agent',
-    partner: 'Paymax Agency', summary: 'Help neighbours open accounts, cash in/out and buy study bundles. Earn commission.',
+    id: 'opp_agent', role: 'agent', title: 'Spotlight community agent',
+    partner: 'Spotlight Agency', summary: 'Help neighbours open accounts, cash in/out and buy study bundles. Earn commission.',
     icon: 'Store', earningsLabel: '₦40k–₦120k / month', requiredCredentialKinds: [],
     eligibility: 'needs_kyc', requirements: ['Tier-1 KYC (BVN/NIN)', 'Smartphone'], applied: false,
   },
   {
     id: 'opp_driver', role: 'driver', title: 'Spotlight delivery rider',
-    partner: 'Paymax Mobility', summary: 'Deliver restaurant and parcel orders on the Paymax network.',
+    partner: 'Spotlight Mobility', summary: 'Deliver restaurant and parcel orders on the Spotlight network.',
     icon: 'Bike', earningsLabel: '₦50k–₦150k / month', requiredCredentialKinds: [],
     eligibility: 'needs_kyc', requirements: ['Valid riders permit', 'Tier-1 KYC'], applied: false,
   },
@@ -150,8 +150,8 @@ export const MOCK_OPPORTUNITIES: EarningOpportunity[] = [
     eligibility: 'needs_credential', requirements: ['Any trade credential', 'Sample clip'], applied: false,
   },
   {
-    id: 'opp_merchant', role: 'merchant', title: 'Paymax merchant storefront',
-    partner: 'Paymax Commerce', summary: 'Sell your trade products with a Paymax storefront and POS.',
+    id: 'opp_merchant', role: 'merchant', title: 'Spotlight merchant storefront',
+    partner: 'Spotlight Commerce', summary: 'Sell your trade products with a Spotlight storefront and POS.',
     icon: 'ShoppingBag', earningsLabel: 'Varies', requiredCredentialKinds: [],
     eligibility: 'needs_kyc', requirements: ['Tier-2 KYC', 'Business name (optional)'], applied: false,
   },
@@ -187,13 +187,13 @@ export const MOCK_DISCUSSIONS: Discussion[] = [
 export const MOCK_NOTIFICATIONS: AcademyNotification[] = [
   { id: 'ntf_1', kind: 'live', title: 'Live now: Solar wiring clinic', body: 'Engr. Tunde is live. Join with raise-hand enabled.', ts: hoursAgo(0.2), read: false, href: '/learn/academy/live' },
   { id: 'ntf_2', kind: 'credential', title: 'Credential issued', body: 'Your Solar Installation — Level 1 certificate is ready.', ts: daysAgo(8), read: false, href: '/learn/academy/certificates' },
-  { id: 'ntf_3', kind: 'opportunity', title: 'New earning role unlocked', body: 'You can now apply to be a Solar service technician on Paymax.', ts: daysAgo(8), read: true, href: '/learn/academy/earn' },
+  { id: 'ntf_3', kind: 'opportunity', title: 'New earning role unlocked', body: 'You can now apply to be a Solar service technician on Spotlight.', ts: daysAgo(8), read: true, href: '/learn/academy/earn' },
   { id: 'ntf_4', kind: 'exam_reminder', title: 'WASSCE mock window opens Monday', body: 'Download your bundle to practise offline.', ts: daysAgo(1), read: true },
   { id: 'ntf_5', kind: 'reward', title: 'You earned 120 reward points', body: 'Nice work finishing the wiring practical.', ts: daysAgo(2), read: true, href: '/learn/academy/rewards' },
 ];
 
 export const MOCK_ANNOUNCEMENTS: Announcement[] = [
-  { id: 'ann_1', title: 'Trade & Earn is live', body: 'Pick a trade, build a portfolio, earn a verifiable credential and unlock Paymax earning roles.', kind: 'program', ts: daysAgo(3), pinned: true },
+  { id: 'ann_1', title: 'Trade & Earn is live', body: 'Pick a trade, build a portfolio, earn a verifiable credential and unlock Spotlight earning roles.', kind: 'program', ts: daysAgo(3), pinned: true },
   { id: 'ann_2', title: 'Sponsor: MTN data for learners', body: 'Complete 3 lessons this week to qualify for 500MB study data, courtesy MTN.', kind: 'sponsor', sponsor: 'MTN', ts: daysAgo(5), pinned: false },
   { id: 'ann_3', title: 'New live exam clinics every Saturday', body: 'Join moderated Q&A clinics for UTME, WASSCE and NECO.', kind: 'program', ts: daysAgo(9), pinned: false },
 ];

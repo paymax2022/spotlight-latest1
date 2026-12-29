@@ -1,4 +1,4 @@
-// Platform-operator surface (Paymax staff), RBAC capability `platform_edtech_admin`.
+// Platform-operator surface (Spotlight staff), RBAC capability `platform_edtech_admin`.
 // This is DISTINCT from any school-level role (school_owner / bursar / class_teacher
 // / head_teacher). A school role has ZERO visibility here — see the RBAC note in
 // platformEdtechAdminService.ts and the nav gate in AdminSidebar.tsx.
@@ -192,7 +192,7 @@ export interface FlagToggleInput { key: string; scope_type: FlagScopeType; scope
 
 export type DriftSeverity = 'ok' | 'warn' | 'critical';
 export interface CompliancePosture {
-  model_a_only: boolean;            // must stay true — Paymax never fronts fees
+  model_a_only: boolean;            // must stay true — Spotlight never fronts fees
   bnpl_rail_repurposed: boolean;
   license_category: string;
   last_reviewed_at: string;

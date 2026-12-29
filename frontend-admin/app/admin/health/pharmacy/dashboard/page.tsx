@@ -42,7 +42,7 @@ export default function PharmacyDashboardPage() {
       <PharmacyTabs active="overview" />
 
       <DisclosureNote>
-        Paymax is the marketplace layer — licensed PCN pharmacies dispense (HL-1). Supply is credential-gated
+        Spotlight is the marketplace layer — licensed PCN pharmacies dispense (HL-1). Supply is credential-gated
         (HL-2), POM needs a pharmacist-verified e-prescription with server-side dispense-once (HL-3),
         controlled substances are excluded at MVP (HL-4), and only NAFDAC-registered products are listed (HL-5).
         Patient payment is held in escrow and released on delivery/pickup (HL-9). All money is in ₦ (kobo internally).

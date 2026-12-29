@@ -517,7 +517,7 @@ export function firstErroredStep(steps: FormStep[], fieldErrors: Record<string, 
 
 /**
  * Seed values from the signed-in profile so a person is never asked for what
- * Paymax already holds. Only fills fields the schema actually declares, and
+ * Spotlight already holds. Only fills fields the schema actually declares, and
  * never overwrites something the user has already typed.
  */
 export function prefillFromProfile(

@@ -53,7 +53,7 @@ export default function BlackPerksPage() {
 
   return (
     <Page>
-      <PageHeader title="Black perk configuration" subtitle="Perk catalogue for Paymax Black — early tickets, lounge access, discounts and partner offers. Each perk is redeemed via single-use credential with a per-member monthly cap." actions={<Button variant="outline" onClick={load}>Refresh</Button>} />
+      <PageHeader title="Black perk configuration" subtitle="Perk catalogue for Spotlight Black — early tickets, lounge access, discounts and partner offers. Each perk is redeemed via single-use credential with a per-member monthly cap." actions={<Button variant="outline" onClick={load}>Refresh</Button>} />
       <BlackTabs active="perks" />
       <DisclosureNote>Perks redeem closed-loop via single-use credential (NL-3) and are <strong>never cash</strong> (NL-4). The monthly cap enforces single-use entitlement per cycle. Pausing/activating a perk writes an immutable audit entry (NL-12).</DisclosureNote>
 

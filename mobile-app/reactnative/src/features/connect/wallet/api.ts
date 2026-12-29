@@ -1,4 +1,4 @@
-// Paymax Connect — Wallet / Gifting / Tier-KYC / Payout API (PRD §6.4, §7, §10.9).
+// Spotlight Connect — Wallet / Gifting / Tier-KYC / Payout API (PRD §6.4, §7, §10.9).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/wallet/...` on the
 // Go backend, EXCEPT the two routes Go mounts on the v1 group instead of under
 // /connect — GET /api/v1/wallet/summary and GET /api/v1/me/tier — which use
@@ -111,7 +111,7 @@ const MOCK_HISTORY: WalletEntry[] = [
   {
     id: 'we_3', ref: 'PMX-5A1239', kind: 'fund', direction: 'credit',
     amountKobo: 2_000_000, balanceAfterKobo: 4_099_000, status: 'completed',
-    title: 'Wallet top-up', note: 'From Paymax wallet',
+    title: 'Wallet top-up', note: 'From Spotlight wallet',
     createdAt: new Date(Date.now() - 50 * 3600_000).toISOString(),
   },
   {
@@ -146,8 +146,8 @@ export async function getWalletEntry(id: string): Promise<WalletEntry> {
   return unwrap<WalletEntry>(res);
 }
 
-// Fund the Connect wallet FROM the Paymax super-app wallet (the only funding
-// rail — SAFETY INVARIANT: payments ONLY via Paymax wallet). Idempotent.
+// Fund the Connect wallet FROM the Spotlight super-app wallet (the only funding
+// rail — SAFETY INVARIANT: payments ONLY via Spotlight wallet). Idempotent.
 export async function fundWallet(amountKobo: number, idempotencyKey?: string): Promise<FundResult> {
   if (USE_MOCK) {
     await delay(600);
@@ -156,7 +156,7 @@ export async function fundWallet(amountKobo: number, idempotencyKey?: string): P
     const entry: WalletEntry = {
       id: `we_${Date.now()}`, ref: `PMX-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       kind: 'fund', direction: 'credit', amountKobo, balanceAfterKobo: mockState.balanceKobo,
-      status: 'completed', title: 'Wallet top-up', note: 'From Paymax wallet',
+      status: 'completed', title: 'Wallet top-up', note: 'From Spotlight wallet',
       createdAt: new Date().toISOString(),
     };
     MOCK_HISTORY.unshift(entry);

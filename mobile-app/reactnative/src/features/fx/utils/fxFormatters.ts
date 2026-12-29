@@ -186,7 +186,7 @@ export function buildQuote(req: QuoteRequest): Quote {
   const rail: Rail = req.destinationRail ?? (intent === 'conversion' ? 'wallet' : 'bank_transfer');
   const mid = midRate(source, destination);
 
-  // Paymax customer rate = mid − spread (customer receives slightly less than mid).
+  // Spotlight customer rate = mid − spread (customer receives slightly less than mid).
   const spreadFactor = 1 - PAYMAX_SPREAD_BPS / 10_000;
   const allInRate = +(mid * spreadFactor).toFixed(4);
 

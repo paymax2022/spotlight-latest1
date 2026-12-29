@@ -54,7 +54,7 @@ export default function EnterScreen() {
   }
 
   const benefits = [
-    { Icon: ShieldCheck, title: 'Certified Safe Driver', body: 'Earn a verifiable credential recognised across Paymax.' },
+    { Icon: ShieldCheck, title: 'Certified Safe Driver', body: 'Earn a verifiable credential recognised across Spotlight.' },
     { Icon: GraduationCap, title: 'Free training', body: 'Structured road-safety modules — study at your own pace.' },
     { Icon: TrendingUp, title: 'Climb on Merit', body: 'Your ranking is earned by scores alone. Nothing else.' },
     { Icon: Award, title: 'Win the crown', body: 'Top the Merit leaderboard to be crowned Naija Driver.' },

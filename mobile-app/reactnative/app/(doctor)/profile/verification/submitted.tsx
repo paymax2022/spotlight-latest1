@@ -1,6 +1,6 @@
 // coarse "in review" status and their own submission details. It must NEVER
 // render MDCN/register data, reviewer identity, internal reviewer notes, or
-// matched-field detail — Paymax verifies out-of-band and the doctor never sees
+// matched-field detail — Spotlight verifies out-of-band and the doctor never sees
 // the MDCN portal.
 import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import Clock from 'lucide-react-native/icons/clock';
@@ -65,7 +65,7 @@ export default function VerificationSubmittedScreen() {
 
         <View style={styles.next}>
           <ShieldCheck size={18} color={Colors.secondary} strokeWidth={2} />
-          <Text style={styles.nextText}>You do not need to visit the MDCN portal or any external site — Paymax handles verification for you.</Text>
+          <Text style={styles.nextText}>You do not need to visit the MDCN portal or any external site — Spotlight handles verification for you.</Text>
         </View>
 
         <PrimaryButton label="Track status" onPress={() => router.replace('/(doctor)/credentialing/pending')} style={styles.btn} />

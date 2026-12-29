@@ -31,12 +31,12 @@ export const SavingsColors = {
 
 // These strings are surfaced verbatim on the relevant screens.
 export const NO_YIELD_DISCLOSURE =
-  'Savings vaults earn no interest or returns. Paymax safely holds your money; ' +
+  'Savings vaults earn no interest or returns. Spotlight safely holds your money; ' +
   'your balance only grows from what you put in.';
 
 export const AJO_ROTATION_DISCLOSURE =
   'Ajo / Esusu is peer-to-peer rotational saving. Members fund each other and take ' +
-  'turns receiving the pooled payout. Paymax is the ledger and escrow only — it never ' +
+  'turns receiving the pooled payout. Spotlight is the ledger and escrow only — it never ' +
   'lends, guarantees contributions, or pays interest.';
 
 export const GROUP_TARGET_DISCLOSURE =

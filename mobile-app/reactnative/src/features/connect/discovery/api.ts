@@ -1,4 +1,4 @@
-// Paymax Connect — Discovery & Matching API (PRD §10.2 DC-*).
+// Spotlight Connect — Discovery & Matching API (PRD §10.2 DC-*).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/discovery/...` on
 // the Go backend. Money is ALWAYS kobo. Reports/blocks are owned by the
 // messaging slice; discovery only matches.

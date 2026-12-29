@@ -96,7 +96,7 @@ export default function RateTripScreen() {
           distanceM={t.distanceM}
           durationS={t.durationS}
           rows={[
-            { label: 'Payment', valueText: t.paymentMethod === 'wallet' ? 'Paymax wallet' : t.paymentMethod === 'card' ? 'Card' : 'Cash' },
+            { label: 'Payment', valueText: t.paymentMethod === 'wallet' ? 'Spotlight wallet' : t.paymentMethod === 'card' ? 'Card' : 'Cash' },
             { label: 'Status', valueText: paymentFailed ? 'Failed' : 'Paid' },
           ]}
         />
@@ -137,7 +137,7 @@ export default function RateTripScreen() {
 
         <View style={styles.receiptRow}>
           <Receipt size={16} color={Colors.onSurfaceVariant} strokeWidth={2} />
-          <Text style={styles.receiptText}>A receipt has been sent to your Paymax inbox.</Text>
+          <Text style={styles.receiptText}>A receipt has been sent to your Spotlight inbox.</Text>
         </View>
       </ScrollView>
 

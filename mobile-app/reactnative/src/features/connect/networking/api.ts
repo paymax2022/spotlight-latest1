@@ -1,4 +1,4 @@
-// Paymax Connect — Networking API (PRD §10.3 NW-*).
+// Spotlight Connect — Networking API (PRD §10.3 NW-*).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/networking/...`.
 // SAFETY §5: sending a request-to-connect NEVER opens a thread; the recipient
 // must accept first. Money is ALWAYS kobo.

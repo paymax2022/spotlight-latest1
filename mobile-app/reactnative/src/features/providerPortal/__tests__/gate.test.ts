@@ -103,7 +103,7 @@ test('every business type gates its own area', () => {
 
 test('the mobility funnel: switchboards stay open, consoles stay gated', () => {
   // /mobility/driver is DriverHomeScreen — for someone with no driver record it
-  // renders the "Drive with Paymax → Start onboarding" gate (the backend's 404
+  // renders the "Drive with Spotlight → Start onboarding" gate (the backend's 404
   // driver-not-found is the normal first-visit state, mapped client-side).
   // Denying the index hides the only route to earning the capability — the trap
   // FOOD_PROVIDER_RULES documents for /food/restaurant/manage.

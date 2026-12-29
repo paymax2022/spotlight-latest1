@@ -30,7 +30,7 @@ export default function CompliancePage() {
   return (
     <PlatformGuard>
       <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-        <PageHeader title="Compliance & Licensing" subtitle="Continuous check that the platform stays Model-A-only (§4): Paymax collects fees for schools and never fronts them. Any structure that looks like receivables factoring is flagged before launch." action={<button onClick={load} style={{ padding: '0.35rem 0.8rem' }}>Refresh</button>} />
+        <PageHeader title="Compliance & Licensing" subtitle="Continuous check that the platform stays Model-A-only (§4): Spotlight collects fees for schools and never fronts them. Any structure that looks like receivables factoring is flagged before launch." action={<button onClick={load} style={{ padding: '0.35rem 0.8rem' }}>Refresh</button>} />
         <PlatformTabs active="compliance" />
         <DisclosureNote>Requires <code>platform_edtech_admin</code>. <strong>Model A only:</strong> installments = guardian paying the school down over time. Repurposing the BNPL rail to advance fees to a school is out of scope (a different licensing category) and is a release blocker.</DisclosureNote>
 

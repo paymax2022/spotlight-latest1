@@ -6,7 +6,7 @@
 # jobs report inside that one run. Paths live ONLY in module-filters.json now.
 name: Insurance CI
 
-# Formal verification gate for the Paymax Micro-Insurance / Protection module
+# Formal verification gate for the Spotlight Micro-Insurance / Protection module
 # (underwriter-gateway + MyCover/Octamile adapters + policy/claims lifecycle).
 # The authoring sandbox has no Go toolchain (proxy blocked), so the Go packages
 # were verified static-only (gofmt-form + structural checks). This workflow is

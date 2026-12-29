@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Stays (SM2) — communication & support segment (PRD §17 F, screens 44–48).
+ * Spotlight Stays (SM2) — communication & support segment (PRD §17 F, screens 44–48).
  * Owned by SM2.
  */
 export default function StaysSupportLayout() {

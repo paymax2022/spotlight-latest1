@@ -20,7 +20,7 @@ export default function HubEntry() {
       <View style={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}><Gift size={34} color={Colors.onPrimary} strokeWidth={2} /></View>
-          <Text style={styles.title}>Earn when friends use Paymax</Text>
+          <Text style={styles.title}>Earn when friends use Spotlight</Text>
           <Text style={styles.subtitle}>
             Invite people you know. When they join, verify and genuinely transact, you earn — fairly and transparently.
           </Text>

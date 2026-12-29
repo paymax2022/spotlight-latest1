@@ -1,4 +1,4 @@
-// Paymax Connect — Unified Profile types (PRD §10.4 PR-*).
+// Spotlight Connect — Unified Profile types (PRD §10.4 PR-*).
 // Self-contained profile slice. Mirrors the agent-owned PrivacyPrefs / ConnectMode
 // shapes locally so this slice never hard-depends on those beyond a read-only
 // import where convenient. Money is never handled here.

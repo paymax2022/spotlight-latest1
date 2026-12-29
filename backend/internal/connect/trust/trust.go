@@ -1,4 +1,4 @@
-// Package connecttrust holds Phase-5 trust + safety intelligence for Paymax
+// Package connecttrust holds Phase-5 trust + safety intelligence for Spotlight
 // Connect: config-driven warning/scam detection, the scam-shield store (reason
 // codes surfaced to moderators), and the guardrailed AI coach/assistant.
 // IRON RULE: every threshold, weight, and trigger-term list is backend-owned and
@@ -295,11 +295,11 @@ func warningFor(cats []Category) string {
 	}
 	switch {
 	case has(CategoryFinancial):
-		return "Heads up: requests to send money, gift cards, or crypto are a common scam tactic. Never send funds to someone you met here. Keep payments on Paymax."
+		return "Heads up: requests to send money, gift cards, or crypto are a common scam tactic. Never send funds to someone you met here. Keep payments on Spotlight."
 	case has(CategoryHarassment):
 		return "This message may violate our community guidelines on respectful conduct. You can report or block this person at any time, and support resources are available."
 	case has(CategoryOffPlatform):
-		return "For your safety, keep conversations on Paymax Connect until you trust each other. Moving to other apps removes our safety protections."
+		return "For your safety, keep conversations on Spotlight Connect until you trust each other. Moving to other apps removes our safety protections."
 	default:
 		return "This message was flagged by our safety system. Stay alert and report anything that feels off."
 	}
@@ -403,7 +403,7 @@ func (a *AICoach) logVerdict(ctx context.Context, userID string, f AIFeature, pa
 }
 
 func systemPromptFor(f AIFeature) string {
-	base := "You are Paymax Connect's safety-first assistant. Never produce sexual, harassing, " +
+	base := "You are Spotlight Connect's safety-first assistant. Never produce sexual, harassing, " +
 		"manipulative, deceptive, or coercive content. Never help deceive, pressure, or extract " +
 		"money/contact info from another person. Decline unsafe requests."
 	switch f {

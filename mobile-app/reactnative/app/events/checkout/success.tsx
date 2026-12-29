@@ -31,7 +31,7 @@ export default function CheckoutSuccess() {
         <Text style={styles.sub}>
           {partial
             ? `${issued} of the ${asked} seats you asked for were issued before this tier sold out. You were only charged for the ${issued} ticket${issued === 1 ? '' : 's'} you received.`
-            : `${issued} ticket${issued > 1 ? 's' : ''} ${issued > 1 ? 'have' : 'has'} been issued to your Paymax account. Show your pass at the gate.`}
+            : `${issued} ticket${issued > 1 ? 's' : ''} ${issued > 1 ? 'have' : 'has'} been issued to your Spotlight account. Show your pass at the gate.`}
         </Text>
         {!partial && Number.isInteger(paid) && paid > 0 && EVENTS_COMMERCE_ENABLED ? (
           <Text style={styles.paid}>Amount charged: {formatNaira(paid)}</Text>

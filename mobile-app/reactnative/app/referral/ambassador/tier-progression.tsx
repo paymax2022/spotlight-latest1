@@ -49,7 +49,7 @@ export default function TierProgressionScreen() {
           <DisclosureCard
             tone="compliant"
             title="Progression is activity-based"
-            body="Tiers advance on activated referrals — friends who genuinely use Paymax — not on how many people you sign up. Higher tiers apply a reward multiplier to your activity-based earnings."
+            body="Tiers advance on activated referrals — friends who genuinely use Spotlight — not on how many people you sign up. Higher tiers apply a reward multiplier to your activity-based earnings."
           />
 
           <Text style={styles.sectionTitle}>All tiers</Text>

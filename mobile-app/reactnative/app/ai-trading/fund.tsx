@@ -1,4 +1,4 @@
-// Moves cash from the base Paymax wallet into the fund, minting units at the
+// Moves cash from the base Spotlight wallet into the fund, minting units at the
 // current NAV. Shows the unit price and units-to-mint before confirming.
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import Info from 'lucide-react-native/icons/info';
@@ -57,7 +57,7 @@ export default function FundScreen() {
 
         <View style={styles.noteRow}>
           <Info size={14} color={Colors.onSurfaceVariant} />
-          <Text style={styles.note}>Funds move from your Paymax wallet into the trading fund and are held segregated. You buy units at the current NAV; your holding is valued at NAV thereafter. You can lose deposited capital.</Text>
+          <Text style={styles.note}>Funds move from your Spotlight wallet into the trading fund and are held segregated. You buy units at the current NAV; your holding is valued at NAV thereafter. You can lose deposited capital.</Text>
         </View>
 
         <View style={{ height: Spacing.md }} />

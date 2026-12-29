@@ -36,7 +36,7 @@ export default function SchoolDirectory() {
 
         <View style={[styles.note, shadow1]}>
           <ShieldCheck size={16} color={Colors.teal} />
-          <Text style={styles.noteText}>Trust score reflects a school's verification tier and on-time settlement history on Paymax.</Text>
+          <Text style={styles.noteText}>Trust score reflects a school's verification tier and on-time settlement history on Spotlight.</Text>
         </View>
 
         {directory.isLoading ? (

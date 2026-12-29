@@ -1,4 +1,4 @@
-// Paymax Connect — mobile types (Phase 0 shell + onboarding/me/settings).
+// Spotlight Connect — mobile types (Phase 0 shell + onboarding/me/settings).
 
 // Backend-owned config exposed to mobile (public subset only). Values are kept
 // these flags/weights/limits. See docs/prd/dating/architecture.md §26.4.

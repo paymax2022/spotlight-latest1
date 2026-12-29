@@ -128,9 +128,9 @@ export default function InstallmentSetup() {
           <Text style={styles.out}>{formatNaira(outstanding)}</Text>
         </View>
 
-        {/* Model-A note: guardian pays school over time — Paymax never fronts fees. */}
+        {/* Model-A note: guardian pays school over time — Spotlight never fronts fees. */}
         <View style={[styles.modelNote, shadow1]}>
-          <Text style={styles.modelText}>You pay the school directly over time. Paymax does not lend you the money or advance it to the school.</Text>
+          <Text style={styles.modelText}>You pay the school directly over time. Spotlight does not lend you the money or advance it to the school.</Text>
         </View>
 
         <Text style={styles.section}>Choose a plan</Text>

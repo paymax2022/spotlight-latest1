@@ -8,7 +8,7 @@
 // request, on every money path. Editing a row here changes what the NEXT payment costs.
 //
 // THE POLARITY, stated where an operator will see it: "Merchant pays" is the WHOLE amount.
-// "Paymax share" is carved OUT of it, not added to it — the remainder is what we pass on to
+// "Spotlight share" is carved OUT of it, not added to it — the remainder is what we pass on to
 // the registry. A UI that collected fee + markup would overcharge every merchant by the
 // markup, so the row shows the derived remainder and refuses a share larger than the total.
 
@@ -82,7 +82,7 @@ export default function BusinessRegistryPricingPage() {
       });
       setRows((rs) => rs.map((r) => (r.serviceKey === out.serviceKey ? out : r)));
       setDrafts((ds) => { const n = { ...ds }; delete n[out.serviceKey]; return n; });
-      setSaved(`${out.label} now ${formatNaira(out.priceKobo)} payable (${formatNaira(cacPassThroughKobo(out))} to the registry, ${formatNaira(out.platformFeeKobo)} to Paymax).`);
+      setSaved(`${out.label} now ${formatNaira(out.priceKobo)} payable (${formatNaira(cacPassThroughKobo(out))} to the registry, ${formatNaira(out.platformFeeKobo)} to Spotlight).`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -110,7 +110,7 @@ export default function BusinessRegistryPricingPage() {
       <Card title="How the three numbers relate">
         <p style={{ margin: 0, fontSize: 13, color: colors.muted, lineHeight: 1.6 }}>
           <strong style={{ color: colors.text }}>Merchant pays</strong> is the whole amount taken from the
-          wallet (or charged via Paystack) at the final submission step. <strong style={{ color: colors.text }}>Paymax
+          wallet (or charged via Paystack) at the final submission step. <strong style={{ color: colors.text }}>Spotlight
           share</strong> is our revenue <em>carved out of that amount</em>, credited to <code>paymax_revenue</code>.
           The remainder — shown in the last column — is the CAC pass-through payable to <code>provider_clearing</code>.
           Nothing is added on top of the merchant&apos;s price. Already-paid registrations keep the amount frozen on
@@ -138,7 +138,7 @@ export default function BusinessRegistryPricingPage() {
                   <tr>
                     <th style={thCell}>Service</th>
                     <th style={thCell}>Merchant pays (₦)</th>
-                    <th style={thCell}>Paymax share (₦)</th>
+                    <th style={thCell}>Spotlight share (₦)</th>
                     <th style={thCell}>→ CAC pass-through</th>
                     <th style={thCell}>Active</th>
                     <th style={thCell}>Reason for change</th>

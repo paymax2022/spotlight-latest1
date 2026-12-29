@@ -60,7 +60,7 @@ export default function AjoCircleDetailPage({ params }: { params: Promise<{ id: 
     <Page>
       <PageHeader title="Ajo circle detail" subtitle={`Cycle progress, payout order and member roster for circle ${id}.`} actions={<Link href="/admin/savings/ajo" className="vx-btn vx-btn--outline" style={{ textDecoration: 'none' }}>← Circles</Link>} />
       <SavingsTabs active="ajo" />
-      <DisclosureNote>NL-7 — payout order is peer-defined and immutable once the circle is active; Paymax never reorders, advances funds, or covers a default. Default handling is policy-driven (grace / make-good / remove) and fully audited.</DisclosureNote>
+      <DisclosureNote>NL-7 — payout order is peer-defined and immutable once the circle is active; Spotlight never reorders, advances funds, or covers a default. Default handling is policy-driven (grace / make-good / remove) and fully audited.</DisclosureNote>
 
       {msg && <AuditNote>{msg}</AuditNote>}
 
@@ -72,7 +72,7 @@ export default function AjoCircleDetailPage({ params }: { params: Promise<{ id: 
               <Kpi label="Status" value={data.status} />
               <Kpi label="Health" value={data.health} accent={data.health === 'healthy' ? colors.success : data.health === 'defaulted' ? colors.danger : colors.warning} />
               <Kpi label="Cycle" value={`${data.cycle_index}/${data.total_cycles}`} />
-              <Kpi label="Escrow held" value={formatNaira(data.escrow_held_kobo)} sub="Paymax escrow only (NL-7)" accent={colors.primary} />
+              <Kpi label="Escrow held" value={formatNaira(data.escrow_held_kobo)} sub="Spotlight escrow only (NL-7)" accent={colors.primary} />
               <Kpi label="Collected this cycle" value={formatNaira(data.collected_this_cycle_kobo)} sub={`of ${formatNaira(data.expected_this_cycle_kobo)}`} />
               <Kpi label="Defaults" value={`${data.defaults_count}`} accent={data.defaults_count > 0 ? colors.danger : colors.success} />
               <Kpi label="Payout order" value={data.payout_order_locked ? 'Locked' : 'Open'} sub="Peer-defined" />

@@ -683,7 +683,7 @@ export interface DailyGoal {
 // Mock-first like Phases 1–2. Money stays in kobo. Child-safety: community is
 // group/Q&A only — NO 1:1 DMs for minors (asserted in the data layer).
 
-/** Paymax-relevant vocational trades surfaced as the moat. */
+/** Spotlight-relevant vocational trades surfaced as the moat. */
 export type TradeSlug = 'solar' | 'fashion' | 'gsm' | 'agric' | 'beauty' | 'catering' | 'auto';
 
 export interface TradeTrack {
@@ -792,7 +792,7 @@ export interface Credential {
   verificationId: string;
   /** Deep-link/URL a verifier scans (encoded into the QR). */
   verifyUrl: string;
-  /** Roles this credential unlocks in the Paymax super app (S6). */
+  /** Roles this credential unlocks in the Spotlight super app (S6). */
   unlocksRoles: PaymaxRole[];
   /** Optional skill grade. */
   scorePct?: number;
@@ -814,7 +814,7 @@ export interface CredentialVerification {
   verifiedAt: string;
 }
 
-/** Roles a learner can unlock in the Paymax super app via credentials. */
+/** Roles a learner can unlock in the Spotlight super app via credentials. */
 export type PaymaxRole = 'driver' | 'agent' | 'creator' | 'merchant' | 'service';
 
 export type EligibilityState = 'eligible' | 'needs_credential' | 'needs_kyc' | 'locked';
@@ -833,20 +833,20 @@ export interface EarningOpportunity {
   eligibility: EligibilityState;
   /** What the learner still needs, surfaced on the detail screen (S7). */
   requirements: string[];
-  /** True once the learner has applied (routed into Paymax onboarding). */
+  /** True once the learner has applied (routed into Spotlight onboarding). */
   applied: boolean;
 }
 
 /**
  * Result of POST /earning/apply — this does NOT create the role. It hands off to
- * the existing Paymax role-upgrade / KYC onboarding flow via a deep link.
+ * the existing Spotlight role-upgrade / KYC onboarding flow via a deep link.
  */
 export interface EarningApplication {
   id: string;
   opportunityId: string;
   role: PaymaxRole;
   status: 'handoff';
-  /** Deep-link concept into the existing Paymax onboarding (not rebuilt here). */
+  /** Deep-link concept into the existing Spotlight onboarding (not rebuilt here). */
   onboardingDeepLink: string;
   /** Next step copy for the learner. */
   nextStep: string;
@@ -973,11 +973,11 @@ export interface Announcement {
 /** Tutor verification mirrors the KYC tier ladder: unverified → pending → verified. */
 export type TutorVerifyState = 'unverified' | 'pending' | 'verified' | 'rejected';
 
-/** Where a tutor wants earnings paid out (reuses the Paymax payout rail concept). */
+/** Where a tutor wants earnings paid out (reuses the Spotlight payout rail concept). */
 export interface PayoutMethod {
   id: string;
   kind: 'bank' | 'wallet';
-  label: string;            // "GTBank •••• 4471" | "Paymax wallet"
+  label: string;            // "GTBank •••• 4471" | "Spotlight wallet"
   bankName?: string;
   accountLast4?: string;
   /** Default destination for withdrawals. */

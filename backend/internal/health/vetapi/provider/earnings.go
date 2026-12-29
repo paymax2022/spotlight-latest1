@@ -14,7 +14,7 @@ import (
 // It is a view over vet_appointment_payments, which the escrow rail drives; this
 // package never posts a ledger entry:
 //
-//	availableKobo  payments RELEASED to the vet — credited to their Paymax wallet
+//	availableKobo  payments RELEASED to the vet — credited to their Spotlight wallet
 //	               at consult completion (escrow release, HL-9)
 //	pendingKobo    HELD, appointment still awaiting acceptance (REQUESTED/ACCEPTED)
 //	heldKobo       HELD, visit confirmed or in service (CONFIRMED/IN_PROGRESS)
@@ -48,7 +48,7 @@ func (h *Handler) Earnings(c *gin.Context) {
 
 // RequestPayout — POST /provider/payouts. Deliberately not a money route.
 //
-// A vet's earnings are already credited to their Paymax wallet when the escrow is
+// A vet's earnings are already credited to their Spotlight wallet when the escrow is
 // released, so a "payout" is an ordinary wallet withdrawal, which has its own
 // idempotent, KYC- and tier-gated, ledger-posting path. Re-implementing that here
 // would be a second, unaudited way to move money, so this answers with a clear
@@ -65,7 +65,7 @@ func (h *Handler) RequestPayout(c *gin.Context) {
 	c.JSON(http.StatusConflict, gin.H{
 		"success": false,
 		"code":    "payout_via_wallet",
-		"error":   "Your earnings are paid into your Paymax wallet when a visit completes. Withdraw them from Wallet → Bank transfer.",
+		"error":   "Your earnings are paid into your Spotlight wallet when a visit completes. Withdraw them from Wallet → Bank transfer.",
 	})
 }
 

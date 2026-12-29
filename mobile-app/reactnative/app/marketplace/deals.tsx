@@ -1,7 +1,7 @@
 // Conversation list with listing-thumbnail context + a deal-stage chip per row,
 // so a buyer/seller can read where a deal stands without opening it. The stage is
 // its live offers (offer pending / accepted) or plain chatting.
-// No dedicated Paymax messaging shell exists for the marketplace yet, so threads
+// No dedicated Spotlight messaging shell exists for the marketplace yet, so threads
 // are modelled around their listing + offers (see offers.mock.ts). TODO(messaging)
 // noted there — swap in the shared shell when it lands without touching this UI.
 import Package from 'lucide-react-native/icons/package';

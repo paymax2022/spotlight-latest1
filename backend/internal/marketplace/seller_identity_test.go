@@ -50,11 +50,11 @@ func TestTenureLabel(t *testing.T) {
 		{"future (clock skew)", now.Add(day), ""},
 		{"today", now, "New seller"},
 		{"29 days", now.Add(-29 * day), "New seller"},
-		{"30 days", now.Add(-30 * day), "1 month on Paymax"},
-		{"95 days", now.Add(-95 * day), "3 months on Paymax"},
-		{"364 days", now.Add(-364 * day), "12 months on Paymax"},
-		{"1 year", now.Add(-365 * day), "1 year on Paymax"},
-		{"2.5 years", now.Add(-900 * day), "2 years on Paymax"},
+		{"30 days", now.Add(-30 * day), "1 month on Spotlight"},
+		{"95 days", now.Add(-95 * day), "3 months on Spotlight"},
+		{"364 days", now.Add(-364 * day), "12 months on Spotlight"},
+		{"1 year", now.Add(-365 * day), "1 year on Spotlight"},
+		{"2.5 years", now.Add(-900 * day), "2 years on Spotlight"},
 	}
 	for _, c := range cases {
 		if got := TenureLabel(now, c.since); got != c.want {

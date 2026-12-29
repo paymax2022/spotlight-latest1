@@ -19,7 +19,7 @@ export default function VisibilityPage() {
 
   return (
     <div style={{ padding: '0.5rem 0.5rem 2rem' }}>
-      <PageHeader title="Visibility Booster" subtitle="Trade a small commission uplift for higher placement in Paymax Stays search results." action={<button onClick={load} style={btn()}>Refresh</button>} />
+      <PageHeader title="Visibility Booster" subtitle="Trade a small commission uplift for higher placement in Spotlight Stays search results." action={<button onClick={load} style={btn()}>Refresh</button>} />
       <ExtranetTabs active="promotions" />
       <PropertyScopeNote propertyName="Lekki Grand Hotel & Suites" />
 

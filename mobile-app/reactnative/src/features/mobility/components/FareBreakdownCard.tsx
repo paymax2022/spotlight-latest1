@@ -22,7 +22,7 @@ interface Props {
   durationS?: number;
   surgeMultiplier?: number;
   rows?: Row[];
-  /** When true, show that fees/limits are computed and verified by Paymax. */
+  /** When true, show that fees/limits are computed and verified by Spotlight. */
   showTrustNote?: boolean;
   title?: string;
 }
@@ -80,7 +80,7 @@ export default function FareBreakdownCard({
         <View style={styles.note}>
           <Info size={14} color={Colors.onSurfaceVariant} strokeWidth={2} />
           <Text style={styles.noteText}>
-            Fares and limits are set and verified by Paymax. You will never be charged below the fair price floor.
+            Fares and limits are set and verified by Spotlight. You will never be charged below the fair price floor.
           </Text>
         </View>
       )}

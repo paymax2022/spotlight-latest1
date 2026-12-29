@@ -21,7 +21,7 @@ export default function SettingsHub() {
     {
       title: 'Account',
       rows: [
-        { icon: 'UserRound', label: 'Account settings', sub: 'Identity & linked Paymax account', href: '/connect/settings/account' },
+        { icon: 'UserRound', label: 'Account settings', sub: 'Identity & linked Spotlight account', href: '/connect/settings/account' },
         { icon: 'Lock', label: 'Privacy & visibility', sub: 'Per-mode visibility, blocked list', href: '/connect/settings/privacy' },
         { icon: 'Bell', label: 'Notifications', sub: 'Channels & topics', href: '/connect/settings/notifications' },
       ],
@@ -63,7 +63,7 @@ export default function SettingsHub() {
           <LogOut size={18} color={Colors.error} strokeWidth={2} />
           <Text style={styles.logoutText}>Log out</Text>
         </Pressable>
-        <Text style={styles.version}>Paymax Connect · v1.0.0</Text>
+        <Text style={styles.version}>Spotlight Connect · v1.0.0</Text>
       </ScrollView>
 
       <Modal visible={logout} transparent animationType="fade" onRequestClose={() => setLogout(false)}>

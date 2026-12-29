@@ -17,7 +17,7 @@ test.describe('Invest Onboarding E2E - intro', () => {
   test('renders the intro with steps, trust markers and disclosure', async ({ page }) => {
     await page.goto('/invest-onboarding');
 
-    await expect(page.getByText('Paymax Invest')).toBeVisible();
+    await expect(page.getByText('Spotlight Invest')).toBeVisible();
     await expect(page.getByText('Learn. Fund. Invest. Grow.')).toBeVisible();
     await expect(page.getByText('1. Learn')).toBeVisible();
     await expect(page.getByText('4. Grow')).toBeVisible();
@@ -34,7 +34,7 @@ test.describe('Invest Onboarding E2E - intro', () => {
     await expect(page).toHaveURL(/\/invest-onboarding\/eligibility/);
     // Unique to the eligibility screen (the intro stays mounted-but-hidden).
     await expect(page.getByText("You're eligible")).toBeVisible();
-    await expect(page.getByText('Paymax Invest is available in your region.')).toBeVisible();
+    await expect(page.getByText('Spotlight Invest is available in your region.')).toBeVisible();
     await expect(page.getByText('Continue to verification')).toBeVisible();
   });
 });

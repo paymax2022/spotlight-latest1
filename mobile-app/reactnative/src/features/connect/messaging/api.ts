@@ -1,4 +1,4 @@
-// Paymax Connect — Messaging API (PRD §10.5 MS-*).
+// Spotlight Connect — Messaging API (PRD §10.5 MS-*).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/messaging/...`.
 // SAFETY:
 //  §4 sendMessage REJECTS Date-mode threads whose gate !== 'matched'.

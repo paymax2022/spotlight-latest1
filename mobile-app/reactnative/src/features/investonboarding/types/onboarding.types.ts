@@ -1,6 +1,6 @@
 // The compliance gate every user clears before they can trade crypto or stocks.
 // Mirrors the crypto/fx type contracts: this file is the source of truth the
-// onboarding screens code against (Backend role owns it). Maps to the Paymax
+// onboarding screens code against (Backend role owns it). Maps to the Spotlight
 // /api/v1/invest/* and /api/v1/suitability/* endpoints (docs/crypto/api.md).
 // Education-first, plain-language module: no money math lives here — onboarding
 // gathers identity, suitability and consent so trading can be unlocked.

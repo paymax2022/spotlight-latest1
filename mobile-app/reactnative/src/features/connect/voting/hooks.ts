@@ -1,4 +1,4 @@
-// Paymax Connect — VOTING hooks (React Query v5).
+// Spotlight Connect — VOTING hooks (React Query v5).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as votingApi from './api';
 import type { ContestStatus } from './types';

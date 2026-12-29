@@ -1,5 +1,5 @@
 // Source of truth the screens code against (Backend role owns this file).
-// Mirrors the Paymax normalized API (spec §5, §11; Appendix B status machines).
+// Mirrors the Spotlight normalized API (spec §5, §11; Appendix B status machines).
 // IRON RULE: all monetary amounts are integers in MINOR UNITS (kobo/cents).
 // Never floats, never strings for math. A `Money` is always { amount, currency }.
 
@@ -42,7 +42,7 @@ export interface IndicativeRate {
   from: CurrencyCode;
   to: CurrencyCode;
   mid: number;           // indicative mid-market rate
-  sell: number;          // Paymax sell rate (what the customer gets)
+  sell: number;          // Spotlight sell rate (what the customer gets)
   change24hPct: number;  // signed % move over 24h
   updatedAt: string;     // ISO
 }

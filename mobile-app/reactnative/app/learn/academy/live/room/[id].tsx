@@ -65,7 +65,7 @@ export default function LiveRoomScreen() {
   const s = session.data;
 
   if (room.status === 'unsupported') {
-    return <SafeAreaView style={styles.safe} edges={['top']}><ScreenHeader title={s.title} /><StateView kind="error" title="Open the app" message="Live classes run in the Paymax app on your phone." /></SafeAreaView>;
+    return <SafeAreaView style={styles.safe} edges={['top']}><ScreenHeader title={s.title} /><StateView kind="error" title="Open the app" message="Live classes run in the Spotlight app on your phone." /></SafeAreaView>;
   }
   if (parsed && !parsed.ok) {
     return <SafeAreaView style={styles.safe} edges={['top']}><ScreenHeader title={s.title} /><StateView kind="error" title="Not available" message={describeConnectionFailure(parsed.reason)} /></SafeAreaView>;

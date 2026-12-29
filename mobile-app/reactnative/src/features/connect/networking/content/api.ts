@@ -1,4 +1,4 @@
-// Paymax Connect — Networking CONTENT / FEED API (PRD §6.2 CN-01/CN-02).
+// Spotlight Connect — Networking CONTENT / FEED API (PRD §6.2 CN-01/CN-02).
 // Mock-first (USE_MOCK). Live path hits `${CONNECT_API_BASE}/networking/...`.
 // Contract (camelCase, {data:...}):
 //   GET  /networking/feed                     → FeedPost[]   (content feed, ranked PN-3)

@@ -43,7 +43,7 @@ export default function OverrideLedgerScreen() {
           <DisclosureCard
             tone="compliant"
             title="What an override is"
-            body="Each override below is a capped percentage of a member's VERIFIED activity and revenue. You are never paid for recruiting anyone — only when your network genuinely transacts on Paymax."
+            body="Each override below is a capped percentage of a member's VERIFIED activity and revenue. You are never paid for recruiting anyone — only when your network genuinely transacts on Spotlight."
           />
 
           {/* Ledger rows */}

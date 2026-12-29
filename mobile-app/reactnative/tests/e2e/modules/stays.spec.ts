@@ -18,7 +18,7 @@ test.describe('Stays E2E - discovery hub', () => {
   test('renders the hero, search panel and seeded rails', async ({ page }) => {
     await page.goto('/stays');
 
-    await expect(page.getByText('Paymax Stays')).toBeVisible();
+    await expect(page.getByText('Spotlight Stays')).toBeVisible();
     await expect(page.getByText(/Find your/)).toBeVisible();
     await expect(page.getByText('Search stays')).toBeVisible();
     // Seeded home payload: recent searches + deals + trending destinations.
@@ -28,7 +28,7 @@ test.describe('Stays E2E - discovery hub', () => {
     // deal1's property (Eko Signature) renders in the deals rail.
     await expect(page.getByText('Eko Signature, Victoria Island').first()).toBeVisible();
     // Host entry point.
-    await expect(page.getByText('List your property on Paymax')).toBeVisible();
+    await expect(page.getByText('List your property on Spotlight')).toBeVisible();
   });
 
   test('search CTA opens results seeded with the mock catalog', async ({ page }) => {

@@ -26,7 +26,7 @@ export default function TradeTracksScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title="Choose a trade" subtitle="Build a skill, earn a credential" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.note}>Pick one trade to focus on. You build a portfolio, pass a practical assessment, then unlock real Paymax earning roles.</Text>
+        <Text style={styles.note}>Pick one trade to focus on. You build a portfolio, pass a practical assessment, then unlock real Spotlight earning roles.</Text>
         {tracks.data?.map((t) => {
           const Icon = iconByName(t.icon) ?? Wrench;
           return (

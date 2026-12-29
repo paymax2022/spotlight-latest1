@@ -48,7 +48,7 @@ function buildLink(code: string): string {
 function inviteMessage(code: string, link: string): string {
   return (
     `Join me on Spotlight/Paymax. Use my code ${code} or this link: ${link}. ` +
-    `Heads up — we both earn only when you actually use Paymax (verify your ID and make a real transaction). No payment to "sign up".`
+    `Heads up — we both earn only when you actually use Spotlight (verify your ID and make a real transaction). No payment to "sign up".`
   );
 }
 
@@ -59,7 +59,7 @@ const MOCK_SHARE: SharePayload = {
   referrerName: REFERRER_NAME,
   message:
     `Join me on Spotlight/Paymax. Use my code ${CODE} or this link: ${LINK}. ` +
-    `Heads up — we both earn only when you actually use Paymax (verify your ID and make a real transaction). No payment to "sign up".`,
+    `Heads up — we both earn only when you actually use Spotlight (verify your ID and make a real transaction). No payment to "sign up".`,
 };
 
 const MOCK_CONTACTS: InviteContact[] = [
@@ -81,13 +81,13 @@ const MOCK_CONTEXTUAL: Record<ShareContext, ContextualPrompt> = {
     context: 'paid_bill',
     title: 'Bill paid — invite a friend?',
     body: 'You just paid a bill in seconds. Friends earn rewards only after they verify and transact for real.',
-    message: `I just paid a bill on Paymax in seconds. Try it with my code ${CODE}: ${LINK} — we both earn only when you actually use it.`,
+    message: `I just paid a bill on Spotlight in seconds. Try it with my code ${CODE}: ${LINK} — we both earn only when you actually use it.`,
   },
   won_contest: {
     context: 'won_contest',
     title: 'You won — share the moment',
     body: 'Tell friends how you won. Rewards come from their genuine activity, not from signing up.',
-    message: `I just won on Spotlight! Join with my code ${CODE}: ${LINK}. We both earn when you really use Paymax.`,
+    message: `I just won on Spotlight! Join with my code ${CODE}: ${LINK}. We both earn when you really use Spotlight.`,
   },
   listed_property: {
     context: 'listed_property',
@@ -99,13 +99,13 @@ const MOCK_CONTEXTUAL: Record<ShareContext, ContextualPrompt> = {
     context: 'sent_money',
     title: 'Transfer sent — spread the word',
     body: 'Friends earn only after they verify and make genuine transactions.',
-    message: `Sending money on Paymax is easy. Use my code ${CODE}: ${LINK}. We both earn on real use, not signups.`,
+    message: `Sending money on Spotlight is easy. Use my code ${CODE}: ${LINK}. We both earn on real use, not signups.`,
   },
   first_savings: {
     context: 'first_savings',
-    title: 'Saved with Paymax — invite a friend',
+    title: 'Saved with Spotlight — invite a friend',
     body: 'Invite people who will genuinely save. Earnings depend on their real activity.',
-    message: `I started saving on Paymax. Join with my code ${CODE}: ${LINK} — earnings tie to real activity only.`,
+    message: `I started saving on Spotlight. Join with my code ${CODE}: ${LINK} — earnings tie to real activity only.`,
   },
 };
 
@@ -119,9 +119,9 @@ const MOCK_TRACKED: TrackedInvitee[] = [
 
 const MOCK_VERTICALS: ReferralVertical[] = [
   { id: 'property', label: 'Property', icon: 'House', blurb: 'Refer landlords and renters.', message: `List or rent property on Spotlight — join with ${CODE}: ${LINK}` },
-  { id: 'bills', label: 'Bills', icon: 'Zap', blurb: 'Airtime, data, power, TV.', message: `Pay bills fast on Paymax — join with ${CODE}: ${LINK}` },
-  { id: 'savings', label: 'Savings', icon: 'PiggyBank', blurb: 'Goals and group savings.', message: `Save smarter on Paymax — join with ${CODE}: ${LINK}` },
-  { id: 'miniapps', label: 'Mini-apps', icon: 'Grid3x3', blurb: 'Transport, telemedicine, more.', message: `Explore Paymax mini-apps — join with ${CODE}: ${LINK}` },
+  { id: 'bills', label: 'Bills', icon: 'Zap', blurb: 'Airtime, data, power, TV.', message: `Pay bills fast on Spotlight — join with ${CODE}: ${LINK}` },
+  { id: 'savings', label: 'Savings', icon: 'PiggyBank', blurb: 'Goals and group savings.', message: `Save smarter on Spotlight — join with ${CODE}: ${LINK}` },
+  { id: 'miniapps', label: 'Mini-apps', icon: 'Grid3x3', blurb: 'Transport, telemedicine, more.', message: `Explore Spotlight mini-apps — join with ${CODE}: ${LINK}` },
 ];
 
 export async function getSharePayload(): Promise<SharePayload> {

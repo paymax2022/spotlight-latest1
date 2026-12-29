@@ -1,4 +1,4 @@
-// Paymax Connect — Skill Assessments React Query hooks (Phase 6 §6.7).
+// Spotlight Connect — Skill Assessments React Query hooks (Phase 6 §6.7).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as assessmentsApi from './api';

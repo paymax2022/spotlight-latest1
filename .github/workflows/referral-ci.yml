@@ -6,7 +6,7 @@
 # jobs report inside that one run. Paths live ONLY in module-filters.json now.
 name: Referral CI
 
-# Formal verification gate for the Paymax/Spotlight Referral Earning System
+# Formal verification gate for the Spotlight Referral Earning System
 # (PRD v1.1, incl. §7A Attribution & Default-Referrer engine). The authoring
 # sandbox has no Go toolchain (proxy blocked), so the Go packages were verified
 # static-only (gofmt-form by construction + structural checks). This workflow is

@@ -21,11 +21,11 @@ export default function ConnectLoyaltyAuditPage() {
 
   return (
     <Page>
-      <PageHeader title="Loyalty event audit" subtitle="ADM-GM-01 · Trace every Paymax Black grant from a Phase-6 (module=connect) action back to its source." actions={<Button variant="outline" sm onClick={() => void load()}>Refresh</Button>} />
+      <PageHeader title="Loyalty event audit" subtitle="ADM-GM-01 · Trace every Spotlight Black grant from a Phase-6 (module=connect) action back to its source." actions={<Button variant="outline" sm onClick={() => void load()}>Refresh</Button>} />
 
       <Card>
         <div style={{ background: tint(colors.warning, 0.12), border: `1px solid ${tint(colors.warning, 0.4)}`, borderRadius: '0.5rem', padding: '0.6rem 0.9rem', color: colors.warning, fontSize: '0.82rem' }}>
-          <strong>Non-cash invariant.</strong> Paymax Black points are engagement rewards, not money. This is a read-only trace — points here are never converted to wallet balance.
+          <strong>Non-cash invariant.</strong> Spotlight Black points are engagement rewards, not money. This is a read-only trace — points here are never converted to wallet balance.
         </div>
       </Card>
 

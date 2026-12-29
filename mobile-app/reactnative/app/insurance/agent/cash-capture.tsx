@@ -84,7 +84,7 @@ export default function CashCapture() {
         <View style={styles.hero}>
           <View style={styles.heroIcon}><Banknote size={28} color={InsuranceColors.brand} strokeWidth={2} /></View>
           <Text style={styles.heroTitle}>Cash → wallet</Text>
-          <Text style={styles.heroSub}>Collect cash from the customer and credit their Paymax wallet from your agent float.</Text>
+          <Text style={styles.heroSub}>Collect cash from the customer and credit their Spotlight wallet from your agent float.</Text>
         </View>
 
         <View style={styles.card}>

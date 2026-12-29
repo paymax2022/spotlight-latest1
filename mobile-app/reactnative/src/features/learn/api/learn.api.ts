@@ -1,4 +1,4 @@
-// Paymax Invest · Learn Center — API wrapper.
+// Spotlight Invest · Learn Center — API wrapper.
 //
 // The Learn surface is read-mostly: getPaths / getPath / getLesson / getQuiz /
 // getGlossary are GETs; submitQuiz is the only mutation and is scored server-side

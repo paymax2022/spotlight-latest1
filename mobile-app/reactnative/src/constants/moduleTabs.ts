@@ -167,7 +167,7 @@ export const VOTING_TABS: readonly ModuleTab[] = [
 ] as const;
 
 /**
- * Paymax Connect's own contest/voting sub-feature (app/connect/voting/*) — a
+ * Spotlight Connect's own contest/voting sub-feature (app/connect/voting/*) — a
  * separate module from the main Contest app above, reached from within
  * Connect rather than from the top-level tab bar. It had NO bottom nav
  * wiring at all (app/connect/_layout.tsx is still a bare, un-tabbed Stack —

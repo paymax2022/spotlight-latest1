@@ -63,7 +63,7 @@ export const MOCK_VIRTUAL_ACCOUNTS: VirtualAccount[] = [
     id: 'va_ngn_1', currency: 'NGN', type: 'virtual_account', status: 'active',
     provider: 'vertofx', createdAt: iso(86_400_000 * 40),
     details: {
-      accountName: 'Paymax / Spotlight User', accountNumber: '9901234567',
+      accountName: 'Spotlight User', accountNumber: '9901234567',
       bankName: 'Providus Bank', reference: 'PMX-COL-NGN',
     },
   },
@@ -71,7 +71,7 @@ export const MOCK_VIRTUAL_ACCOUNTS: VirtualAccount[] = [
     id: 'va_usd_1', currency: 'USD', type: 'iban', status: 'active',
     provider: 'eversend', createdAt: iso(86_400_000 * 20),
     details: {
-      accountName: 'Paymax / Spotlight User', iban: 'GB29NWBK60161331926819',
+      accountName: 'Spotlight User', iban: 'GB29NWBK60161331926819',
       bic: 'NWBKGB2L', rails: ['ACH', 'SEPA'], reference: 'PMX-COL-USD',
     },
   },

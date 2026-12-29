@@ -4,11 +4,11 @@
 // plane has no column for: the glyph colour, the risk rating a member sees next to
 // an asset, and the short blurb on the asset page.
 //
-// The network entry is the one factual claim here. It records the chain Paymax's
+// The network entry is the one factual claim here. It records the chain Spotlight's
 // exchange partner settles a symbol on — observed from that partner's deposit-address
 // responses — and it exists because an address screen must label the chain a member is
 // pasting into. A symbol with no entry has no published network, and the screens that
-// read it must say so rather than offering a picker full of chains Paymax cannot settle.
+// read it must say so rather than offering a picker full of chains Spotlight cannot settle.
 
 import type { RiskRating } from '../types/crypto.types';
 
@@ -32,7 +32,7 @@ const DEFAULT_RISK_NOTE =
 const FALLBACK = (name: string): AssetCopy => ({
   brandColor: '#7C6BF2',
   riskRating: 'high',
-  blurb: `${name} is listed in the Paymax crypto catalogue.`,
+  blurb: `${name} is listed in the Spotlight crypto catalogue.`,
   riskNote: DEFAULT_RISK_NOTE,
 });
 

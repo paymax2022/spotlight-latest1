@@ -467,13 +467,13 @@ export default function FoodDiscoveryScreen() {
           onPress={() => router.push(sellHref)}
           style={({ pressed }) => [s.sellRow, pressed && { opacity: 0.9 }]}
           accessibilityRole="button"
-          accessibilityLabel="Sell food on Paymax — set up your restaurant"
+          accessibilityLabel="Sell food on Spotlight — set up your restaurant"
         >
           <View style={s.sellIcon}>
             <ChefHat size={20} color={Colors.primary} strokeWidth={2} />
           </View>
           <View style={s.sellText}>
-            <Text style={s.sellTitle}>Sell food on Paymax</Text>
+            <Text style={s.sellTitle}>Sell food on Spotlight</Text>
             <Text style={s.sellSub}>Set up your restaurant, add your menu, start taking orders.</Text>
           </View>
           <ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
@@ -491,7 +491,7 @@ export default function FoodDiscoveryScreen() {
           </View>
           <View style={s.sellText}>
             <Text style={s.sellTitle}>Deliver food — apply to ride</Text>
-            <Text style={s.sellSub}>Become a Paymax rider and earn on every delivery.</Text>
+            <Text style={s.sellSub}>Become a Spotlight rider and earn on every delivery.</Text>
           </View>
           <ChevronRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
         </Pressable>

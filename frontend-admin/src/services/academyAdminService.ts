@@ -695,16 +695,16 @@ const ISSUED_CREDENTIALS: IssuedCredential[] = [
 ];
 
 const EARNING_OPPORTUNITIES: EarningOpportunity[] = [
-  { id: 'eo_solar', title: 'Solar Installer — Paymax Field Agent', trade_track: 'Solar PV Installation (Trade)', paymax_role: 'field_agent', eligibility_rule: 'Active Solar credential + Tier-2 KYC', min_credential_status: 'active', status: 'open', applicants: 84, routed: 41, updated_at: iso(30) },
-  { id: 'eo_phleb', title: 'Mobile Phlebotomist — Paymax Health Rail', trade_track: 'Phlebotomy Assistant (Trade)', paymax_role: 'health_phlebotomist', eligibility_rule: 'Issued Phlebotomy credential + background check', min_credential_status: 'issued', status: 'open', applicants: 22, routed: 7, updated_at: iso(50) },
-  { id: 'eo_data', title: 'Data Analyst — Paymax Insights', trade_track: 'Data Analytics Professional', paymax_role: 'data_analyst', eligibility_rule: 'Active Data credential + portfolio review', min_credential_status: 'active', status: 'paused', applicants: 0, routed: 0, updated_at: iso(4) },
+  { id: 'eo_solar', title: 'Solar Installer — Spotlight Field Agent', trade_track: 'Solar PV Installation (Trade)', paymax_role: 'field_agent', eligibility_rule: 'Active Solar credential + Tier-2 KYC', min_credential_status: 'active', status: 'open', applicants: 84, routed: 41, updated_at: iso(30) },
+  { id: 'eo_phleb', title: 'Mobile Phlebotomist — Spotlight Health Rail', trade_track: 'Phlebotomy Assistant (Trade)', paymax_role: 'health_phlebotomist', eligibility_rule: 'Issued Phlebotomy credential + background check', min_credential_status: 'issued', status: 'open', applicants: 22, routed: 7, updated_at: iso(50) },
+  { id: 'eo_data', title: 'Data Analyst — Spotlight Insights', trade_track: 'Data Analytics Professional', paymax_role: 'data_analyst', eligibility_rule: 'Active Data credential + portfolio review', min_credential_status: 'active', status: 'paused', applicants: 0, routed: 0, updated_at: iso(4) },
 ];
 
 const EARNING_APPLICATIONS: EarningApplication[] = [
-  { id: 'ea_1', opportunity_id: 'eo_solar', opportunity_title: 'Solar Installer — Paymax Field Agent', learner_id: 'usr_aa01', learner_name: 'Ada Okafor', credential_serial: 'SPL-SOLAR-2026-00112', status: 'routed', submitted_at: iso(28) },
-  { id: 'ea_2', opportunity_id: 'eo_solar', opportunity_title: 'Solar Installer — Paymax Field Agent', learner_id: 'usr_dd04', learner_name: 'Ngozi Eze', credential_serial: 'SPL-SOLAR-2024-00009', status: 'rejected', submitted_at: iso(20) },
-  { id: 'ea_3', opportunity_id: 'eo_phleb', opportunity_title: 'Mobile Phlebotomist — Paymax Health Rail', learner_id: 'usr_cc03', learner_name: 'Chidi Nwankwo', credential_serial: null, status: 'submitted', submitted_at: iso(6) },
-  { id: 'ea_4', opportunity_id: 'eo_phleb', opportunity_title: 'Mobile Phlebotomist — Paymax Health Rail', learner_id: 'usr_ee05', learner_name: 'Tunde Bello', credential_serial: 'SPL-PHLEB-2026-00045', status: 'eligible', submitted_at: iso(2) },
+  { id: 'ea_1', opportunity_id: 'eo_solar', opportunity_title: 'Solar Installer — Spotlight Field Agent', learner_id: 'usr_aa01', learner_name: 'Ada Okafor', credential_serial: 'SPL-SOLAR-2026-00112', status: 'routed', submitted_at: iso(28) },
+  { id: 'ea_2', opportunity_id: 'eo_solar', opportunity_title: 'Solar Installer — Spotlight Field Agent', learner_id: 'usr_dd04', learner_name: 'Ngozi Eze', credential_serial: 'SPL-SOLAR-2024-00009', status: 'rejected', submitted_at: iso(20) },
+  { id: 'ea_3', opportunity_id: 'eo_phleb', opportunity_title: 'Mobile Phlebotomist — Spotlight Health Rail', learner_id: 'usr_cc03', learner_name: 'Chidi Nwankwo', credential_serial: null, status: 'submitted', submitted_at: iso(6) },
+  { id: 'ea_4', opportunity_id: 'eo_phleb', opportunity_title: 'Mobile Phlebotomist — Spotlight Health Rail', learner_id: 'usr_ee05', learner_name: 'Tunde Bello', credential_serial: 'SPL-PHLEB-2026-00045', status: 'eligible', submitted_at: iso(2) },
 ];
 
 export async function listCredentialTemplates(): Promise<CredentialTemplate[]> {

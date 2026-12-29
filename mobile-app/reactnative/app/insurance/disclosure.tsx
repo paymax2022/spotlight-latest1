@@ -16,7 +16,7 @@ export default function DisclosureRoute() {
         visible
         disclosure={{
           underwriter: underwriter ?? 'NAICOM-licensed insurer',
-          aggregator: aggregator ?? 'Paymax partner',
+          aggregator: aggregator ?? 'Spotlight partner',
         }}
         onClose={() => goBack('/insurance')}
       />

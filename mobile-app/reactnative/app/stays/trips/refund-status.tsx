@@ -17,7 +17,7 @@ import { formatNaira, StaysColors } from '@/features/stays/constants/stays.const
 const STEPS: { key: RefundStatusStep; label: string; desc: string }[] = [
   { key: 'requested', label: 'Refund requested', desc: 'Cancellation received and validated against the policy snapshot.' },
   { key: 'approved', label: 'Refund approved', desc: 'A reversing ledger entry was posted — no manual ops needed.' },
-  { key: 'credited', label: 'Credited to wallet', desc: 'Funds are available in your Paymax wallet.' },
+  { key: 'credited', label: 'Credited to wallet', desc: 'Funds are available in your Spotlight wallet.' },
 ];
 
 const ORDER: RefundStatusStep[] = ['requested', 'approved', 'credited'];
@@ -55,7 +55,7 @@ export default function RefundStatusScreen() {
           <View style={styles.walletIcon}><Wallet size={28} color={Colors.primary} /></View>
           <Text style={styles.amountLabel}>{noRefund ? 'No refund due' : 'Refund to wallet'}</Text>
           <Text style={styles.amount}>{formatNaira(r.amountKobo)}</Text>
-          {!noRefund ? <Text style={styles.dest}>Destination: Paymax wallet</Text> : <Text style={styles.dest}>Non-refundable rate per policy.</Text>}
+          {!noRefund ? <Text style={styles.dest}>Destination: Spotlight wallet</Text> : <Text style={styles.dest}>Non-refundable rate per policy.</Text>}
         </View>
 
         {!noRefund ? (

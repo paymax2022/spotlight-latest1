@@ -153,7 +153,7 @@ export default function TowingHomeScreen() {
               <View style={styles.providerCtaIcon}><Truck size={20} color={Colors.primary} strokeWidth={2} /></View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.providerCtaTitle}>Own a tow truck?</Text>
-                <Text style={styles.providerCtaSub}>Offer towing van services & earn on Paymax</Text>
+                <Text style={styles.providerCtaSub}>Offer towing van services & earn on Spotlight</Text>
               </View>
               <ArrowRight size={18} color={Colors.onSurfaceVariant} strokeWidth={2} />
             </Pressable>

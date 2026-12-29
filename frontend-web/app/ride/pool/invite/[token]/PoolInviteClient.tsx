@@ -398,7 +398,7 @@ export default function PoolInviteClient({ token }: { token: string }) {
               </div>
             ) : (
               <p className="text-gray-500 text-xs">
-                The Paymax Spotlight app isn&apos;t publicly downloadable yet — check back soon.
+                The Spotlight app isn&apos;t publicly downloadable yet — check back soon.
               </p>
             )}
           </>

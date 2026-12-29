@@ -1,4 +1,4 @@
-// Paymax Connect — Jobs types (PRD §6.1 JB-*).
+// Spotlight Connect — Jobs types (PRD §6.1 JB-*).
 // Self-contained jobs slice under the networking feature. Reuses USE_MOCK /
 // CONNECT_API_BASE from ../../constants/connect.constants and money helpers.
 // INVARIANTS:

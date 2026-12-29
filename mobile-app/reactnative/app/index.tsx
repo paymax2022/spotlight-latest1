@@ -29,12 +29,12 @@ export default function SplashScreen() {
               <View style={styles.logoDot} />
             </View>
           </View>
-          <Text style={styles.name}>Paymax</Text>
+          <Text style={styles.name}>Spotlight</Text>
           <Text style={styles.tagline}>Your premium lifestyle super-app</Text>
         </View>
 
         {/* Bottom tagline */}
-        <Text style={styles.footer}>Powered by the Paymax ecosystem</Text>
+        <Text style={styles.footer}>Powered by the Spotlight ecosystem</Text>
       </SafeAreaView>
     </LinearGradient>
   );

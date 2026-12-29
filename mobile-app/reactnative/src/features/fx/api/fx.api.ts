@@ -1,5 +1,5 @@
 // Typed data layer the screens code against (Backend role owns this file).
-// Paymax /v1 endpoints land.
+// Spotlight /v1 endpoints land.
 // IRON RULES honoured here:
 //  • quote → (lock) → execute against a quote_id (price never assumed stable).
 
@@ -328,8 +328,8 @@ export async function createVirtualAccount(
       provider: type === 'iban' ? 'eversend' : 'vertofx',
       createdAt: new Date().toISOString(),
       details: type === 'iban'
-        ? { accountName: 'Paymax / Spotlight User', iban: 'GB29NWBK60161331926819', bic: 'NWBKGB2L', rails: currency === 'EUR' ? ['SEPA'] : ['ACH'], reference: `PMX-COL-${currency}` }
-        : { accountName: 'Paymax / Spotlight User', accountNumber: '99' + secureRandomInt(10_000_000, 89_999_999), bankName: 'Providus Bank', reference: `PMX-COL-${currency}` },
+        ? { accountName: 'Spotlight User', iban: 'GB29NWBK60161331926819', bic: 'NWBKGB2L', rails: currency === 'EUR' ? ['SEPA'] : ['ACH'], reference: `PMX-COL-${currency}` }
+        : { accountName: 'Spotlight User', accountNumber: '99' + secureRandomInt(10_000_000, 89_999_999), bankName: 'Providus Bank', reference: `PMX-COL-${currency}` },
     };
     MOCK_VIRTUAL_ACCOUNTS.push(created);
     return created;

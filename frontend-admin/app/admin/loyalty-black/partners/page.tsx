@@ -39,7 +39,7 @@ export default function BlackPartnersPage() {
     <Page>
       <PageHeader title="Partner-offer management" subtitle="Partners supplying Black perks (dining, retail, travel, events). Track offer count, redemptions, settlement model and outstanding amounts owed." actions={<Button variant="outline" onClick={load}>Refresh</Button>} />
       <BlackTabs active="partners" />
-      <DisclosureNote>Settlement model determines who funds a redeemed perk: platform-funded (Paymax cost), partner-funded (recovered from partner) or shared. Outstanding amounts roll into the partner settlement run. Partner changes are audited (NL-12).</DisclosureNote>
+      <DisclosureNote>Settlement model determines who funds a redeemed perk: platform-funded (Spotlight cost), partner-funded (recovered from partner) or shared. Outstanding amounts roll into the partner settlement run. Partner changes are audited (NL-12).</DisclosureNote>
 
       <FilterBar>
         <div style={{ minWidth: 220 }}>

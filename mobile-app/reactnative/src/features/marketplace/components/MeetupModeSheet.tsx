@@ -1,6 +1,6 @@
 // The safety net for the in-person cash path (the only path in the connect
 // model). Safe-spot suggestions, a trip-share toggle, a check-in timer with an
-// SOS shortcut, and an always-visible one-line nudge that Paymax doesn't hold
+// SOS shortcut, and an always-visible one-line nudge that Spotlight doesn't hold
 // funds for this deal. "Mark deal complete" opens the OPTIONAL, self-reported
 // Review Composer.
 // Modelled as a modal (not a route) so it needs no new entry in the Tabs shell.
@@ -73,7 +73,7 @@ export default function MeetupModeSheet({
           {/* Off-platform nudge — always visible, in the moment. */}
           <View style={styles.nudge}>
             <ShieldOff size={16} color={MarketColors.danger} />
-            <Text style={styles.nudgeText}>Paymax doesn't hold funds for this deal. Meet in a safe public place and pay only in person, once you've seen the item.</Text>
+            <Text style={styles.nudgeText}>Spotlight doesn't hold funds for this deal. Meet in a safe public place and pay only in person, once you've seen the item.</Text>
           </View>
 
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>

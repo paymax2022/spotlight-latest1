@@ -14,7 +14,7 @@ import { castFreeVoteAtomic } from './free-vote-atomic';
 import { castFreeVote } from '@/src/server/voting/free-vote.service';
 import { verifyAndCreditPaidVote } from '@/src/server/voting/paid-vote.service';
 import type { FraudStatus } from '@/src/features/voting/types';
-// Shared cross-engine helpers (NOT protected — voting/core/* is Paymax-era
+// Shared cross-engine helpers (NOT protected — voting/core/* is Spotlight-era
 // shared infrastructure, distinct from the top-level *.service.ts files).
 // (and the legacy SQL/routes) may never be edited.
 import { verifyVotePayment, recordVoteFraudSignals, recordVoteAudit } from '@/src/server/voting/core';

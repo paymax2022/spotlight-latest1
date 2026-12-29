@@ -1,4 +1,4 @@
-// Paymax Connect — LIVE STREAMING hooks (React Query v5).
+// Spotlight Connect — LIVE STREAMING hooks (React Query v5).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as liveApi from './api';
 import type { LiveCategory } from './types';

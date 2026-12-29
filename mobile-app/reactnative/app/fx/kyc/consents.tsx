@@ -30,7 +30,7 @@ export default function KycConsentsScreen() {
         <Text style={styles.intro}>Please review and accept the following to continue. You can read the full documents any time in Settings → Legal.</Text>
 
         <View style={styles.card}>
-          <CheckRow checked={terms} onToggle={() => setTerms((v) => !v)} label="I accept the Paymax Terms of Service and acknowledge the fees and charges that apply to FX, transfers and cards." />
+          <CheckRow checked={terms} onToggle={() => setTerms((v) => !v)} label="I accept the Spotlight Terms of Service and acknowledge the fees and charges that apply to FX, transfers and cards." />
           <View style={styles.divider} />
           <CheckRow checked={privacy} onToggle={() => setPrivacy((v) => !v)} label="I consent to the Privacy & Data Policy, including identity verification and processing of my personal data." />
           <View style={styles.divider} />

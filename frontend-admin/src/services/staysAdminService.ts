@@ -175,7 +175,7 @@ const SUPPLIERS: Supplier[] = [
     properties_live: 96_400, open_breaks: 5, currencies: ['USD', 'GBP', 'NGN'], updated_at: iso(0.4),
   },
   {
-    supplier_code: 'direct', display_name: 'Paymax Direct Inventory (ari-svc)', rail: 'DIRECT', status: 'healthy',
+    supplier_code: 'direct', display_name: 'Spotlight Direct Inventory (ari-svc)', rail: 'DIRECT', status: 'healthy',
     base_url: 'internal://stays/ari-svc', api_key_masked: 'n/a (internal)', webhook_secret_masked: 'whsec_••••••5f02',
     sandbox: false, uptime_pct: 99.98, search_p95_ms: 220, prebook_success_pct: 0.997, book_success_pct: 0.994,
     properties_live: 1_184, open_breaks: 1, currencies: ['NGN'], updated_at: iso(0.2),
@@ -479,7 +479,7 @@ const RECONCILIATION: ReconciliationSummary = {
   breaks: [
     { id: 'rec_5521', supplier_code: 'zentrumhub', rail: 'BEDBANK', break_type: 'net_rate', reservation_id: 'rsv_88190', paymax_amount_kobo: 790_000_00, supplier_amount_kobo: 802_000_00, delta_kobo: -12_000_00, currency: 'NGN', status: 'open', age_hours: 80, sla_breached: true, detail: 'Supplier invoiced net rate ₦12,000 higher than booked (FX drift on GBP leg).', created_at: iso(80) },
     { id: 'rec_5522', supplier_code: 'ratehawk', rail: 'BEDBANK', break_type: 'commission', reservation_id: 'rsv_88060', paymax_amount_kobo: 52_000_00, supplier_amount_kobo: 49_400_00, delta_kobo: 2_600_00, currency: 'NGN', status: 'investigating', age_hours: 36, sla_breached: false, detail: 'Commission basis mismatch — markup vs net-rate margin attribution.', created_at: iso(36) },
-    { id: 'rec_5523', supplier_code: 'zentrumhub', rail: 'BEDBANK', break_type: 'missing_statement', reservation_id: null, paymax_amount_kobo: 0, supplier_amount_kobo: 298_000_00, delta_kobo: -298_000_00, currency: 'NGN', status: 'open', age_hours: 12, sla_breached: false, detail: 'Supplier statement line with no matching Paymax reservation.', created_at: iso(12) },
+    { id: 'rec_5523', supplier_code: 'zentrumhub', rail: 'BEDBANK', break_type: 'missing_statement', reservation_id: null, paymax_amount_kobo: 0, supplier_amount_kobo: 298_000_00, delta_kobo: -298_000_00, currency: 'NGN', status: 'open', age_hours: 12, sla_breached: false, detail: 'Supplier statement line with no matching Spotlight reservation.', created_at: iso(12) },
     { id: 'rec_5524', supplier_code: 'direct', rail: 'DIRECT', break_type: 'payout', reservation_id: 'rsv_88210', paymax_amount_kobo: 430_000_00, supplier_amount_kobo: 430_000_00, delta_kobo: 0, currency: 'NGN', status: 'resolved', age_hours: 200, sla_breached: false, detail: 'Resolved — timing difference cleared on next settlement run.', created_at: iso(200) },
     { id: 'rec_5525', supplier_code: 'ratehawk', rail: 'BEDBANK', break_type: 'refund', reservation_id: 'rsv_87880', paymax_amount_kobo: 150_000_00, supplier_amount_kobo: 142_500_00, delta_kobo: 7_500_00, currency: 'NGN', status: 'open', age_hours: 54, sla_breached: true, detail: 'Supplier refund short by cancellation penalty not passed through.', created_at: iso(54) },
   ],
@@ -588,7 +588,7 @@ export async function listCommission(opts?: { rail?: string; reconciled?: boolea
 
 // D · Growth / content
 const LOYALTY: LoyaltyConfig = {
-  enabled: true, program_name: 'Paymax Stays Rewards', point_value_kobo: 100, expiry_months: 18,
+  enabled: true, program_name: 'Spotlight Stays Rewards', point_value_kobo: 100, expiry_months: 18,
   members: 28_410, points_outstanding: 4_182_000, liability_kobo: 418_200_000,
   tiers: [
     { tier: 'Explorer', threshold_nights: 0, earn_rate_pct: 2, perks: ['Member rates', 'Free cancellation on flexible'] },
@@ -621,7 +621,7 @@ export async function listPromotions(opts?: { status?: string }): Promise<Promot
 }
 
 const REVIEWS: Review[] = [
-  { id: 'rev_9001', property_name: 'Eko Hotels & Suites', reservation_id: 'rsv_88060', author_masked: 'Chidi N••••', rating: 5, title: 'Excellent stay', body: 'Great service and clean rooms. Will book again via Paymax.', status: 'pending', flags: [], has_response: false, created_at: iso(20) },
+  { id: 'rev_9001', property_name: 'Eko Hotels & Suites', reservation_id: 'rsv_88060', author_masked: 'Chidi N••••', rating: 5, title: 'Excellent stay', body: 'Great service and clean rooms. Will book again via Spotlight.', status: 'pending', flags: [], has_response: false, created_at: iso(20) },
   { id: 'rev_9002', property_name: 'BON Hotel Abuja', reservation_id: 'rsv_87990', author_masked: 'Ngozi P••••', rating: 2, title: 'Overbooked on arrival', body: 'Booking was confirmed but no room. Had to be rebooked elsewhere.', status: 'flagged', flags: ['mentions_overbooking', 'low_rating'], has_response: false, created_at: iso(40) },
   { id: 'rev_9003', property_name: 'Radisson Blu Anchorage', reservation_id: 'rsv_87800', author_masked: 'Sade B••••', rating: 4, title: 'Good but pricey', body: 'Comfortable and central. Breakfast could be better.', status: 'published', flags: [], has_response: true, created_at: iso(72) },
   { id: 'rev_9004', property_name: 'Nordic Hotel Lekki', reservation_id: 'rsv_87700', author_masked: 'Ibrahim S••••', rating: 1, title: 'spam link here http://bit.ly/x', body: 'Visit my site for cheap deals!!!', status: 'flagged', flags: ['spam', 'external_link'], has_response: false, created_at: iso(96) },
@@ -820,7 +820,7 @@ const CONFIG: PlatformConfig = {
     { key: 'stays.rail.direct', label: 'Direct rail (Rail B)', description: 'Enable direct hotel inventory via ari-svc.', enabled: true, scope: 'global', updated_at: iso(400) },
     { key: 'stays.dedup.auto_merge', label: 'Auto-merge high-confidence dedup', description: 'Auto-merge mapping candidates above 0.95 confidence.', enabled: true, scope: 'global', updated_at: iso(200) },
     { key: 'stays.refund.fast_path', label: 'Paid-but-unconfirmed fast-path', description: 'Auto-queue fast-path refunds for paid-but-unconfirmed.', enabled: true, scope: 'global', updated_at: iso(100) },
-    { key: 'stays.loyalty', label: 'Stays loyalty program', description: 'Paymax Stays Rewards earn/burn.', enabled: true, scope: 'global', updated_at: iso(90) },
+    { key: 'stays.loyalty', label: 'Stays loyalty program', description: 'Spotlight Stays Rewards earn/burn.', enabled: true, scope: 'global', updated_at: iso(90) },
     { key: 'stays.agents', label: 'Agent-assisted booking', description: 'Enable agent management & commissions.', enabled: false, scope: 'global', updated_at: iso(60) },
   ],
   settings: [

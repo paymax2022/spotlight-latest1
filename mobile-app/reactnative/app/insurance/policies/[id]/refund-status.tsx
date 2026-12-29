@@ -99,7 +99,7 @@ export default function RefundStatus() {
 
             <View style={styles.card}>
               <PremiumRow label="Refund amount" amountKobo={r.amountKobo} />
-              <PremiumRow label="Destination" value="Paymax wallet" />
+              <PremiumRow label="Destination" value="Spotlight wallet" />
               <PremiumRow label="Updated" value={new Date(r.updatedAt).toLocaleString('en-NG', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} />
             </View>
           </>

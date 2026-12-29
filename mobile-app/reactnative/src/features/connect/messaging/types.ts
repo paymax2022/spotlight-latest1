@@ -1,4 +1,4 @@
-// Paymax Connect — Messaging types (PRD §10.5 MS-*).
+// Spotlight Connect — Messaging types (PRD §10.5 MS-*).
 // Self-contained messaging slice. Reuses ConnectColors / USE_MOCK /
 // CONNECT_API_BASE from ../constants/connect.constants.
 // SAFETY INVARIANTS upheld here (docs/prd/dating/CLAUDE.md):

@@ -11,7 +11,7 @@ const BOOK_SHEET = Platform.OS === 'web'
   : { animation: 'slide_from_bottom' as const, presentation: 'modal' as const };
 
 /**
- * Paymax Stays (Hotel Booking) — traveller stack. Mirrors app/realtor/_layout
+ * Spotlight Stays (Hotel Booking) — traveller stack. Mirrors app/realtor/_layout
  * conventions (header hidden, slide_from_right, background-tinted content).
  * Covers PRD §17 A (entry/discovery) + B (results/filter) + C (property/rate) +
  * D (booking flow). Trips / reviews / loyalty / support / agent (E–H) are owned

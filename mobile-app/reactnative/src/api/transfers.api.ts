@@ -24,7 +24,7 @@ export function calculateTransferFee(amountKobo: number): number {
 // Recipient resolution
 
 /**
- * Look up a Paymax user by cashtag, phone, or email.
+ * Look up a Spotlight user by cashtag, phone, or email.
  * Returns a safe preview with masked phone — never exposes full PII.
  * The wire shape is decoded by toPaymaxRecipient(); see
  * tests/unit/transfers/cashtagRecipient.spec.ts for why that stays a function.

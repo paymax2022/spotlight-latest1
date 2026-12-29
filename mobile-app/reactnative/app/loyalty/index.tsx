@@ -43,7 +43,7 @@ export default function LoyaltyHome() {
           <ArrowLeft size={22} color={Colors.onSurface} strokeWidth={2} />
         </Pressable>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.eyebrow}>Paymax</Text>
+          <Text style={styles.eyebrow}>Spotlight</Text>
           <Text style={styles.headerTitle}>Rewards</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

@@ -1,4 +1,4 @@
-// Paymax Connect — LIVE STREAMING types (PRD §6.2, §10.6 LV-*, §10.7 LB-*).
+// Spotlight Connect — LIVE STREAMING types (PRD §6.2, §10.6 LV-*, §10.7 LB-*).
 // SAFETY: gifts are REAL Naira wallet money (kobo). Media is moderated before
 // it is publicly visible. Going live + payouts are tier-gated (Tier 2+).
 

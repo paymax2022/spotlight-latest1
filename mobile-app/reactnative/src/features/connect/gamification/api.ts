@@ -1,4 +1,4 @@
-// Paymax Connect — GAMIFICATION api (mock-first via USE_MOCK).
+// Spotlight Connect — GAMIFICATION api (mock-first via USE_MOCK).
 // All values are NON-CASH points/coins. No kobo, no money, ever.
 
 import { api } from '@/api/client';

@@ -3,7 +3,7 @@ info:
   title: Doctor (Telemedicine, provider) Module
   version: 1.0.0
   description: >
-    Provider-side telemedicine module inside the Paymax super app. Covers the
+    Provider-side telemedicine module inside the Spotlight super app. Covers the
     doctor / specialist / veterinarian provider experience: profile &
     verification, schedule, appointments & consults, chat / calls / clinical
     notes, prescriptions & pharmacy, lab orders & results, HMO, referrals & care

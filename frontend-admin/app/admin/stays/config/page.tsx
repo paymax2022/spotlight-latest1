@@ -38,7 +38,7 @@ export default function StaysConfigPage() {
     <Page>
       <PageHeader
         title="Feature flags & config"
-        subtitle="Runtime feature flags and platform settings for Paymax Stays. Toggles below are a local preview — saving routes through the audited config service."
+        subtitle="Runtime feature flags and platform settings for Spotlight Stays. Toggles below are a local preview — saving routes through the audited config service."
         actions={<Button variant="outline" sm onClick={load}>Refresh</Button>}
       />
       <StaysTabs active="platform" />

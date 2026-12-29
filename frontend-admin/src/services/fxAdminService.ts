@@ -684,7 +684,7 @@ const CATALOGUE: FxSettingsCatalogue = {
     { rail: 'bank_transfer', label: 'Bank transfer', enabled: true },
     { rail: 'mobile_money', label: 'Mobile money', enabled: true },
     { rail: 'iban', label: 'IBAN (ACH/SEPA)', enabled: true },
-    { rail: 'wallet', label: 'Paymax wallet', enabled: true },
+    { rail: 'wallet', label: 'Spotlight wallet', enabled: true },
     { rail: 'stablecoin', label: 'Stablecoin', enabled: true },
   ],
   flags: [

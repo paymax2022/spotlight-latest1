@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { Colors } from '@/constants/tokens';
 
 /**
- * Paymax Invest · AI Investment Education Assistant stack. Mirrors the crypto
+ * Spotlight Invest · AI Investment Education Assistant stack. Mirrors the crypto
  * module's navigation conventions (slide-from-right default). The whole surface
  * is an education tool — it never gives personalized advice (docs/crypto/modules.md).
  */

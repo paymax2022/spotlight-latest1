@@ -76,7 +76,7 @@ export const DEFAULT_RETAIL_ANNUAL_LIMIT_KOBO = 10_000_000_00; // ₦10,000,000
 /** Value carousel slides for onboarding intro (§8.A.2). */
 export const VALUE_SLIDES = [
   { icon: 'Building2',   title: 'Own a slice of real estate',   body: 'Invest from as little as one unit in income properties, land and development projects.' },
-  { icon: 'Coins',       title: 'Earn rental & interest income', body: 'Receive periodic payouts straight to your Paymax wallet as your assets perform.' },
+  { icon: 'Coins',       title: 'Earn rental & interest income', body: 'Receive periodic payouts straight to your Spotlight wallet as your assets perform.' },
   { icon: 'ShieldCheck', title: 'Title-verified, SPV-held',      body: 'Each offering is held in a special purpose vehicle with verified title documents.' },
   { icon: 'TrendingUp',  title: 'Grow & exit',                   body: 'Track performance, reinvest payouts, or list your fraction on the secondary market.' },
 ];
