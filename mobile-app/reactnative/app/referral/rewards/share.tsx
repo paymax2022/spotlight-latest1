@@ -13,6 +13,7 @@ import { Radius } from '@/constants/tokens';
 import StateView from '@/components/StateView';
 import QrCodeView from '@/components/QrCodeView';
 import { useReferralLink } from '@/features/referral/rewards/hooks';
+import { REFERRAL_SHARE_BASE } from '@/features/referral/constants/share';
 import { shareMessage, RewardColors } from '@/features/referral/rewards/constants';
 import { RewardHeader, Card } from '@/features/referral/rewards/components';
 
@@ -35,7 +36,7 @@ export default function ShareInvite() {
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
 
   const code = data?.code ?? '';
-  const link = code ? `https://spotlight.ng/j/${code}` : '';
+  const link = code ? `${REFERRAL_SHARE_BASE}/${code}` : '';
   const message = shareMessage(code, link);
 
   const copy = async (kind: 'code' | 'link') => {

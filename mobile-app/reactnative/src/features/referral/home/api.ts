@@ -6,6 +6,7 @@
 import { homeCounts } from './counts';
 import { api } from '@/api/client';
 import { USE_MOCK } from '../constants/referral.constants';
+import { REFERRAL_SHARE_BASE } from '../constants/share';
 import { buildActivity, mapMilestone, mapSnapshot } from './homeMap';
 import type { EngineDashboard, EngineEarning, EngineReferral, EngineRewards } from './engine';
 import type {
@@ -54,8 +55,8 @@ const MOCK_SUMMARY: DashboardSummary = {
 // the screen look fine in fixture mode while live users saw an 11-character code.
 const MOCK_MY_CODE: MyCode = {
   code: 'JIDE4',
-  link: 'https://spotlight.ng/j/JIDE4',
-  shortLink: 'https://spotlight.ng/j/JIDE4',
+  link: `${REFERRAL_SHARE_BASE}/JIDE4`,
+  shortLink: `${REFERRAL_SHARE_BASE}/JIDE4`,
 };
 
 const MOCK_ACTIVITY: ActivityItem[] = [
@@ -104,7 +105,7 @@ export async function getMyCode(): Promise<MyCode> {
   // The code comes from the dashboard; the link is built from it.
   const res = await api.get(`${REWARDS_ENGINE_BASE}/me/dashboard`);
   const d = unwrap<EngineDashboard>(res);
-  const link = `https://spotlight.ng/j/${d.code}`;
+  const link = `${REFERRAL_SHARE_BASE}/${d.code}`;
   return {
     code: d.code,
     link,

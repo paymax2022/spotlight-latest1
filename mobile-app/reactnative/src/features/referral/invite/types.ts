@@ -23,21 +23,46 @@ export interface InviteContact {
   alreadyJoined: boolean;
 }
 
-export interface VanityLink {
-  id: string;
-  alias: string;
-  url: string;
-  source: string | null;
-  campaign: string | null;
-  clicks: number;
-  signups: number;
-  createdAt: string;
+// ── Custom invite-door alias (INVITE-001) ───────────────────────────────────
+// A member REQUESTS a custom /j/<alias> door that redirects to their own
+// canonical referral code. Nothing is live until an admin approves it — the
+// approval gate is the review queue, so the app only ever shows a STATE here
+// and never treats a request as a shareable link before it is approved.
+
+/** The platforms a member can claim a presence on (contract's closed set). */
+export type AliasPlatform = 'instagram' | 'facebook' | 'x' | 'youtube' | 'snapchat';
+
+/** One platform entry the member fills in. Followers are optional context. */
+export interface AliasPlatformChoice {
+  platform: AliasPlatform;
+  handle: string;
+  followers?: number;
 }
 
-export interface VanityLinkInput {
+export interface AliasRequestInput {
   alias: string;
-  source?: string;
-  campaign?: string;
+  platforms: AliasPlatformChoice[];
+  note?: string;
+}
+
+/** The member-visible state machine: none → pending → approved/rejected; approved → revoked. */
+export type AliasStatus = 'none' | 'pending' | 'approved' | 'rejected' | 'revoked';
+
+/**
+ * GET /api/v1/referral/invite/alias (bare JSON via the unwrap layer). Empty
+ * strings mean "not set" — url is populated ONLY while approved, because
+ * before that there is genuinely nothing to open.
+ */
+export interface AliasStatusPayload {
+  status: AliasStatus;
+  alias: string;
+  url: string;
+  clicks: number;
+  reason_code?: string | null;
+  /** The caller's canonical referral code; an alias never replaces it. */
+  code: string;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
 }
 
 export type ShareContext =

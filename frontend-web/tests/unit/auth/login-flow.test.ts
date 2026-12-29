@@ -138,6 +138,64 @@ describe('requestSignUp', () => {
       requestSignUp(fetchImpl, { fullName: 'A B', email: 'a@b.test', password: 'x' }),
     ).rejects.toMatchObject({ status: 400 });
   });
+
+  // INVITE-001: the /j/<CODE> redirect lands here with ?ref=, and until now the form
+  // silently dropped it — the proxy and Go both accept referralCode, so every web signup
+  // went to the house account while the same invite worked in the app.
+  it('forwards the invite code to the register proxy', async () => {
+    const fetchImpl = fakeFetch(200, { needsVerification: true });
+    await requestSignUp(fetchImpl, {
+      fullName: 'Ada Obi', email: 'ada@example.test', password: 'Str0ngPass!23', referralCode: 'mkp9v',
+    });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      fullName: 'Ada Obi', email: 'ada@example.test', password: 'Str0ngPass!23', referralCode: 'MKP9V',
+    });
+  });
+
+  // Codes are stored upper-case and the resolver matches them that way, but a link typed on
+  // a phone arrives lower-case; padding comes from the same paste.
+  it('upper-cases and trims the code it sends', async () => {
+    const fetchImpl = fakeFetch(200, { needsVerification: true });
+    await requestSignUp(fetchImpl, {
+      fullName: 'A B', email: 'a@b.test', password: 'x', referralCode: '  spot-house  ',
+    });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).referralCode).toBe('SPOT-HOUSE');
+  });
+
+  // An empty `?ref=` (or a junk one) must not turn into `referralCode: ""`, which Go would
+  // read as "a code was entered and it is invalid" — the shape has to stay the pre-invite one.
+  it('omits the key entirely when there is no usable code', async () => {
+    for (const junk of [undefined, '', '   ', 'no such code!', 'ab', 'x'.repeat(16), '<script>']) {
+      const fetchImpl = fakeFetch(200, { needsVerification: true });
+      await requestSignUp(fetchImpl, { fullName: 'A B', email: 'a@b.test', password: 'x', referralCode: junk });
+      const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+      expect(Object.keys(JSON.parse(String(init.body))), JSON.stringify(junk)).not.toContain('referralCode');
+    }
+  });
+});
+
+// The two rules the login page needs before it can call the above, kept here so they are
+// testable without a DOM (this suite runs in `node`).
+describe('invite url params', () => {
+  it('reads an invite code from the query, shape-checked', async () => {
+    const { inviteCodeFrom } = await import('@/src/features/auth/loginFlow');
+    expect(inviteCodeFrom(new URLSearchParams('ref=MKP9V'))).toBe('MKP9V');
+    expect(inviteCodeFrom(new URLSearchParams('ref=mkp9v%20'))).toBe('MKP9V');
+    expect(inviteCodeFrom(new URLSearchParams('ref=../admin'))).toBe('');
+    expect(inviteCodeFrom(new URLSearchParams(''))).toBe('');
+  });
+
+  // Only the signup tab is ever opened by a link; any other value — including a typo like
+  // `tab=Sign Up` — leaves the page on its default rather than guessing intent.
+  it('opens the signup tab for an invite link and signin otherwise', async () => {
+    const { initialAuthTab } = await import('@/src/features/auth/loginFlow');
+    expect(initialAuthTab('signup')).toBe('signup');
+    expect(initialAuthTab('SIGNUP')).toBe('signup');
+    expect(initialAuthTab('signin')).toBe('signin');
+    expect(initialAuthTab(null)).toBe('signin');
+  });
 });
 
 describe('requestLoginOtpVerify', () => {

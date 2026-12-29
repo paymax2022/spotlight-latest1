@@ -5,6 +5,7 @@
 
 import { api } from '@/api/client';
 import { USE_MOCK, API_BASE, TIER_TABLE, MILESTONE_TABLE, tierDef } from './constants';
+import { REFERRAL_SHARE_BASE } from '../constants/share';
 import type {
   ReferralLink,
   AttributionResult,
@@ -33,7 +34,7 @@ const daysAgo  = (d: number) => new Date(Date.now() - d * 86_400_000).toISOStrin
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 
 const MOCK_CODE = 'AMARA-2K6';
-const MOCK_LINK = `https://spotlight.ng/j/${MOCK_CODE}`;
+const MOCK_LINK = `${REFERRAL_SHARE_BASE}/${MOCK_CODE}`;
 
 // the ₦20,000 milestone 3 away — matches the PRD's "47 of 50" example so the
 // hub/next-milestone copy renders the intended emotional beat.

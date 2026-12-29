@@ -3,11 +3,12 @@
 
 import { api } from '@/api/client';
 import { USE_MOCK, REFERRAL_API_BASE } from '../constants/referral.constants';
+import { REFERRAL_SHARE_BASE, REFERRAL_WEB_HOME } from '../constants/share';
 import type {
   SharePayload,
   InviteContact,
-  VanityLink,
-  VanityLinkInput,
+  AliasRequestInput,
+  AliasStatusPayload,
   ContextualPrompt,
   ShareContext,
   ShareChannel,
@@ -27,7 +28,9 @@ const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 const REFERRER_NAME = 'Chidi Nwosu';
 const CODE = 'CHIDI-PAY';
-const LINK = 'https://spotlight.ng/join?ref=CHIDI-PAY';
+// `/earn?ref=` is the page that actually exists on the web app (app/earn); `/join`
+// never did, so the fixture taught the screen a route nobody serves.
+const LINK = `${REFERRAL_WEB_HOME}/earn?ref=${CODE}`;
 
 // The caller's real code comes from the Direct Rewards engine (already live):
 //   GET /api/v1/referrals/me/dashboard → { code, ... }
@@ -42,7 +45,7 @@ async function fetchLiveCode(): Promise<string> {
 }
 
 function buildLink(code: string): string {
-  return code ? `https://spotlight.ng/j/${code}` : 'https://spotlight.ng';
+  return code ? `${REFERRAL_SHARE_BASE}/${code}` : REFERRAL_WEB_HOME;
 }
 
 function inviteMessage(code: string, link: string): string {
@@ -55,7 +58,11 @@ function inviteMessage(code: string, link: string): string {
 const MOCK_SHARE: SharePayload = {
   code: CODE,
   link: LINK,
-  shortLink: 'https://spot.ng/r/chidi',
+  // No short-link service exists; the live path sends the same link. It MUST be
+  // built from REFERRAL_WEB_HOME (constants/share.ts) — the dead `spot.ng` host
+  // literals this module used to carry are guarded against by
+  // src/features/referral/constants/__tests__/share-host.test.ts.
+  shortLink: LINK,
   referrerName: REFERRER_NAME,
   message:
     `Join me on Spotlight/Paymax. Use my code ${CODE} or this link: ${LINK}. ` +
@@ -71,10 +78,19 @@ const MOCK_CONTACTS: InviteContact[] = [
   { id: 'c6', name: 'Fatima Sule', phoneMasked: '+234 70• ••• •019', alreadyJoined: false },
 ];
 
-const MOCK_VANITY: VanityLink[] = [
-  { id: 'v1', alias: 'chidi-lagos', url: 'https://spot.ng/r/chidi-lagos', source: 'instagram', campaign: 'summer', clicks: 84, signups: 9, createdAt: minsAgo(20000) },
-  { id: 'v2', alias: 'chidi-bills', url: 'https://spot.ng/r/chidi-bills', source: 'whatsapp', campaign: null, clicks: 31, signups: 4, createdAt: minsAgo(8000) },
-];
+// Mock fixture for the alias-request screen: a PENDING request, because a mock
+// that returned "approved" would teach the screen to treat an unapproved
+// request as a live door. The url stays empty — there is nothing to open until
+// an admin approves (INVITE-001).
+const MOCK_ALIAS: AliasStatusPayload = {
+  status: 'pending',
+  alias: 'chidi-lagos',
+  url: '',
+  clicks: 0,
+  code: CODE,
+  submitted_at: minsAgo(240),
+  reviewed_at: null,
+};
 
 const MOCK_CONTEXTUAL: Record<ShareContext, ContextualPrompt> = {
   paid_bill: {
@@ -161,64 +177,44 @@ export async function inviteContacts(ids: string[]): Promise<{ ok: true; invited
   return { ok: true, invited: ids.length };
 }
 
-// Backend (bare JSON) vanity-link row shape.
-interface BackendVanityLink {
-  id: string;
-  alias: string;
-  url: string;
-  source: string | null;
-  campaign: string | null;
-  clicks: number;
-  signups: number;
-  created_at: string;
-}
+// ── Custom invite-door alias (INVITE-001) ───────────────────────────────────
+// Backend: GET/POST /api/finance/referral/invite/alias (Go
+// internal/referral/invite/alias_handlers.go), reached through the web proxy
+// alias /api/v1/referral/invite/alias (frontend-web app/api/v1/referral/[...path]).
+// The POST files a REQUEST; an admin approves it in the frontend-admin queue
+// before /j/<alias> resolves. 409 reasons: alias_taken | request_open.
 
-function mapVanityLink(v: BackendVanityLink): VanityLink {
-  return {
-    id: v.id,
-    alias: v.alias,
-    url: v.url,
-    source: v.source ?? null,
-    campaign: v.campaign ?? null,
-    clicks: v.clicks ?? 0,
-    signups: v.signups ?? 0,
-    createdAt: v.created_at,
-  };
-}
-
-export async function getVanityLinks(): Promise<VanityLink[]> {
+export async function getAliasRequest(): Promise<AliasStatusPayload> {
   if (USE_MOCK) {
     await delay(260);
-    return MOCK_VANITY.map((v) => ({ ...v }));
+    return { ...MOCK_ALIAS };
   }
-  // Live: GET the caller's persisted vanity links (bare JSON array).
-  const res = await api.get(`${REFERRAL_API_BASE}/invite/vanity`);
-  const rows = unwrap<BackendVanityLink[]>(res) ?? [];
-  return rows.map(mapVanityLink);
+  const res = await api.get(`${REFERRAL_API_BASE}/invite/alias`);
+  return unwrap<AliasStatusPayload>(res);
 }
 
-export async function createVanityLink(input: VanityLinkInput): Promise<VanityLink> {
+export async function requestAliasRequest(input: AliasRequestInput): Promise<AliasStatusPayload> {
   if (USE_MOCK) {
     await delay(340);
-    const alias = input.alias.trim().toLowerCase().replace(/\s+/g, '-');
+    // The backend normalizes + collision-checks server-side; the mock echoes a
+    // pending request with an empty url (nothing to open until approved).
+    const alias = input.alias.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
     return {
-      id: `v${Math.floor(Math.random() * 9000 + 1000)}`,
+      status: 'pending',
       alias,
-      url: `https://spot.ng/r/${alias}`,
-      source: input.source ?? null,
-      campaign: input.campaign ?? null,
+      url: '',
       clicks: 0,
-      signups: 0,
-      createdAt: new Date().toISOString(),
+      code: '',
+      submitted_at: new Date().toISOString(),
+      reviewed_at: null,
     };
   }
-  // (user, alias). Backend normalizes the alias server-side.
-  const res = await api.post(`${REFERRAL_API_BASE}/invite/vanity`, {
+  const res = await api.post(`${REFERRAL_API_BASE}/invite/alias`, {
     alias: input.alias,
-    source: input.source,
-    campaign: input.campaign,
+    platforms: input.platforms,
+    ...(input.note ? { note: input.note } : {}),
   });
-  return mapVanityLink(unwrap<BackendVanityLink>(res));
+  return unwrap<AliasStatusPayload>(res);
 }
 
 export async function getContextualPrompt(context: ShareContext): Promise<ContextualPrompt> {

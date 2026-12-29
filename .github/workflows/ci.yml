@@ -309,6 +309,23 @@ jobs:
       working-directory: mobile-app/reactnative
       typecheck-command: npx expo prebuild --no-install --clean
 
+  # Same "laptop-only suite" class as the lanes above. `test:referral-invite`
+  # locks the client-side alias-request rules (src/features/referral/invite/
+  # __tests__/alias-rules.test.ts) — the normalization twin of backend
+  # internal/referral/invite/alias.go. If mobile normalization drifts from the
+  # Go rules (or from frontend-web's ALIAS_SHAPE, which the stored alias must
+  # satisfy), the app previews a door name the server will reject or, worse,
+  # stores a shape the web resolver refuses to serve. Nothing in
+  # .github/workflows invoked it before this lane. Non-required on purpose,
+  # like the lanes above: a red here is a signal, not a merge block.
+  mobile-referral-invite-tests:
+    name: mobile (referral invite alias tests)
+    uses: ./.github/workflows/_reusable-node-typecheck.yml
+    with:
+      working-directory: mobile-app/reactnative
+      node-version: '22'
+      typecheck-command: npm run test:referral-invite
+
   backend:
     name: backend (go build + vet)
     uses: ./.github/workflows/_reusable-go-verify.yml

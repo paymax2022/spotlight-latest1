@@ -47,7 +47,17 @@ type createVanityInput struct {
 	Campaign string `json:"campaign"`
 }
 
-const vanityBaseURL = "https://spot.ng/r/"
+// vanityBaseURL is the deployed frontend-web origin serving /j/<slug>
+// (frontend-web/app/j/[slug]/route.ts). It used to be https://spot.ng/r/ — a
+// host with no DNS record at all, so every vanity URL the app printed
+// dead-ended with "server could not be found". The mobile app resolves the
+// same origin through EXPO_PUBLIC_* fallbacks to INVITE_WEB_ORIGIN in
+// src/features/referral/constants/share.ts — keep the two in step. NOTE: a
+// vanity alias is not an approved invite alias, so /j/<vanity> lands on the
+// referral explainer (/earn?invite=unknown) rather than an attributed signup;
+// the URL is at least resolvable now, and the member invite surface is the
+// alias-request flow (alias_handlers.go), not vanity links.
+const vanityBaseURL = "https://www.spotlightng.com/j/"
 
 // ListVanity handles GET /api/finance/referral/invite/vanity — the caller's
 // vanity links, newest first, as a bare JSON array.

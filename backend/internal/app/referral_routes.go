@@ -104,7 +104,7 @@ func newAttributionService(pool *pgxpool.Pool) *attribution.Service {
 	return attribution.NewService(pool, codeSvc, houseSvc, rewardSvc, cfgSvc, eventsSvc)
 }
 
-func RegisterReferral(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService) {
+func RegisterReferral(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgxpool.Pool, rbac services.RBACService, inviteAliasEnabled bool) {
 	if pool == nil {
 		log.Println("[referral] nil pool — skipping referral routes")
 		return
@@ -172,6 +172,21 @@ func RegisterReferral(member *gin.RouterGroup, admin *gin.RouterGroup, pool *pgx
 		guard("referral.attribution.reassign"), attribHandler.Reassign)
 	ag.GET("/ledger",
 		guard("referral.ledger.view"), rewardHandler.AdminList)
+
+	// §7A custom invite doors (INVITE-001) — a member REQUESTS a /j/<alias>
+	// that redirects to their canonical code; an admin approves it first. Behind
+	// FeatureReferralInviteAliasEnabled (default false) because it changes a
+	// public namespace, on top of the FeatureReferralsEnabled gate the group
+	// already inherits. The table + permissions live in
+	// 20273200000000_invite_alias_requests.sql / 20273200000001_invite_alias_rbac.sql.
+	if inviteAliasEnabled {
+		mg.GET("/invite/alias", inviteHandler.GetAlias)
+		mg.POST("/invite/alias", inviteHandler.RequestAlias)
+		ag.GET("/alias-requests",
+			guard("referral.alias.view"), inviteHandler.ListAliasRequests)
+		ag.POST("/alias-requests/review",
+			guard("referral.alias.review"), inviteHandler.ReviewAliasRequest)
+	}
 
 	log.Println("[referral] routes registered — §7A attribution/house/ledger/config live")
 }

@@ -212,6 +212,14 @@ type Config struct {
 	FeatureWalletTransfersEnabled bool // wallet-to-wallet (P2P) go-live flag
 	FeatureBankTransfersEnabled   bool // wallet-to-bank (payout) go-live flag
 	FeatureReferralsEnabled       bool
+	// FeatureReferralInviteAliasEnabled (FEATURE_REFERRAL_INVITE_ALIAS_ENABLED,
+	// default false) gates the §7A custom invite-door REQUEST surface
+	// (INVITE-001): member GET/POST /api/finance/referral/invite/alias and the
+	// admin review queue under /api/referral/admin/alias-requests. NON-money —
+	// an approved alias only changes which /j/ URLs redirect to the member's
+	// canonical code — but it changes a PUBLIC namespace, so it ships behind its
+	// own flag like every other new module.
+	FeatureReferralInviteAliasEnabled bool
 	// Direct Referral Rewards ENGINE (single-level, purchase-triggered). Gates the
 	// /v1/referrals + /v1/admin/referrals + /internal/referrals route block.
 	FeatureReferralRewardsEnabled bool
@@ -1135,6 +1143,7 @@ func Load() Config {
 		KYCRouteAML:               getEnv("KYC_ROUTE_AML", "dojah,youverify"),
 
 		FeatureWalletEnabled:                  getEnvBool("FEATURE_WALLET_ENABLED", false),
+		FeatureReferralInviteAliasEnabled:     getEnvBool("FEATURE_REFERRAL_INVITE_ALIAS_ENABLED", false),
 		FeatureVirtualAccountsEnabled:         getEnvBool("FEATURE_VIRTUAL_ACCOUNTS_ENABLED", false),
 		FeatureTransfersEnabled:               getEnvBool("FEATURE_TRANSFERS_ENABLED", false),
 		FeatureWalletTransfersEnabled:         getEnvBool("FEATURE_WALLET_TRANSFERS_ENABLED", false),

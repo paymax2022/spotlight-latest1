@@ -3,12 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as inviteApi from './api';
 import { referralKeys } from '../foundation/hooks';
 import { LIVE_REFRESH } from '../constants/referral.constants';
-import type { ShareContext, VanityLinkInput } from './types';
+import type { AliasRequestInput, ShareContext } from './types';
 
 export const inviteKeys = {
   share: () => [...referralKeys.all, 'invite', 'share'] as const,
   contacts: () => [...referralKeys.all, 'invite', 'contacts'] as const,
-  vanity: () => [...referralKeys.all, 'invite', 'vanity'] as const,
+  alias: () => [...referralKeys.all, 'invite', 'alias'] as const,
   contextual: (c: ShareContext) => [...referralKeys.all, 'invite', 'contextual', c] as const,
   tracking: () => [...referralKeys.all, 'invite', 'tracking'] as const,
   verticals: () => [...referralKeys.all, 'invite', 'verticals'] as const,
@@ -43,19 +43,19 @@ export function useInviteContacts() {
   });
 }
 
-export function useVanityLinks() {
+export function useAliasRequest() {
   return useQuery({
-    queryKey: inviteKeys.vanity(),
-    queryFn: inviteApi.getVanityLinks,
+    queryKey: inviteKeys.alias(),
+    queryFn: inviteApi.getAliasRequest,
     staleTime: 30_000,
   });
 }
 
-export function useCreateVanityLink() {
+export function useRequestAlias() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: VanityLinkInput) => inviteApi.createVanityLink(input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: inviteKeys.vanity() }),
+    mutationFn: (input: AliasRequestInput) => inviteApi.requestAliasRequest(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: inviteKeys.alias() }),
   });
 }
 
