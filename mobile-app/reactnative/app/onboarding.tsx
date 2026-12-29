@@ -24,14 +24,17 @@ export default function OnboardingScreen() {
     if (activeIdx < SLIDES.length - 1) {
       listRef.current?.scrollToIndex({ index: activeIdx + 1, animated: true });
     } else {
-      router.replace('/(auth)/login');
+      // The tour ends where the decision is made, not inside a form. Sending a visitor
+      // straight to sign-in skipped the welcome screen's choice — and, because the AuthGate
+      // treated /onboarding as a protected route, the tour never actually rendered.
+      router.replace('/welcome');
     }
   }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.skip}>
-        <Pressable onPress={() => router.replace('/(auth)/login')}>
+        <Pressable onPress={() => router.replace('/welcome')} accessibilityRole="button">
           <Text style={styles.skipText}>Skip</Text>
         </Pressable>
       </View>

@@ -1,7 +1,7 @@
 import Lock from 'lucide-react-native/icons/lock';
 import Mail from 'lucide-react-native/icons/mail';
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Text, Pressable, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
@@ -68,7 +68,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <AuthScreenWrapper title="Welcome back" subtitle="Sign in to continue to your Paymax account.">
+    <AuthScreenWrapper title="Welcome back" subtitle="Sign in to continue your Spotlight experience.">
       <Controller
         name="identifier"
         control={control}
@@ -112,12 +112,10 @@ export default function LoginScreen() {
 
       <PrimaryButton label="Sign In" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
 
-      <View style={styles.dividerRow}>
-        <View style={styles.line} />
-        <Text style={styles.orText}>or</Text>
-        <View style={styles.line} />
-      </View>
-
+      {/* The "or" rule that used to sit here was the leftover of a social-provider row that
+          was never wired up. There is no Google or Apple sign-in behind it, and a divider
+          pointing at nothing reads as a broken app on the one screen where a person is
+          already suspicious of it. */}
       <Pressable onPress={() => router.push('/(auth)/signup')} style={styles.signupLink}>
         <Text style={styles.signupText}>
           Don't have an account? <Text style={styles.signupAction}>Create one</Text>
@@ -133,10 +131,7 @@ const styles = StyleSheet.create({
   forgot:      { alignSelf: 'flex-end', marginBottom: Spacing.lg, marginTop: -Spacing.xs },
   forgotText:  { ...Typography.labelMd, color: Colors.secondary },
   apiError:    { ...Typography.labelSm, color: Colors.error, textAlign: 'center', marginBottom: Spacing.md },
-  dividerRow:  { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginVertical: Spacing.lg },
-  line:        { flex: 1, height: 1, backgroundColor: Colors.outlineVariant },
-  orText:      { ...Typography.labelSm, color: Colors.outline },
-  signupLink:  { alignItems: 'center' },
+  signupLink:  { alignItems: 'center', marginTop: Spacing.lg },
   signupText:  { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
   signupAction:{ color: Colors.secondary, fontWeight: '600' },
 });

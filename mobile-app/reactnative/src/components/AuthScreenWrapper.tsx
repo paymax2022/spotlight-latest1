@@ -3,6 +3,7 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import SpotlightLogo from '@/components/SpotlightLogo';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
@@ -33,10 +34,8 @@ export default function AuthScreenWrapper({ title, subtitle, children, showBack 
             </Pressable>
           )}
 
-          {/* Logo mark */}
-          <View style={styles.logoMark}>
-            <View style={styles.logoInner} />
-          </View>
+          {/* The brand mark: the shipping adaptive-icon asset, not a drawn stand-in. */}
+          <SpotlightLogo size={52} style={styles.logo} />
 
           {/* Heading */}
           <Text style={styles.title}>{title}</Text>
@@ -69,21 +68,8 @@ const styles = StyleSheet.create({
     marginTop:       Spacing.md,
     marginBottom:    Spacing.lg,
   },
-  logoMark: {
-    width:           56,
-    height:          56,
-    borderRadius:    16,
-    backgroundColor: Colors.primary,
-    alignItems:      'center',
-    justifyContent:  'center',
+  logo: {
     marginBottom:    Spacing.lg,
-  },
-  logoInner: {
-    width:           28,
-    height:          28,
-    borderRadius:    8,
-    backgroundColor: Colors.onPrimaryContainer,
-    opacity:         0.7,
   },
   title: {
     ...Typography.headlineLgMobile,

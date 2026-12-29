@@ -10,6 +10,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import AuthScreenWrapper from '@/components/AuthScreenWrapper';
+import ConsentToggle from '@/components/ConsentToggle';
 import PhoneNumberInput from '@/components/PhoneNumberInput';
 import { isValid as isValidPhone } from '@/lib/phone/phone';
 import TextInputField from '@/components/TextInputField';
@@ -30,6 +31,14 @@ const schema = z.object({
   // Direct Referral Rewards (PRD §5.2) — optional. Attribution is invisible to
   // the referred user; a blank or bad code never blocks signup.
   referralCode: z.string().optional(),
+  // Required, and required IN THE SCHEMA rather than as a check inside onSubmit: a
+  // tickbox that only the button handler respects can be bypassed by pressing Enter in a
+  // field, which is exactly the path a person in a hurry takes. An unaccepted Terms box
+  // must make the form invalid, not merely the button dim.
+  acceptsTerms: z.boolean().refine((v) => v, 'Accept the Terms & Conditions to continue'),
+  // Explicitly NOT refined. The promotional offer is a separate permission, and folding it
+  // into the price of an account would void the Terms acceptance next to it.
+  marketingOptIn: z.boolean(),
 });
 type Form = z.infer<typeof schema>;
 
@@ -39,6 +48,7 @@ export default function SignupScreen() {
 
   const { control, handleSubmit, formState: { errors, isSubmitting } } = useForm<Form>({
     resolver: zodResolver(schema),
+    defaultValues: { acceptsTerms: false, marketingOptIn: false },
   });
 
   const onSubmit = async (values: Form) => {
@@ -48,6 +58,9 @@ export default function SignupScreen() {
       // before any session exists. A separate client call after register() cannot
       // work on the OTP path (no session yet, so the authenticated attribute request
       // 401s) and its error was swallowed, so referred users were never recorded.
+      // The two consent choices ride the same request for the same reason — Go files
+      // them against the id the account is created with, so the record is as old as
+      // the account.
       const result = await register({ ...values, referralCode: values.referralCode?.trim() || undefined });
       if (result.needsOtp) {
         router.push({ pathname: '/(auth)/verify-otp', params: { email: result.email } });
@@ -59,7 +72,11 @@ export default function SignupScreen() {
   };
 
   return (
-    <AuthScreenWrapper title="Create account" subtitle="Join millions on the Paymax ecosystem." showBack>
+    <AuthScreenWrapper
+      title="Create your account"
+      subtitle="Your email and phone number are both required — they are how we send receipts and get your account back for you."
+      showBack
+    >
       <Controller name="fullName" control={control} render={({ field }) => (
         <TextInputField label="Full name" placeholder="Jane Smith" autoCapitalize="words"
           leftIcon={<User size={18} color={Colors.outline} strokeWidth={1.8} />}
@@ -89,17 +106,48 @@ export default function SignupScreen() {
           error={errors.referralCode?.message} value={field.value ?? ''} onChangeText={field.onChange} />
       )} />
 
+      {/* The two permissions, asked for separately because they mean different things.
+          The document links are their own row rather than links inside the tickbox label:
+          a link nested in a control toggles it as a side effect of being read on web, and
+          reading the Terms should never be able to accept them. */}
+      <View style={styles.consents}>
+        <Controller name="acceptsTerms" control={control} render={({ field }) => (
+          <ConsentToggle
+            checked={field.value}
+            onToggle={field.onChange}
+            error={errors.acceptsTerms?.message}
+            testID="signup-terms"
+            // The exact sentence src/legal/terms.ts quotes when it explains how the
+            // contract is formed. legalDocs.spec.ts fails if the two drift apart: a
+            // document that describes a tickbox the screen does not show is describing
+            // a consent nobody gave.
+            label="I accept the Terms & Conditions and acknowledge the Privacy Policy."
+          />
+        )} />
+        <View style={styles.legalLinks}>
+          <Pressable onPress={() => router.push('/legal/terms')} accessibilityRole="link" hitSlop={8} testID="signup-terms-link">
+            <Text style={styles.link}>Read the Terms & Conditions</Text>
+          </Pressable>
+          <Text style={styles.dot}>·</Text>
+          <Pressable onPress={() => router.push('/legal/privacy')} accessibilityRole="link" hitSlop={8} testID="signup-privacy-link">
+            <Text style={styles.link}>Privacy Policy</Text>
+          </Pressable>
+        </View>
+        <Controller name="marketingOptIn" control={control} render={({ field }) => (
+          <ConsentToggle
+            checked={field.value}
+            onToggle={field.onChange}
+            testID="signup-marketing"
+            label="Send me offers, updates and promotions. (Optional)"
+          />
+        )} />
+      </View>
+
       {apiError ? <Text style={styles.apiError}>{apiError}</Text> : null}
 
-      <PrimaryButton label="Create Account" onPress={handleSubmit(onSubmit)} loading={isSubmitting} style={{ marginTop: Spacing.sm }} />
+      <PrimaryButton label="Create free account" onPress={handleSubmit(onSubmit)} loading={isSubmitting} style={{ marginTop: Spacing.sm }} />
 
-      <Text style={styles.terms}>
-        By creating an account you agree to our{' '}
-        <Text style={styles.link}>Terms of Service</Text> and{' '}
-        <Text style={styles.link}>Privacy Policy</Text>.
-      </Text>
-
-      <Pressable onPress={() => goBack('/')} style={styles.signIn}>
+      <Pressable onPress={() => goBack('/(auth)/login')} style={styles.signIn}>
         <Text style={styles.signInText}>Already have an account? <Text style={styles.signInLink}>Sign in</Text></Text>
       </Pressable>
     </AuthScreenWrapper>
@@ -107,9 +155,11 @@ export default function SignupScreen() {
 }
 
 const styles = StyleSheet.create({
+  consents:   { marginTop: Spacing.md, gap: Spacing.xs },
+  legalLinks: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginLeft: 22 + Spacing.sm, marginBottom: Spacing.xs },
+  link:       { ...Typography.labelSm, color: Colors.secondary },
+  dot:        { ...Typography.labelSm, color: Colors.outlineVariant },
   apiError:   { ...Typography.labelSm, color: Colors.error, textAlign: 'center', marginBottom: Spacing.sm },
-  terms:      { ...Typography.labelSm, color: Colors.outline, textAlign: 'center', marginTop: Spacing.lg },
-  link:       { color: Colors.secondary, fontWeight: '600' },
   signIn:     { alignItems: 'center', marginTop: Spacing.md },
   signInText: { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
   signInLink: { color: Colors.secondary, fontWeight: '600' },

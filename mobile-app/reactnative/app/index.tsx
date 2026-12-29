@@ -3,9 +3,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import SpotlightLogo from '@/components/SpotlightLogo';
 import { Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 
 export default function SplashScreen() {
@@ -15,7 +15,7 @@ export default function SplashScreen() {
     // acts on, and the app is already gated on font + bundle readiness in
     // app/_layout.tsx, so the sleep is pure added latency on every cold open.
     // 1,200 ms keeps the wordmark legible as an intentional moment.
-    const t = setTimeout(() => router.replace('/onboarding'), 1200);
+    const t = setTimeout(() => router.replace('/welcome'), 1200);
     return () => clearTimeout(t);
   }, []);
 
@@ -23,18 +23,17 @@ export default function SplashScreen() {
     <LinearGradient colors={['#340075', '#1A0050', '#0051D5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
         <View style={styles.center}>
-          {/* Logo mark */}
+          {/* The mark a person sees on their home screen, drawn here so the first frame
+              inside the app matches the icon they tapped to get here. */}
           <View style={styles.logoWrap}>
-            <View style={styles.logoBox}>
-              <View style={styles.logoDot} />
-            </View>
+            <SpotlightLogo size={96} onDark />
           </View>
-          <Text style={styles.name}>Paymax</Text>
-          <Text style={styles.tagline}>Your premium lifestyle super-app</Text>
+          <Text style={styles.name}>Spotlight</Text>
+          <Text style={styles.tagline}>Entertainment, money and everything between</Text>
         </View>
 
-        {/* Bottom tagline */}
-        <Text style={styles.footer}>Powered by the Paymax ecosystem</Text>
+        {/* Bottom line */}
+        <Text style={styles.footer}>One app for the show and the spending</Text>
       </SafeAreaView>
     </LinearGradient>
   );
@@ -50,23 +49,6 @@ const styles = StyleSheet.create({
   },
   logoWrap: {
     marginBottom: Spacing.md,
-  },
-  logoBox: {
-    width:          80,
-    height:         80,
-    borderRadius:   Radius.xl,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignItems:     'center',
-    justifyContent: 'center',
-    borderWidth:    1,
-    borderColor:    'rgba(255,255,255,0.25)',
-  },
-  logoDot: {
-    width:          40,
-    height:         40,
-    borderRadius:   Radius.lg,
-    backgroundColor: Colors.onPrimaryContainer,
-    opacity:        0.9,
   },
   name: {
     fontSize:   36,
