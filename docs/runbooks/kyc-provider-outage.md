@@ -57,7 +57,7 @@ vendor message can echo the identifier it was queried with. Keep it that way:
 `app/kyc-verify/failed.tsx` renders a stored check `reason` verbatim, so hop syntax must
 never be written into a stored reason — only into the error and the audit log.
 
-## 4. The four real causes
+## 4. The real causes
 
 | Boot + request lines say | Cause | Fix |
 |---|---|---|
@@ -65,6 +65,40 @@ never be written into a stored reason — only into the error and the audit log.
 | `dojah=sandbox` in production, `hops=dojah=error` | Sandbox pair, or `DOJAH_PROD` missing/misspelled | §5 — the flag is the only thing that switches hosts |
 | `dojah=live`, `hops=dojah=error` | Live key rejected: wrong field pasted (public/private/token instead of **secret key**), rotated key, or zero balance | Re-copy the Secret Key from the Dojah dashboard; check balance |
 | `hops=youverify=not-configured` | The documented second hop has no credentials, so there is no failover | Configure it, or shorten the chain (§5) |
+| `dojah=error` on **both** hosts | The Secret Key is dead — rotated, revoked, or from another account | §4a. `DOJAH_PROD` cannot fix this |
+
+## 4a. Telling a misplaced key from a dead key, for free
+
+A key in the wrong environment and a key that no longer exists both arrive as
+`hops=dojah=error`, and only one of them is answered by the `DOJAH_PROD` flag. Asking Dojah
+directly settles it, and the request can be built so that it cannot bill or create a record:
+the BVN route **without its `bvn` parameter** authenticates and then fails validation, so no
+identifier ever leaves the terminal.
+
+```
+curl -s -o /dev/null -w '%{http_code}\n' -K - <<'PROBE'
+url = "https://api.dojah.io/api/v1/kyc/bvn/full"
+PROBE
+```
+
+Fill the two headers in the live shell (`Authorization: $DOJAH_SECRET_KEY`, `Appid:
+$DOJAH_APP_ID`) rather than typing values into the command: `-K -` reads the config from
+stdin, so the credential stays out of `ps`, out of shell history, and out of any file.
+
+| Reply | Meaning | Action |
+|---|---|---|
+| 401 `Your Secret Key is Missing` | the header never arrived — empty variable, or the name Go does not read (§5) | fix the names/values, restart (§6) |
+| 401 `Your Secret Key could not be Authorized` | Dojah received the key and rejected it: **the credential is dead** | issue/rotate at Dojah. Setting `DOJAH_PROD=true` only relocates the 401 |
+| 400 or 422 | authenticated; the missing identifier was rejected | the key is good — look at the host flag (§5) or balance |
+
+Run it against `sandbox.dojah.io` too. One host accepting and the other rejecting is an
+environment mismatch; **both rejecting the same key is a dead credential**, which is the case
+where flipping `DOJAH_PROD` is actively harmful — it spends a live API round trip to fail the
+same way and leaves the operator believing the fix was applied.
+
+Do not use `/api/v1/general/states` (or any `general/*` reference route) as the probe: it
+answers 200 with the same 347-byte body with no credentials at all, so it reports "the key
+works" for a key that Dojah has revoked.
 
 ## 5. The environment contract, exactly as the code reads it
 
@@ -119,6 +153,50 @@ same for `DOJAH_SECRET_KEY`. `railway variable list` JSON carries raw values, so
 redirect it to a file or paste its output anywhere; if you must inspect it, do it in your
 own terminal. The Dojah dashboard's live pair belongs in `backend` → `production` only —
 staging and production sharing one pair is how a sandbox key ends up answering for both.
+
+### When "I set it" is true and the variable is still absent
+
+Three mechanisms produce a confident report of success with nothing written. All three are
+worth ruling out before re-typing credentials.
+
+1. **The dashboard row never committed.** Railway's variables table writes the row on Enter or
+   the ✓; clicking elsewhere discards the edit and the cell still looks filled.
+2. **`railway variable set KEY --stdin` is waiting for EOF, not for Enter.** It reads standard
+   input until end-of-file, so pasting a value and pressing Return leaves the command sitting
+   there; the operator presses Ctrl-C and the variable was never sent. An empty stdin is
+   likewise a silent no-op — it prints `Empty value provided via stdin` and changes nothing
+   (`echo`-style input is fine once it terminates; Railway strips the trailing newline).
+   Pipe a value that ends its own stream instead:
+
+   ```
+   read -rs 'DOJAH_SECRET_KEY?Secret Key: '; echo
+   printf '%s' "$DOJAH_SECRET_KEY" | railway variable set DOJAH_SECRET_KEY --stdin \
+     -s backend -e production -p <project-id> --skip-deploys
+   unset DOJAH_SECRET_KEY
+   ```
+
+   `read -rs` keeps the value out of history, the pipe supplies the EOF, and `--skip-deploys`
+   lets all three variables land before the one restart.
+3. **The edit went to another project, environment or service.** `railway status -e production`
+   names the linked project and the domains it owns; the production `backend` of the plane
+   members reach is the one `frontend-web`'s `GO_BACKEND_URL` points at. A census of every
+   service/environment pair (`railway variable list -s <svc> -e <env> -p <project> --json |
+   jq 'keys'`) shows in one pass whether the key exists anywhere at all.
+
+To prove the write path itself, without touching a credential or restarting anything, set a
+worthless variable and read it back:
+
+```
+printf '1' | railway variable set QODER_CANARY --stdin -s backend -e production \
+  -p <project-id> --skip-deploys
+railway variable list -s backend -e production -p <project-id> --json | jq 'has("QODER_CANARY")'
+railway variable delete QODER_CANARY -s backend -e production -p <project-id>
+```
+
+If the key count moves and the canary reads back, credentials typed on that machine will land;
+the operator's own command then failed for reason 1 or 2. If the canary does not appear, the
+CLI is authenticated to a different account than the dashboard being edited — compare
+`railway whoami` with the account in the browser.
 
 ## 8. What members see when this is broken
 
