@@ -79,6 +79,13 @@ export const Colors = {
   iconBgGreen:   'rgba( 22,163, 74, 0.08)',
   iconBgRed:     'rgba(220, 38, 38, 0.08)',
 
+  // Photo scrims — a dark ground under white copy on an image (events hero,
+  // organiser CTA). Same ink as onSurface #0B1C30 at three strengths, so a
+  // gradient never invents a colour the palette does not already have.
+  scrimTop:      'rgba(11, 28, 48, 0.22)',
+  scrimMid:      'rgba(11, 28, 48, 0.45)',
+  scrimBottom:   'rgba(11, 28, 48, 0.92)',
+
   // Utility
   white:       '#FFFFFF',
   black:       '#000000',

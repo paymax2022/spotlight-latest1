@@ -1,20 +1,34 @@
-import Calendar from 'lucide-react-native/icons/calendar';
 import MapPin from 'lucide-react-native/icons/map-pin';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import User from 'lucide-react-native/icons/user';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
-import { shadow2 } from '@/constants/tokens';
+import { Colors, Radius, Spacing, Typography, brandFont } from '@/constants/tokens';
 import QrCodeView from '@/components/QrCodeView';
-import { EventColors, TICKET_STATE_BADGE, eventCoverEmoji, eventBannerColor } from '../constants/events.constants';
+import { EventsInk, EventRadius, EventShadow } from '../design/tokens';
+import { TICKET_STATE_BADGE } from '../constants/events.constants';
+import { dateParts } from '../design/discovery';
+import EventArt from './EventArt';
 import type { Ticket, EventDetail } from '../types';
 
-function dt(iso: string): string {
-  return new Date(iso).toLocaleString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-}
-
+/**
+ * The kit's `.pass`: a full-bleed photo head, a padded body whose first line is a
+ * letterspaced accent eyebrow, then the title, the when/where block and the holder,
+ * closed by a dashed "tear" line that carries the code.
+ *
+ * Two places the kit is a demo and this is a product, so the shape is kept and the
+ * content is swapped:
+ *
+ * - The kit's eyebrow reads "DEMO PASS · NO ADMISSION". Here it names the tier,
+ *   because this QR really does open a door.
+ * - The kit's tear shows a QR *glyph*; the real screen renders the rotating token
+ *   (`useTicketToken` polls under the server's 30s RotateTTL) and the credential id
+ *   beside it, which is what a steward's scanner and a manual fallback both need.
+ *
+ * The state badge is not decoration either: a USED, CANCELLED or TRANSFERRED pass
+ * must not look like an entry ticket, and the code is dimmed with a label rather
+ * than left bright and unscannable.
+ */
 interface Props {
   ticket: Ticket;
   /** Event context — the backend Ticket carries only ids, not display fields. */
@@ -25,61 +39,72 @@ interface Props {
   showQr?: boolean;
 }
 
+const HEAD_HEIGHT = 165;
+
 export default function TicketPass({ ticket, event, tierName, qrPayload, showQr = true }: Props) {
   const meta = TICKET_STATE_BADGE[ticket.state] ?? TICKET_STATE_BADGE.ISSUED;
   const inactive = ticket.state !== 'ISSUED';
-  const bannerColor = event ? eventBannerColor(event.id, event.category) : EventColors.brand;
-  const coverEmoji = event ? eventCoverEmoji(event.category) : '🎟️';
+  const parts = dateParts(event?.starts_at);
+  const holder = ticket.attendee_name ?? 'Name at the door';
+
   return (
     <View style={styles.wrap}>
-      <View style={[styles.header, { backgroundColor: bannerColor }]}>
-        <Text style={styles.emoji}>{coverEmoji}</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={2}>{event?.title ?? 'Event'}</Text>
-          <Text style={styles.tier}>{tierName ?? 'Ticket'}</Text>
-        </View>
+      <EventArt
+        eventId={event?.id ?? ticket.event_id}
+        category={event?.category}
+        bannerUrl={event?.banner_url}
+        style={styles.head}
+        minSide={HEAD_HEIGHT}
+        accessibilityLabel={event?.title ?? 'Event artwork'}
+      >
         <View style={[styles.badge, { backgroundColor: meta.bg }]}>
           <Text style={[styles.badgeText, { color: meta.color }]}>{meta.label}</Text>
         </View>
-      </View>
-
-      {/* perforation */}
-      <View style={styles.perf}>
-        <View style={[styles.notch, styles.notchLeft]} />
-        <View style={styles.dashRow}>
-          {Array.from({ length: 22 }).map((_, i) => <View key={i} style={styles.dash} />)}
-        </View>
-        <View style={[styles.notch, styles.notchRight]} />
-      </View>
+      </EventArt>
 
       <View style={styles.body}>
-        {showQr ? (
-          <View style={[styles.qrWrap, inactive && styles.qrDim]}>
-            <QrCodeView payload={qrPayload ?? ticket.credential_id} size={180} fill={bannerColor} />
-            {inactive ? (
-              <View style={styles.qrOverlay}><Text style={styles.qrOverlayText}>{meta.label}</Text></View>
-            ) : (
-              <Text style={styles.rotating}>Code refreshes automatically</Text>
-            )}
+        <Text style={styles.eyebrow} numberOfLines={1}>{(tierName ?? 'Ticket').toUpperCase()}</Text>
+        <Text style={styles.title}>{event?.title ?? 'Your ticket'}</Text>
+
+        <Text style={styles.when}>
+          {parts.valid ? `${parts.line} WAT` : 'Date to be confirmed'}
+          {'\n'}
+          {event?.venue || 'Venue to be confirmed'}
+        </Text>
+
+        <View style={styles.holderRow}>
+          <User size={14} color={EventsInk.muted} strokeWidth={1.9} />
+          <Text style={styles.holder} numberOfLines={1}>{holder}</Text>
+        </View>
+        {event ? (
+          <View style={styles.holderRow}>
+            <MapPin size={14} color={EventsInk.muted} strokeWidth={1.9} />
+            <Text style={styles.holder} numberOfLines={1}>{[event.city, event.venue_address].filter(Boolean).join(' · ') || event.venue}</Text>
           </View>
         ) : null}
 
-        {event ? (
-          <>
-            <View style={styles.metaRow}>
-              <Calendar size={15} color={EventColors.muted} strokeWidth={1.8} />
-              <Text style={styles.metaText}>{dt(event.starts_at)}</Text>
+        {showQr ? (
+          <View style={styles.tear}>
+            {inactive ? (
+              <View style={styles.qrWrap}>
+                <View style={styles.qrDim}>
+                  <QrCodeView payload={ticket.credential_id} size={150} fill={EventsInk.text} />
+                </View>
+                <View style={styles.qrOverlay}><Text style={styles.qrOverlayText}>{meta.label}</Text></View>
+              </View>
+            ) : (
+              <QrCodeView payload={qrPayload ?? ticket.credential_id} size={150} fill={EventsInk.text} />
+            )}
+            <Text style={styles.rotating}>
+              {inactive ? 'This pass will not scan' : 'Code refreshes every 30 seconds'}
+            </Text>
+            <View style={styles.refRow}>
+              <QrCode size={14} color={EventsInk.accent} strokeWidth={1.9} />
+              <Text style={styles.ref} numberOfLines={1}>{ticket.credential_id}</Text>
             </View>
-            <View style={styles.metaRow}>
-              <MapPin size={15} color={EventColors.muted} strokeWidth={1.8} />
-              <Text style={styles.metaText}>{event.venue}</Text>
-            </View>
-          </>
+          </View>
         ) : null}
-        <View style={styles.codeRow}>
-          <Text style={styles.codeLabel}>Credential</Text>
-          <Text style={styles.code}>{ticket.credential_id}</Text>
-        </View>
+
         {ticket.state === 'TRANSFERRED' ? (
           <Text style={styles.transferNote}>This ticket has been transferred to another user.</Text>
         ) : null}
@@ -89,29 +114,24 @@ export default function TicketPass({ ticket, event, tierName, qrPayload, showQr 
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: EventColors.surface, borderRadius: Radius.xl, overflow: 'hidden', ...shadow2 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.lg },
-  emoji: { fontSize: 36 },
-  title: { ...Typography.titleLg, color: Colors.onPrimary },
-  tier: { ...Typography.labelMd, color: Colors.inverseOnSurface, marginTop: 2 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.full },
+  wrap: { backgroundColor: EventsInk.paper, borderRadius: EventRadius.cover, overflow: 'hidden', ...EventShadow.pass },
+  head: { height: HEAD_HEIGHT, backgroundColor: EventsInk.surfaceRaised },
+  badge: { position: 'absolute', top: 11, right: 11, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radius.full },
   badgeText: { ...Typography.labelSm, fontWeight: '700' as const },
-  perf: { height: 24, justifyContent: 'center' },
-  dashRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 24 },
-  dash: { width: 8, height: 2, borderRadius: 1, backgroundColor: EventColors.border },
-  notch: { position: 'absolute', width: 24, height: 24, borderRadius: 12, backgroundColor: Colors.background, top: 0 },
-  notchLeft: { left: -12 },
-  notchRight: { right: -12 },
-  body: { padding: Spacing.lg, gap: Spacing.sm, alignItems: 'stretch' },
-  qrWrap: { alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
-  qrDim: { opacity: 0.5 },
-  qrOverlay: { position: 'absolute', top: '40%', backgroundColor: EventColors.text, paddingHorizontal: 16, paddingVertical: 8, borderRadius: Radius.full },
+  body: { padding: 18, gap: Spacing.sm },
+  // .pass small — the accent eyebrow that tells you which tier you are holding.
+  eyebrow: { fontFamily: brandFont('700'), fontSize: 11.5, letterSpacing: 0.5, color: EventsInk.accent },
+  title: { ...Typography.headlineMd, letterSpacing: 24 * -0.02, color: EventsInk.text },
+  when: { ...Typography.bodyMd, color: EventsInk.muted, lineHeight: 22 },
+  holderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  holder: { ...Typography.bodySm, color: EventsInk.text, flexShrink: 1 },
+  tear: { marginTop: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: EventsInk.edge, borderStyle: 'dashed', alignItems: 'center', gap: Spacing.sm },
+  qrWrap: { alignItems: 'center', gap: Spacing.sm },
+  qrDim: { opacity: 0.28 },
+  qrOverlay: { position: 'absolute', top: '42%', backgroundColor: EventsInk.text, paddingHorizontal: 16, paddingVertical: 8, borderRadius: Radius.full },
   qrOverlayText: { ...Typography.labelMd, color: Colors.onPrimary },
-  rotating: { ...Typography.caption, color: EventColors.muted },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  metaText: { ...Typography.bodySm, color: EventColors.text },
-  codeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: Spacing.xs, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: EventColors.border },
-  codeLabel: { ...Typography.labelSm, color: EventColors.muted },
-  code: { ...Typography.labelLg, color: EventColors.text, letterSpacing: 1 },
-  transferNote: { ...Typography.bodySm, color: EventColors.warnText },
+  rotating: { ...Typography.caption, color: EventsInk.muted },
+  refRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', justifyContent: 'center' },
+  ref: { ...Typography.labelMd, color: EventsInk.text, letterSpacing: 1, flexShrink: 1 },
+  transferNote: { ...Typography.bodySm, color: Colors.error },
 });

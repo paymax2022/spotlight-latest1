@@ -14,7 +14,9 @@ import ScreenHeader from '@/components/ScreenHeader';
 import StateView from '@/components/StateView';
 import EventsTabBar, { EVENTS_SOCIAL } from '@/features/events/components/EventsTabBar';
 import { useFollowingEvents } from '@/features/events/hooks';
-import { EventColors, eventCoverEmoji, eventBannerColor } from '@/features/events/constants/events.constants';
+import { EventColors } from '@/features/events/constants/events.constants';
+import EventArt from '@/features/events/components/EventArt';
+import { EventRadius } from '@/features/events/design/tokens';
 
 function dt(iso: string): string {
   return new Date(iso).toLocaleString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -50,9 +52,7 @@ export default function FollowingScreen() {
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {events.map((e) => (
             <Pressable key={e.id} onPress={() => router.push(`/events/${e.id}`)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.9 }]}>
-              <View style={[styles.thumb, { backgroundColor: eventBannerColor(e.id, e.category) }]}>
-                <Text style={styles.thumbEmoji}>{eventCoverEmoji(e.category)}</Text>
-              </View>
+              <EventArt eventId={e.id} category={e.category} style={styles.thumb} overscan={1.11} accessibilityLabel={e.title} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.title} numberOfLines={1}>{e.title}</Text>
                 <View style={styles.metaRow}>
@@ -79,8 +79,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   scroll: { paddingHorizontal: Spacing.containerMargin, gap: Spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: EventColors.surface, borderRadius: Radius.lg, padding: Spacing.md, ...shadow1 },
-  thumb: { width: 56, height: 56, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  thumbEmoji: { fontSize: 26 },
+  // The kit's `.item .thumb`: 82x88, cropped from the same sheet the cards use.
+  thumb: { width: 82, height: 88, borderRadius: EventRadius.thumb, marginRight: Spacing.md, backgroundColor: EventColors.surface },
   title: { ...Typography.titleMd, color: Colors.onSurface },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   meta: { ...Typography.caption, color: EventColors.muted, flex: 1 },

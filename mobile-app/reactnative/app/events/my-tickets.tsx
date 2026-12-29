@@ -18,7 +18,9 @@ import StateView from '@/components/StateView';
 import EventsTabBar from '@/features/events/components/EventsTabBar';
 import { useMyTickets } from '@/features/events/hooks';
 import { getEvent } from '@/features/events/api';
-import { EventColors, TICKET_STATE_BADGE, eventCoverEmoji, eventBannerColor } from '@/features/events/constants/events.constants';
+import { EventColors, TICKET_STATE_BADGE } from '@/features/events/constants/events.constants';
+import EventArt from '@/features/events/components/EventArt';
+import { EventRadius } from '@/features/events/design/tokens';
 
 const FILTERS = [
   { value: 'upcoming', label: 'Upcoming' },
@@ -84,14 +86,10 @@ export default function MyTickets() {
           {tickets.map((t) => {
             const ev = eventsById.get(t.event_id);
             const tier = ev?.tiers.find((x) => x.id === t.tier_id);
-            const bannerColor = ev ? eventBannerColor(ev.id, ev.category) : EventColors.brand;
-            const coverEmoji = ev ? eventCoverEmoji(ev.category) : '🎟️';
             const stateLabel = TICKET_STATE_BADGE[t.state]?.label ?? t.state;
             return (
               <Pressable key={t.id} onPress={() => router.push(`/events/ticket/${t.id}`)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.9 }]}>
-                <View style={[styles.thumb, { backgroundColor: bannerColor }]}>
-                  <Text style={styles.thumbEmoji}>{coverEmoji}</Text>
-                </View>
+                <EventArt eventId={ev?.id ?? t.event_id} category={ev?.category} style={styles.thumb} overscan={1.11} accessibilityLabel={ev?.title ?? 'Ticket artwork'} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.title} numberOfLines={1}>{ev?.title ?? 'Event'}</Text>
                   <Text style={styles.tier}>{tier?.name ?? 'Ticket'} · {stateLabel}</Text>
@@ -118,8 +116,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: 36, height: 36, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceContainerLow },
   scroll: { paddingHorizontal: Spacing.containerMargin, gap: Spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: EventColors.surface, borderRadius: Radius.lg, padding: Spacing.md, ...shadow1 },
-  thumb: { width: 56, height: 56, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  thumbEmoji: { fontSize: 26 },
+  thumb: { width: 82, height: 88, borderRadius: EventRadius.thumb, marginRight: Spacing.md, backgroundColor: EventColors.surface },
   title: { ...Typography.titleMd, color: Colors.onSurface },
   tier: { ...Typography.labelSm, color: EventColors.muted, marginVertical: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
