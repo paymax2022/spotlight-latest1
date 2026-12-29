@@ -12,6 +12,7 @@
 import { api } from '@/api/client';
 import { generateIdempotencyKey } from '@/utils/idempotency';
 import { USE_MOCK, REFERRAL_API_BASE } from '../constants/referral.constants';
+import { REFERRAL_WEB_HOME } from '../constants/share';
 import type {
   RewardLedgerRow,
   RewardDetail,
@@ -438,7 +439,7 @@ export async function getStatement(period: StatementPeriod): Promise<StatementSu
 export async function exportStatement(period: StatementPeriod, format: 'pdf' | 'csv'): Promise<StatementExport> {
   if (USE_MOCK) {
     await delay(400);
-    return { ok: true, url: `https://spotlight.ng/statements/${period}.${format}`, format };
+    return { ok: true, url: `${REFERRAL_WEB_HOME}/statements/${period}.${format}`, format };
   }
   // TODO(referral phase3, backend gap): no POST /earnings/statement/export
   // endpoint (no file-generation service). Do not fabricate a download URL.
