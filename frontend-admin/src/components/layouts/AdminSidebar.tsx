@@ -158,6 +158,7 @@ const navItemsBase: NavItem[] = [
   { label: 'Attribution & House', href: '/admin/referral/attribution', section: 'Referral', permissions: ['referral.config.view'] },
   { label: 'House Ledger', href: '/admin/referral/house', section: 'Referral', permissions: ['referral.house.view'] },
   { label: 'Reassignments', href: '/admin/referral/attribution/reassignments', section: 'Referral', permissions: ['referral.attribution.reassign'] },
+  { label: 'Invite Aliases', href: '/admin/referral/alias-requests', section: 'Referral', permissions: ['referral.alias.view'] },
   { label: 'Campaigns', href: '/admin/referral/campaigns', section: 'Referral', permissions: ['referral.campaign.view'] },
   { label: 'Rewards & Ledger', href: '/admin/referral/rewards', section: 'Referral', permissions: ['referral.ledger.view'] },
   // REF-007: System C (flat ₦500 vote-triggered reward, data lives in

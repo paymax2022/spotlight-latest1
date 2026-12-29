@@ -113,6 +113,7 @@ export function ReferralTabs({ active }: { active: string }) {
     // from this tab list's System A rewards above.
     { href: '/admin/referral/vote-rewards', label: 'Vote Rewards (₦500 flat)', key: 'vote-rewards' },
     { href: '/admin/referral/attribution', label: 'Attribution', key: 'attribution' },
+    { href: '/admin/referral/alias-requests', label: 'Invite aliases', key: 'alias-requests' },
     { href: '/admin/referral/house', label: 'House ledger', key: 'house' },
     { href: '/admin/referral/config', label: 'Config', key: 'config' },
   ];
