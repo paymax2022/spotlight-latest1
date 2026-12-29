@@ -161,7 +161,47 @@ func BuildRegistry(cfg config.Config) *Registry {
 	if strings.ToLower(cfg.AppEnv) == "development" {
 		reg.register("mock", NewMockProvider())
 	}
+
+	// One line, at boot, that answers "what could this build have reached?" — see
+	// providerModes for why it earns its place.
+	log.Printf("audit kycverify event=registry_built providers=%s", strings.Join(providerModes(cfg), " "))
 	return reg
+}
+
+// providerModes reports which providers the gateway can actually reach and the
+// environment each will be called in, as `name=mode` pairs in chain order.
+//
+// It exists because "no provider available for check type" has three causes that
+// need different fixes: credentials absent (the port was never registered), a
+// sandbox key being sent to the live host or the reverse (the port is registered
+// but every call 401s), and a routing chain that names providers nobody configured.
+// The first and third are visible in the routing table; only the second explains a
+// registered provider that never answers, and separating them used to mean reading
+// the deploy's environment against the adapter's host constant by hand.
+//
+// Names and modes only — no credential, no length, no fingerprint — because this
+// goes to the shared log stream. The host each adapter resolves to is decided by the
+// same flag reported here (dojah.New / smileid.New / youverify.New).
+func providerModes(cfg config.Config) []string {
+	env := func(prod bool, hasCreds bool) string {
+		if !hasCreds {
+			return "unconfigured"
+		}
+		if prod {
+			return "live"
+		}
+		return "sandbox"
+	}
+	mockMode := "unavailable"
+	if strings.ToLower(cfg.AppEnv) == "development" {
+		mockMode = "available"
+	}
+	return []string{
+		"dojah=" + env(cfg.DojahProd, cfg.DojahAppID != "" && cfg.DojahSecretKey != ""),
+		"youverify=" + env(cfg.YouverifyProd, cfg.YouverifyToken != ""),
+		"smileid=" + env(cfg.SmileIDProd, cfg.SmileIDPartnerID != "" && cfg.SmileIDAPIKey != ""),
+		"mock=" + mockMode,
+	}
 }
 
 // Gateway performs capability routing + failover for a single check. For a check
