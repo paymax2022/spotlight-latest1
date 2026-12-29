@@ -466,7 +466,7 @@ func registerFinanceRoutes(r *gin.Engine, cfg config.Config, supabase *integrati
 			// requireUserID fail-closes on (same trap as the finance group).
 			referralAdmin.Use(middleware.RequireAuthContext(supabase, rbac))
 			referralAdmin.Use(requireUserID())
-			RegisterReferral(referralMember, referralAdmin, pool, rbac)      // attribution/house/ledger/config (§7A)
+			RegisterReferral(referralMember, referralAdmin, pool, rbac, cfg.FeatureReferralInviteAliasEnabled) // attribution/house/ledger/config (§7A) + alias requests (INVITE-001, flag-gated)
 			RegisterReferralEcon(referralMember, referralAdmin, pool, rbac)  // campaigns/gamification/overrides/merchant
 			RegisterReferralTrust(referralMember, referralAdmin, pool, rbac) // risk/compliance/finance/analytics
 		}

@@ -18678,6 +18678,220 @@ paths:
         '400': { description: Missing Idempotency-Key header }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Verified KYC tier below the withdrawal floor }
+  /api/finance/referral/invite/alias:
+    get:
+      operationId: getInviteAlias
+      summary: The caller's invite-link alias and its review state
+      description: >
+        Referral Earning System (§7A) member endpoint. Reachable from clients via the proxy
+        alias GET /api/v1/referral/invite/alias. Reads
+        `public.referral_alias_requests` (20273200000000_invite_alias_requests.sql). A member
+        can REQUEST a custom `/j/<alias>` door; nothing is live until an admin approves it, so
+        this is the endpoint the app polls for pending/approved/rejected state. `status` is
+        `none` when no request exists. NON-money: an alias is a second name for the same
+        person, never a separate identity — the web resolver redirects with the owner's
+        canonical CODE so attribution, per-code caps and the grace/late-claim window keep
+        their existing shape.
+      tags: [Referral]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current alias state. Empty strings mean "not set", not "unknown".
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, alias, url, clicks]
+                properties:
+                  status: { type: string, enum: [none, pending, approved, rejected, revoked] }
+                  alias: { type: string, description: "Normalised alias ('' when none)" }
+                  url: { type: string, description: "Shareable link — populated only while status=approved" }
+                  clicks: { type: integer, description: "Alias-door opens counted by the web resolver. Reviewer signal, never a payout input" }
+                  reason_code: { type: string, description: "Reviewer's machine-readable reason when rejected" }
+                  code: { type: string, description: "The caller's canonical referral code ('' when none exists yet); an alias never replaces it" }
+                  submitted_at: { type: string, format: date-time }
+                  reviewed_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: requestInviteAlias
+      summary: File a request for a custom invite-link alias
+      description: >
+        Referral Earning System (§7A) member endpoint (proxy alias
+        POST /api/v1/referral/invite/alias). Validation happens HERE, not in the client, and
+        inside one transaction: the alias is normalised (trim, lowercase, whitespace/underscore
+        → `-`, collapsed and unframed hyphens), shape-checked (3–30 of `[a-z0-9-]`, no leading,
+        trailing or doubled hyphen — the same rule as the table CHECK and `ALIAS_SHAPE` in
+        frontend-web/src/server/referrals/inviteLink.ts), and then checked against every
+        existing namespace a `/j/<slug>` can resolve: `referral_links.code`,
+        `finance_referral_codes.code`, `platform_users.referral_code` (the folded union the
+        money path uses) plus any ALREADY-APPROVED alias, whoever holds it. A collision is 409
+        `alias_taken`; the partial unique indexes decide the race if two requests are filed in
+        the same second. At least one social platform with a handle is required — the reviewer
+        needs to see who is asking, and follower counts are context only: they never unlock an
+        alias and are never read on the money path. Only one OPEN request per member.
+      tags: [Referral]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alias, platforms]
+              properties:
+                alias: { type: string, minLength: 3, maxLength: 30, example: chidi-lagos }
+                platforms:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  description: At least one platform the requester actually posts on.
+                  items:
+                    type: object
+                    required: [platform, handle]
+                    properties:
+                      platform: { type: string, enum: [instagram, facebook, x, youtube, snapchat] }
+                      handle: { type: string, minLength: 1, maxLength: 64, description: "Without the leading @; stored verbatim for the reviewer" }
+                      followers: { type: integer, minimum: 0, maximum: 1000000000, description: "Claimed reach. Reviewer context only — unverified, never a gate, never on the money path" }
+                note: { type: string, maxLength: 280, description: "Optional one-line reason for the reviewer" }
+      responses:
+        '202':
+          description: >
+            Request filed and queued (the same body a later GET returns while it is pending).
+            202, not 201: nothing the caller can open exists yet — the alias takes effect only
+            when an admin approves it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, alias, url, clicks]
+                properties:
+                  status: { type: string, enum: [pending] }
+                  alias: { type: string }
+                  url: { type: string, description: "Empty until approved" }
+                  clicks: { type: integer, example: 0 }
+                  submitted_at: { type: string, format: date-time }
+        '400': { description: "Alias missing or malformed, no platform supplied, unknown platform, or handle missing" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: >
+            `{"error": ..., "reason": "alias_taken"}` when the string already resolves to
+            someone (a code or another member's approved alias), or `{"reason":
+            "request_open"}` when the caller already has a pending request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, reason]
+                properties:
+                  error: { type: string }
+                  reason: { type: string, enum: [alias_taken, request_open] }
+  /api/referral/admin/alias-requests:
+    get:
+      operationId: listInviteAliasRequests
+      summary: Review queue for requested invite-link aliases
+      description: >
+        §7A referral admin surface (`/api/referral/admin/*`, the base frontend-admin already
+        calls). Guarded by `referral.alias.view`, seeded in
+        20273200000001_invite_alias_rbac.sql. Bare JSON array, oldest-first (FIFO —
+        the request that has waited longest is the one a reviewer owes an answer),
+        capped at 200 rows — the same shape as
+        GET /api/referral/admin/reassignments. `payload` carries the submitted social-platform
+        context verbatim for display and is never parsed by anything that moves money.
+      tags: [Referral]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: status
+          required: false
+          schema: { type: string, enum: [pending, approved, rejected, revoked], default: pending }
+        - in: query
+          name: alias
+          required: false
+          schema: { type: string }
+          description: Substring match, for "who asked for this string?"
+      responses:
+        '200':
+          description: Queue rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, user_id, alias, status, payload, clicks, created_at]
+                  properties:
+                    id: { type: string, format: uuid }
+                    user_id: { type: string, format: uuid }
+                    alias: { type: string }
+                    status: { type: string, enum: [pending, approved, rejected, revoked] }
+                    payload: { type: object, description: "Submitted {platforms:[{platform,handle,followers}], note} — reviewer context" }
+                    code: { type: string, description: "The requester's canonical code, so the reviewer sees what the alias would point at" }
+                    clicks: { type: integer }
+                    reason_code: { type: string }
+                    reviewed_by: { type: string, format: uuid }
+                    reviewed_at: { type: string, format: date-time }
+                    created_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "Missing referral.alias.view" }
+  /api/referral/admin/alias-requests/review:
+    post:
+      operationId: reviewInviteAliasRequest
+      summary: Approve, reject, or revoke an invite-link alias request
+      description: >
+        Guarded by `referral.alias.review`. One decision per call, applied in one transaction:
+        APPROVE re-runs the full collision check (a code for the same string may have been
+        minted since the request was filed), retires any alias the same member already holds
+        (status → revoked, because a person has ONE live door), then sets this row to approved.
+        The partial unique indexes are the tie-breaker if two admins approve two requests for
+        one string at the same time — the loser gets 409 `alias_taken` rather than a silent
+        overwrite. REJECT and REVOKE record `reason_code` and change no money state. Activating
+        an alias never creates a second attribution identity: the redirect resolves to the
+        owner's canonical code (INVITE-001).
+      tags: [Referral]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, decision]
+              properties:
+                id: { type: string, format: uuid }
+                decision: { type: string, enum: [approve, reject, revoke] }
+                reason_code: { type: string, maxLength: 64, description: "Shown to the member on reject/revoke" }
+      responses:
+        '200':
+          description: The decided row, in the same shape as the queue list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, user_id, alias, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  user_id: { type: string, format: uuid }
+                  alias: { type: string }
+                  status: { type: string, enum: [approved, rejected, revoked] }
+                  reason_code: { type: string }
+                  reviewed_at: { type: string, format: date-time }
+        '400': { description: "Unknown decision or missing id" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "Missing referral.alias.review" }
+        '404': { description: "No such request" }
+        '409':
+          description: >
+            `{"reason": "alias_taken"}` when the string is now a code or another member's live
+            alias, or `{"reason": "wrong_state"}` when the row was already decided (a second
+            admin's click must not silently re-decide history).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, reason]
+                properties:
+                  error: { type: string }
+                  reason: { type: string, enum: [alias_taken, wrong_state] }
   /api/finance/restaurant/bank-accounts:
     post:
       operationId: restaurantAddBankAccount
