@@ -54,6 +54,16 @@ export const COMPLIANT_EARN_LINE =
 export const COMPLIANT_EARN_SHORT =
   'Earnings come from friends’ real activity — not from signing people up.';
 
+// The earning rule, in the operator's own words. This is the sentence the Earn hub
+// replaces its money-for-counts promises with: an activation, a signup or a share is
+// not an earning event — the referred person's transaction is, and only through your
+// code. Kept separate from COMPLIANT_EARN_LINE (which answers "is this a pyramid?")
+// because this one answers "when does money actually arrive?".
+export const HOW_YOU_EARN_RULE =
+  'You earn when the person you referred carries out a transaction. Spotlight shares a ' +
+  'percentage of that transaction’s profit with you — and only people who signed up with ' +
+  'your code count, because that code is the link between you.';
+
 export const RESPONSIBLE_EARNING_POINTS: string[] = [
   'There is no guaranteed income. You only earn when a referred friend genuinely uses Paymax.',
   'Never pay anyone to "join" or promise people money for signing up — that is not how this works.',

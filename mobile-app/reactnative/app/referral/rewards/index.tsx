@@ -19,8 +19,9 @@ import { formatNaira, formatRate, tierDef, TIER_TABLE, RewardColors } from '@/fe
 import { RewardHeader, TierBadge, ProgressBar, Card } from '@/features/referral/rewards/components';
 
 // PRD §5.1.1 — Referral Hub (home). The emotional center: tier badge, active
-// count + progress to next tier, this-month + lifetime earnings, next-milestone
-// preview. Zero-referral state is an invitation, not a blank dashboard.
+// count + progress to next tier, this-month + lifetime earnings. The next-milestone
+// preview was removed: it promised a bonus for a headcount, which is not how money
+// arrives here. Zero-referral state is an invitation, not a blank dashboard.
 export default function ReferralHub() {
   const { data, isLoading, isError, refetch } = useReferralDashboard();
 
@@ -48,7 +49,8 @@ export default function ReferralHub() {
           <Text style={styles.zeroTitle}>Invite your first person</Text>
           <Text style={styles.zeroBody}>
             You start earning when someone you invited makes their first purchase — on bills, shopping,
-            insurance, transport, and more. You never earn just for referring.
+            insurance, transport, and more. You never earn just for referring. They also need to sign up
+            with your code; that code is what links them to you.
           </Text>
           <Pressable style={styles.zeroCta} onPress={() => router.push('/referral/rewards/share')} accessibilityRole="button">
             <Share2 size={18} color={Colors.onPrimary} strokeWidth={2} />
@@ -90,30 +92,12 @@ export default function ReferralHub() {
             </Card>
           </View>
 
-          {/* Next milestone preview */}
-          {data.next_milestone ? (
-            <Pressable onPress={() => router.push('/referral/rewards/tiers')}>
-              <Card style={styles.milestoneCard}>
-                <View style={styles.milestoneIcon}><Award size={22} color={RewardColors.warnText} strokeWidth={2} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.milestoneTitle}>
-                    {data.active_referral_count} of {data.next_milestone.threshold} — {formatNaira(data.next_milestone.bonus_kobo)} bonus incoming
-                  </Text>
-                  <Text style={styles.milestoneBody}>
-                    {data.next_milestone.remaining} more active {data.next_milestone.remaining === 1 ? 'referral' : 'referrals'} to unlock this one-time bonus.
-                  </Text>
-                </View>
-                <ChevronRight size={18} color={Colors.onSurfaceVariant} />
-              </Card>
-            </Pressable>
-          ) : null}
-
           {/* Quick actions */}
           <View style={styles.actions}>
             <ActionRow icon={Share2} label="Invite someone" sub="Share your code, link and QR" onPress={() => router.push('/referral/rewards/share')} />
             <ActionRow icon={Users} label="My referrals" sub={`${data.active_referral_count} active`} onPress={() => router.push('/referral/rewards/referrals')} />
             <ActionRow icon={Gift} label="Earnings history" sub="Every reward, transaction by transaction" onPress={() => router.push('/referral/rewards/earnings')} />
-            <ActionRow icon={TrendingUp} label="Tiers & rewards" sub="How the rates and bonuses work" onPress={() => router.push('/referral/rewards/tiers')} />
+            <ActionRow icon={TrendingUp} label="Tiers & rewards" sub="How your share rate works" onPress={() => router.push('/referral/rewards/tiers')} />
             <ActionRow icon={Wallet} label="Go to wallet" sub="Spend or withdraw your earnings" onPress={() => router.push('/wallet')} />
           </View>
         </ScrollView>
@@ -177,11 +161,6 @@ const styles = StyleSheet.create({
   earnCard: { flex: 1, gap: Spacing.xs },
   earnLabel: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
   earnValue: { ...Typography.titleLg, color: Colors.onSurface, fontWeight: '800' },
-
-  milestoneCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  milestoneIcon: { width: 44, height: 44, borderRadius: Radius.full, backgroundColor: Colors.iconBgGold, alignItems: 'center', justifyContent: 'center' },
-  milestoneTitle: { ...Typography.labelLg, color: Colors.onSurface, fontWeight: '700' },
-  milestoneBody: { ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: 2 },
 
   actions: { gap: Spacing.sm, marginTop: Spacing.xs },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: RewardColors.surface, borderRadius: Radius.lg, borderWidth: 1, borderColor: RewardColors.border, padding: Spacing.md },
