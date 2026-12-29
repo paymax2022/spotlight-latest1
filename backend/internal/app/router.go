@@ -509,6 +509,12 @@ func NewRouterWithContext(ctx context.Context, cfg config.Config) *gin.Engine {
 		if attributor := NewSignupAttributor(sharedPool); attributor != nil {
 			authHandler.WithReferralAttribution(attributor)
 		}
+		// Sign-up consents (T&C acceptance, marketing opt-in) are filed in the same
+		// place and for the same reason: they need the shared pool, which only exists
+		// by this point. A nil writer costs nothing — the handler skips the write.
+		if consenter := NewSignupConsenter(sharedPool); consenter != nil {
+			authHandler.WithSignupConsent(consenter)
+		}
 	}
 
 	// E2E-FR-050: /readyz reports a per-component verdict for Redis too.
