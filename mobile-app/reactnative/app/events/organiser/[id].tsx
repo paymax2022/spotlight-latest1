@@ -9,7 +9,9 @@ import StateView from '@/components/StateView';
 import { useOrganiser, useFollowOrganiser } from '@/features/events/hooks';
 import { canFollowOrganiser, socialErrorMessage } from '@/features/events/social';
 import { useAuthStore } from '@/store/authStore';
-import { EventColors, eventBannerColor, eventCoverEmoji } from '@/features/events/constants/events.constants';
+import { EventColors } from '@/features/events/constants/events.constants';
+import EventArt from '@/features/events/components/EventArt';
+import { EventRadius } from '@/features/events/design/tokens';
 
 // events-social flag: exactly the string 'true' turns it on; default off.
 const EVENTS_SOCIAL = process.env.EXPO_PUBLIC_EVENTS_SOCIAL === 'true';
@@ -114,13 +116,7 @@ function OrganiserProfile() {
               accessibilityRole="link"
               accessibilityLabel={ev.title}
             >
-              <View style={[styles.eventThumb, { backgroundColor: eventBannerColor(ev.id, ev.category) }]}>
-                {thumb ? (
-                  <Image source={{ uri: thumb }} style={styles.eventThumbImage} resizeMode="cover" accessibilityLabel={`${ev.title} banner`} />
-                ) : (
-                  <Text style={styles.eventEmoji}>{eventCoverEmoji(ev.category)}</Text>
-                )}
-              </View>
+              <EventArt eventId={ev.id} category={ev.category} bannerUrl={thumb} style={styles.eventThumb} overscan={1.11} accessibilityLabel={ev.title} />
               <View style={styles.eventBody}>
                 <Text style={styles.eventTitle} numberOfLines={1}>{ev.title}</Text>
                 <Text style={styles.eventMeta} numberOfLines={1}>{when(ev.starts_at)}</Text>
@@ -156,9 +152,9 @@ const styles = StyleSheet.create({
   sectionTitle: { ...Typography.titleMd, color: Colors.onSurface, marginTop: Spacing.md },
   empty: { ...Typography.bodyMd, color: EventColors.muted },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: EventColors.surface, borderRadius: Radius.lg, padding: Spacing.md, ...shadow1 },
-  eventThumb: { width: 56, height: 56, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  eventThumbImage: { width: '100%', height: '100%' },
-  eventEmoji: { fontSize: 28 },
+  eventThumb: { width: 82, height: 88, borderRadius: EventRadius.thumb, marginRight: Spacing.md, backgroundColor: EventColors.surface },
+  // `thumb` (the organiser row's real banner) is handed to EventArt, which prefers
+  // it over the placeholder sheet; the old emoji fallback is what the sheet replaces.
   eventBody: { flex: 1, gap: 2 },
   eventTitle: { ...Typography.titleMd, color: Colors.onSurface },
   eventLikes: { ...Typography.caption, color: EventColors.muted },

@@ -2,93 +2,131 @@ import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import Bell from 'lucide-react-native/icons/bell';
 import Inbox from 'lucide-react-native/icons/inbox';
 import LifeBuoy from 'lucide-react-native/icons/life-buoy';
-import Plus from 'lucide-react-native/icons/plus';
 import ReceiptText from 'lucide-react-native/icons/receipt-text';
 import Search from 'lucide-react-native/icons/search';
 import TicketIcon from 'lucide-react-native/icons/ticket';
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, Image } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import SearchBar from '@/components/SearchBar';
-import SegmentedControl from '@/components/SegmentedControl';
 import StateView from '@/components/StateView';
 import TextInputField from '@/components/TextInputField';
-import EventCard from '@/features/events/components/EventCard';
-import { useEvents } from '@/features/events/hooks';
-import { EVENT_CATEGORIES, EventColors, API_BASE, EVENTS_COMMERCE_ENABLED } from '@/features/events/constants/events.constants';
 import { HomeMenuButton } from '@/components/HomeMenu';
+import CategoryRail from '@/features/events/components/CategoryRail';
+import DateStrip from '@/features/events/components/DateStrip';
+import DiscoverySkeleton from '@/features/events/components/Skeleton';
+import EventCard from '@/features/events/components/EventCard';
+import EventHero from '@/features/events/components/EventHero';
+import EventRow from '@/features/events/components/EventRow';
 import EventsTabBar from '@/features/events/components/EventsTabBar';
+import OrganiserCta from '@/features/events/components/OrganiserCta';
+import QuickChipRail from '@/features/events/components/QuickChipRail';
+import Section from '@/features/events/components/Section';
+import { useEvents } from '@/features/events/hooks';
+import { API_BASE, EVENTS_COMMERCE_ENABLED, EventColors } from '@/features/events/constants/events.constants';
+import { EventsInk } from '@/features/events/design/tokens';
+import { QUICK_FILTERS, stripSelectedKey, stripWindow, type QuickFilterId, type StripDay } from '@/features/events/design/discovery';
 import type { EventQuery, EventSort } from '@/features/events/types';
 
-// Sort chips mirror the server's whitelisted ORDER BY choices exactly; anything
-// else the backend silently falls back to date_asc, so the chip label has to
-// promise what the SQL actually does.
-const SORTS: { value: EventSort; label: string }[] = [
-  { value: 'date_asc',   label: 'Soonest' },
-  { value: 'date_desc',  label: 'Latest' },
-  { value: 'price_asc',  label: 'Cheapest' },
-  { value: 'price_desc', label: 'Dearest' },
-];
+/**
+ * Events discovery, composed in the design kit's Signature layout (concept 04):
+ * header → search → swipeable hero → quick-filter chips → category rail →
+ * a horizontal card rail → a day strip → the result list → organiser CTA.
+ *
+ * The order is the kit's `home()` (app.js:144-151), and each block is a real
+ * query control rather than decoration. Three kit affordances are deliberately
+ * not here, because `GET /api/finance/events` cannot serve them:
+ *
+ * - "Nearby" / distance sort: `EventSummary` carries no coordinates.
+ * - "Trending": there is no trend signal, so the rail is titled by the ordering
+ *   actually applied (`SORTS` below) instead of promising popularity.
+ * - "Free", "Campus", "Online": no price predicate and no such category server-side.
+ *
+ * The static Cloudinary banner this screen used to open with is gone: the hero now
+ * shows the soonest actual events, and the artwork is the placeholder sprite
+ * (see `assets/events/README.md`) until organiser banners exist on list rows.
+ */
 
-type DatePreset = 'any' | 'today' | 'week' | 'month';
+// Feature-sized tiles first, then a rail, then the remainder as rows. Splitting
+// the same page three ways means no event is rendered twice on one screen.
+const HERO_COUNT = 3;
+const RAIL_COUNT = 4;
 
-const DATE_PRESETS: { value: DatePreset; label: string }[] = [
-  { value: 'any',   label: 'Any date' },
-  { value: 'today', label: 'Today' },
-  { value: 'week',  label: 'This week' },
-  { value: 'month', label: 'This month' },
-];
-
-// The window the server filters on (starts_at, RFC3339 bounds). Computed from
-// local midnight so "Today" means today here, not the UTC day.
-function dateWindow(preset: DatePreset): { from?: string; to?: string } {
-  if (preset === 'any') return {};
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  if (preset === 'today') end.setHours(23, 59, 59, 999);
-  if (preset === 'week')  end.setDate(start.getDate() + 7);
-  if (preset === 'month') end.setMonth(start.getMonth() + 1);
-  return { from: start.toISOString(), to: end.toISOString() };
-}
+// Heading per server sort. The chip rail sets `sort`; this names the result rail
+// after it, so a heading never claims a ranking the query did not ask for.
+const RAIL_TITLE: Record<EventSort, string> = {
+  date_asc:   'Coming up next',
+  date_desc:  'Recently added',
+  price_asc:  'Cheapest first',
+  price_desc: 'Premium picks',
+};
 
 export default function EventsDiscovery() {
-  const [query, setQuery] = useState('');
+  const [text, setText] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [cat, setCat] = useState<string>('all');
-  const [sort, setSort] = useState<EventSort>('date_asc');
-  const [preset, setPreset] = useState<DatePreset>('any');
+  const [category, setCategory] = useState<string>('all');
   const [city, setCity] = useState('');
+  // `sort`, `from` and `to` live together: a chip owns one of them and the day
+  // strip owns the window, so both mutate the same object instead of racing.
+  const [scope, setScope] = useState<EventQuery>({ sort: 'date_asc' });
+  const [heroIndex, setHeroIndex] = useState(0);
 
   // One request per pause in typing, not per keystroke: the search is server-side
   // over title + venue, so a request per character would queue a query each one.
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 300);
+    const t = setTimeout(() => setDebounced(text.trim()), 300);
     return () => clearTimeout(t);
-  }, [query]);
+  }, [text]);
 
   const params = useMemo<EventQuery>(() => {
-    const p: EventQuery = { sort };
-    if (cat !== 'all') p.category = cat;
+    const p: EventQuery = { ...scope };
+    if (category !== 'all') p.category = category;
     if (debounced) p.q = debounced;
-    const w = dateWindow(preset);
-    if (w.from) p.from = w.from;
-    if (w.to)   p.to   = w.to;
     // events.city exists only behind the commerce migration; sending the filter
     // any other way would look like a working chip that does nothing.
     if (EVENTS_COMMERCE_ENABLED && city.trim()) p.city = city.trim();
     return p;
-  }, [cat, debounced, sort, preset, city]);
+  }, [scope, category, debounced, city]);
 
   const { data, isLoading, isError, refetch } = useEvents(params);
   const list = Array.isArray(data) ? data : [];
-  const filtering = !!(debounced || preset !== 'any' || (EVENTS_COMMERCE_ENABLED && city.trim()));
+
+  const hero = list.slice(0, HERO_COUNT);
+  const rail = list.slice(hero.length, hero.length + RAIL_COUNT);
+  const rows = list.slice(hero.length + rail.length);
+  const sort = scope.sort ?? 'date_asc';
+  const filtering = !!(debounced || scope.from || scope.to || (EVENTS_COMMERCE_ENABLED && city.trim()) || category !== 'all');
+
+  // Which days in the strip hold events is read off the rows the server returned,
+  // never inferred — an unserved date would light a dot on a day with nothing.
+  const busyKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const e of list) {
+      const d = new Date(e.starts_at);
+      if (!Number.isNaN(d.getTime())) keys.add(stripSelectedKey(d));
+    }
+    return Array.from(keys);
+  }, [list]);
+
+  const focus = scope.from ? new Date(scope.from) : new Date();
+  const selectedKey = stripSelectedKey(Number.isNaN(focus.getTime()) ? new Date() : focus);
+
+  const applyQuick = (id: QuickFilterId) => {
+    const filter = QUICK_FILTERS.find((f) => f.id === id);
+    if (filter) setScope((prev) => filter.apply(prev));
+  };
+
+  const pickDay = (day: StripDay) => setScope((prev) => ({ ...prev, ...stripWindow(day) }));
+
+  const clearFilters = () => {
+    setText(''); setDebounced(''); setCity(''); setCategory('all');
+    setScope({ sort: 'date_asc' }); setHeroIndex(0);
+  };
+
+  const open = (id: string) => router.push(`/events/${id}`);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -97,10 +135,10 @@ export default function EventsDiscovery() {
           <ArrowLeft size={22} color={Colors.onSurface} strokeWidth={2} />
         </Pressable>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.eyebrow}>Paymax</Text>
+          <Text style={styles.eyebrow}>Spotlight</Text>
           <Text style={styles.headerTitle}>Events</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={styles.headerActions}>
           {EVENTS_COMMERCE_ENABLED ? (
             <Pressable onPress={() => router.push('/events/notifications')} hitSlop={10} style={styles.iconBtn} accessibilityLabel="Event inbox">
               <Bell size={22} color={Colors.onSurface} strokeWidth={2} />
@@ -113,88 +151,89 @@ export default function EventsDiscovery() {
         </View>
       </View>
 
-      <Image
-        source={{ uri: 'https://res.cloudinary.com/paymax/image/upload/v1792955031/Unforgettable_Nigerian_events_await_yz6iy6.png' }}
-        style={styles.heroBanner}
-      />
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <SearchBar placeholder="Search events, venues…" value={text} onChangeText={setText} />
 
-      <SearchBar placeholder="Search events, venues…" value={query} onChangeText={setQuery} />
-      <View style={styles.filterWrap}>
-        <SegmentedControl scrollable options={EVENT_CATEGORIES as any} value={cat} onChange={setCat} />
-      </View>
+        {EVENTS_COMMERCE_ENABLED ? (
+          <View style={styles.cityWrap}>
+            <TextInputField
+              label="City"
+              placeholder="Lagos, Abuja, Port Harcourt…"
+              value={city}
+              onChangeText={setCity}
+              autoCapitalize="words"
+              leftIcon={<Search size={16} color={EventColors.muted} />}
+              returnKeyType="search"
+            />
+          </View>
+        ) : null}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-        {DATE_PRESETS.map((d) => (
-          <Chip key={d.value} label={d.label} active={preset === d.value} onPress={() => setPreset(d.value)} />
-        ))}
-        <View style={styles.chipDivider} />
-        {SORTS.map((s) => (
-          <Chip key={s.value} label={s.label} active={sort === s.value} onPress={() => setSort(s.value)} />
-        ))}
-      </ScrollView>
-
-      {EVENTS_COMMERCE_ENABLED ? (
-        <View style={{ marginTop: Spacing.sm }}>
-          <TextInputField
-            label="City"
-            placeholder="Lagos, Abuja, Port Harcourt…"
-            value={city}
-            onChangeText={setCity}
-            autoCapitalize="words"
-            leftIcon={<Search size={16} color={EventColors.muted} />}
-            returnKeyType="search"
+        {isLoading ? (
+          <DiscoverySkeleton />
+        ) : isError ? (
+          <StateView kind="error" title="Couldn't load events" message="Please check your connection and try again." actionLabel="Retry" onAction={() => refetch()} />
+        ) : list.length === 0 ? (
+          <StateView
+            kind="empty"
+            title="No events found"
+            message={filtering ? 'Nothing matches these filters. Try widening the date or clearing the city.' : 'Try a different category or search term.'}
+            icon="Ticket"
+            actionLabel={filtering ? 'Clear filters' : 'Browse all events'}
+            onAction={clearFilters}
           />
-        </View>
-      ) : null}
+        ) : (
+          <>
+            <View style={styles.bleed}>
+              <EventHero events={hero} index={Math.min(heroIndex, hero.length - 1)} onIndex={setHeroIndex} onOpen={open} />
+            </View>
 
-      {EVENTS_COMMERCE_ENABLED ? (
-        <View style={styles.ledgerRow}>
-          <LedgerLink Icon={ReceiptText} label="My orders" href="/events/orders" />
-          <LedgerLink Icon={Inbox}    label="My refunds" href="/events/refunds" />
-          <LedgerLink Icon={LifeBuoy} label="Support" href="/events/support" />
-        </View>
-      ) : null}
+            <View style={[styles.bleed, styles.railStack]}>
+              <QuickChipRail query={scope} onApply={applyQuick} />
+              <CategoryRail value={category} onSelect={setCategory} />
+            </View>
 
-      {isLoading ? (
-        <StateView kind="loading" message="Loading events…" />
-      ) : isError ? (
-        <StateView kind="error" title="Couldn't load events" message="Please check your connection and try again." actionLabel="Retry" onAction={() => refetch()} />
-      ) : list.length === 0 ? (
-        <StateView
-          kind="empty"
-          title="No events found"
-          message={filtering ? 'Nothing matches these filters. Try widening the date or clearing the city.' : 'Try a different category or search term.'}
-          icon="Ticket"
-          actionLabel={filtering ? 'Clear filters' : 'Browse all events'}
-          onAction={() => { setQuery(''); setDebounced(''); setCity(''); setPreset('any'); setSort('date_asc'); setCat('all'); }}
-        />
-      ) : (
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {list.map((e) => (
-            <EventCard key={e.id} event={e} onPress={() => router.push(`/events/${e.id}`)} />
-          ))}
-          <Pressable style={styles.organiserCta} onPress={() => router.push('/events/organiser/dashboard')}>
-            <Plus size={18} color={Colors.primary} strokeWidth={2} />
-            <Text style={styles.organiserText}>Organising an event? Open dashboard</Text>
-          </Pressable>
-          <View style={{ height: Spacing.xxl }} />
-        </ScrollView>
-      )}
+            {rail.length ? (
+              <>
+                <Section title={RAIL_TITLE[sort]} />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cardRail} style={styles.bleed}>
+                  {rail.map((e) => (
+                    <View key={e.id} style={styles.cardSlot}>
+                      <EventCard event={e} onPress={() => open(e.id)} />
+                    </View>
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
+
+            <Section title="Pick a day" actionLabel={scope.from ? 'Any date' : undefined} onAction={scope.from ? () => applyQuick('any') : undefined} />
+            <View style={styles.bleed}>
+              <DateStrip focus={Number.isNaN(focus.getTime()) ? new Date() : focus} onSelect={pickDay} busyKeys={busyKeys} />
+            </View>
+
+            {rows.length ? (
+              <>
+                <Section title="More events" />
+                <View style={styles.rows}>
+                  {rows.map((e) => <EventRow key={e.id} event={e} onPress={() => open(e.id)} />)}
+                </View>
+              </>
+            ) : null}
+
+            {EVENTS_COMMERCE_ENABLED ? (
+              <View style={styles.ledgerRow}>
+                <LedgerLink Icon={ReceiptText} label="My orders" href="/events/orders" />
+                <LedgerLink Icon={Inbox} label="My refunds" href="/events/refunds" />
+                <LedgerLink Icon={LifeBuoy} label="Support" href="/events/support" />
+              </View>
+            ) : null}
+
+            <OrganiserCta />
+          </>
+        )}
+        <View style={styles.tail} />
+      </ScrollView>
       <EventsTabBar />
     </SafeAreaView>
-  );
-}
-
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      style={[styles.chip, active && styles.chipActive]}
-    >
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -208,24 +247,26 @@ function LedgerLink({ Icon, label, href }: { Icon: typeof ReceiptText; label: st
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
+  safe: { flex: 1, backgroundColor: EventsInk.paper },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm, gap: Spacing.sm },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   iconBtn: { width: 40, height: 40, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surfaceContainerLow },
   headerTitleWrap: { flex: 1 },
-  eyebrow: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface },
-  heroBanner: { width: '100%', height: 180, marginHorizontal: 0, marginVertical: Spacing.md },
-  filterWrap: { marginBottom: Spacing.sm },
-  chipRow: { gap: Spacing.sm, paddingHorizontal: Spacing.containerMargin },
-  chip: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderRadius: Radius.full, backgroundColor: Colors.surfaceContainerLow, borderWidth: 1, borderColor: Colors.outlineVariant },
-  chipActive: { backgroundColor: EventColors.brand, borderColor: EventColors.brand },
-  chipText: { ...Typography.labelMd, color: Colors.onSurface },
-  chipTextActive: { color: Colors.onPrimary },
-  chipDivider: { width: 1, backgroundColor: Colors.outlineVariant, marginHorizontal: Spacing.xs },
-  ledgerRow: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md, paddingHorizontal: Spacing.containerMargin },
+  // The kit's `.eyebrow` above a tight display title, and the app's own label scale
+  // for it — this is the line that read "Paymax" until the brand consolidation.
+  eyebrow: { ...Typography.labelSm, color: EventsInk.muted, textTransform: 'uppercase', letterSpacing: 1.6, fontWeight: '700' as const },
+  headerTitle: { ...Typography.headlineMd, color: EventsInk.text },
+  body: { paddingHorizontal: Spacing.containerMargin, paddingTop: Spacing.sm },
+  cityWrap: { marginTop: Spacing.sm },
+  // The rails paint their own gutters, so they break out of the body padding and
+  // back to the screen edge — that is what makes them read as full-bleed.
+  bleed: { marginHorizontal: -Spacing.containerMargin },
+  railStack: { marginTop: Spacing.md },
+  cardSlot: { width: '65%', maxWidth: 290, marginRight: Spacing.md },
+  cardRail: { paddingHorizontal: Spacing.containerMargin, paddingBottom: Spacing.xs },
+  rows: { gap: Spacing.sm },
+  ledgerRow: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.xl },
   ledgerBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, borderRadius: Radius.md, backgroundColor: Colors.surfaceContainerLow },
   ledgerText: { ...Typography.labelMd, color: EventColors.brand },
-  scroll: { paddingHorizontal: Spacing.containerMargin, gap: Spacing.md, paddingTop: Spacing.xs },
-  organiserCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, paddingVertical: Spacing.md, marginTop: Spacing.sm, borderRadius: Radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Colors.outlineVariant },
-  organiserText: { ...Typography.labelMd, color: Colors.primary },
+  tail: { height: Spacing.xxl },
 });
