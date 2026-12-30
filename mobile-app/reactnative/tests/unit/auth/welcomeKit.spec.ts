@@ -213,14 +213,48 @@ test('concept 4 ships the default purple, with no theme or concept override', ()
   assert.doesNotMatch(src, /\bdark\b|\.c[1235]\b/, 'welcomeKit.ts picked up a palette the app never renders');
 });
 
-test('the kit sets two weights and the module registers two faces', () => {
+test('the kit sets two weights, and the app renders them in its own face', () => {
   const weights = [
     ...new Set(RULES.filter((r) => r.at === BASE)
       .flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*font-weight:\s*(\d+)/g)].map((m) => m[1]))),
   ].sort();
   assert.deepEqual(weights, ['400', '700'], 'the kit started using a third weight; the app ships two cuts');
-  assert.equal(field(blockOf('KitFont'), 'regular', 'KitFont'), 'Manrope_400Regular');
-  assert.equal(field(blockOf('KitFont'), 'bold', 'KitFont'), 'Manrope_700Bold');
+
+  // The one deliberate departure from the handoff, pinned rather than assumed. `:host` sets the
+  // prototype in SWMan — the @font-face alias the kit gives the Manrope cuts it embeds — and this
+  // product ships no such face: the home grid, the wallet and every module screen render Plus Jakarta
+  // Sans, so a second typeface arriving at "Create free account" reads as two apps. The family is the
+  // only token in welcomeKit.ts that is not the kit's; the weights above and the sizes below still are.
+  const family = decl(':host', 'font');
+  assert.ok(family.includes('SWMan'), 'the kit no longer sets its prototype in SWMan (Manrope) — re-read the handoff');
+  assert.ok(!/Jakarta/i.test(family), 'the kit started shipping the app’s own face; the deviation needs re-justifying');
+
+  // Taken by token, not by literal: change the brand face in `tokens.ts` and the kit screens follow it.
+  // A hard-coded string here would keep asking for a family nothing loads.
+  assert.match(
+    src,
+    /^import \{ BRAND_FONT_FAMILIES \} from '@\/constants\/tokens';$/m,
+    'the kit’s family no longer comes from the app theme',
+  );
+  const kitFont = blockOf('KitFont');
+  assert.match(kitFont, /regular:\s*BRAND_FONT_FAMILIES\['400'\]/, 'KitFont.regular is not the app’s 400 cut');
+  assert.match(kitFont, /bold:\s*BRAND_FONT_FAMILIES\['700'\]/, 'KitFont.bold is not the app’s 700 cut');
+
+  // …and those two keys resolve to the faces src/lib/brandFonts.ts loads, which app/_layout.tsx waits
+  // on before it paints — so no kit route can render half in the system font.
+  const tokens = fs.readFileSync(path.join(APP, 'src/constants/tokens.ts'), 'utf8');
+  assert.match(tokens, /'400':\s*'PlusJakartaSans_400Regular'/, 'the app’s 400 cut is no longer Plus Jakarta Sans');
+  assert.match(tokens, /'700':\s*'PlusJakartaSans_700Bold'/, 'the app’s 700 cut is no longer Plus Jakarta Sans');
+});
+
+test('every type token asks for one of the two kit faces', () => {
+  // `KitType` is the only place a kit screen gets a family from, so a literal that slips past `KitFont`
+  // names a face nothing loads — invisible until someone reads the screen and it is set in Arial.
+  const asked = [...blockOf('KitType').matchAll(/fontFamily:\s*([^,}\n]+)/g)].map((m) => m[1].trim());
+  assert.ok(asked.length >= 20, `only ${asked.length} KitType tokens declare a family; this test guards nothing`);
+  for (const f of asked) {
+    assert.match(f, /^KitFont\.(regular|bold)$/, `a KitType token sets ${f} directly instead of through KitFont`);
+  }
 });
 
 test('buttons, fields and pills take their geometry from the stylesheet', () => {

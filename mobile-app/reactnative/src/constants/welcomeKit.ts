@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { BRAND_FONT_FAMILIES } from '@/constants/tokens';
 
 /**
  * Spotlight Welcome Kit — concept 4 "Signature", transcribed for React Native.
@@ -19,6 +20,17 @@ import { Platform } from 'react-native';
  * kit's values scoped here makes the boundary explicit: a screen that imports this file is a
  * screen that follows the kit, and nothing else moves. When the brand refresh is approved,
  * these tokens graduate into `tokens.ts` and this file is deleted.
+ *
+ * ONE IMPORT FROM `tokens.ts`, and it is deliberate: the typeface. `styles.css` sets the prototype
+ * in `SWMan` — the kit's `@font-face` alias for the two Manrope cuts it embeds — and Manrope exists
+ * nowhere else in this product. The home grid, the wallet and every module screen render Plus Jakarta
+ * Sans, and a second typeface appearing the moment you tap
+ * "Create free account" reads as two apps rather than a redesign of one. So `KitFont` below names the
+ * shipped brand families and nothing else in this file comes from the app theme: the sizes, weights,
+ * line-heights and tracking are still the kit's, transcribed from `styles.css` rule by rule. The
+ * family is the only token in here that is not the kit's, and `tests/unit/auth/welcomeKit.spec.ts`
+ * pins exactly that — it compares every type value against the stylesheet, and the one mismatch it
+ * requires is on `font-family`.
  *
  * The kit's own caveats, carried over deliberately:
  *  • the four-point mark in the prototype is pre-final brand artwork ("replace with final
@@ -110,12 +122,16 @@ export const KitScrim = {
 } as const;
 
 // ── Type ──────────────────────────────────────────────────────────────────────────────────
-// Manrope ships exactly two weights in the kit (400 and 700); `em{font-style:normal;
-// color:var(--brand)}` is the accent device, so emphasis is a colour change rather than a third
-// weight. Family names are registered by src/lib/welcomeFonts.ts.
+// The kit sets two weights, 400 and 700, and `em{font-style:normal;color:var(--brand)}` is its
+// accent device — emphasis is a colour change, not a third weight. Those two weights map onto the
+// brand families the rest of the app already loads, so the pre-auth screens keep the kit's type
+// scale in the product's own face. See the note at the top of this file for why the family is the
+// one token taken from `tokens.ts`, and src/lib/brandFonts.ts for why nothing has to wait on it:
+// app/_layout.tsx gates the first paint on 400/500/600/700, so both faces a kit screen asks for
+// exist before any route under that layout renders.
 export const KitFont = {
-  regular: 'Manrope_400Regular',
-  bold: 'Manrope_700Bold',
+  regular: BRAND_FONT_FAMILIES['400'],
+  bold: BRAND_FONT_FAMILIES['700'],
 } as const;
 
 /**

@@ -14,7 +14,6 @@ import {
   KitColor, KitScrim, KitShape, KitSheet, KitType, isCompactViewport, kitPad,
 } from '@/constants/welcomeKit';
 import { useKitPress } from '@/lib/kitMotion';
-import { useWelcomeFonts } from '@/lib/welcomeFonts';
 
 /**
  * The welcome screen, built to concept 4 "Signature" of the Spotlight_Welcome_Kit — `welcome()` from
@@ -40,9 +39,6 @@ import { useWelcomeFonts } from '@/lib/welcomeFonts';
  */
 
 export default function WelcomeScreen() {
-  // Subscribed for its re-render, not its value: once the Manrope faces land, every Text on this
-  // screen switches from the system font to the design font, and nothing would repaint without it.
-  useWelcomeFonts();
   const { width, height } = useWindowDimensions();
   const compact = isCompactViewport(width, height);
   const insets = useSafeAreaInsets();

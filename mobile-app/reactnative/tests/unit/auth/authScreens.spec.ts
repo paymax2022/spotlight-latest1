@@ -162,13 +162,37 @@ test('the pre-auth surface draws with kit tokens and none of the shared controls
   }
 });
 
-test('the kit sheets ask for Manrope so a deep link is not stuck on the system font', () => {
-  // preloadWelcomeFonts() is idempotent and useWelcomeFonts() re-renders on arrival, so the only thing
-  // a screen has to do is call it. Splash and welcome are covered by their own hooks; these three
-  // shells are every other way into the kit (welcomeFonts.ts explains why nothing gates on the result).
-  assert.match(code('src/components/AuthScreenWrapper.tsx'), /useWelcomeFonts\(\)/);
-  assert.match(code('src/components/welcome/KitDone.tsx'), /useWelcomeFonts\(\)/);
-  assert.match(code('app/legal/[doc].tsx'), /useWelcomeFonts\(\)/);
+test('the pre-auth surface asks for no typeface the app does not ship', () => {
+  // There used to be a second font loader here: src/lib/welcomeFonts.ts pulled two Manrope cuts from
+  // @expo-google-fonts/manrope and every kit shell called useWelcomeFonts() so the download started on
+  // mount. It is gone because the screens no longer ask for Manrope — the family is the app's own, and
+  // app/_layout.tsx gates the entire tree on useBrandFonts() returning (line 231: `if (!fontsReady)
+  // return null`), so 400/500/600/700 exist before any route under it renders. Re-adding a loader here
+  // would buy a re-render and ~196 KB of TTFs for a face nothing draws, and would be the tell that the
+  // pre-auth screens have drifted back into looking like a different product than the home grid.
+  const files = [
+    'src/constants/welcomeKit.ts',
+    'src/components/AuthScreenWrapper.tsx',
+    'src/components/PhoneNumberInput.tsx',
+    'src/components/welcome/KitButton.tsx',
+    'src/components/welcome/KitCode.tsx',
+    'src/components/welcome/KitDone.tsx',
+    'app/index.tsx',
+    'app/welcome.tsx',
+    'app/legal/[doc].tsx',
+  ];
+  for (const rel of files) {
+    // code() strips comments, which is where the handoff's own typeface is legitimately named.
+    assert.doesNotMatch(code(rel), /manrope|welcomeFonts/i, `${rel} still requests the kit's typeface`);
+  }
+  assert.equal(fs.existsSync(path.join(APP, 'src/lib/welcomeFonts.ts')), false, 'welcomeFonts.ts came back');
+  assert.doesNotMatch(src('package.json'), /@expo-google-fonts\/manrope/, 'the Manrope package is still a dependency');
+  assert.doesNotMatch(src('package-lock.json'), /@expo-google-fonts\/manrope/, 'the lockfile still carries Manrope');
+  // The gate this all rests on. Without it the pre-auth screens are back to racing a download.
+  const layout = code('app/_layout.tsx');
+  assert.match(layout, /const fontsReady = useBrandFonts\(\);/, 'the root stopped asking for the brand faces');
+  assert.match(layout, /if \(!fontsReady\) return null;/, 'the root no longer waits on them before it paints');
+  assert.match(code('src/constants/welcomeKit.ts'), /BRAND_FONT_FAMILIES\['400'\]/, 'the kit tokens no longer take the family from the app theme');
 });
 
 test('the legal modal is a route the AuthGate knows is public', () => {

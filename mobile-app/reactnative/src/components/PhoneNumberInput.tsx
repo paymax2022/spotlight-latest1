@@ -45,8 +45,9 @@ export interface PhoneNumberInputProps {
   testID?: string;
   /**
    * `'welcome'` draws the field with the Spotlight_Welcome_Kit's own geometry — a muted `--line`
-   * hairline box, the country selector as a `.dial` with a 1×24 rule beside it, Manrope, and a kit
-   * sheet for the country list — for the pre-auth screens that are built to that spec. The default
+   * hairline box, the country selector as a `.dial` with a 1×24 rule beside it, the kit's type scale
+   * in the app's own face, and a kit sheet for the country list — for the pre-auth screens that are
+   * built to that spec. The default
    * `'app'` leaves the design-system look every other screen uses untouched; this component has 32
    * importers and a redesign of the sign-up form is not a licence to move 31 other forms.
    */

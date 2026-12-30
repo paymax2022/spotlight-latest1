@@ -9,7 +9,6 @@ import LegalDocument from '@/components/LegalDocument';
 import { goBack } from '@/lib/navigation';
 import { legalDocFor } from '@/legal';
 import { KitColor, KitShape, KitType, isCompactViewport, kitPad } from '@/constants/welcomeKit';
-import { useWelcomeFonts } from '@/lib/welcomeFonts';
 
 /**
  * The Terms and Privacy documents, in-app, as the kit's sheet — `pop()` from app.js:162-175 with
@@ -43,10 +42,6 @@ export default function LegalDocScreen() {
   const compact = isCompactViewport(width, height);
   const insets = useSafeAreaInsets();
   const pad = kitPad(compact);
-
-  // A dialog shell of its own (`.dialog`), so it requests Manrope rather than assuming the sheet that
-  // linked to it already did — the route is public and can be opened cold.
-  useWelcomeFonts();
 
   return (
     <View style={styles.screen}>

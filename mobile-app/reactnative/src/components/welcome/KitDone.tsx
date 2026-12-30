@@ -7,7 +7,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import KitButton from './KitButton';
 import { KitColor, KitMotion, KitShape, KitType, isCompactViewport, kitPad } from '@/constants/welcomeKit';
 import { useReduceMotion } from '@/lib/kitMotion';
-import { useWelcomeFonts } from '@/lib/welcomeFonts';
 
 /**
  * `.done` — the kit's success panel (styles.css:51, 192-197 with `.celebrate` at 193-195, and
@@ -47,9 +46,6 @@ interface Props {
 
 export default function KitDone({ title, body, actionLabel, onAction, testID }: Props) {
   const reduced = useReduceMotion();
-  // The `.done` panel replaces the sheet entirely, so it asks for Manrope itself rather than relying
-  // on the form screen before it having started the download.
-  useWelcomeFonts();
   const { width, height } = useWindowDimensions();
   const pad = kitPad(isCompactViewport(width, height));
   const reveal = useRef(new Animated.Value(0)).current;

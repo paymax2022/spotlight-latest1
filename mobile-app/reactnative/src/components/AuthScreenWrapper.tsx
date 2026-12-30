@@ -19,7 +19,6 @@ import KitLogo from '@/components/welcome/KitLogo';
 import KitPhoto from '@/components/welcome/KitPhoto';
 import { KitColor, KitMotion, KitShape, KitSheet, KitType, isCompactViewport, kitPad } from '@/constants/welcomeKit';
 import { useReduceMotion } from '@/lib/kitMotion';
-import { useWelcomeFonts } from '@/lib/welcomeFonts';
 
 /** Concept 4 draws events cell 3 in `header`: `photo([4,5,7,7,3][3])` → photo(7) → events index 3. */
 const HEADER_CELL = KitSheet.headerCell;
@@ -54,10 +53,6 @@ export default function AuthScreenWrapper({ title, subtitle, children, showBack 
   const reduced = useReduceMotion();
   const pad = kitPad(compact);
   const rise = useRef(new Animated.Value(0)).current;
-
-  // See welcomeFonts.ts: the sheet starts the Manrope download on mount and re-renders when it
-  // lands. Nothing waits on it to paint — the system font carries the first few hundred ms.
-  useWelcomeFonts();
 
   useEffect(() => {
     if (reduced) {

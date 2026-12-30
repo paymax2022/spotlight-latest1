@@ -7,7 +7,7 @@ import { distributeOtpInput, nextOtpFocus } from '@/features/auth/otp';
  * `.codewrap` — the kit's verification-code grid (styles.css:178-182).
  *
  * Six cells, `repeat(6,1fr)` with a 7px gap, each 60 tall, 14 rounded, 1px `--line` on `--muted`,
- * holding Manrope 700 at 1.5rem. Two accents: `.current` puts the brand border on the cell waiting for
+ * holding weight 700 at 1.5rem. Two accents: `.current` puts the brand border on the cell waiting for
  * the next digit, and `:focus-within` draws one 2px brand ring at 4px offset around the *whole* grid,
  * because the kit treats the code as a single field — its markup is one invisible `<input>` laid over
  * six display-only `<span>`s (app.js:119).

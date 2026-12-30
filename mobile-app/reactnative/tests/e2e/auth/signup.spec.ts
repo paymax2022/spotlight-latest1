@@ -284,17 +284,18 @@ test.describe('Auth E2E — welcome, sign-up and the legal sheet', () => {
     await expect(page.getByText(/google|apple|facebook|continue with/i)).toHaveCount(0);
   });
 
-  test('the welcome screen really paints in Manrope', async ({ page }) => {
-    // The kit's whole identity is one typeface — styles.css sets the family once on #phone and never
-    // lets a component fall back to the platform font — and this port has to fetch it at runtime:
-    // src/lib/welcomeFonts.ts hands expo-font two per-weight files from @expo-google-fonts/manrope,
-    // which on web become an injected `@font-face{font-family:"Manrope_700Bold";src:url(...)}` plus a
-    // FontFaceSet entry. Nothing in the bundle proves either arrived, and the failure is silent and
-    // total: loadAsync rejects, preloadWelcomeFonts() records that as "done", and every pre-auth
-    // screen renders in the system font while src/constants/welcomeKit.ts still names Manrope in
-    // every style. A unit test cannot see this at all, because what would have to be caught is a
-    // network response — Metro serves node_modules fonts through /assets/?unstable_path=..., and an
-    // asset route that stops recognising them yields HTML (200, the app shell) where a font belongs.
+  test('the welcome screen really paints in the app’s own face', async ({ page }) => {
+    // The pre-auth screens are built to the kit but set in the product’s typeface:
+    // src/constants/welcomeKit.ts takes KitFont from BRAND_FONT_FAMILIES, src/lib/brandFonts.ts hands
+    // expo-font the per-weight files, and app/_layout.tsx holds the first paint until they resolve.
+    // None of that proves a browser ever got the bytes. On web each face becomes an injected
+    // `@font-face{font-family:"PlusJakartaSans_700Bold";src:url(...)}` plus a FontFaceSet entry, and the
+    // failure mode is silent and total: loadAsync rejects, the gate counts that as ready, and every
+    // pre-auth screen renders in the system font while the tokens still name a face nobody loaded —
+    // which is how a redesign of one app ends up looking like two. A unit test cannot see it, because
+    // what would have to be caught is a network response: Metro serves node_modules fonts through
+    // /assets/?unstable_path=..., and an asset route that stops recognising them yields HTML (200, the
+    // app shell) where a font belongs.
     await page.goto('/welcome', { waitUntil: 'domcontentloaded' });
 
     // exact, because the title's ancestor divs contain the same words; first, because that ancestor
@@ -317,10 +318,10 @@ test.describe('Auth E2E — welcome, sign-up and the legal sheet', () => {
     // rather than a fluke: it answers whether the text can be painted with the fonts available, and an
     // unknown family hands the glyphs to the fallback, which is always available. Measured on that
     // build, the blunter truth was that expo-font emits no @font-face for a non-font asset at all, so
-    // "Manrope_700Bold" never entered the font set. load() resolves with the faces matching the
-    // requested family, so an absent family reads "no-face", a failed one "error" or "load-rejected",
-    // and only a decoded font reads "loaded". The poll exists because expo-font requests the faces from
-    // an effect, so on a cold Metro a face can still be "loading" the moment the hero paints;
+    // the family never entered the font set. load() resolves with the faces matching the requested
+    // family, so an absent family reads "no-face", a failed one "error" or "load-rejected", and only a
+    // decoded font reads "loaded". The poll exists because expo-font requests the faces from an effect,
+    // so on a cold Metro a face can still be "loading" the moment the hero paints;
     // document.fonts.ready would not settle that, since it resolves ahead of a face requested later.
     await expect
       .poll(
@@ -335,11 +336,11 @@ test.describe('Auth E2E — welcome, sign-up and the legal sheet', () => {
               }
             };
             return {
-              bold: await read('700 40px "Manrope_700Bold"'),
-              regular: await read('400 16px "Manrope_400Regular"'),
+              bold: await read('700 40px "PlusJakartaSans_700Bold"'),
+              regular: await read('400 16px "PlusJakartaSans_400Regular"'),
             };
           }),
-        { timeout: 15_000, message: 'a Manrope cut never reached the browser as a loaded font' },
+        { timeout: 15_000, message: 'a brand cut never reached the browser as a loaded font' },
       )
       .toEqual({ bold: 'loaded', regular: 'loaded' });
 
@@ -358,12 +359,12 @@ test.describe('Auth E2E — welcome, sign-up and the legal sheet', () => {
         s.remove();
         return w;
       };
-      return { manrope: width('700 40px "Manrope_700Bold"'), fallback: width('700 40px sans-serif') };
+      return { brand: width('700 40px "PlusJakartaSans_700Bold"'), fallback: width('700 40px sans-serif') };
     });
 
-    expect(asked.family, 'the hero is not styled with the bold Manrope cut the kit token names').toBe('Manrope_700Bold');
+    expect(asked.family, 'the hero is not styled with the bold brand cut the kit token names').toBe('PlusJakartaSans_700Bold');
     expect(asked.weight, 'the hero does not render at the 700 weight the kit sets').toBe('700');
-    expect(metrics.manrope, 'Manrope 700 measures the same as the fallback font: it is not the face on screen').not.toBe(
+    expect(metrics.brand, 'the brand 700 measures the same as the fallback font: it is not the face on screen').not.toBe(
       metrics.fallback,
     );
   });

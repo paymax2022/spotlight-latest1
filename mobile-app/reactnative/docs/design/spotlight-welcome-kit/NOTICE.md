@@ -26,6 +26,13 @@ Without the copy checked in, that test could only compare a constant with itself
   `app/(auth)/signup.tsx` renders two `.field`s with the kit's own field geometry.
 - The `#phone.dark` palette (line 17) and the other concepts' overrides (lines 86-123): the app
   ships the default purple theme only, with no toggle.
+- The typeface. Line 1 sets the prototype in `SWMan` — the `@font-face` alias for the Manrope cuts
+  the kit embeds — and the rest of this product renders Plus Jakarta Sans, so a second face
+  appearing at "Create free account" would read as two apps rather than a redesign of one.
+  `KitFont` in `welcomeKit.ts` therefore takes its families from `BRAND_FONT_FAMILIES` in
+  `src/constants/tokens.ts`, and `@expo-google-fonts/manrope` is not a dependency of the app. The
+  sizes, weights, line-heights and tracking are still the kit's rule-for-rule;
+  `welcomeKit.spec.ts` asserts the mismatch is real *and* confined to `font-family`.
 
 ## Updating it
 

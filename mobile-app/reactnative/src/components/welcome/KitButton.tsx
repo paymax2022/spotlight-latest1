@@ -9,7 +9,7 @@ import { useKitPress } from '@/lib/kitMotion';
  *
  * This is deliberately a second button rather than a `variant` on src/components/PrimaryButton:
  * that component is imported by 931 files, and the kit's geometry (min-height 54, radius 17,
- * Manrope 700 at -0.23px tracking, a 3px focus outline, a 0.97 press scale) is a different
+ * weight 700 at -0.23px tracking, a 3px focus outline, a 0.97 press scale) is a different
  * decision from the shipping design system's 56px/Radius.lg control. Screens that follow the kit
  * import this one; the rest of the app is untouched.
  *
