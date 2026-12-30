@@ -33,13 +33,17 @@ test('the logo on the auth screens is the shipping brand mark, not a placeholder
   // The e2e suite addresses the mark by this hook; renaming it breaks the browser test.
   assert.match(logo, /testID="spotlight-logo"/);
   assert.doesNotMatch(code('src/components/AuthScreenWrapper.tsx'), /logoInner/, 'placeholder logo Views are still on the auth shell');
-  assert.match(code('src/components/AuthScreenWrapper.tsx'), /<SpotlightLogo/);
+  // The kit lockup, not a bare mark: `.logo` pairs the artwork with the word at -1.3px (styles.css:145).
+  assert.match(code('src/components/AuthScreenWrapper.tsx'), /<KitLogo/);
+  // …and the lockup still draws the shipping mark, so the testID and the accessibilityLabel above —
+  // which the e2e suite addresses — stay reachable through it.
+  assert.match(code('src/components/welcome/KitLogo.tsx'), /<SpotlightLogo/);
 });
 
 test('the splash hands over to the welcome screen and says Spotlight', () => {
   const splash = code('app/index.tsx');
   assert.match(splash, /router\.replace\('\/welcome'\)/);
-  assert.match(splash, /<SpotlightLogo/);
+  assert.match(splash, /<KitLogo/);
   assert.doesNotMatch(splash, /Paymax/, 'the super-app is Spotlight; the splash named the wrong brand');
 });
 
@@ -62,9 +66,11 @@ test('sign-up collects email and phone before the password', () => {
   const at = (needle: RegExp) => signup.search(needle);
   // The rendered tag, not the identifier: a bare /PhoneNumberInput/ is satisfied by an
   // unused import while the field itself is a plain text box or missing entirely.
-  const email    = at(/<TextInputField\s+label="Email address"/);
-  const phone    = at(/<PhoneNumberInput\s+label="Phone number"/);
-  const password = at(/<TextInputField\s+label="Password"/);
+  const email    = at(/<KitField\s+label="Email address"/);
+  // `tone="welcome"` is the opt-in that gives the dial its kit geometry; without it the phone row
+  // keeps the app-wide blue pill and the redesign is incomplete on the field that matters most.
+  const phone    = at(/<PhoneNumberInput\s+tone="welcome"\s+label="Phone number"/);
+  const password = at(/<KitField\s+label="Password"/);
   assert.ok(email > 0 && phone > 0 && password > 0, 'all three fields are on the form');
   assert.ok(email < password, 'email comes before the password');
   assert.ok(phone < password, 'phone comes before the password');
@@ -86,7 +92,10 @@ test('sign-up gates submission on the Terms tick and records both choices', () =
   // …and the marketing choice must NOT be one. Bundling it makes the Terms acceptance
   // coerced and the opt-in worthless.
   assert.match(signup, /marketingOptIn:\s*z\.boolean\(\),/, 'the promotional offer is required');
-  assert.match(signup, /<ConsentToggle[\s\S]*<ConsentToggle/, 'both consent toggles are rendered');
+  // Both rows render through the kit control, inside the block that owns `.consent`'s rhythm. Each
+  // is named by its testID because `<KitConsent` is also the prefix of `<KitConsentBlock`, so a
+  // count of the tag alone would pass with one row missing.
+  assert.match(signup, /<KitConsentBlock[\s\S]*testID="signup-terms"[\s\S]*testID="signup-marketing"/);
   assert.match(signup, /\/legal\/terms/, 'the Terms label does not open the document');
   assert.match(signup, /\/legal\/privacy/, 'the Privacy link does not open the document');
 });
@@ -105,6 +114,61 @@ test('the consent control is a checkbox a screen reader and the browser can see'
   // A red box with no sentence is not an explanation: the reason has to be readable text,
   // and the role="checkbox" alone cannot carry it.
   assert.match(toggle, /error \?\s*\(\s*<Text/, 'the validation reason is never shown as text');
+});
+
+test('the kit consent row keeps the same contract with the box drawn differently', () => {
+  const row = code('src/components/welcome/KitConsent.tsx');
+  assert.match(row, /accessibilityRole="checkbox"/);
+  assert.match(row, /accessibilityState=\{\{ checked \}\}/);
+  assert.match(row, /onPress=\{toggle\}/, 'tapping the box does not change its state');
+  assert.match(row, /error \?\s*\(\s*<Text/, 'the validation reason is never shown as text');
+  // The kit's sentence is split into spans (the document links live inside it), so the box needs the
+  // whole sentence as its accessible name or it announces "checkbox, not checked" and nothing else.
+  assert.match(row, /accessibilityLabel=\{name\}/);
+  assert.match(row, /accessibilityLabel \?\? \(typeof label === 'string' \? label : undefined\)/);
+  // Reading a document must never tick the box. The kit's row is a <label>, where any click inside it
+  // toggles; here the toggling Pressable closes before the sentence starts, so a link in that
+  // sentence can only navigate. Proof in the browser: signup.spec.ts "reading the Terms does not tick".
+  assert.match(row, /<\/Pressable>\s*<Text style=\{\[styles\.label/);
+});
+
+test('the pre-auth surface draws with kit tokens and none of the shared controls', () => {
+  // The blast-radius rule: PrimaryButton (931 importers), TextInputField (305) and ConsentToggle
+  // (also app/health/consent) are left alone. If one reappears here the redesign is only half done —
+  // and if a kit file starts importing the app theme, the tokens stop being the source of truth.
+  const surfaces = [
+    'src/components/AuthScreenWrapper.tsx',
+    'src/components/welcome/KitButton.tsx',
+    'src/components/welcome/KitField.tsx',
+    'src/components/welcome/KitCode.tsx',
+    'src/components/welcome/KitConsent.tsx',
+    'src/components/welcome/KitDone.tsx',
+    'src/components/welcome/KitLink.tsx',
+    'src/components/LegalDocument.tsx',
+    'app/(auth)/signup.tsx',
+    'app/(auth)/login.tsx',
+    'app/(auth)/verify-otp.tsx',
+    'app/(auth)/forgot-password.tsx',
+    'app/(auth)/reset-code.tsx',
+    'app/(auth)/reset-password.tsx',
+    'app/legal/[doc].tsx',
+    'app/welcome.tsx',
+    'app/index.tsx',
+  ];
+  for (const rel of surfaces) {
+    const body = code(rel);
+    assert.doesNotMatch(body, /<PrimaryButton|<TextInputField|<ConsentToggle/, `${rel}: a shared control is still on the pre-auth path`);
+    assert.doesNotMatch(body, /\bColors\.|\bSpacing\.|\bTypography\./, `${rel}: styles a hard-coded value instead of a welcomeKit token`);
+  }
+});
+
+test('the kit sheets ask for Manrope so a deep link is not stuck on the system font', () => {
+  // preloadWelcomeFonts() is idempotent and useWelcomeFonts() re-renders on arrival, so the only thing
+  // a screen has to do is call it. Splash and welcome are covered by their own hooks; these three
+  // shells are every other way into the kit (welcomeFonts.ts explains why nothing gates on the result).
+  assert.match(code('src/components/AuthScreenWrapper.tsx'), /useWelcomeFonts\(\)/);
+  assert.match(code('src/components/welcome/KitDone.tsx'), /useWelcomeFonts\(\)/);
+  assert.match(code('app/legal/[doc].tsx'), /useWelcomeFonts\(\)/);
 });
 
 test('the legal modal is a route the AuthGate knows is public', () => {

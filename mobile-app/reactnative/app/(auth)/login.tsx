@@ -1,21 +1,40 @@
-import Lock from 'lucide-react-native/icons/lock';
-import Mail from 'lucide-react-native/icons/mail';
 import React, { useState } from 'react';
-import { Text, Pressable, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import AuthScreenWrapper from '@/components/AuthScreenWrapper';
-import TextInputField from '@/components/TextInputField';
-import PrimaryButton from '@/components/PrimaryButton';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
+import KitButton from '@/components/welcome/KitButton';
+import KitField from '@/components/welcome/KitField';
+import KitLink, { KitPrompt } from '@/components/welcome/KitLink';
+import { KitColor, KitShape, KitType } from '@/constants/welcomeKit';
 import { useAuthStore } from '@/store/authStore';
 import { EmailNotConfirmedError, MfaRequiredError } from '@/api/auth.api';
 import { getErrorMessage } from '@/utils/errorMapper';
 import ServerSwitch from '@/components/dev/ServerSwitch';
+
+/**
+ * Sign-in, drawn to concept 4 "Signature" of the Spotlight_Welcome_Kit (`auth()` from app.js:107-122).
+ *
+ * Three things the concept shows that this app does not, each left out rather than faked:
+ *  • `identity()`'s Phone/Email `.tabs` switch picks one channel per attempt in the prototype. Real
+ *    sign-in accepts either in one field, because backend NormalizePhone resolves an email address
+ *    and an E.164 number from the same column, and a toggle that only changes a keyboard would be a
+ *    control that lies about what the app does.
+ *  • `.between`'s first link, "Use a code", swaps the kit's form to an OTP flow. There is no
+ *    passwordless sign-in endpoint; the code screen this app has (verify-otp mode 'login') is only
+ *    reachable after a correct password with MFA enabled, so the link would lead nowhere. Recovery —
+ *    the row's second link — is a real screen and stays, on the trailing side where the app had it.
+ *  • `social()` and the passkey `device` button have no implementation behind them either.
+ *  • `.help` ("Need help?") sits under the kit's form. Every support surface in this app belongs to a
+ *    module a person must already be signed in to reach (app/(doctor)/support, app/stays/support,
+ *    app/voting/support), so there is nowhere to send a signed-out visitor.
+ *
+ * Copy is the concept's: title "Welcome back.", submit "Sign in", prompt "New to Spotlight? Create
+ * account". The submit label changed case from the previous screen ("Sign In"), which is what the
+ * kit's own `submit()` renders and what tests/e2e/auth/login.spec.ts now asserts.
+ */
 
 // Sign in with EITHER an email or a phone number. The field is validated loosely on
 // phone regex would reject valid formats users type (+234…, 0803…, spaces, dashes).
@@ -68,20 +87,20 @@ export default function LoginScreen() {
   };
 
   return (
-    <AuthScreenWrapper title="Welcome back" subtitle="Sign in to continue your Spotlight experience.">
+    <AuthScreenWrapper title="Welcome back." subtitle="Sign in to continue your Spotlight experience.">
       <Controller
         name="identifier"
         control={control}
         render={({ field }) => (
-          <TextInputField
+          <KitField
             label="Email or phone number"
             placeholder="you@example.com or 0803 000 0000"
+            testID="login-identifier"
             // 'email-address' rather than a numeric pad: this one field takes either,
             // and a numeric keyboard would make the email case unusable.
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            leftIcon={<Mail size={18} color={Colors.outline} strokeWidth={1.8} />}
             error={errors.identifier?.message}
             value={field.value}
             onChangeText={field.onChange}
@@ -92,11 +111,11 @@ export default function LoginScreen() {
         name="password"
         control={control}
         render={({ field }) => (
-          <TextInputField
+          <KitField
             label="Password"
             placeholder="Enter your password"
+            testID="login-password"
             secure
-            leftIcon={<Lock size={18} color={Colors.outline} strokeWidth={1.8} />}
             error={errors.password?.message}
             value={field.value}
             onChangeText={field.onChange}
@@ -104,34 +123,53 @@ export default function LoginScreen() {
         )}
       />
 
-      <Pressable style={styles.forgot} onPress={() => router.push('/(auth)/forgot-password')}>
-        <Text style={styles.forgotText}>Forgot password?</Text>
-      </Pressable>
+      {/* `.between{justify-content:space-between}` — the kit's row holds two links, and the empty
+          slot stands in for the one this app cannot offer, so recovery keeps the trailing edge. */}
+      <View style={styles.forgotRow}>
+        <View />
+        <KitLink label="Forgot password?" size="quiet" onPress={() => router.push('/(auth)/forgot-password')} testID="login-forgot" />
+      </View>
 
-      {apiError ? <Text style={styles.apiError}>{apiError}</Text> : null}
+      {apiError ? (
+        <Text style={styles.apiError} accessibilityRole="alert" testID="login-api-error">{apiError}</Text>
+      ) : null}
 
-      <PrimaryButton label="Sign In" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
+      <KitButton
+        label="Sign in"
+        onPress={handleSubmit(onSubmit)}
+        loading={isSubmitting}
+        testID="login-submit"
+        // `#page .error:empty+.primary{margin-top:8px}` — with no message the button still gets the
+        // kit's 8px; with one, the error's own 12px bottom margin is the gap.
+        style={{ marginTop: apiError ? 0 : KitShape.fieldButtonGap }}
+      />
 
-      {/* The "or" rule that used to sit here was the leftover of a social-provider row that
-          was never wired up. There is no Google or Apple sign-in behind it, and a divider
-          pointing at nothing reads as a broken app on the one screen where a person is
-          already suspicious of it. */}
-      <Pressable onPress={() => router.push('/(auth)/signup')} style={styles.signupLink}>
-        <Text style={styles.signupText}>
-          Don't have an account? <Text style={styles.signupAction}>Create one</Text>
-        </Text>
-      </Pressable>
+      <KitPrompt
+        text="New to Spotlight?"
+        linkLabel="Create account"
+        onPress={() => router.push('/(auth)/signup')}
+        testID="login-prompt"
+        linkTestID="login-signup-link"
+        style={styles.prompt}
+      />
 
+      {/* Development-only host picker; renders null outside the dev build. */}
       <ServerSwitch />
     </AuthScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  forgot:      { alignSelf: 'flex-end', marginBottom: Spacing.lg, marginTop: -Spacing.xs },
-  forgotText:  { ...Typography.labelMd, color: Colors.secondary },
-  apiError:    { ...Typography.labelSm, color: Colors.error, textAlign: 'center', marginBottom: Spacing.md },
-  signupLink:  { alignItems: 'center', marginTop: Spacing.lg },
-  signupText:  { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
-  signupAction:{ color: Colors.secondary, fontWeight: '600' },
+  // `.between{display:flex;align-items:center;justify-content:space-between}` — one item, so the
+  // empty first slot keeps the recovery link on the trailing edge it has always had here.
+  forgotRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // `.error:not(:empty){color:#b32623;font-size:.9rem;line-height:1.45;margin:12px 0}`
+  apiError: {
+    ...KitType.error,
+    color: KitColor.error,
+    marginTop: KitShape.errorGap,
+    marginBottom: KitShape.errorGap,
+  },
+  // `.prompt,.help,.resend{font-size:.91rem;text-align:center;margin-top:9px}`
+  prompt: { textAlign: 'center', marginTop: KitShape.promptGap },
 });

@@ -69,13 +69,26 @@ test('the Terms quote the tickbox the sign-up screen actually renders', () => {
   // The clause says acceptance happens "by ticking <these words>". If the screen's label
   // changes and the document does not, the contract describes a control nobody was shown —
   // so compare the quoted sentence against the real JSX rather than trusting a comment.
+  //
+  // The kit renders that sentence as five spans — prose around two document links — because each link
+  // has to be its own pressable. So two things must agree with the quote: the accessibilityLabel, which
+  // is what a screen reader announces for the row, and the concatenation of the spans, which is what a
+  // sighted person reads. The document leaves off the sentence-final period, so it is ignored here.
   const quoted = textOf(LEGAL_DOCS.terms).match(/\*\*(I accept the Terms & Conditions[^*]*)\*\*/);
   assert.ok(quoted, 'the Terms no longer quote the acceptance tickbox in bold');
+  const sentence = (value: string) => value.replace(/\.\s*$/, '').trim().toLowerCase();
   const signup = fs.readFileSync(path.join(APP, 'app', '(auth)', 'signup.tsx'), 'utf8');
+
+  const accessible = /accessibilityLabel="(I accept[^"]*)"/.exec(signup);
   assert.ok(
-    signup.includes(`label="${quoted[1]}`),
+    accessible,
     `the sign-up checkbox no longer reads "${quoted[1]}" — the document and the UI disagree`,
   );
+  assert.equal(sentence(accessible[1]), sentence(quoted[1]), 'the accessible name is not the sentence the Terms quote');
+
+  const spans = [...signup.matchAll(/<Consent(?:Words|Link) label="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(spans.length >= 3, 'the consent sentence is no longer split into prose spans and document links');
+  assert.equal(sentence(spans.join('')), sentence(quoted[1]), 'the words on screen are not the words the Terms quote');
 });
 
 test('the Terms describe the money and entertainment paths the app actually ships', () => {
