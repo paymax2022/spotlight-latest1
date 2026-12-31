@@ -15,7 +15,7 @@
 - Work on branch `feat/mobile-menu-visibility` from repo root `/Users/paymax/Documents/spotlight/main`. Parallel sessions have dirty files in the tree: **stage only the exact files named by each task — never `git add -A` or `git add .`**.
 - **Commit ≠ push.** Do not push, open PRs, or merge; each publishing action needs its own explicit owner authorization.
 - Money vocabulary: academy tables store **naira** `numeric(12,2)`; kobo (`×100`) only at the Paystack gateway boundary. Never trust a client-sent amount or payment state.
-- Migration versions must be strictly above the live top `20271800000000`; `bash scripts/ci/check-migration-versions.sh` (repo root) must stay green.
+- Migration versions must be strictly above every observed version: tracked-tree top `20272100000000`, local shared-DB top `20273200000001` (applied from other branches). This plan uses `20273300000000`/`20273300000001` — renumbered at execution start because the original `202719…` slot was taken by the committed `rising_star_editions` migration; `bash scripts/ci/check-migration-versions.sh` (repo root) must stay green.
 - New identifiers use the British spellings `academy_direct_offers`, `academy_self_enrolments`, `instalments` (the existing table `academy_enrollments` — American — is a different, pre-existing thing; do not confuse them).
 - All DB access runs through the service-role `createAdminClient()`; both new tables get `ENABLE ROW LEVEL SECURITY` with **no policies** (invisible to anon/authenticated via PostgREST). The RPC is `SECURITY DEFINER`, revoked from PUBLIC/anon/authenticated, granted to `service_role` only.
 - The existing application→approval flow must stay behaviourally untouched except two additive hook lines (Tasks 4, 7) that no-op for non-direct applications.
@@ -27,8 +27,8 @@
 
 | File | Responsibility |
 |---|---|
-| `supabase/migrations/20271900000000_academy_direct_enrolment_tables.sql` | DDL: offers + self-enrolments, indexes, checks, RLS (Task 1) |
-| `supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql` | `confirm_direct_enrolment` RPC + grants (Task 2) |
+| `supabase/migrations/20273300000000_academy_direct_enrolment_tables.sql` | DDL: offers + self-enrolments, indexes, checks, RLS (Task 1) |
+| `supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql` | `confirm_direct_enrolment` RPC + grants (Task 2) |
 | `scripts/academy-direct-enrolment-replay.sh` | psql replay proof of the RPC guards (Task 2) |
 | `frontend-web/src/server/services/academy/directEnrol.ts` | Types, pure helpers, offer read, enrol, settle services (Tasks 3–6) |
 | `frontend-web/tests/unit/academy/fakeDb.ts` | Extended: in-memory `insert`, `single`, `rpc` support (Task 4) |
@@ -53,7 +53,7 @@ All paths are relative to repo root unless noted. `frontend-web` route files imp
 ### Task 1: Migration — `academy_direct_offers` + `academy_self_enrolments`
 
 **Files:**
-- Create: `supabase/migrations/20271900000000_academy_direct_enrolment_tables.sql`
+- Create: `supabase/migrations/20273300000000_academy_direct_enrolment_tables.sql`
 - (Verification only against local dev DB at 127.0.0.1:54322)
 
 **Interfaces:**
@@ -63,7 +63,7 @@ All paths are relative to repo root unless noted. `frontend-web` route files imp
 - [ ] **Step 1: Write the migration file**
 
 ```sql
--- supabase/migrations/20271900000000_academy_direct_enrolment_tables.sql
+-- supabase/migrations/20273300000000_academy_direct_enrolment_tables.sql
 -- Film Academy self-service direct enrolment: published offers + checkout state machine.
 -- Spec: docs/superpowers/specs/2026-12-31-film-academy-signature-studio-design.md §4.2
 -- Naira convention preserved (numeric(12,2)); kobo only at the gateway boundary.
@@ -139,13 +139,13 @@ alter table public.academy_self_enrolments enable row level security;
 - [ ] **Step 2: Version-order check**
 
 Run from repo root: `bash scripts/ci/check-migration-versions.sh`
-Expected: exit 0 (20271900000000 > 20271800000000).
+Expected: exit 0 (no duplicate version; 20273300000000 is above every observed version).
 
 - [ ] **Step 3: Apply to the local dev DB and verify shape**
 
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
-  -f supabase/migrations/20271900000000_academy_direct_enrolment_tables.sql
+  -f supabase/migrations/20273300000000_academy_direct_enrolment_tables.sql
 ```
 Then: `PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "\d academy_direct_offers" -c "\d academy_self_enrolments"`
 Expected: both tables listed with all constraints and indexes above; `Row security: enabled` on both.
@@ -168,7 +168,7 @@ Expected: three `ERROR … violates check constraint "academy_direct_offers_(cap
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20271900000000_academy_direct_enrolment_tables.sql
+git add supabase/migrations/20273300000000_academy_direct_enrolment_tables.sql
 git commit -m "feat(academy): direct-offer and self-enrolment tables for signature studio storefront"
 ```
 
@@ -177,7 +177,7 @@ git commit -m "feat(academy): direct-offer and self-enrolment tables for signatu
 ### Task 2: RPC `confirm_direct_enrolment` + replay proof script
 
 **Files:**
-- Create: `supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql`
+- Create: `supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql`
 - Create: `scripts/academy-direct-enrolment-replay.sh`
 
 **Interfaces:**
@@ -187,7 +187,7 @@ git commit -m "feat(academy): direct-offer and self-enrolment tables for signatu
 - [ ] **Step 1: Write the RPC migration**
 
 ```sql
--- supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql
+-- supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql
 -- Seat-guarded, idempotent promotion of a self-enrolment after the Go rails have
 -- already settled the first payment. ONE transaction per call (plpgsql).
 -- Never called from a client: service_role only, via the BFF verify route or the
@@ -254,7 +254,7 @@ grant execute on function public.confirm_direct_enrolment(uuid) to service_role;
 
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
-  -f supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql
+  -f supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql
 ```
 Expected: `CREATE FUNCTION`, `REVOKE`, `GRANT`.
 
@@ -418,7 +418,7 @@ Expected: `NOTICE: ALL REPLAY GUARDS PASSED` then `replay OK: …`.
 
 ```bash
 sed 's/if v_paid_count >= v_offer.capacity/if false/' \
-  supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql | \
+  supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql | \
   PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f -
 bash scripts/academy-direct-enrolment-replay.sh; echo "exit=$?"
 ```
@@ -426,7 +426,7 @@ Expected: the replay run FAILS with `ERROR: … guard capacity failed: got appro
 
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
-  -f supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql
+  -f supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql
 bash scripts/academy-direct-enrolment-replay.sh
 ```
 Expected: `replay OK: …` again.
@@ -434,7 +434,7 @@ Expected: `replay OK: …` again.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add supabase/migrations/20271900000001_academy_direct_enrolment_rpc.sql scripts/academy-direct-enrolment-replay.sh
+git add supabase/migrations/20273300000001_academy_direct_enrolment_rpc.sql scripts/academy-direct-enrolment-replay.sh
 git commit -m "feat(academy): seat-guarded confirm_direct_enrolment RPC with replay proof"
 ```
 
