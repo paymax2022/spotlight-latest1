@@ -9,14 +9,12 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/server', () => ({ createAdminClient: () => h.db }));
 vi.mock('@/src/lib/auth/request', () => ({ requireRequestUser: async () => h.user }));
 vi.mock('@/src/lib/go-backend', () => ({
-  proxyToGoBackend: vi.fn(async () => ({
-    status: h.go.status,
-    ok: h.go.status >= 200 && h.go.status < 300,
-    json: async () => h.go.body,
-    // R16: the route clones the upstream response before consuming its body, so the
-    // double must honour proxyToGoBackend's real `Promise<Response>` contract.
-    clone: () => new Response(JSON.stringify(h.go.body), { status: h.go.status }),
-  })),
+  // R17: a real Response mirrors go-backend.ts's Promise<NextResponse> contract —
+  // .json() genuinely consumes the body, so a route that returned a consumed
+  // upstream (pre-R16) fails the passthrough test instead of passing tautologically.
+  proxyToGoBackend: vi.fn(async () =>
+    new Response(JSON.stringify(h.go.body), { status: h.go.status }),
+  ),
 }));
 vi.mock('@/src/server/services/academy', () => ({ ensureEnrollment: vi.fn(async () => undefined) }));
 vi.mock('@/src/lib/email', () => ({ sendTransactionalEmail: vi.fn(async () => undefined) }));
