@@ -17,6 +17,12 @@ const FRIENDLY: Record<string, string> = {
   // session expired while they are signing in is simply confusing. Callers on
   // the auth path pass { authAttempt: true } to get this instead.
   INVALID_CREDENTIALS:  'Incorrect email/phone number or password. Try again, or use Forgot password to reset it.',
+  // The other side of that distinction: a build shipped without its auth config cannot
+  // complete ANY auth step, and its raw sentence ("Set EXPO_PUBLIC_SUPABASE_URL…") names
+  // variables a user cannot act on while sitting exactly where a credential verdict
+  // would — so it read as "your password is wrong". Says whose fault it is, names no
+  // build internals, and works unchanged on the sign-up and reset screens.
+  AUTH_NOT_CONFIGURED:  "This app build is missing its server configuration, so it can't finish. The problem is on our side, not with what you typed.",
   INSUFFICIENT_BALANCE: 'Insufficient wallet balance for this transaction.',
   METER_NOT_FOUND:      'Unable to validate meter number. Please check the number and try again.',
   CARD_NOT_FOUND:       'Smart card number not found. Please check and try again.',
@@ -45,6 +51,16 @@ export const LOGIN_CAUSE_CODES: readonly string[] = [
 ];
 
 export function normalizeApiError(error: unknown): NormalizedError {
+  // Matched by NAME rather than instanceof on purpose, and without importing
+  // src/lib/supabase.ts: Metro can hand two chunks two copies of the same class (so
+  // instanceof would miss), and this mapper must stay loadable by `node --test`, where
+  // pulling in the Supabase client and its react-native polyfills would not even parse.
+  if (
+    typeof error === 'object' && error !== null &&
+    (error as { name?: unknown }).name === 'AuthNotConfiguredError'
+  ) {
+    return { message: FRIENDLY.AUTH_NOT_CONFIGURED, code: 'AUTH_NOT_CONFIGURED' };
+  }
   if (error instanceof AxiosError) {
     if (!error.response) {
       return { message: FRIENDLY.NETWORK_ERROR, code: 'NETWORK_ERROR' };

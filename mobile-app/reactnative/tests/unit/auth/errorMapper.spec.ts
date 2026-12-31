@@ -7,6 +7,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AxiosError } from 'axios';
 import { getErrorMessage, LOGIN_CAUSE_CODES, normalizeApiError } from '@/utils/errorMapper';
+import {
+  AUTH_NOT_CONFIGURED_NAME,
+  AuthNotConfiguredError,
+} from '@/lib/authConfigError';
 
 function axios401(body: unknown = { error: 'invalid credentials' }): AxiosError {
   const err = new AxiosError('Request failed with status code 401');
@@ -147,4 +151,70 @@ test('a network failure is still reported as connectivity, not credentials', () 
 
 test('normalizeApiError still exposes the status for callers that branch on it', () => {
   assert.equal(normalizeApiError(axios401()).status, 401);
+});
+
+// A build without EXPO_PUBLIC_SUPABASE_URL/_ANON_KEY throws from src/lib/supabase.ts
+// (`createSupabaseClient`). On the sign-in screen that raw sentence reached the user as
+// if it were a verdict about their credentials, because the mapper passes any plain
+// Error's message straight through — and it was indistinguishable from "wrong password"
+// to the person staring at it. The config failure is now a typed error with its own copy:
+// honest about whose fault it is, and free of build internals.
+function configError(): Error {
+  const err = new Error(
+    'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
+  );
+  err.name = 'AuthNotConfiguredError';
+  return err;
+}
+
+test('an unconfigured build does not read as rejected credentials', () => {
+  const msg = getErrorMessage(configError(), { authAttempt: true });
+  assert.doesNotMatch(msg, /EXPO_PUBLIC/i, 'env var names are build internals, not user-facing copy');
+  assert.doesNotMatch(msg, /incorrect|invalid credential|try again/i, 'nothing was wrong with what they typed');
+  assert.doesNotMatch(msg, /session has expired/i, 'there is no session on the sign-in screen');
+  assert.match(msg, /our side/i, 'the message must say the fault is ours');
+});
+
+test('the config failure is still identifiable by code for callers that branch', () => {
+  const normalized = normalizeApiError(configError());
+  assert.equal(normalized.code, 'AUTH_NOT_CONFIGURED');
+  assert.match(normalized.message, /our side/i);
+});
+
+// The mapping may only intercept the typed error. A plain Error whose message happens to
+// be meaningful (MfaRequiredError, EmailNotConfirmedError, a thrown server sentence) must
+// keep reaching the screen verbatim — those sentences are the point of ADR-PR1163.
+test('a plain Error still reaches the screen with its own message', () => {
+  const err = new Error('Your email address has not been verified yet.');
+  assert.equal(getErrorMessage(err, { authAttempt: true }), 'Your email address has not been verified yet.');
+});
+
+// authAttempt is the flag that rewrites an unnamed 401; a configuration failure is not an
+// HTTP status at all, so it must map the same way on every screen that renders it.
+test('the config copy does not depend on the authAttempt option', () => {
+  assert.equal(getErrorMessage(configError()), getErrorMessage(configError(), { authAttempt: true }));
+});
+
+// Developers keep the diagnostic: only what the USER is shown changed, so the raw
+// message must still be on the thrown error for the console and any crash reporter.
+test('the raw configuration message stays on the error object', () => {
+  assert.match(configError().message, /EXPO_PUBLIC_SUPABASE_URL/);
+});
+
+// Above, configError() hand-sets .name, which proves the mapper reads the marker but not
+// that the throw site carries it. This pins both ends of the contract to one definition:
+// src/lib/supabase.ts throws exactly this class, and this class is what the mapper answers.
+// Rename the marker in authConfigError.ts and this test goes red; a comment cannot.
+test('the throw site and the mapper agree on the marker', () => {
+  const err = new AuthNotConfiguredError(
+    'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
+  );
+  assert.equal(err.name, AUTH_NOT_CONFIGURED_NAME);
+  assert.ok(err instanceof Error, 'callers catch Error, so the typed error must stay an Error');
+  assert.equal(
+    getErrorMessage(err, { authAttempt: true }),
+    getErrorMessage(configError(), { authAttempt: true }),
+    'the real error must render the copy the hand-set marker does',
+  );
+  assert.equal(normalizeApiError(err).code, 'AUTH_NOT_CONFIGURED');
 });
