@@ -2148,7 +2148,7 @@ Note: this exercises the service chain against the shared fake (RPC effects are 
 - [ ] **Step 3: Full gates**
 
 ```bash
-cd frontend-web && npx vitest run tests/unit/academy-direct tests/unit/academy tests/unit/golden-path && npx tsc --noEmit
+cd frontend-web && npx vitest run tests/unit/academy-direct tests/unit/academy tests/unit/golden-path --no-file-parallelism && npx tsc --noEmit  # R18: --no-file-parallelism is mandatory — certificate-artifact.test.ts PDF timings flake under the default parallel pool (pre-existing, env-load)
 bash scripts/ci/check-migration-versions.sh   # from repo root
 bash scripts/academy-direct-enrolment-replay.sh
 ```
@@ -2170,6 +2170,7 @@ Create `docs/superpowers/integration-status/academy-direct-enrolment.md`:
 | `POST /api/academy/enrol/verify` | built + unit-tested against mocked Go rail |
 | Go tuition confirm rails | reused unchanged (no backend diff) |
 | Webhook fulfil settle hook | built + unit-tested |
+| Direct-confirm vocabulary (`sold_out` returned by the RPC vs `captured_no_seat` stored; refund-owed trigger) | documented — Plan 2 exception queue + Plan 3 client copy |
 | Paystack sandbox end-to-end (definition of done per spec §9.7) | NOT YET — needs one owner-run sandbox payment after Plan 3 checkout exists |
 | Live-money behaviour | not claimed |
 | Admin offer CRUD + console (Plan 2) | deferred |
@@ -2189,6 +2190,6 @@ git commit -m "test(academy): direct-enrolment golden path and integration statu
 ## Verification Summary (what “done” means for Plan 1)
 
 1. `bash scripts/ci/check-migration-versions.sh` green; both migrations applied to the local DB; `bash scripts/academy-direct-enrolment-replay.sh` green, capacity guard mutation-proved red once.
-2. `npx vitest run tests/unit/academy-direct tests/unit/academy tests/unit/golden-path` green; `npx tsc --noEmit` clean; every pre-existing academy spec still green (fakeDb extension is additive).
+2. `npx vitest run tests/unit/academy-direct tests/unit/academy tests/unit/golden-path --no-file-parallelism` green (R18); `npx tsc --noEmit` clean; every pre-existing academy spec still green (fakeDb extension is additive).
 3. `GET /api/academy/apply` (running dev server on :3001, signed-in) returns `directOffers: []` + `directOffersDegraded: false` with zero offer rows — degraded flag flips true only on an unmigrated DB.
 4. No diff was made to `backend/` (Go), the mobile app, admin console, or any existing application-flow behaviour.
