@@ -12,9 +12,11 @@ interface Props {
   disabled?: boolean;
   style?:    ViewStyle;
   fullWidth?: boolean;
+  /** Only where a test or an analytics event needs a stable handle on this button. */
+  testID?:   string;
 }
 
-export default function PrimaryButton({ label, onPress, variant = 'primary', loading, disabled, style, fullWidth = true }: Props) {
+export default function PrimaryButton({ label, onPress, variant = 'primary', loading, disabled, style, fullWidth = true, testID }: Props) {
   const isPrimary   = variant === 'primary';
   const isSecondary = variant === 'secondary';
   const isDanger    = variant === 'danger';
@@ -26,6 +28,7 @@ export default function PrimaryButton({ label, onPress, variant = 'primary', loa
       disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled || loading) }}
+      testID={testID}
       style={({ pressed }) => [
         styles.base,
         isPrimary   && styles.primary,

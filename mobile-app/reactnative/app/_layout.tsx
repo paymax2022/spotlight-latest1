@@ -31,6 +31,7 @@ import { useElectionPushBridge } from '@/features/election/hooks/useElectionPush
 import { initErrorTracking, wrapRoot } from '@/lib/errorTracking';
 import { isUnauthorized, currentPathForReturn } from '@/lib/authError';
 import { promptSignIn } from '@/lib/authRedirect';
+import { isLandingRoute, isPreAuthRoute } from '@/lib/authRoutes';
 import { useNavigationTelemetry } from '@/features/telemetry/useNavigationTelemetry';
 
 // Error tracking + native crash capture. Inert until EXPO_PUBLIC_SENTRY_DSN is
@@ -130,13 +131,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!initialized) return;
     const inAuth    = segments[0] === '(auth)';
-    // Pre-auth screens: brand splash (no segment) and the onboarding carousel.
-    const inPreAuth = !segments[0] || segments[0] === 'onboarding';
+    // Screens a person with no session is allowed to stand on: the landing flow (splash,
+    // welcome, onboarding) and the legal documents. The classifier also covers the cold
+    // boot, where segments are still empty and only the address bar knows the route.
+    //
+    // inPreAuth comes from isPreAuthRoute rather than being spelled out here as
+    // `inLanding || inLegal`: the union IS the gate's exemption rule, and restating it in
+    // the effect is how the two copies drift apart. inLanding stays separate because the
+    // signed-in bounce below must cover the landing screens ONLY — a reader with a session
+    // who opened the Terms from Settings is not lost and must not be redirected.
+    const inLanding = isLandingRoute(segments, pathname);
+    const inPreAuth = isPreAuthRoute(segments, pathname);
     // Module routes are authenticated-user routes that are worth returning to.
     // Exclude pre-auth screens, (auth), and index so returnTo is never circular.
     const isModuleRoute = segments.length > 0 && !inAuth && !inPreAuth;
 
-    if (!user && !inAuth) {
+    if (!user && !inAuth && !inPreAuth) {
       // Pass the current route so login can return the user here after success.
       // COLD BOOT loses this if we rely on segments alone. Deep-linking to
       // /properties while signed out runs this gate before the router has
@@ -154,10 +164,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       }
     }
     if (user && inAuth)    router.replace('/(tabs)/home');
-    // Close the AuthGate gap: authenticated users on pre-auth screens (including
+    // Close the AuthGate gap: authenticated users on the landing screens (including
     // any URL-conflict fallback where (doctor)/onboarding shows as /onboarding)
-    // must always land on the module-grid home.
-    if (user && inPreAuth) router.replace('/(tabs)/home');
+    // must always land on the module-grid home. Legal documents are NOT bounced — they
+    // are reference material, and a signed-in user opens them from Settings.
+    if (user && inLanding) router.replace('/(tabs)/home');
 
     // Transaction-PIN block: send a PIN-less user to the set-PIN screen when —
     // and only when — they are heading somewhere money moves.
@@ -227,7 +238,13 @@ function RootLayout() {
           <AndroidKeyboardAvoider>
           <Stack screenOptions={{ headerShown: false }} initialRouteName="index">
             <Stack.Screen name="index" />
+            <Stack.Screen name="welcome" />
             <Stack.Screen name="onboarding" />
+            {/* Terms & Privacy open as a sheet over the screen that linked to them —
+                sign-up while signed out, Settings once signed in. Registered here rather
+                than left to the file-based default so the modal presentation is a
+                property of the app, not of whichever route happened to link first. */}
+            <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="(doctor)" />

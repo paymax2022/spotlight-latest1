@@ -212,6 +212,13 @@ export async function login(payload: { identifier: string; password: string }): 
  * Go now owns registration: it sets the metadata the profile trigger reads,
  * writes the phone the trigger does not copy, attributes the referral, and
  * records the audit event.
+ *
+ * `acceptsTerms` and `marketingOptIn` travel with the form for the same reason: Go files
+ * them in public.user_consents against the new account's id, so the record of what was
+ * agreed exists from the moment the account does — not from the moment the client happens
+ * to make a second call. Both are always sent, including as false: an absent field and a
+ * declined field must not mean the same thing to the server, and a consent ledger that
+ * infers agreement from silence is worth nothing.
  */
 export async function register(payload: {
   fullName: string;
@@ -219,6 +226,8 @@ export async function register(payload: {
   phone: string;
   password: string;
   referralCode?: string;
+  acceptsTerms: boolean;
+  marketingOptIn: boolean;
 }): Promise<AuthResult> {
   const email = payload.email.trim().toLowerCase();
   const res = await api.post('/api/auth/register', {
@@ -227,6 +236,8 @@ export async function register(payload: {
     phone: payload.phone.trim(),
     password: payload.password,
     referralCode: payload.referralCode ?? '',
+    acceptsTerms: payload.acceptsTerms,
+    marketingOptIn: payload.marketingOptIn,
   }, { skipAuthRedirect: true });
 
   const data = res?.data as {

@@ -28,17 +28,17 @@ test.describe('Auth E2E - Login flow', () => {
     await page.goto('/login');
     await page.getByPlaceholder('you@example.com').fill('wrong@email.com');
     await page.getByPlaceholder('Enter your password').fill('wrongpassword');
-    await page.getByText('Sign In', { exact: true }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page.getByText(/incorrect|invalid|unauthorized|credentials/i).first()).toBeVisible();
   });
 
   test('empty email and password shows validation error', async ({ page }) => {
     await page.goto('/login');
-    await page.getByText('Sign In', { exact: true }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     // Form should remain on login page without API call
-    await expect(page.getByText('Sign In', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   });
 
   test('authenticated user is redirected away from login page', async ({ page }) => {
@@ -74,6 +74,6 @@ test.describe('Auth E2E - Login flow', () => {
     // Navigate to a protected route — axios interceptor should redirect to login
     await page.goto('/services/airtime');
     // The 401 interceptor replaces the route to login
-    await expect(page.getByText('Sign In', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 10_000 });
   });
 });

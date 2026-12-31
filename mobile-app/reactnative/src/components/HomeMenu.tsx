@@ -25,14 +25,14 @@ import { Typography } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { shadow3 } from '@/constants/tokens';
+import { isHomeMenuSuppressed } from '@/lib/homeMenuSuppression';
 
 /**
  * The first screen after login. `(tabs)` is a route group so it does not appear
- * in the URL; the pathname for this route is "/home". Kept in one place because
- * both the navigation action and the "are we already there" check need it.
+ * in the URL; the pathname for this route is "/home", which is the form the
+ * suppression rule in src/lib/homeMenuSuppression.ts matches on.
  */
 export const HOME_ROUTE = '/(tabs)/home';
-const HOME_PATHNAME = '/home';
 
 /**
  * Kill switch. The menu is on by default — it is the feature — but a global
@@ -49,26 +49,14 @@ const flag = process.env.EXPO_PUBLIC_GLOBAL_HOME_MENU;
 const ENABLED = flag !== 'false' && flag !== '0';
 
 /**
- * Screens where "go to the home grid" is meaningless or actively wrong: the user
- * is not past login yet, or is already standing on the destination. Matched on
- * the pathname, which excludes route groups like (auth) and (tabs).
+ * Screens where "go to the home grid" is meaningless or actively wrong. The rule is a pure function
+ * in src/lib/homeMenuSuppression.ts so it can be unit-tested without a browser, and so a new
+ * pre-auth screen cannot quietly inherit this button — which is how the welcome hero and the Terms
+ * sheet both ended up with a floating hamburger over the artwork.
  */
-const SUPPRESSED = new Set([
-  '/',
-  HOME_PATHNAME,
-  '/login',
-  '/signup',
-  '/register',
-  '/onboarding',
-  '/verify-otp',
-  '/forgot-password',
-  '/reset-password',
-  '/module-unavailable',
-]);
-
 function useSuppressed(): boolean {
   const pathname = usePathname();
-  return !ENABLED || SUPPRESSED.has(pathname);
+  return !ENABLED || isHomeMenuSuppressed(pathname);
 }
 
 // A module-level store rather than context, mirroring lib/confirm and ToastHost:
