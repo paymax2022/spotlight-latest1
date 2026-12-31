@@ -91,7 +91,8 @@ create table if not exists public.academy_direct_offers (
   constraint academy_direct_offers_price_check check (full_pay_price_ngn > 0),
   constraint academy_direct_offers_offset_check check (fee_start_offset_days >= 0),
   constraint academy_direct_offers_instalment_pair_check check (
-    (allow_instalments and instalments_count between 2 and 12 and fee_frequency in ('weekly','biweekly','monthly'))
+    (allow_instalments and instalments_count is not null and fee_frequency is not null
+      and instalments_count between 2 and 12 and fee_frequency in ('weekly','biweekly','monthly'))
     or (not allow_instalments and instalments_count is null and fee_frequency is null)
   )
 );
@@ -134,6 +135,18 @@ create index if not exists academy_self_enrolments_offer_status_idx
   on public.academy_self_enrolments (offer_id, status);
 
 alter table public.academy_self_enrolments enable row level security;
+
+-- academy-plane convention: updated_at maintained by trigger (mirrors
+-- trg_installment_plans_updated_at in 20260603000000_academy_installment_payments.sql)
+drop trigger if exists trg_academy_direct_offers_updated_at on public.academy_direct_offers;
+create trigger trg_academy_direct_offers_updated_at
+  before update on public.academy_direct_offers
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_academy_self_enrolments_updated_at on public.academy_self_enrolments;
+create trigger trg_academy_self_enrolments_updated_at
+  before update on public.academy_self_enrolments
+  for each row execute function public.set_updated_at();
 ```
 
 - [ ] **Step 2: Version-order check**
@@ -142,6 +155,8 @@ Run from repo root: `bash scripts/ci/check-migration-versions.sh`
 Expected: exit 0 (no duplicate version; 20273300000000 is above every observed version).
 
 - [ ] **Step 3: Apply to the local dev DB and verify shape**
+
+If a prior partial run left the tables behind with an older definition, `create table if not exists` silently keeps the OLD constraints — re-apply from clean instead: `drop table if exists public.academy_self_enrolments; drop table if exists public.academy_direct_offers;` (only these two tables; they exist solely for this plan) before the `psql -f` below.
 
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
@@ -156,14 +171,16 @@ Expected: both tables listed with all constraints and indexes above; `Row securi
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=0 <<'SQL'
 -- each must FAIL with its constraint name in the error
 begin; insert into academy_direct_offers (batch_id, area_slug, full_pay_price_ngn, capacity)
-  select id,'film_production',100,0 from academy_batches limit 1; rollback;
+  select id,'acting',100,0 from academy_batches limit 1; rollback;
 begin; insert into academy_direct_offers (batch_id, area_slug, full_pay_price_ngn, allow_instalments, instalments_count, fee_frequency)
-  select id,'film_production',100,true,4,null from academy_batches limit 1; rollback;
+  select id,'acting',100,true,4,null from academy_batches limit 1; rollback;
+begin; insert into academy_direct_offers (batch_id, area_slug, full_pay_price_ngn, allow_instalments, instalments_count, fee_frequency)
+  select id,'acting',100,true,null,'monthly' from academy_batches limit 1; rollback;
 begin; insert into academy_direct_offers (batch_id, area_slug, full_pay_price_ngn, enrol_opens_at, enrol_closes_at)
-  select id,'film_production',100,now(),'2020-01-01' from academy_batches limit 1; rollback;
+  select id,'acting',100,now(),'2020-01-01' from academy_batches limit 1; rollback;
 SQL
 ```
-Expected: three `ERROR … violates check constraint "academy_direct_offers_(capacity|instalment_pair|window)_check"`. Note: the FK to `academy_interest_areas(slug)` means the probe needs a real area slug — the local DB has `'film_production'`-adjacent areas; run `SELECT slug FROM academy_interest_areas LIMIT 1;` first and substitute a real slug if the probes fail on the FK rather than the check constraint.
+Expected: four `ERROR … violates check constraint "academy_direct_offers_(capacity|instalment_pair|instalment_pair|window)_check"`. The area slug `'acting'` is a real `academy_interest_areas.slug` locally; on other databases run `SELECT slug FROM academy_interest_areas LIMIT 1;` and substitute a real one if a probe fails on the FK rather than the check. The two instalment_pair probes cover both NULL directions (null frequency, null count) — the explicit `is not null` conjuncts exist because Postgres CHECKs pass on a NULL result. Also prove the updated_at triggers fire: in one transaction insert an offer, `update` it, assert `updated_at > created_at`, then `rollback`.
 
 - [ ] **Step 5: Commit**
 
