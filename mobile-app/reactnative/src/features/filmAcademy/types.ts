@@ -2,6 +2,8 @@
 // renamed here so a payload can be compared against the server without a
 // mental mapping step.
 
+import type { PublicDirectOffer } from './direct';
+
 export interface FilmAcademyBatch {
   id: string;
   batch_name: string;
@@ -91,6 +93,20 @@ export interface FilmAcademyOverview {
   /** What the tuition buys, and what it does not cover — server-owned copy. */
   deliverables: string[];
   feeExclusions: string[];
+  /**
+   * Cohorts that can be paid for directly, without waiting on an approval —
+   * served alongside the open batches so one overview call drives the whole
+   * storefront. Optional because an older server omits the key entirely;
+   * `getOverview` normalises the absence to `[]`, so screens branch on the list,
+   * never on `undefined`.
+   */
+  directOffers?: PublicDirectOffer[];
+  /**
+   * True when the server could not compute the offer list and sent none. The
+   * storefront hides its enrol affordances rather than reading an empty list as
+   * "nothing is open".
+   */
+  directOffersDegraded?: boolean;
 }
 
 export interface FilmAcademyApplicationInput {

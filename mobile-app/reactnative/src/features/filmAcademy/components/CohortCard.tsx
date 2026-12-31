@@ -1,11 +1,8 @@
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
 import { AcademyColors } from '@/constants/tokens';
+import { formatNgn } from '../direct';
 import { Chip } from './Chip';
-
-// Task 4 replaces this local formatter with `import { formatNgn } from '../direct'`;
-// until that seam lands, grouping-only keeps the price honest.
-const formatNgn = (n: number) => Math.round(n).toLocaleString('en-NG');
 
 /**
  * One cohort in the browse / offer lists: copy on the left, price and the seats
