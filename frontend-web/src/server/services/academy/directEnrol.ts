@@ -13,6 +13,7 @@
 
 import type { createAdminClient } from '@/lib/supabase/server';
 import { isIntakeOpen } from './catalogue';
+import { ensureEnrollment } from './index';
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -367,4 +368,52 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
     amountKobo: Math.round(Number(amounts[0]) * 100),
     resumed: false,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Task 6 — settling. Money truth lives on the normal tuition rails (the Go
+// confirm rail marks installment #1 paid); this is the seat-guarded promotion of
+// the enrolment row that follows it. Nothing here approves on trust: the RPC
+// re-verifies the payment under locks, so a caller that lies about a webhook
+// still gets 'unpaid' back.
+// ---------------------------------------------------------------------------
+
+/** Every scalar `confirm_direct_enrolment` can return (migration 20273300000001). */
+export type RpcEnrolmentResult =
+  | 'approved' | 'noop' | 'sold_out' | 'unpaid' | 'not_found'
+  | 'failed' | 'expired' | 'flagged' | 'captured_no_seat';
+
+export async function settleSelfEnrolment(db: Db, enrolmentId: string): Promise<{ result: RpcEnrolmentResult; applicationId?: string }> {
+  const { data, error } = await db.rpc('confirm_direct_enrolment', { p_enrolment_id: enrolmentId });
+  if (error) {
+    console.error('[academy/direct] confirm_direct_enrolment failed', error);
+    return { result: 'unpaid' }; // fail closed: nothing is approved on RPC trouble
+  }
+  const result = String(data ?? 'not_found') as RpcEnrolmentResult;
+  if (result === 'approved' || result === 'noop') {
+    const { data: row } = await db.from('academy_self_enrolments').select('application_id').eq('id', enrolmentId).maybeSingle();
+    return { result, applicationId: row ? String((row as { application_id: string }).application_id) : undefined };
+  }
+  return { result };
+}
+
+/**
+ * Idempotent settle used by every post-payment path (verify route, member
+ * confirm, webhook fulfilment). Cheap for ordinary applications: one indexed
+ * select that finds nothing. Only pending/failed rows are promoted — the RPC
+ * itself re-verifies installment #1, so this never approves on trust.
+ */
+export async function settleSelfEnrolmentByApplication(db: Db, applicationId: string): Promise<RpcEnrolmentResult | 'not_direct'> {
+  const { data: row } = await db.from('academy_self_enrolments').select('id, status').eq('application_id', applicationId).maybeSingle();
+  if (!row) return 'not_direct';
+  const status = String((row as { status: string }).status);
+  if (status === 'paid') return 'noop';
+  if (status !== 'pending' && status !== 'failed') return status as RpcEnrolmentResult;
+  const settled = await settleSelfEnrolment(db, String((row as { id: string }).id));
+  if (settled.result === 'approved') {
+    await ensureEnrollment(db, applicationId).catch((e) => {
+      console.error('[academy/direct] ensureEnrollment after settle failed', e);
+    });
+  }
+  return settled.result;
 }
