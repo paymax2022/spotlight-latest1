@@ -20,7 +20,7 @@ vi.mock('@/lib/supabase/server', () => ({ createAdminClient: vi.fn() }));
 vi.mock('@/src/lib/auth/request', () => ({ requireRequestUser: vi.fn(async () => ({ id: 'user-1' })) }));
 vi.mock('@/src/lib/go-backend', () => ({ GO_BACKEND_URL: 'http://go.test', proxyToGoBackend: vi.fn() }));
 vi.mock('@/src/lib/email', () => ({ sendTransactionalEmail: vi.fn(async () => undefined) }));
-import { postInstallmentPaidEffects } from '@/src/server/payments/academy-tuition-fulfil';
+import { fulfilAcademyInstallment, postInstallmentPaidEffects } from '@/src/server/payments/academy-tuition-fulfil';
 import { POST as PAY } from '../../../app/api/academy/installments/pay/route';
 import { createAdminClient } from '@/lib/supabase/server';
 import { proxyToGoBackend } from '@/src/lib/go-backend';
@@ -73,5 +73,40 @@ describe('direct-enrolment settle hook', () => {
     expect(res.status).toBe(200);
     expect(db.rpcCalls.filter((c) => c.fn === 'confirm_direct_enrolment')).toHaveLength(1);
     expect(db.rpcCalls[0]?.args).toEqual({ p_enrolment_id: 'e1' });
+  });
+
+  // M-FR-1: the rail's 409 replay carries no applicationId and used to return
+  // before the hook, so a member confirm that died after its commit left the
+  // direct enrolment paid-but-pending. The webhook must settle the replay too.
+  it('a 409 idempotency collision from the rail still runs the settle hook once', async () => {
+    const db = fakeDb({
+      academy_installment_payments: [{ id: 'pay1', plan_id: 'plan-1', installment_number: 1, status: 'pending' }],
+      academy_installment_plans: [{ id: 'plan-1', application_id: 'a1' }],
+      academy_self_enrolments: [{ id: 'e1', application_id: 'a1', status: 'pending' }],
+    });
+    db.setRpc('confirm_direct_enrolment', () => ({ data: 'approved', error: null }));
+    vi.mocked(createAdminClient).mockReturnValue(db);
+
+    const token = process.env.LEDGER_SERVICE_TOKEN;
+    process.env.LEDGER_SERVICE_TOKEN = 'svc-token-test';
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'tuition: duplicate idempotency key', code: 'idempotency_collision' }), { status: 409 }),
+    ) as unknown as typeof fetch;
+    try {
+      const outcome = await fulfilAcademyInstallment('ref-collide-1', {
+        custom_fields: [
+          { variable_name: 'plan_id', value: 'plan-1' },
+          { variable_name: 'installment_number', value: '1' },
+        ],
+      });
+      expect(outcome).toBe('fulfilled');
+      expect(db.rpcCalls.filter((c) => c.fn === 'confirm_direct_enrolment')).toHaveLength(1);
+      expect(db.rpcCalls[0]?.args).toEqual({ p_enrolment_id: 'e1' });
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (token === undefined) delete process.env.LEDGER_SERVICE_TOKEN;
+      else process.env.LEDGER_SERVICE_TOKEN = token;
+    }
   });
 });

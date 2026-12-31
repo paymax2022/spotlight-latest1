@@ -204,7 +204,7 @@ export interface EnrolOk {
 }
 export interface EnrolFail {
   ok: false; status: 400 | 404 | 409 | 410;
-  code: 'invalid' | 'no_offer' | 'window_closed' | 'already_enrolled';
+  code: 'invalid' | 'no_offer' | 'window_closed' | 'already_enrolled' | 'terms_stale';
   message: string;
 }
 export type EnrolResult = EnrolOk | EnrolFail;
@@ -283,6 +283,13 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
   }
   if (input.paymentMode === 'instalments' && !offer.allow_instalments) {
     return fail(400, 'invalid', 'Instalments are not offered for this cohort.');
+  }
+  // M-FR-2: spec §8 "Terms version bumped mid-flow -> 409; re-present checkbox".
+  // An offer whose terms were revised since the checkout opened must not mint an
+  // application stamped with a terms version the learner never saw (the insert
+  // below snapshots it). Null/empty offer terms = nothing to be stale against.
+  if (offer.terms_version && input.termsVersion !== offer.terms_version) {
+    return fail(409, 'terms_stale', 'The terms have changed — please review them again.');
   }
 
   const price = Number(offer.full_pay_price_ngn);

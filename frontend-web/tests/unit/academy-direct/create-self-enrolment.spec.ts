@@ -134,6 +134,17 @@ describe('createSelfEnrolment', () => {
       .toMatchObject({ ok: false, status: 400, code: 'invalid' });
   });
 
+  it('a terms version bumped mid-flow is 409 terms_stale before any insert (spec §8)', async () => {
+    // The offer fixture carries terms_version 'v2'; the learner accepted 'v1'.
+    // Without the guard this same call inserts and stamps 'v1' as accepted.
+    const db = fakeDb(tables());
+    const res = await createSelfEnrolment(db, { ...input, termsVersion: 'v1' }, now);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res).toMatchObject({ status: 409, code: 'terms_stale' });
+    expect(db.inserts).toHaveLength(0);
+  });
+
   it('missing contact fields are rejected before any insert', async () => {
     const db = fakeDb(tables());
     const res = await createSelfEnrolment(db, { ...input, phone: '  ' }, now);

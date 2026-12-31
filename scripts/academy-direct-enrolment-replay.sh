@@ -226,4 +226,9 @@ end $$;
 rollback;
 SQL
 
-echo "replay OK: confirm_direct_enrolment guards verified against $DB_URL"
+# Hygiene: $DB_URL embeds the postgres password, so it is never echoed. Print the
+# non-secret target only — scheme, userinfo and query params are stripped.
+DB_TARGET="${DB_URL#*://}"     # drop postgres:// / postgresql://
+DB_TARGET="${DB_TARGET##*@}"   # drop any user:password@ userinfo
+DB_TARGET="${DB_TARGET%%\?*}"  # drop query params (sslmode etc.)
+echo "replay OK: confirm_direct_enrolment guards verified against $DB_TARGET"

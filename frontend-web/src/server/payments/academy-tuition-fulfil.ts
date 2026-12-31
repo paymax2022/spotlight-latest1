@@ -14,7 +14,9 @@
  *
  * Idempotent by construction: the derived idempotency key matches the member
  * route's, and a 409 idempotency_collision means another caller is in-flight
- * or done — treated as fulfilled.
+ * or done — treated as fulfilled, with the idempotent settle pair re-run so a
+ * caller that died between its commit and its post-paid hook cannot leave a
+ * direct enrolment paid-but-pending.
  */
 import { createAdminClient } from '@/lib/supabase/server';
 import { GO_BACKEND_URL } from '@/src/lib/go-backend';
@@ -136,6 +138,17 @@ export async function fulfilAcademyInstallment(
 
   if (upstream.status === 409) {
     // idempotency_collision: the member confirm is in-flight or done.
+    // M-FR-1: "done" is not "its post-paid effects ran" — a crash between that
+    // caller's commit and its settle hook would leave a direct enrolment paid
+    // but pending, and this webhook is the rail that recovers it. The settle
+    // pair is idempotent and re-verifies the payment, so re-running it here is
+    // safe; the confirmation email is deliberately NOT resent (the first attempt
+    // owns it). A non-collision 409 (reference_reused) settled nothing, so it is
+    // left alone.
+    const body = (await upstream.json().catch(() => ({}))) as { code?: string };
+    if (body.code === 'idempotency_collision') {
+      await settlePaidApplication(supabase, await applicationIdForPlan(supabase, pending.plan_id));
+    }
     return 'fulfilled';
   }
   if (upstream.status >= 400 && upstream.status < 500) {
@@ -160,6 +173,45 @@ export async function fulfilAcademyInstallment(
 }
 
 /**
+ * The settle half of the post-paid effects: idempotent enrolment
+ * (UNIQUE(application_id)) plus the seat-guarded direct-enrolment promotion.
+ * Neither touches money and both re-verify state, so any path that knows a
+ * payment settled may re-run them without double-charging or double-approving.
+ * Best-effort by design: a failure is logged, never thrown at an already-paid
+ * charge.
+ */
+async function settlePaidApplication(
+  supabase: Supabase,
+  applicationId: string | undefined,
+): Promise<void> {
+  if (!applicationId) return;
+  await ensureEnrollment(supabase, applicationId).catch((e) => {
+    console.error('[academy/fulfil] enrolment failed after payment', e);
+  });
+  await settleSelfEnrolmentByApplication(supabase, applicationId).catch((e) => {
+    console.error('[academy/fulfil] direct-enrolment settle failed', e);
+  });
+}
+
+/**
+ * Which application a plan belongs to. The confirm rail's 409 replay carries no
+ * `data.applicationId` (only `{ error, code }`), so the settle path recovers the
+ * link from our own row instead of trusting the caller's payload.
+ */
+async function applicationIdForPlan(
+  supabase: Supabase,
+  planId: string,
+): Promise<string | undefined> {
+  const { data } = await supabase
+    .from('academy_installment_plans')
+    .select('application_id')
+    .eq('id', planId)
+    .maybeSingle();
+  const applicationId = (data as { application_id?: string } | null)?.application_id;
+  return applicationId ? String(applicationId) : undefined;
+}
+
+/**
  * The post-confirmation side effects the member confirm route has always run:
  * enrolment (idempotent — UNIQUE(application_id)) plus the confirmation email.
  * Shared so webhook/recover fulfilment produces the same outcome as the
@@ -172,14 +224,7 @@ export async function postInstallmentPaidEffects(
   applicationId: string | undefined,
   reference: string,
 ): Promise<void> {
-  if (applicationId) {
-    await ensureEnrollment(supabase, applicationId).catch((e) => {
-      console.error('[academy/fulfil] enrolment failed after payment', e);
-    });
-    await settleSelfEnrolmentByApplication(supabase, applicationId).catch((e) => {
-      console.error('[academy/fulfil] direct-enrolment settle failed', e);
-    });
-  }
+  await settlePaidApplication(supabase, applicationId);
 
   const { data: payment } = await supabase
     .from('academy_installment_payments')
