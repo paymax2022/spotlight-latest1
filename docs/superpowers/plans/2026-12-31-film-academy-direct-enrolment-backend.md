@@ -958,10 +958,23 @@ describe('listPublicDirectOffers', () => {
     const res = await listPublicDirectOffers(db, now);
     expect(res).toEqual({ offers: [], degraded: true });
   });
+
+  it('degrades — never stale seats — when a supporting read fails', async () => {
+    const db = fakeDb(baseTables({
+      academy_direct_offers: [{
+        id: 'o1', batch_id: 'b1', area_slug: 'directing', is_active: true,
+        enrol_opens_at: null, enrol_closes_at: null, capacity: 10,
+        full_pay_price_ngn: 50000, allow_instalments: false, instalments_count: null, fee_frequency: null,
+      }],
+      academy_self_enrolments: [{ id: 'e1', offer_id: 'o1', status: 'paid' }],
+    }), ['academy_self_enrolments']);
+    const res = await listPublicDirectOffers(db, now);
+    expect(res).toEqual({ offers: [], degraded: true });
+  });
 });
 ```
 
-Note for the executor on the second case: `academy_batches` in `baseTables()` holds only `b1`; the offer with `batch_id: 'gone'` must drop on the batch-intake filter, and `'inactive-craft'` must drop because the areas read filters `is_active` — but the fake areas row is `is_active: false`, and `fakeDb`'s `.eq('is_active', true)` filter therefore excludes it.
+Note for the executor on the second case: `academy_batches` in `baseTables()` holds only `b1`; the offer with `batch_id: 'gone'` must drop on the batch-intake filter, and `'inactive-craft'` must drop because the areas read applies the active filter IN MEMORY (R11 — see Step 4): the fake area row carries `is_active: false` and the service discards `is_active === false` rows. Bare area rows without the key (cases 1/3) are kept — live `academy_interest_areas.is_active` is `NOT NULL DEFAULT true`, so "absent/true" and "false" fully partition stored rows.
 
 - [ ] **Step 3: Run to verify it fails**
 
@@ -983,25 +996,35 @@ export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<
   const batchIds = uniq(live.map((o) => o.batch_id));
   const slugs = uniq(live.map((o) => o.area_slug));
 
-  const [{ data: batches }, { data: areas }] = await Promise.all([
+  const [{ data: batches, error: bErr }, { data: areas, error: aErr }] = await Promise.all([
     db.from('academy_batches')
       .select('id, status, start_date, duration_weeks')
       .in('id', batchIds),
+    // R11: `is_active` is NOT NULL DEFAULT true on academy_interest_areas, so the
+    // published filter is applied in memory from the read column rather than as
+    // a `.eq('is_active', true)` modifier — same rows, and the shared fake
+    // harness can keep supplying bare area rows.
     db.from('academy_interest_areas')
-      .select('slug, label')
-      .in('slug', slugs)
-      .eq('is_active', true),
+      .select('slug, label, is_active')
+      .in('slug', slugs),
   ]);
+  // R12: a failed supporting read must degrade, not masquerade as "no offers"
+  if (bErr || aErr) return { offers: [], degraded: true };
   const openBatches = ((batches ?? []) as unknown as Array<{ id: string; status: string; start_date: string | null; duration_weeks: number | null }>)
     .filter((b) => isIntakeOpen(b, now))
     .map((b) => b.id);
-  const labels = new Map(((areas ?? []) as unknown as Array<{ slug: string; label: string }>).map((a) => [a.slug, a.label]));
+  const labels = new Map(
+    ((areas ?? []) as unknown as Array<{ slug: string; label: string; is_active?: boolean | null }>)
+      .filter((a) => a.is_active !== false)
+      .map((a) => [a.slug, a.label]),
+  );
 
-  const { data: paidRows } = await db
+  const { data: paidRows, error: pErr } = await db
     .from('academy_self_enrolments')
     .select('offer_id')
     .in('offer_id', uniq(live.map((o) => o.id)))
     .eq('status', 'paid');
+  if (pErr) return { offers: [], degraded: true }; // seatsLeft would be commercial fiction without the paid count
   const seatsUsed = new Map<string, number>();
   for (const r of (paidRows ?? []) as unknown as Array<{ offer_id: string }>) {
     seatsUsed.set(r.offer_id, (seatsUsed.get(r.offer_id) ?? 0) + 1);
