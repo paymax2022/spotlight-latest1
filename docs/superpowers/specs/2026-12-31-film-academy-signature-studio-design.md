@@ -30,7 +30,7 @@ pricing, and an exceptions/roster view — all inside the surfaces that already 
 
 **In scope**
 
-- `academy_direct_offers` + `academy_enrolments` tables, `confirm_direct_enrolment` RPC, migration above `20271800000000`.
+- `academy_direct_offers` + `academy_self_enrolments` tables, `confirm_direct_enrolment` RPC, migration above `20271800000000`.
 - BFF endpoints: offer reads, `POST /api/academy/enrol`, `POST /api/academy/enrol/:id/verify`, admin offer CRUD + enrolment lists.
 - Mobile: Signature Studio token module + shared component kit; storefront restyle of `app/film-academy/index`; new `offer/[batchId]/[areaSlug]`, `enrol`, and result screens; restyle-only pass on `learn`, `path`, `status`, `tuition`.
 - Web: `service-details/film-academy` gains offer cards + direct-enrol flow (inline Paystack); `ApplyForm` untouched for application-mode areas.
@@ -70,7 +70,7 @@ and the module gate open naturally once the application flips to `approved`.
 - Unique index on `(batch_id, area_slug)`; RLS enabled per academy convention.
 - Naira convention preserved (tables predate the kobo finance convention); ×100 only at the Paystack gateway boundary, exactly as `tuition.tsx` does today.
 
-**`academy_enrolments`** — the self-service checkout state machine:
+**`academy_self_enrolments`** — the self-service checkout state machine:
 
 - `id uuid PK`, `user_id uuid`, `offer_id uuid FK`, `batch_id`, `area_slug`
 - `application_id uuid FK academy_applications` (the self-approving row)
@@ -89,12 +89,21 @@ and the module gate open naturally once the application flips to `approved`.
 3. Lock the offer row; if `capacity` is set, count enrolments with `status='paid'` for the offer; if at cap → mark `captured_no_seat`, return `sold_out`.
 4. Flip the linked application to `approved` (source `self_service`), set enrolment `paid`, `confirmed_at = now()`, materialise the instalment plan through the existing application-keyed machinery, write the receipt record, insert the confirmation notification.
 
-### 4.3 Server placement
+### 4.3 Server placement (amended 2026-12-31 at plan time — surfaced by repo inspection)
 
-All enrolment traffic lives in the **frontend-web BFF** beside existing academy routes. The Go
-backend keeps its current role (webhook rails, LiveKit) unchanged. Payment verification reuses
-the proven academy pattern: `src/lib/payments/academy-checkout.ts` channels +
-`src/server/payments/academy-tuition-fulfil.ts` rails.
+Enrolment orchestration lives in the **frontend-web BFF** beside existing academy routes, but
+**money verification is not re-implemented there**: since the tuition cutover
+(`app/api/academy/installments/pay/route.ts` header), provider re-verify, amount/currency
+checks, the reference-reuse guard and the balanced ledger journal all run in the Go service
+(`POST /api/finance/academy/tuition/confirm`, member path; `POST /internal/…/confirm`,
+service-token path used by webhook/recover/sweep). A direct offer therefore materialises a
+normal `academy_installment_plans` + payment schedule at enrolment time — full-pay is simply
+`installments_count = 1` — and the charge carries the existing `plan_id` +
+`installment_number` custom fields, so the **unchanged** fulfil rails
+(`academy-tuition-fulfil.ts`, `isAcademyInstallmentMetadata`) find and settle it. The BFF adds
+one step on top of the existing post-confirm side effects: the seat-guarded
+`confirm_direct_enrolment` RPC. Client-verified payment remains impossible; the ledger stays
+single-rail.
 
 ## 5. API contract (BFF)
 
@@ -103,8 +112,8 @@ area public fields only — window dates, `priceNgn` by mode, `seatsLeft` (serve
 `capacity − paid`, null when uncapped), overview blurb. Offers outside their window or with
 `is_active = false` never appear.
 
-- `POST /api/academy/enrol` — body `{batchId, areaSlug, paymentMode, termsVersion}` + `Idempotency-Key` header. Auth required. Server re-reads the offer (client never sends an amount), snapshots price, creates `academy_enrolments` + the `submitted` application, initializes Paystack, returns `{enrolmentId, reference, amountKobo, pubKey}`. Duplicate idempotency key → original response. Re-enrolment into a live offer → 409. Closed window → 410.
-- `POST /api/academy/enrol/:id/verify` — server runs Paystack `verifyTransaction`, asserts reference + NGN currency + expected amount, then executes the RPC. Gateway failure/timeout → `pending`, never `approved`. Callback/redirect is never proof.
+- `POST /api/academy/enrol` — body `{batchId, areaSlug, paymentMode, termsVersion}` + `Idempotency-Key` header. Auth required. Server re-reads the offer (client never sends an amount), snapshots price, creates `academy_self_enrolments` + the `submitted` application, initializes Paystack, returns `{enrolmentId, reference, amountKobo, pubKey}`. Duplicate idempotency key → original response. Re-enrolment into a live offer → 409. Closed window → 410.
+- `POST /api/academy/enrol/verify` — thin proxy to the Go confirm rail (`{planId, paymentId, reference}` + derived idempotency key `academy-tuition-confirm:<paymentId>:<reference>`), which performs Paystack re-verify, amount/currency assertion, reference-reuse guard, ledger journal, and the conditional UPDATE. Only on rail success does the BFF execute the `confirm_direct_enrolment` RPC. Gateway failure/timeout → `pending`, never `approved`. The callback/redirect is never proof.
 - Admin (via existing `/api/academy/admin/[...path]`, all behind `assertAdminPermission('programs:manage')`): offer CRUD, enrolment list (paid + pending-checkout + exception views), `terms_version` read/write. Every create/edit/toggle audited (actor, timestamp, before/after price or capacity).
 
 ## 6. Signature Studio rollout (mobile + web)
