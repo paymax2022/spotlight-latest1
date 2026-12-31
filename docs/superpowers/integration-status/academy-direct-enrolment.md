@@ -16,3 +16,4 @@
 | Admin offer CRUD + console (Plan 2) | deferred |
 | Signature Studio storefront mobile/web (Plan 3) | deferred |
 | Lesson-tree classroom | deferred (spec D2) |
+| Reconciliation lane (branch `recon/academy-landing` off `origin/main`) | ports `e420647d1` + Plan-1 set `94a773253..29e965b04` (34 commits, cherry-picked `-x`); gates on lane tree 2026-12-31: academy-direct 7/7 files green, golden-path 11/11 files (enrol spec 1/1), full vitest 622 pass (2 fails = `certificate-artifact` 5s-timeout flakes under load, green standalone 13/13 — pre-existing, not port fallout), `tsc --noEmit` 0, eslint 0 errors (1 inherited warning), migration-version guard 779 unique, replay script ALL GUARDS PASSED on dev DB, go build/vet/test academy ok, mobile payments node --test 27/27 incl. per-icon lucide hook |
