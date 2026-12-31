@@ -1713,6 +1713,8 @@ vi.mock('@/src/server/services/academy', () => ({ ensureEnrollment: vi.fn(async 
 vi.mock('@/src/lib/email', () => ({ sendTransactionalEmail: vi.fn(async () => undefined) }));
 import { POST } from '@/app/api/academy/enrol/verify/route';
 import { proxyToGoBackend } from '@/src/lib/go-backend';
+import { ensureEnrollment } from '@/src/server/services/academy';
+import { sendTransactionalEmail } from '@/src/lib/email';
 
 const req = (body: unknown) =>
   new Request('http://localhost/api/academy/enrol/verify', {
@@ -1735,6 +1737,8 @@ function enrolmentDb(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.mocked(proxyToGoBackend).mockClear();
+  vi.mocked(ensureEnrollment).mockClear();
+  vi.mocked(sendTransactionalEmail).mockClear();
   h.user = { id: 'u1' };
   h.go = { status: 200, body: { data: { applicationId: 'a1' } } };
 });
@@ -1788,6 +1792,62 @@ describe('POST /api/academy/enrol/verify', () => {
     expect(await res.json()).toMatchObject({ success: true, status: 'approved' });
     expect(proxyToGoBackend).not.toHaveBeenCalled();
   });
+
+  it('a client-echoed reference cannot change the rail payload (R15)', async () => {
+    h.db = enrolmentDb();
+    (h.db as ReturnType<typeof fakeDb>).setRpc('confirm_direct_enrolment', () => ({ data: 'noop', error: null }));
+    await POST(req({ enrolmentId: 'e1', reference: 'academy-direct-swap' }));
+    expect(proxyToGoBackend).toHaveBeenCalledWith(
+      expect.anything(),
+      '/api/finance/academy/tuition/confirm',
+      expect.objectContaining({
+        method: 'POST',
+        body: { planId: 'p1', paymentId: 'pay1', reference: 'academy-direct-x' },
+        headers: { 'Idempotency-Key': 'academy-tuition-confirm:pay1:academy-direct-x' },
+      }),
+    );
+  });
+
+  it('a non-collision 409 passes through with its body intact (R16)', async () => {
+    h.db = enrolmentDb();
+    h.go = { status: 409, body: { code: 'reference_reused' } };
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'reference_reused' });
+    expect((h.db as ReturnType<typeof fakeDb>).rpcCalls).toHaveLength(0);
+  });
+
+  it('a rail wire fault answers honest pending AND logs (R14)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.db = enrolmentDb();
+    h.go = { status: 502, body: { error: 'provider unreachable' } };
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(await res.json()).toMatchObject({ success: true, status: 'pending' });
+    expect(warn).toHaveBeenCalledWith(
+      '[academy/enrol/verify] confirm rail not ok',
+      expect.objectContaining({ status: 502 }),
+    );
+    warn.mockRestore();
+  });
+
+  it('approved-observed-here runs ensureEnrollment + email exactly once; noop runs neither (R9 invariant)', async () => {
+    h.db = enrolmentDb();
+    (h.db as ReturnType<typeof fakeDb>).setRpc('confirm_direct_enrolment', () => ({ data: 'approved', error: null }));
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(await res.json()).toMatchObject({ success: true, status: 'approved' });
+    expect(ensureEnrollment).toHaveBeenCalledTimes(1);
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
+
+    vi.mocked(ensureEnrollment).mockClear();
+    vi.mocked(sendTransactionalEmail).mockClear();
+    const h2 = enrolmentDb();
+    h2.setRpc('confirm_direct_enrolment', () => ({ data: 'noop', error: null }));
+    h.db = h2;
+    const res2 = await POST(req({ enrolmentId: 'e1' }));
+    expect(await res2.json()).toMatchObject({ success: true, status: 'approved' });
+    expect(ensureEnrollment).not.toHaveBeenCalled();
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
+  });
 });
 ```
 
@@ -1827,7 +1887,9 @@ export async function POST(request: Request) {
       return errorResponse('This enrolment needs academy staff review', 409);
     }
 
-    const reference = String(body.reference || enrolment.paystack_reference);
+    // R15: canonical reference from the row. A client-echoed reference could mint
+    // fresh idempotency keys for the same payment and diverge from the ledger.
+    const reference = String(enrolment.paystack_reference);
     const applicationId = String(enrolment.application_id);
     const { data: plan } = await supabase
       .from('academy_installment_plans').select('id').eq('application_id', applicationId).maybeSingle();
@@ -1845,9 +1907,13 @@ export async function POST(request: Request) {
     });
 
     if (upstream.status === 409) {
+      const passthrough = upstream.clone(); // R16: the .json() read below consumes the body; keep a clone for passthrough
       const collision = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
-      if (collision.code !== 'idempotency_collision') return upstream; // a different conflict: pass it through
+      if (collision.code !== 'idempotency_collision') return passthrough;
     } else if (!upstream.ok) {
+      // R14: honest pending, but never silent — a broken confirm wire (401/403/400
+      // contract drift, proxy 429/504) must be attributable in logs.
+      console.warn('[academy/enrol/verify] confirm rail not ok', { status: upstream.status, paymentId, reference });
       return successResponse({ success: true, status: 'pending' });
     }
 
