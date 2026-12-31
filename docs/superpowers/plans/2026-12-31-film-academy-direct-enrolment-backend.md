@@ -1219,6 +1219,20 @@ describe('createSelfEnrolment', () => {
     expect(res).toMatchObject({ status: 409, code: 'already_enrolled' });
   });
 
+  it('a paid enrolment retried on the SAME idempotency key is refused, not resumed (R13)', async () => {
+    const db = fakeDb(tables({
+      academy_self_enrolments: [{
+        id: 'e1', user_id: 'u1', offer_id: 'o1', batch_id: 'b1', area_slug: 'directing',
+        status: 'paid', paystack_reference: 'academy-direct-paid', idempotency_key: 'k1',
+      }],
+    }));
+    const res = await createSelfEnrolment(db, input, now);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res).toMatchObject({ status: 409, code: 'already_enrolled' });
+    expect(db.inserts).toHaveLength(0);
+  });
+
   it('a failed checkout resumes the same enrolment and reference (spec §8)', async () => {
     const db = fakeDb(tables({
       academy_self_enrolments: [{
@@ -1301,7 +1315,13 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
   const { data: keyed } = await db
     .from('academy_self_enrolments').select('*')
     .eq('user_id', input.userId).eq('idempotency_key', input.idempotencyKey).maybeSingle();
-  if (keyed) return replayPayload(db, keyed as unknown as SelfEnrolmentRow);
+  if (keyed) {
+    const row = keyed as unknown as SelfEnrolmentRow;
+    // R13: paid is terminal — a retry on the SAME key must not re-present a
+    // settled checkout as resumable (double-charge exposure on the money plane).
+    if (row.status === 'paid') return fail(409, 'already_enrolled', 'You are already enrolled — open your classroom.');
+    return replayPayload(db, row);
+  }
 
   // 2. one checkout per learner per offer plane (spec §8)
   const { data: existing } = await db
