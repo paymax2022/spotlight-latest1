@@ -247,7 +247,13 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
   const { data: keyed } = await db
     .from('academy_self_enrolments').select('*')
     .eq('user_id', input.userId).eq('idempotency_key', input.idempotencyKey).maybeSingle();
-  if (keyed) return replayPayload(db, keyed as unknown as SelfEnrolmentRow);
+  if (keyed) {
+    const row = keyed as unknown as SelfEnrolmentRow;
+    // R13: paid is terminal — a retry on the SAME key must not re-present a
+    // settled checkout as resumable (double-charge exposure on the money plane).
+    if (row.status === 'paid') return fail(409, 'already_enrolled', 'You are already enrolled — open your classroom.');
+    return replayPayload(db, row);
+  }
 
   // 2. one checkout per learner per offer plane (spec §8)
   const { data: existing } = await db

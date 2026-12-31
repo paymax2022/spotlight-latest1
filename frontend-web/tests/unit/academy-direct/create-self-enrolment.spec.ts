@@ -96,6 +96,20 @@ describe('createSelfEnrolment', () => {
     expect(res).toMatchObject({ status: 409, code: 'already_enrolled' });
   });
 
+  it('a paid enrolment retried on the SAME idempotency key is refused, not resumed (R13)', async () => {
+    const db = fakeDb(tables({
+      academy_self_enrolments: [{
+        id: 'e1', user_id: 'u1', offer_id: 'o1', batch_id: 'b1', area_slug: 'directing',
+        status: 'paid', paystack_reference: 'academy-direct-paid', idempotency_key: 'k1',
+      }],
+    }));
+    const res = await createSelfEnrolment(db, input, now);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res).toMatchObject({ status: 409, code: 'already_enrolled' });
+    expect(db.inserts).toHaveLength(0);
+  });
+
   it('a failed checkout resumes the same enrolment and reference (spec §8)', async () => {
     const db = fakeDb(tables({
       academy_self_enrolments: [{
