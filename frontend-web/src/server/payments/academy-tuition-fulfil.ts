@@ -20,6 +20,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { GO_BACKEND_URL } from '@/src/lib/go-backend';
 import { sendTransactionalEmail } from '@/src/lib/email';
 import { ensureEnrollment } from '@/src/server/services/academy';
+import { settleSelfEnrolmentByApplication } from '@/src/server/services/academy/directEnrol';
 
 type Supabase = ReturnType<typeof createAdminClient>;
 
@@ -174,6 +175,9 @@ export async function postInstallmentPaidEffects(
   if (applicationId) {
     await ensureEnrollment(supabase, applicationId).catch((e) => {
       console.error('[academy/fulfil] enrolment failed after payment', e);
+    });
+    await settleSelfEnrolmentByApplication(supabase, applicationId).catch((e) => {
+      console.error('[academy/fulfil] direct-enrolment settle failed', e);
     });
   }
 
