@@ -6,6 +6,7 @@ import { requireRequestUser, type RequestUser } from '@/src/lib/auth/request';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getActiveAcademySettings, getBatchAreaSlugs } from '@/src/server/services/academy';
 import { isIntakeOpen } from '@/src/server/services/academy/catalogue';
+import { listPublicDirectOffers } from '@/src/server/services/academy/directEnrol';
 import { approveAfterPayment } from '@/src/server/services/academy/service';
 import { getTrainingFormats } from '@/src/server/services/academy/formats';
 import {
@@ -757,10 +758,17 @@ export async function GET(request: Request) {
       pricing_options: a.pricing_options,
     }));
 
+    // Direct enrolment shares the admin client already in scope — one set of
+    // catalogue reads per public request, never a second client. A throw here
+    // must not take the application form down, so it degrades to an empty wall.
+    const direct = await listPublicDirectOffers(supabase).catch(() => ({ offers: [], degraded: true }));
+
     // The cap travels WITH the catalogue so the client never hardcodes its own
     // copy of a commercial rule that lives on the server.
     return successResponse({
       success: true, batches, appliedBatchIds, settings, interestAreas, batchAreas,
+      directOffers: direct.offers,
+      directOffersDegraded: direct.degraded,
       maxInterestAreas: MAX_INTEREST_AREAS_PER_APPLICATION,
       applicant,
       // Format identity only — the prices live in each area's pricing_options,

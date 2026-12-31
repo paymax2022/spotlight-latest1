@@ -11,6 +11,11 @@
 // kobo and the last instalment absorbs the remainder, so the parts always sum
 // back to the total.
 
+import type { createAdminClient } from '@/lib/supabase/server';
+import { isIntakeOpen } from './catalogue';
+
+type Db = ReturnType<typeof createAdminClient>;
+
 export type PaymentMode = 'full' | 'instalments';
 export type EnrolmentStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'flagged' | 'captured_no_seat';
 export type DirectOfferState = 'scheduled' | 'open' | 'closed' | 'retired';
@@ -102,4 +107,78 @@ export function validateOfferInput(input: OfferInput): string[] {
     errors.push('fee_start_offset_days must be 0 or greater');
   }
   return errors;
+}
+
+export interface PublicDirectOffer {
+  offerId: string; batchId: string; areaSlug: string; areaLabel: string;
+  enrolOpensAt: string | null; enrolClosesAt: string | null;
+  fullPayPriceNgn: number;
+  instalments: { count: number; frequency: InstalFrequency } | null;
+  seatsLeft: number | null; // capacity - paid; null when uncapped
+}
+export interface PublicOffersResult { offers: PublicDirectOffer[]; degraded: boolean }
+
+/**
+ * The public direct-offer wall: only offers that are open right now, whose
+ * batch still takes people and whose area is still published. A missing
+ * `academy_direct_offers` table (unmigrated stack) degrades to an empty list
+ * with `degraded: true` so the page shows a banner instead of a 500.
+ */
+export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<PublicOffersResult> {
+  const { data: rows, error } = await db.from('academy_direct_offers').select('*');
+  if (error) return { offers: [], degraded: true }; // unmigrated DB -> banner, not a 500
+  const live = ((rows ?? []) as unknown as DirectOfferRow[]).filter((o) => directOfferState(o, now) === 'open');
+  if (live.length === 0) return { offers: [], degraded: false };
+
+  const uniq = <T,>(vals: T[]) => Array.from(new Set(vals));
+  const batchIds = uniq(live.map((o) => o.batch_id));
+  const slugs = uniq(live.map((o) => o.area_slug));
+
+  const [{ data: batches }, { data: areas }] = await Promise.all([
+    db.from('academy_batches')
+      .select('id, status, start_date, duration_weeks')
+      .in('id', batchIds),
+    // `is_active` is NOT NULL DEFAULT true on academy_interest_areas, so the
+    // published filter is applied in memory from the read column rather than as
+    // a `.eq('is_active', true)` modifier — same rows, and the shared fake
+    // harness can keep supplying bare area rows.
+    db.from('academy_interest_areas')
+      .select('slug, label, is_active')
+      .in('slug', slugs),
+  ]);
+  const openBatches = ((batches ?? []) as unknown as Array<{ id: string; status: string; start_date: string | null; duration_weeks: number | null }>)
+    .filter((b) => isIntakeOpen(b, now))
+    .map((b) => b.id);
+  const labels = new Map(
+    ((areas ?? []) as unknown as Array<{ slug: string; label: string; is_active?: boolean | null }>)
+      .filter((a) => a.is_active !== false)
+      .map((a) => [a.slug, a.label]),
+  );
+
+  const { data: paidRows } = await db
+    .from('academy_self_enrolments')
+    .select('offer_id')
+    .in('offer_id', uniq(live.map((o) => o.id)))
+    .eq('status', 'paid');
+  const seatsUsed = new Map<string, number>();
+  for (const r of (paidRows ?? []) as unknown as Array<{ offer_id: string }>) {
+    seatsUsed.set(r.offer_id, (seatsUsed.get(r.offer_id) ?? 0) + 1);
+  }
+
+  const offers: PublicDirectOffer[] = live
+    .filter((o) => openBatches.includes(o.batch_id) && labels.has(o.area_slug))
+    .map((o) => ({
+      offerId: o.id,
+      batchId: o.batch_id,
+      areaSlug: o.area_slug,
+      areaLabel: labels.get(o.area_slug) as string,
+      enrolOpensAt: o.enrol_opens_at,
+      enrolClosesAt: o.enrol_closes_at,
+      fullPayPriceNgn: Number(o.full_pay_price_ngn),
+      instalments: o.allow_instalments && o.instalments_count && o.fee_frequency
+        ? { count: Number(o.instalments_count), frequency: o.fee_frequency as InstalFrequency }
+        : null,
+      seatsLeft: o.capacity == null ? null : Math.max(0, Number(o.capacity) - (seatsUsed.get(o.id) ?? 0)),
+    }));
+  return { offers, degraded: false };
 }
