@@ -409,7 +409,13 @@ values (gen_random_uuid(), :'o_id', :'b_id', 'replay-craft', :'a2_id', 'full',
 returning id as e2_id \gset
 insert into replay_results values (3, public.confirm_direct_enrolment(:'e2_id'::uuid));
 
--- learner D: PAID installment but admin REJECTED the application -> flagged, never approved
+-- learner D: PAID installment but admin REJECTED the application -> flagged, never approved.
+-- academy_direct_offers_batch_area_key is UNIQUE (batch_id, area_slug), so D's uncapped
+-- offer rides its own fixture batch; the application stays on :'b_id' (the duplicate-batch
+-- application trigger only fires per batch, and emails are distinct).
+insert into public.academy_batches (batch_name, start_date, training_schedule, duration_weeks)
+values ('REPLAY direct-enrol batch D', current_date + 30, 'weekends', 4)
+returning id as bd_id \gset
 insert into public.academy_applications
   (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
 values (:'b_id', null, 'Replay D', 'replay-d@example.invalid', '+2348000000004',
@@ -424,9 +430,10 @@ insert into public.academy_installment_payments
 values (:'p4_id', 1, 100000, current_date, 'paid')
 returning id as pay4_id \gset
 -- capacity 1 is already consumed by learner A ('paid'); use a second uncapped offer
+-- on D's dedicated batch (see note above).
 insert into public.academy_direct_offers
   (batch_id, area_slug, full_pay_price_ngn, capacity, enrol_opens_at, enrol_closes_at)
-values (:'b_id', 'replay-craft', 100000, null, now() - interval '1 hour', now() + interval '7 days')
+values (:'bd_id', 'replay-craft', 100000, null, now() - interval '1 hour', now() + interval '7 days')
 returning id as o4_id \gset
 insert into public.academy_self_enrolments
   (user_id, offer_id, batch_id, area_slug, application_id, payment_mode,
@@ -437,6 +444,10 @@ returning id as e4_id \gset
 insert into replay_results values (4, public.confirm_direct_enrolment(:'e4_id'::uuid));
 
 -- learner E: PAID installment, application ALREADY approved out-of-band -> paid + noop
+-- (own fixture batch for the same unique-(batch_id, area_slug) offer reason as D)
+insert into public.academy_batches (batch_name, start_date, training_schedule, duration_weeks)
+values ('REPLAY direct-enrol batch E', current_date + 30, 'weekends', 4)
+returning id as be_id \gset
 insert into public.academy_applications
   (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
 values (:'b_id', null, 'Replay E', 'replay-e@example.invalid', '+2348000000005',
@@ -452,7 +463,7 @@ values (:'p5_id', 1, 100000, current_date, 'paid')
 returning id as pay5_id \gset
 insert into public.academy_direct_offers
   (batch_id, area_slug, full_pay_price_ngn, capacity, enrol_opens_at, enrol_closes_at)
-values (:'b_id', 'replay-craft', 100000, null, now() - interval '1 hour', now() + interval '7 days')
+values (:'be_id', 'replay-craft', 100000, null, now() - interval '1 hour', now() + interval '7 days')
 returning id as o5_id \gset
 insert into public.academy_self_enrolments
   (user_id, offer_id, batch_id, area_slug, application_id, payment_mode,
