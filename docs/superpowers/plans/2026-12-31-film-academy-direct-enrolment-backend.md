@@ -225,6 +225,7 @@ declare
   v_offer public.academy_direct_offers%rowtype;
   v_paid_count integer;
   v_first_paid boolean;
+  v_app_status text;
 begin
   select * into v_enrol from public.academy_self_enrolments
     where id = p_enrolment_id for update;
@@ -256,6 +257,30 @@ begin
        where id = v_enrol.id;
       return 'sold_out';
     end if;
+  end if;
+
+  -- Adjudication seam (R9): lock and read the application before writing it —
+  -- same lock order enrolment -> offer -> application. Never overwrite a
+  -- decided application, and never claim a transition we did not cause.
+  select status into v_app_status from public.academy_applications
+    where id = v_enrol.application_id for update;
+
+  if v_app_status in ('approved','enrolled') then
+    -- entitlement already granted out-of-band: record the payment, flip the
+    -- enrolment, return noop so callers skip confirmation side effects.
+    update public.academy_self_enrolments
+       set status = 'paid', confirmed_at = now(), updated_at = now()
+     where id = v_enrol.id;
+    return 'noop';
+  end if;
+
+  if v_app_status is null or v_app_status not in ('pending','submitted') then
+    -- rejected (or any unexpected/NULL state): money was captured but the
+    -- application was denied -> admin exception queue, never auto-approve.
+    update public.academy_self_enrolments
+       set status = 'flagged', updated_at = now()
+     where id = v_enrol.id;
+    return 'flagged';
   end if;
 
   update public.academy_applications
@@ -291,6 +316,8 @@ Expected: `CREATE FUNCTION`, `REVOKE`, `GRANT`.
 #   3) double confirm     -> 'noop'
 #   4) capacity exhausted -> 'sold_out' + 'captured_no_seat', application NOT approved
 #   5) RPC not executable by authenticated
+#   6) admin-rejected application + settled money -> 'flagged', application stays rejected
+#   7) pre-approved application -> enrolment paid but return 'noop' (no re-approval)
 set -euo pipefail
 DB_URL="${DB_URL:-postgres://postgres:postgres@127.0.0.1:54322/postgres}"
 
@@ -311,9 +338,11 @@ values (:'b_id', 'replay-craft', 100000, 1, now() - interval '1 hour', now() + i
 returning id as o_id \gset
 
 -- learner A: application + plan + PAID first installment + pending enrolment
+-- (applications.user_id stays NULL in fixtures: live FK -> user_profiles -> auth.users;
+--  no guard reads it — see self-enrolments.user_id for the NOT NULL uuid side)
 insert into public.academy_applications
   (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
-values (:'b_id', gen_random_uuid(), 'Replay A', 'replay-a@example.invalid', '+2348000000001',
+values (:'b_id', null, 'Replay A', 'replay-a@example.invalid', '+2348000000001',
         'film_production', 'pending', 'one_off', 100000)
 returning id as a1_id \gset
 insert into public.academy_installment_plans
@@ -334,7 +363,7 @@ returning id as e1_id \gset
 -- learner C: payment NOT settled -> unpaid, and application stays pending
 insert into public.academy_applications
   (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
-values (:'b_id', gen_random_uuid(), 'Replay C', 'replay-c@example.invalid', '+2348000000003',
+values (:'b_id', null, 'Replay C', 'replay-c@example.invalid', '+2348000000003',
         'film_production', 'pending', 'one_off', 100000)
 returning id as a3_id \gset
 insert into public.academy_installment_plans
@@ -361,7 +390,7 @@ insert into replay_results values (2, public.confirm_direct_enrolment(:'e1_id'::
 -- learner B: settled payment but the single seat is gone -> sold_out
 insert into public.academy_applications
   (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
-values (:'b_id', gen_random_uuid(), 'Replay B', 'replay-b@example.invalid', '+2348000000002',
+values (:'b_id', null, 'Replay B', 'replay-b@example.invalid', '+2348000000002',
         'film_production', 'pending', 'one_off', 100000)
 returning id as a2_id \gset
 insert into public.academy_installment_plans
@@ -379,6 +408,59 @@ values (gen_random_uuid(), :'o_id', :'b_id', 'replay-craft', :'a2_id', 'full',
         100000, 'pending', 'replay-ref-b', 'replay-key-b')
 returning id as e2_id \gset
 insert into replay_results values (3, public.confirm_direct_enrolment(:'e2_id'::uuid));
+
+-- learner D: PAID installment but admin REJECTED the application -> flagged, never approved
+insert into public.academy_applications
+  (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
+values (:'b_id', null, 'Replay D', 'replay-d@example.invalid', '+2348000000004',
+        'film_production', 'rejected', 'one_off', 100000)
+returning id as a4_id \gset
+insert into public.academy_installment_plans
+  (application_id, batch_id, total_amount_ngn, installments_count, frequency, status)
+values (:'a4_id', :'b_id', 100000, 1, 'monthly', 'active')
+returning id as p4_id \gset
+insert into public.academy_installment_payments
+  (plan_id, installment_number, amount_ngn, due_date, status)
+values (:'p4_id', 1, 100000, current_date, 'paid')
+returning id as pay4_id \gset
+-- capacity 1 is already consumed by learner A ('paid'); use a second uncapped offer
+insert into public.academy_direct_offers
+  (batch_id, area_slug, full_pay_price_ngn, capacity, enrol_opens_at, enrol_closes_at)
+values (:'b_id', 'replay-craft', 100000, null, now() - interval '1 hour', now() + interval '7 days')
+returning id as o4_id \gset
+insert into public.academy_self_enrolments
+  (user_id, offer_id, batch_id, area_slug, application_id, payment_mode,
+   price_snapshot_ngn, status, paystack_reference, idempotency_key)
+values (gen_random_uuid(), :'o4_id', :'b_id', 'replay-craft', :'a4_id', 'full',
+        100000, 'pending', 'replay-ref-d', 'replay-key-d')
+returning id as e4_id \gset
+insert into replay_results values (4, public.confirm_direct_enrolment(:'e4_id'::uuid));
+
+-- learner E: PAID installment, application ALREADY approved out-of-band -> paid + noop
+insert into public.academy_applications
+  (batch_id, user_id, full_name, email, phone, talent_category, status, payment_preference, tuition_total_ngn)
+values (:'b_id', null, 'Replay E', 'replay-e@example.invalid', '+2348000000005',
+        'film_production', 'approved', 'one_off', 100000)
+returning id as a5_id \gset
+insert into public.academy_installment_plans
+  (application_id, batch_id, total_amount_ngn, installments_count, frequency, status)
+values (:'a5_id', :'b_id', 100000, 1, 'monthly', 'active')
+returning id as p5_id \gset
+insert into public.academy_installment_payments
+  (plan_id, installment_number, amount_ngn, due_date, status)
+values (:'p5_id', 1, 100000, current_date, 'paid')
+returning id as pay5_id \gset
+insert into public.academy_direct_offers
+  (batch_id, area_slug, full_pay_price_ngn, capacity, enrol_opens_at, enrol_closes_at)
+values (:'b_id', 'replay-craft', 100000, null, now() - interval '1 hour', now() + interval '7 days')
+returning id as o5_id \gset
+insert into public.academy_self_enrolments
+  (user_id, offer_id, batch_id, area_slug, application_id, payment_mode,
+   price_snapshot_ngn, status, paystack_reference, idempotency_key)
+values (gen_random_uuid(), :'o5_id', :'b_id', 'replay-craft', :'a5_id', 'full',
+        100000, 'pending', 'replay-ref-e', 'replay-key-e')
+returning id as e5_id \gset
+insert into replay_results values (5, public.confirm_direct_enrolment(:'e5_id'::uuid));
 
 do $$
 declare v text;
@@ -413,6 +495,23 @@ begin
               join public.academy_self_enrolments e on e.application_id = a.id
              where e.paystack_reference = 'replay-ref-b' and a.status = 'approved') then
     raise exception 'guard capacity approved a seatless learner';
+  end if;
+
+  select r into v from replay_results where n = 4;
+  if v is distinct from 'flagged' then raise exception 'guard adjudication failed: rejected app returned %', v; end if;
+  if not exists (select 1 from public.academy_applications a
+                  join public.academy_self_enrolments e on e.application_id = a.id
+                 where e.paystack_reference = 'replay-ref-d'
+                   and a.status = 'rejected' and e.status = 'flagged') then
+    raise exception 'guard adjudication overwrote a rejection or mis-stamped the enrolment';
+  end if;
+
+  select r into v from replay_results where n = 5;
+  if v is distinct from 'noop' then raise exception 'guard pre-approved failed: got %', v; end if;
+  if not exists (select 1 from public.academy_self_enrolments
+                  where paystack_reference = 'replay-ref-e'
+                    and status = 'paid' and confirmed_at is not null) then
+    raise exception 'guard pre-approved did not record the payment as paid';
   end if;
 
   if has_function_privilege('authenticated', 'public.confirm_direct_enrolment(uuid)', 'EXECUTE') then
