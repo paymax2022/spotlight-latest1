@@ -24,6 +24,7 @@ describe('listPublicDirectOffers', () => {
         enrol_opens_at: '2027-01-01T00:00:00Z', enrol_closes_at: '2027-01-31T00:00:00Z',
         capacity: 10, full_pay_price_ngn: '50000.00', allow_instalments: true,
         instalments_count: 4, fee_frequency: 'monthly', fee_start_offset_days: 0,
+        terms_version: 'v3',
       }],
       academy_self_enrolments: [
         { id: 'e1', offer_id: 'o1', status: 'paid' },
@@ -38,6 +39,20 @@ describe('listPublicDirectOffers', () => {
       fullPayPriceNgn: 50000, seatsLeft: 9,
       instalments: { count: 4, frequency: 'monthly' },
     });
+    expect(res.offers[0]).toMatchObject({ termsVersion: 'v3' });
+  });
+
+  it('surfaces a null terms version — the M-FR-2 nothing-to-be-stale-against path', async () => {
+    const db = fakeDb(baseTables({
+      academy_direct_offers: [{
+        id: 'o1', batch_id: 'b1', area_slug: 'directing', is_active: true,
+        enrol_opens_at: null, enrol_closes_at: null, capacity: null,
+        full_pay_price_ngn: 20000, allow_instalments: false, instalments_count: null, fee_frequency: null,
+        terms_version: null,
+      }],
+    }));
+    const res = await listPublicDirectOffers(db, now);
+    expect(res.offers[0]).toMatchObject({ termsVersion: null });
   });
 
   it('hides retired, scheduled, closed, completed-batch and inactive-area offers', async () => {

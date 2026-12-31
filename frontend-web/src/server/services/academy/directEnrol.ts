@@ -116,6 +116,7 @@ export interface PublicDirectOffer {
   fullPayPriceNgn: number;
   instalments: { count: number; frequency: InstalFrequency } | null;
   seatsLeft: number | null; // capacity - paid; null when uncapped
+  termsVersion: string | null; // echoed back at enrol; M-FR-2 guards against a stale value
 }
 export interface PublicOffersResult { offers: PublicDirectOffer[]; degraded: boolean }
 
@@ -183,6 +184,7 @@ export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<
         ? { count: Number(o.instalments_count), frequency: o.fee_frequency as InstalFrequency }
         : null,
       seatsLeft: o.capacity == null ? null : Math.max(0, Number(o.capacity) - (seatsUsed.get(o.id) ?? 0)),
+      termsVersion: o.terms_version,
     }));
   return { offers, degraded: false };
 }
