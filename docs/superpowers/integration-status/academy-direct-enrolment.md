@@ -2,8 +2,8 @@
 
 | Item | Status |
 |---|---|
-| `academy_direct_offers` / `academy_self_enrolments` tables | built + local-applied (20273300000000; objects present on the dev DB, no `supabase_migrations.schema_migrations` row — applied by psql, not `db push`) |
-| `confirm_direct_enrolment` RPC | built + replay-proved (capacity, noop, unpaid, grants; 20273300000001, same local-applied note) |
+| `academy_direct_offers` / `academy_self_enrolments` tables | built + local-applied (20273300000000; objects on the dev DB applied by psql, tracking rows recorded 2026-12-31) |
+| `confirm_direct_enrolment` RPC | built + replay-proved (capacity, noop, unpaid, grants; 20273300000001, same tracking-row note) |
 | BFF offer reads (`directOffers` on academy overview) | built + unit-tested |
 | `POST /api/academy/enrol` | built + unit-tested (replay, resume, refusals; R13 paid-terminal refusal on keyed replay lives in the service) |
 | `POST /api/academy/enrol/verify` | built + unit-tested against mocked Go rail (R14 rail-fault logging, R15 canonical row reference, R16 intact 409 passthrough) |
