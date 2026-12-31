@@ -39,6 +39,16 @@ export async function POST(request: Request) {
       );
     }
 
+    // Consent is forwarded only when the caller asked. Go reads an absent field as "not
+    // asked" and files nothing; web sign-up and apps/mobile-starter post here too and
+    // neither asks, so defaulting these to false would record a refusal nobody made.
+    // The mobile redesign does ask, and handlers.SignupConsenter is the only place that
+    // answer becomes provable — dropping it here would sign the user up with a tick on
+    // screen and no ledger row.
+    const consent: Record<string, boolean> = {};
+    if (typeof body?.acceptsTerms === 'boolean') consent.acceptsTerms = body.acceptsTerms;
+    if (typeof body?.marketingOptIn === 'boolean') consent.marketingOptIn = body.marketingOptIn;
+
     let upstream: Response;
     try {
       upstream = await fetch(`${GO_BACKEND_URL}/api/auth/register`, {
@@ -52,6 +62,7 @@ export async function POST(request: Request) {
           phone: String(body?.phone ?? '').trim(),
           password,
           referralCode: body?.referralCode ?? '',
+          ...consent,
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

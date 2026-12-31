@@ -1,6 +1,7 @@
 # ADR-PR1314: Sign-up consent recorded server-side in the existing append-only ledger
 
-Status: implemented, merged with two findings open (see Consequences).
+Status: implemented, merged with two findings open (see Consequences). The write shipped
+inert and only runs from ADR-PR1315 onward.
 
 ## Context
 
@@ -58,6 +59,12 @@ of the Food module, and sign-up cannot be broken by the ledger.
 
 **Paid, and knowingly:**
 
+- **The writer was unreachable from every client until ADR-PR1315.** This branch made Go
+  file the answer and the app send it, but `frontend-web/app/api/auth/register/route.ts`
+  re-serialises the upstream body field by field and did not name the consent keys, so Go
+  bound both to false and no row was ever written. The decision below was sound; the seam
+  above it was not, and nothing in either side's tests could see it. Recorded as fixed in
+  ADR-PR1315 rather than rewritten here.
 - **A consent row can be written against a user id that is not a real account.** On the
   duplicate-email decoy path the handler cannot tell a new user from the obfuscated reply, so
   `res.AlreadyExisted` is false and the `if h.signupConsent != nil && res.UserID != "" && …`
