@@ -1914,3 +1914,14 @@
 .page .intakeAccent span {
   color: #5c2a17;
 }
+
+/* Signature Studio sub-theme (spec D4) — academy-scoped; host tokens stay untouched. */
+.academyTheme {
+  --academy-primary: #6C3BFF;
+  --academy-pressed: #5126D8;
+  --academy-deep: #251450;
+  --academy-lavender: #F0EBFF;
+  --academy-cloud: #F8F9FC;
+  --academy-ink: #101828;
+  --academy-muted: #667085;
+}

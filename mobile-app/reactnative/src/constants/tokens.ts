@@ -270,3 +270,19 @@ export const glassCard = Platform.select({
   },
   android: { elevation: 4 },
 }) ?? {};
+
+/**
+ * Signature Studio sub-theme (spec D4). Academy-scoped ONLY: nothing outside
+ * app/film-academy/** or src/features/filmAcademy/** may import this, and the
+ * unit guard in tests/unit/filmAcademy/academy-theme.spec.ts enforces it.
+ * The host brand primary stays #340075 everywhere else. No new fonts.
+ */
+export const AcademyColors = {
+  primary: '#6C3BFF',
+  pressed: '#5126D8',
+  deep: '#251450',
+  lavender: '#F0EBFF',
+  cloud: '#F8F9FC',
+  ink: '#101828',
+  muted: '#667085',
+} as const;
