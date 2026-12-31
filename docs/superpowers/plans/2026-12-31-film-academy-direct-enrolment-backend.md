@@ -1108,7 +1108,7 @@ export interface EnrolOk {
 }
 export interface EnrolFail {
   ok: false; status: 400 | 404 | 409 | 410;
-  code: 'invalid' | 'no_offer' | 'window_closed' | 'already_enrolled';
+  code: 'invalid' | 'no_offer' | 'window_closed' | 'already_enrolled' | 'terms_stale';
   message: string;
 }
 export type EnrolResult = EnrolOk | EnrolFail;
@@ -1257,6 +1257,17 @@ describe('createSelfEnrolment', () => {
       .toMatchObject({ ok: false, status: 400, code: 'invalid' });
   });
 
+  it('a terms version bumped mid-flow is 409 terms_stale before any insert (spec §8)', async () => {
+    // The offer fixture carries terms_version 'v2'; the learner accepted 'v1'.
+    // Without the guard this same call inserts and stamps 'v1' as accepted.
+    const db = fakeDb(tables());
+    const res = await createSelfEnrolment(db, { ...input, termsVersion: 'v1' }, now);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res).toMatchObject({ status: 409, code: 'terms_stale' });
+    expect(db.inserts).toHaveLength(0);
+  });
+
   it('missing contact fields are rejected before any insert', async () => {
     const db = fakeDb(tables());
     const res = await createSelfEnrolment(db, { ...input, phone: '  ' }, now);
@@ -1350,6 +1361,13 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
   }
   if (input.paymentMode === 'instalments' && !offer.allow_instalments) {
     return fail(400, 'invalid', 'Instalments are not offered for this cohort.');
+  }
+  // M-FR-2: spec §8 "Terms version bumped mid-flow -> 409; re-present checkbox".
+  // An offer whose terms were revised since the checkout opened must not mint an
+  // application stamped with a terms version the learner never saw (the insert
+  // below snapshots it). Null/empty offer terms = nothing to be stale against.
+  if (offer.terms_version && input.termsVersion !== offer.terms_version) {
+    return fail(409, 'terms_stale', 'The terms have changed — please review them again.');
   }
 
   const price = Number(offer.full_pay_price_ngn);
