@@ -15,6 +15,7 @@ declare
   v_offer public.academy_direct_offers%rowtype;
   v_paid_count integer;
   v_first_paid boolean;
+  v_app_status text;
 begin
   select * into v_enrol from public.academy_self_enrolments
     where id = p_enrolment_id for update;
@@ -46,6 +47,30 @@ begin
        where id = v_enrol.id;
       return 'sold_out';
     end if;
+  end if;
+
+  -- Adjudication seam (R9): lock and read the application before writing it —
+  -- same lock order enrolment -> offer -> application. Never overwrite a
+  -- decided application, and never claim a transition we did not cause.
+  select status into v_app_status from public.academy_applications
+    where id = v_enrol.application_id for update;
+
+  if v_app_status in ('approved','enrolled') then
+    -- entitlement already granted out-of-band: record the payment, flip the
+    -- enrolment, return noop so callers skip confirmation side effects.
+    update public.academy_self_enrolments
+       set status = 'paid', confirmed_at = now(), updated_at = now()
+     where id = v_enrol.id;
+    return 'noop';
+  end if;
+
+  if v_app_status is null or v_app_status not in ('pending','submitted') then
+    -- rejected (or any unexpected/NULL state): money was captured but the
+    -- application was denied -> admin exception queue, never auto-approve.
+    update public.academy_self_enrolments
+       set status = 'flagged', updated_at = now()
+     where id = v_enrol.id;
+    return 'flagged';
   end if;
 
   update public.academy_applications
