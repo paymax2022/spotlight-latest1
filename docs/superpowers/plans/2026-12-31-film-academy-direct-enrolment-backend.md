@@ -1707,6 +1707,9 @@ vi.mock('@/src/lib/go-backend', () => ({
     status: h.go.status,
     ok: h.go.status >= 200 && h.go.status < 300,
     json: async () => h.go.body,
+    // R16 fold: the route clones upstream before reading .json(); the double mirrors
+    // the real Promise<Response> contract (go-backend.ts returns a NextResponse).
+    clone: () => new Response(JSON.stringify(h.go.body), { status: h.go.status }),
   })),
 }));
 vi.mock('@/src/server/services/academy', () => ({ ensureEnrollment: vi.fn(async () => undefined) }));
