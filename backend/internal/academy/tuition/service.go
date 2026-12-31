@@ -1,7 +1,11 @@
 package tuition
 
 // service.go is the Film Academy tuition payment money path.
-// PAYMENT RAIL: tuition is paid by card via Paystack — NOT a Paymax wallet debit.
+// PAYMENT RAIL: tuition is paid on the Paystack gateway — NOT a Paymax wallet debit.
+// Any Paystack option the checkout offers is acceptable (card, bank transfer / Pay with
+// Transfer, USSD, QR, EFT, mobile money, Apple Pay, Google Pay): confirmation reads only
+// status, currency and amount from VerifyPayment, never the channel, so a charge settled by
+// transfer fulfils exactly like a card charge.
 // This mirrors the existing product behavior (frontend-web/app/api/academy/installments/pay,
 // now superseded by this package) rather than introducing a new payment method. The
 // service's job on confirmation is: verify the charge with the gateway (fail-closed),
