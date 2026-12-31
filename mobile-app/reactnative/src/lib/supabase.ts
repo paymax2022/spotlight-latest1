@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { deleteSecureItem, getSecureItem, setSecureItem } from '@/lib/secureStorage';
 import { getDevUrl } from '@/lib/devUrl';
 import { getActiveServerOverride } from '@/lib/serverProfileStore';
+import { AuthNotConfiguredError } from '@/lib/authConfigError';
 
 // A Local server override swaps the URL AND the anon key together: local
 // Supabase mints its own tokens, so a local API must never meet the remote one.
@@ -29,9 +30,18 @@ export function getSupabaseConfigStatus() {
   };
 }
 
+/**
+ * Returns the shared Supabase client for this bundle's configured plane.
+ *
+ * Throws AuthNotConfiguredError when the bundle carries no Supabase URL or anon key — a
+ * build/configuration problem, never something the person typing did. `utils/errorMapper`
+ * matches that error BY NAME and swaps in a sentence they can act on, while the text below
+ * stays on the error for the console and any crash reporter. The class lives in
+ * `@/lib/authConfigError` so the mapper can be tested against the real throw.
+ */
 export function createSupabaseClient() {
   if (!hasSupabaseConfig()) {
-    throw new Error('Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.');
+    throw new AuthNotConfiguredError('Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.');
   }
 
   if (!client) {
