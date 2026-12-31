@@ -28,7 +28,9 @@ export async function POST(request: Request) {
       return errorResponse('This enrolment needs academy staff review', 409);
     }
 
-    const reference = String(body.reference || enrolment.paystack_reference);
+    // R15: canonical reference from the row. A client-echoed reference could mint
+    // fresh idempotency keys for the same payment and diverge from the ledger.
+    const reference = String(enrolment.paystack_reference);
     const applicationId = String(enrolment.application_id);
     const { data: plan } = await supabase
       .from('academy_installment_plans').select('id').eq('application_id', applicationId).maybeSingle();
@@ -46,9 +48,13 @@ export async function POST(request: Request) {
     });
 
     if (upstream.status === 409) {
+      const passthrough = upstream.clone(); // R16: the .json() read below consumes the body; keep a clone for passthrough
       const collision = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
-      if (collision.code !== 'idempotency_collision') return upstream; // a different conflict: pass it through
+      if (collision.code !== 'idempotency_collision') return passthrough;
     } else if (!upstream.ok) {
+      // R14: honest pending, but never silent — a broken confirm wire (401/403/400
+      // contract drift, proxy 429/504) must be attributable in logs.
+      console.warn('[academy/enrol/verify] confirm rail not ok', { status: upstream.status, paymentId, reference });
       return successResponse({ success: true, status: 'pending' });
     }
 

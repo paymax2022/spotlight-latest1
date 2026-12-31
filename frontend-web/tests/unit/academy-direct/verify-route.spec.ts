@@ -13,12 +13,17 @@ vi.mock('@/src/lib/go-backend', () => ({
     status: h.go.status,
     ok: h.go.status >= 200 && h.go.status < 300,
     json: async () => h.go.body,
+    // R16: the route clones the upstream response before consuming its body, so the
+    // double must honour proxyToGoBackend's real `Promise<Response>` contract.
+    clone: () => new Response(JSON.stringify(h.go.body), { status: h.go.status }),
   })),
 }));
 vi.mock('@/src/server/services/academy', () => ({ ensureEnrollment: vi.fn(async () => undefined) }));
 vi.mock('@/src/lib/email', () => ({ sendTransactionalEmail: vi.fn(async () => undefined) }));
 import { POST } from '@/app/api/academy/enrol/verify/route';
 import { proxyToGoBackend } from '@/src/lib/go-backend';
+import { ensureEnrollment } from '@/src/server/services/academy';
+import { sendTransactionalEmail } from '@/src/lib/email';
 
 const req = (body: unknown) =>
   new Request('http://localhost/api/academy/enrol/verify', {
@@ -41,6 +46,8 @@ function enrolmentDb(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.mocked(proxyToGoBackend).mockClear();
+  vi.mocked(ensureEnrollment).mockClear();
+  vi.mocked(sendTransactionalEmail).mockClear();
   h.user = { id: 'u1' };
   h.go = { status: 200, body: { data: { applicationId: 'a1' } } };
 });
@@ -93,5 +100,61 @@ describe('POST /api/academy/enrol/verify', () => {
     const res = await POST(req({ enrolmentId: 'e1' }));
     expect(await res.json()).toMatchObject({ success: true, status: 'approved' });
     expect(proxyToGoBackend).not.toHaveBeenCalled();
+  });
+
+  it('a client-echoed reference cannot change the rail payload (R15)', async () => {
+    h.db = enrolmentDb();
+    (h.db as ReturnType<typeof fakeDb>).setRpc('confirm_direct_enrolment', () => ({ data: 'noop', error: null }));
+    await POST(req({ enrolmentId: 'e1', reference: 'academy-direct-swap' }));
+    expect(proxyToGoBackend).toHaveBeenCalledWith(
+      expect.anything(),
+      '/api/finance/academy/tuition/confirm',
+      expect.objectContaining({
+        method: 'POST',
+        body: { planId: 'p1', paymentId: 'pay1', reference: 'academy-direct-x' },
+        headers: { 'Idempotency-Key': 'academy-tuition-confirm:pay1:academy-direct-x' },
+      }),
+    );
+  });
+
+  it('a non-collision 409 passes through with its body intact (R16)', async () => {
+    h.db = enrolmentDb();
+    h.go = { status: 409, body: { code: 'reference_reused' } };
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'reference_reused' });
+    expect((h.db as ReturnType<typeof fakeDb>).rpcCalls).toHaveLength(0);
+  });
+
+  it('a rail wire fault answers honest pending AND logs (R14)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.db = enrolmentDb();
+    h.go = { status: 502, body: { error: 'provider unreachable' } };
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(await res.json()).toMatchObject({ success: true, status: 'pending' });
+    expect(warn).toHaveBeenCalledWith(
+      '[academy/enrol/verify] confirm rail not ok',
+      expect.objectContaining({ status: 502 }),
+    );
+    warn.mockRestore();
+  });
+
+  it('approved-observed-here runs ensureEnrollment + email exactly once; noop runs neither (R9 invariant)', async () => {
+    h.db = enrolmentDb();
+    (h.db as ReturnType<typeof fakeDb>).setRpc('confirm_direct_enrolment', () => ({ data: 'approved', error: null }));
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(await res.json()).toMatchObject({ success: true, status: 'approved' });
+    expect(ensureEnrollment).toHaveBeenCalledTimes(1);
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
+
+    vi.mocked(ensureEnrollment).mockClear();
+    vi.mocked(sendTransactionalEmail).mockClear();
+    const h2 = enrolmentDb();
+    h2.setRpc('confirm_direct_enrolment', () => ({ data: 'noop', error: null }));
+    h.db = h2;
+    const res2 = await POST(req({ enrolmentId: 'e1' }));
+    expect(await res2.json()).toMatchObject({ success: true, status: 'approved' });
+    expect(ensureEnrollment).not.toHaveBeenCalled();
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
   });
 });
