@@ -75,4 +75,17 @@ describe('listPublicDirectOffers', () => {
     const res = await listPublicDirectOffers(db, now);
     expect(res).toEqual({ offers: [], degraded: true });
   });
+
+  it('degrades — never stale seats — when a supporting read fails', async () => {
+    const db = fakeDb(baseTables({
+      academy_direct_offers: [{
+        id: 'o1', batch_id: 'b1', area_slug: 'directing', is_active: true,
+        enrol_opens_at: null, enrol_closes_at: null, capacity: 10,
+        full_pay_price_ngn: 50000, allow_instalments: false, instalments_count: null, fee_frequency: null,
+      }],
+      academy_self_enrolments: [{ id: 'e1', offer_id: 'o1', status: 'paid' }],
+    }), ['academy_self_enrolments']);
+    const res = await listPublicDirectOffers(db, now);
+    expect(res).toEqual({ offers: [], degraded: true });
+  });
 });

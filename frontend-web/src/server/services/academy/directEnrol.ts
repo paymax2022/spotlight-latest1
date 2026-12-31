@@ -134,11 +134,11 @@ export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<
   const batchIds = uniq(live.map((o) => o.batch_id));
   const slugs = uniq(live.map((o) => o.area_slug));
 
-  const [{ data: batches }, { data: areas }] = await Promise.all([
+  const [{ data: batches, error: bErr }, { data: areas, error: aErr }] = await Promise.all([
     db.from('academy_batches')
       .select('id, status, start_date, duration_weeks')
       .in('id', batchIds),
-    // `is_active` is NOT NULL DEFAULT true on academy_interest_areas, so the
+    // R11: `is_active` is NOT NULL DEFAULT true on academy_interest_areas, so the
     // published filter is applied in memory from the read column rather than as
     // a `.eq('is_active', true)` modifier — same rows, and the shared fake
     // harness can keep supplying bare area rows.
@@ -146,6 +146,8 @@ export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<
       .select('slug, label, is_active')
       .in('slug', slugs),
   ]);
+  // R12: a failed supporting read must degrade, not masquerade as "no offers"
+  if (bErr || aErr) return { offers: [], degraded: true };
   const openBatches = ((batches ?? []) as unknown as Array<{ id: string; status: string; start_date: string | null; duration_weeks: number | null }>)
     .filter((b) => isIntakeOpen(b, now))
     .map((b) => b.id);
@@ -155,11 +157,12 @@ export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<
       .map((a) => [a.slug, a.label]),
   );
 
-  const { data: paidRows } = await db
+  const { data: paidRows, error: pErr } = await db
     .from('academy_self_enrolments')
     .select('offer_id')
     .in('offer_id', uniq(live.map((o) => o.id)))
     .eq('status', 'paid');
+  if (pErr) return { offers: [], degraded: true }; // seatsLeft would be commercial fiction without the paid count
   const seatsUsed = new Map<string, number>();
   for (const r of (paidRows ?? []) as unknown as Array<{ offer_id: string }>) {
     seatsUsed.set(r.offer_id, (seatsUsed.get(r.offer_id) ?? 0) + 1);
