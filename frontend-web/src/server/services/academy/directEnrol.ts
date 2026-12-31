@@ -185,3 +185,180 @@ export async function listPublicDirectOffers(db: Db, now = new Date()): Promise<
     }));
   return { offers, degraded: false };
 }
+
+// ---------------------------------------------------------------------------
+// Task 5 — the self-service checkout. Same tuition rails the admin approval
+// path uses (application -> plan -> schedule), opened directly by the learner.
+// No money moves here; this only materialises the rows and returns the
+// parameters the client hands to Paystack.
+// ---------------------------------------------------------------------------
+
+export interface EnrolInput {
+  userId: string; batchId: string; areaSlug: string; paymentMode: PaymentMode;
+  fullName: string; email: string; phone: string; termsVersion: string; idempotencyKey: string;
+}
+export interface EnrolOk {
+  ok: true; enrolmentId: string; applicationId: string; planId: string; paymentId: string;
+  reference: string; amountKobo: number; resumed: boolean;
+}
+export interface EnrolFail {
+  ok: false; status: 400 | 404 | 409 | 410;
+  code: 'invalid' | 'no_offer' | 'window_closed' | 'already_enrolled';
+  message: string;
+}
+export type EnrolResult = EnrolOk | EnrolFail;
+
+const fail = (status: 400 | 404 | 409 | 410, code: EnrolFail['code'], message: string): EnrolFail =>
+  ({ ok: false, status, code, message });
+
+async function replayPayload(db: Db, row: SelfEnrolmentRow): Promise<EnrolOk> {
+  let planId = '';
+  let paymentId = '';
+  let amount = Number(row.price_snapshot_ngn);
+  const { data: plan } = await db
+    .from('academy_installment_plans').select('id').eq('application_id', row.application_id).maybeSingle();
+  if (plan) {
+    planId = String((plan as { id: string }).id);
+    const { data: first } = await db
+      .from('academy_installment_payments').select('id, amount_ngn')
+      .eq('plan_id', planId).eq('installment_number', 1).maybeSingle();
+    if (first) {
+      paymentId = String((first as { id: string }).id);
+      amount = Number((first as { amount_ngn: number | string }).amount_ngn);
+    }
+  }
+  return {
+    ok: true, enrolmentId: String(row.id), applicationId: row.application_id,
+    planId, paymentId, reference: row.paystack_reference,
+    amountKobo: Math.round(amount * 100), resumed: true,
+  };
+}
+
+export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new Date()): Promise<EnrolResult> {
+  const fullName = input.fullName.trim();
+  const email = input.email.trim();
+  const phone = input.phone.trim();
+  if (!fullName || !email || !phone) return fail(400, 'invalid', 'Full name, email and phone are required');
+  if (input.paymentMode !== 'full' && input.paymentMode !== 'instalments') {
+    return fail(400, 'invalid', 'paymentMode must be "full" or "instalments"');
+  }
+
+  // 1. idempotent replay: same user + same key returns the original checkout
+  const { data: keyed } = await db
+    .from('academy_self_enrolments').select('*')
+    .eq('user_id', input.userId).eq('idempotency_key', input.idempotencyKey).maybeSingle();
+  if (keyed) return replayPayload(db, keyed as unknown as SelfEnrolmentRow);
+
+  // 2. one checkout per learner per offer plane (spec §8)
+  const { data: existing } = await db
+    .from('academy_self_enrolments').select('*')
+    .eq('user_id', input.userId).eq('batch_id', input.batchId).eq('area_slug', input.areaSlug).maybeSingle();
+  if (existing) {
+    const row = existing as unknown as SelfEnrolmentRow;
+    if (row.status === 'paid') return fail(409, 'already_enrolled', 'You are already enrolled — open your classroom.');
+    if (row.status === 'expired' || row.status === 'flagged') {
+      return fail(409, 'already_enrolled', 'This enrolment needs academy staff review.');
+    }
+    return replayPayload(db, row); // pending/failed -> resume the SAME enrolment + reference
+  }
+
+  // 3. the server re-reads the offer; the client never sends an amount
+  const { data: offerRow } = await db
+    .from('academy_direct_offers').select('*')
+    .eq('batch_id', input.batchId).eq('area_slug', input.areaSlug).maybeSingle();
+  if (!offerRow) return fail(404, 'no_offer', 'This cohort is not open for self-enrolment.');
+  const offer = offerRow as unknown as DirectOfferRow;
+  const state = directOfferState(offer, now);
+  if (state !== 'open') {
+    return fail(410, 'window_closed', state === 'retired'
+      ? 'Enrolment for this cohort has closed.'
+      : 'Enrolment for this cohort is not open right now.');
+  }
+  if (input.paymentMode === 'instalments' && !offer.allow_instalments) {
+    return fail(400, 'invalid', 'Instalments are not offered for this cohort.');
+  }
+
+  const price = Number(offer.full_pay_price_ngn);
+  const count = input.paymentMode === 'full' ? 1 : Math.max(2, Math.min(12, Number(offer.instalments_count ?? 2)));
+  const frequency: InstalFrequency = input.paymentMode === 'full'
+    ? 'monthly' // "upfront is not a cadence" — single payment stored as monthly count 1
+    : (String(offer.fee_frequency) as InstalFrequency);
+  const amounts = splitInstalments(price, count);
+
+  // 4. the self-approving application (same row the approval flow reviews)
+  const reference = `academy-direct-${crypto.randomUUID()}`;
+  const { data: application, error: appErr } = await db.from('academy_applications').insert({
+    batch_id: input.batchId,
+    user_id: input.userId,
+    full_name: fullName,
+    email,
+    phone,
+    talent_category: 'film_production',
+    status: 'pending',
+    payment_status: 'pending',
+    payment_preference: input.paymentMode === 'full' ? 'one_off' : 'installment',
+    tuition_total_ngn: price,
+    areas_of_interest: [offer.area_slug],
+    terms_accepted: true,
+    terms_accepted_at: now.toISOString(),
+    selected_options: {
+      direct_offer: true,
+      offer_id: offer.id,
+      payment_mode: input.paymentMode,
+      terms_version: input.termsVersion || offer.terms_version || '',
+      instalments_count: count,
+      fee_frequency: frequency,
+    },
+  }).select('id').single();
+  if (appErr || !application) return fail(400, 'invalid', 'Could not create the enrolment application.');
+  const applicationId = String((application as { id: string }).id);
+
+  // 5. normal rails: plan + schedule (full pay = installments_count 1)
+  const { data: plan, error: planErr } = await db.from('academy_installment_plans').insert({
+    application_id: applicationId,
+    batch_id: input.batchId,
+    total_amount_ngn: price,
+    installments_count: count,
+    frequency,
+    status: 'active',
+  }).select('id').single();
+  if (planErr || !plan) return fail(400, 'invalid', 'Could not create the tuition plan.');
+  const planId = String((plan as { id: string }).id);
+
+  const startDate = new Date(now.getTime());
+  startDate.setUTCDate(startDate.getUTCDate() + Math.max(0, Number(offer.fee_start_offset_days ?? 0)));
+  const dates = dueDatesFor(startDate, count, frequency);
+  const { data: paymentRows, error: payErr } = await db.from('academy_installment_payments')
+    .insert(amounts.map((amount, i) => ({
+      plan_id: planId, installment_number: i + 1, amount_ngn: amount,
+      due_date: dates[i], status: 'pending', payment_provider: 'paystack',
+    })))
+    .select('id, installment_number');
+  if (payErr) return fail(400, 'invalid', 'Could not create the payment schedule.');
+  const first = ((paymentRows ?? []) as unknown as Array<{ id: string; installment_number: number }>)
+    .find((p) => p.installment_number === 1);
+  if (!first) return fail(400, 'invalid', 'Could not create the payment schedule.');
+
+  // 6. checkout row (enrolment last: it links everything)
+  const { data: enrolment, error: enrolErr } = await db.from('academy_self_enrolments').insert({
+    user_id: input.userId,
+    offer_id: offer.id,
+    batch_id: input.batchId,
+    area_slug: input.areaSlug,
+    application_id: applicationId,
+    payment_mode: input.paymentMode,
+    price_snapshot_ngn: price,
+    status: 'pending',
+    paystack_reference: reference,
+    idempotency_key: input.idempotencyKey,
+  }).select('id').single();
+  if (enrolErr || !enrolment) return fail(409, 'already_enrolled', 'An enrolment for this cohort already exists.');
+
+  return {
+    ok: true,
+    enrolmentId: String((enrolment as { id: string }).id),
+    applicationId, planId, paymentId: first.id, reference,
+    amountKobo: Math.round(Number(amounts[0]) * 100),
+    resumed: false,
+  };
+}
