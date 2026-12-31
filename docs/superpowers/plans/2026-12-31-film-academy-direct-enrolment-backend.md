@@ -17,7 +17,7 @@
 - Money vocabulary: academy tables store **naira** `numeric(12,2)`; kobo (`×100`) only at the Paystack gateway boundary. Never trust a client-sent amount or payment state.
 - Migration versions must be strictly above every observed version: tracked-tree top `20272100000000`, local shared-DB top `20273200000001` (applied from other branches). This plan uses `20273300000000`/`20273300000001` — renumbered at execution start because the original `202719…` slot was taken by the committed `rising_star_editions` migration; `bash scripts/ci/check-migration-versions.sh` (repo root) must stay green.
 - New identifiers use the British spellings `academy_direct_offers`, `academy_self_enrolments`, `instalments` (the existing table `academy_enrollments` — American — is a different, pre-existing thing; do not confuse them).
-- All DB access runs through the service-role `createAdminClient()`; both new tables get `ENABLE ROW LEVEL SECURITY` with **no policies** (invisible to anon/authenticated via PostgREST). The RPC is `SECURITY DEFINER`, revoked from PUBLIC/anon/authenticated, granted to `service_role` only.
+- All DB access runs through the service-role `createAdminClient()`; both new tables get `ENABLE ROW LEVEL SECURITY` with **no policies** (invisible to anon/authenticated via PostgREST) plus `revoke all ... from public, anon, authenticated` (precedent `20271099000005_film_academy_pilot_unlocks.sql:50` — RLS alone does not revoke TRUNCATE/REFERENCES). The RPC is `SECURITY DEFINER`, revoked from PUBLIC/anon/authenticated, granted to `service_role` only.
 - The existing application→approval flow must stay behaviourally untouched except two additive hook lines (Tasks 4, 7) that no-op for non-direct applications.
 - Divergence from spec text, deliberate: the spec says the self-enrolment application is created `submitted`; the real `academy_applications.status` vocabulary used by `app/api/academy/apply/route.ts:551` is **`'pending'`** — use `'pending'`.
 - Never print secret values in code, tests, logs, or commits; env var names only. Local dev DB connection (already established): `psql -h 127.0.0.1 -p 54322 -U postgres` with `PGPASSWORD=postgres`.
@@ -103,6 +103,7 @@ create index if not exists academy_direct_offers_active_idx
   on public.academy_direct_offers (is_active);
 
 alter table public.academy_direct_offers enable row level security;
+revoke all on public.academy_direct_offers from public, anon, authenticated;
 
 create table if not exists public.academy_self_enrolments (
   id uuid primary key default gen_random_uuid(),
@@ -135,6 +136,7 @@ create index if not exists academy_self_enrolments_offer_status_idx
   on public.academy_self_enrolments (offer_id, status);
 
 alter table public.academy_self_enrolments enable row level security;
+revoke all on public.academy_self_enrolments from public, anon, authenticated;
 
 -- academy-plane convention: updated_at maintained by trigger (mirrors
 -- trg_installment_plans_updated_at in 20260603000000_academy_installment_payments.sql)
