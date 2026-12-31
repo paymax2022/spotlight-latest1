@@ -38,6 +38,7 @@ create index if not exists academy_direct_offers_active_idx
 
 alter table public.academy_direct_offers enable row level security;
 revoke all on public.academy_direct_offers from public, anon, authenticated;
+grant all on public.academy_direct_offers to service_role;
 
 create table if not exists public.academy_self_enrolments (
   id uuid primary key default gen_random_uuid(),
@@ -71,6 +72,7 @@ create index if not exists academy_self_enrolments_offer_status_idx
 
 alter table public.academy_self_enrolments enable row level security;
 revoke all on public.academy_self_enrolments from public, anon, authenticated;
+grant all on public.academy_self_enrolments to service_role;
 
 -- academy-plane convention: updated_at maintained by trigger (mirrors
 -- trg_installment_plans_updated_at in 20260603000000_academy_installment_payments.sql)
