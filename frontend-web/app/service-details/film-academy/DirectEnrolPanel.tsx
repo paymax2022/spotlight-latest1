@@ -47,7 +47,7 @@ const MAX_VERIFY_TICKS = 40;
  * rails (src/features/filmAcademy/direct.ts) — duplicated here on purpose:
  * no cross-package imports, and the table is the §8 refusal contract.
  */
-const enrolCopy: Record<string, { headline: string; body: string }> = {
+export const enrolCopy: Record<string, { headline: string; body: string }> = {
   invalid: {
     headline: 'Check your details',
     body: 'Some required details are missing or invalid — fix them and try again.',
@@ -69,7 +69,7 @@ const enrolCopy: Record<string, { headline: string; body: string }> = {
     body: 'Please review the terms again and continue.',
   },
 };
-const enrolCopyFallback = {
+export const enrolCopyFallback = {
   headline: 'Something went wrong',
   body: 'The server refused the enrolment. Quote the reference to support if money left your account.',
 };
@@ -80,7 +80,7 @@ const enrolCopyFallback = {
  * order would poll forever. Unknown verdicts (sold_out | not_found | flagged |
  * captured_no_seat) need staff, not a false terminal.
  */
-function mapVerifyStatus(status: string): Verdict {
+export function mapVerifyStatus(status: string): Verdict {
   if (status === 'approved' || status === 'noop') return 'approved';
   if (status === 'pending' || status === 'unpaid') return 'pending';
   if (status === 'failed' || status === 'expired') return 'declined';
@@ -113,7 +113,7 @@ const FILLER_KEY_BODY = /^[-_.#*x]+$/i;
  * branch audit rather than patched from this file. Never returns or logs the
  * key itself.
  */
-function isUsablePublishableKey(key: string): boolean {
+export function isUsablePublishableKey(key: string): boolean {
   const value = key.trim();
   if (!value || value.toLowerCase().includes('placeholder')) return false;
   if (value.length <= 'pk_live_'.length) return false;
