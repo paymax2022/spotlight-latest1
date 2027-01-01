@@ -8,8 +8,8 @@
 import { Platform } from 'react-native';
 import { api } from '@/api/client';
 import { createSupabaseClient } from '@/lib/supabase';
-import { asApiFail } from './direct';
-import type { EnrolAccepted } from './direct';
+import { asApiFail, mapVerifyStatus } from './direct';
+import type { EnrolAccepted, EnrolVerdict } from './direct';
 import type {
   FilmAcademyOverview,
   FilmAcademyApplicationInput,
@@ -180,15 +180,18 @@ export async function startDirectEnrolment(input: {
 
 /**
  * Ask the server whether a paid enrolment settled. Verification happens there
- * against Paystack, so this only reports the verdict: `approved` unlocks the
- * classroom, `pending` means the money is recognised but fulfilment has not run.
- * A non-settleable order 409s and surfaces as an `ApiFail`.
+ * against Paystack, so this only reports the verdict, mapped from the RAW RPC
+ * status the route carries in its 200 body: `approved` unlocks the classroom,
+ * `pending` is a transient wait (money recognised, or an unpaid order a webhook
+ * may still settle), `declined` is terminal-but-retryable, and `review` is an
+ * anomaly that needs staff. A non-settleable order 409s and surfaces as an
+ * `ApiFail`.
  */
-export async function verifyDirectEnrolment(enrolmentId: string): Promise<'approved' | 'pending'> {
+export async function verifyDirectEnrolment(enrolmentId: string): Promise<EnrolVerdict> {
   try {
     const res = await api.post('/api/academy/enrol/verify', { enrolmentId });
     const b = unwrap<{ status?: string }>(res);
-    return b?.status === 'approved' ? 'approved' : 'pending';
+    return mapVerifyStatus(String(b?.status ?? 'pending')); // drift-guard: an unrecognised shape stays honest-pending, the result screen caps polling
   } catch (e) {
     throw asApiFail(e);
   }

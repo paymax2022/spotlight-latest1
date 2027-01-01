@@ -125,6 +125,27 @@ export function newIdempotencyKey(): string {
   });
 }
 
+/**
+ * What `POST /api/academy/enrol/verify` can end up meaning for a checkout. The
+ * route answers 200 with the RAW RPC verdict, so the client needs a total,
+ * honest routing of it: a terminal state must never be folded into `pending`,
+ * or a dead order polls forever.
+ */
+export type EnrolVerdict = 'approved' | 'pending' | 'declined' | 'review';
+
+/**
+ * Pure mapper for the raw RPC verdict in verify's 200 body:
+ * `approved | pending | unpaid | failed | expired | sold_out | not_found |
+ * flagged | captured_no_seat`. Only a transient wait stays `pending`; anomalies
+ * go to `review` so a screen can send the learner to staff.
+ */
+export function mapVerifyStatus(status: string): EnrolVerdict {
+  if (status === 'approved' || status === 'noop') return 'approved';
+  if (status === 'pending' || status === 'unpaid') return 'pending';
+  if (status === 'failed' || status === 'expired') return 'declined';
+  return 'review'; // sold_out | not_found | flagged | captured_no_seat: anomalies need staff, never a false terminal
+}
+
 /** What an accepted enrolment gives the checkout: enough to open Paystack, nothing to trust. */
 export interface EnrolAccepted {
   enrolmentId: string;

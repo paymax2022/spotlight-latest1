@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findOffer, formatNgn, seatsLabel, ctaMode, enrolCopyFor, newIdempotencyKey } from '@/features/filmAcademy/direct';
+import { findOffer, formatNgn, seatsLabel, ctaMode, enrolCopyFor, newIdempotencyKey, mapVerifyStatus } from '@/features/filmAcademy/direct';
 
 const offer = { offerId: 'o1', batchId: 'b1', areaSlug: 'cinematography', areaLabel: 'Cinematography',
   enrolOpensAt: null, enrolClosesAt: null, fullPayPriceNgn: 250000, instalments: { count: 4, frequency: 'monthly' as const },
@@ -38,4 +38,16 @@ test('idempotency keys are uuid-shaped and distinct on both branches of the guar
   const k1 = newIdempotencyKey(); const k2 = newIdempotencyKey();
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   assert.match(k1, uuid); assert.match(k2, uuid); assert.notEqual(k1, k2);
+});
+test('mapVerifyStatus routes every RPC verdict honestly — no terminal state folds into pending', () => {
+  assert.equal(mapVerifyStatus('approved'), 'approved');
+  assert.equal(mapVerifyStatus('noop'), 'approved');           // defensive: route maps noop→approved before the client sees it
+  assert.equal(mapVerifyStatus('pending'), 'pending');
+  assert.equal(mapVerifyStatus('unpaid'), 'pending');          // confirm rail transient — webhook may still settle
+  assert.equal(mapVerifyStatus('failed'), 'declined');         // charge not captured — learner may retry
+  assert.equal(mapVerifyStatus('expired'), 'declined');
+  assert.equal(mapVerifyStatus('flagged'), 'review');
+  assert.equal(mapVerifyStatus('captured_no_seat'), 'review');
+  assert.equal(mapVerifyStatus('sold_out'), 'review');
+  assert.equal(mapVerifyStatus('not_found'), 'review');
 });
