@@ -3,9 +3,7 @@
 // approved or has not paid gets a reason and a way forward, because a blank
 // screen here reads as a broken app.
 
-import AlertCircle from 'lucide-react-native/icons/circle-exclamation-point';
 import BookOpen from 'lucide-react-native/icons/book-open';
-import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Circle from 'lucide-react-native/icons/circle';
@@ -18,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
+import { AcademyColors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
@@ -29,6 +27,7 @@ import { lockCopy } from '@/features/filmAcademy/lockCopy';
 import {
   gateRefusal, gateRefusalMessage, lockedModuleMessage, scoreSummary,
 } from '@/features/filmAcademy/moduleGate';
+import { Button, Chip, EmptyState, Notice, ProgressMeter, Tile } from '@/features/filmAcademy/components';
 import { getErrorMessage } from '@/utils/errorMapper';
 import { secureRandomId } from '@/lib/secureRandom';
 import type { FilmAcademyLesson, FilmAcademyModule } from '@/features/filmAcademy/types';
@@ -68,65 +67,29 @@ function ModuleQuizSection({ module, isLessonsComplete }: { module: FilmAcademyM
   return (
     <View style={styles.quizSection}>
       <View style={styles.quizHeader}>
-        <BookOpen size={20} color={Colors.primary} />
-        <View style={{ flex: 1 }}>
+        <Tile icon={<BookOpen size={20} color={AcademyColors.primary} />} size={36} />
+        <View style={styles.quizHeadBody}>
           <Text style={styles.quizTitle}>{quiz.title}</Text>
-          <Text style={styles.quizMeta}>Pass mark: {quiz.passMark}%</Text>
+          <Chip label={`Pass mark: ${quiz.passMark}%`} />
         </View>
       </View>
 
-      {!isLessonsComplete && (
-        <View style={[styles.quizState, { backgroundColor: Colors.surfaceVariant }]}>
-          <AlertCircle size={16} color={Colors.onSurfaceVariant} />
-          <Text style={styles.quizStateText}>Complete all lessons first</Text>
-        </View>
-      )}
+      {!isLessonsComplete && <Notice tone="info" text="Complete all lessons first" />}
 
       {isLessonsComplete && !hasAttempted && quiz.canStart !== false && (
-        <Pressable
-          onPress={start}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: busy, busy }}
-          style={[styles.quizButton, { backgroundColor: Colors.primary }, busy && styles.quizButtonBusy]}
-        >
-          <Text style={styles.quizButtonText}>Take Quiz</Text>
-          {busy ? <ActivityIndicator color={Colors.onPrimary} /> : <ChevronRight size={16} color={Colors.onPrimary} />}
-        </Pressable>
+        <Button title={busy ? 'Starting…' : 'Take Quiz'} onPress={start} disabled={busy} />
       )}
 
-      {!!startError && (
-        <Text style={styles.quizError} accessibilityRole="alert" accessibilityLiveRegion="polite">
-          {startError}
-        </Text>
-      )}
+      {!!startError && <Notice tone="warn" text={startError} />}
 
       {hasAttempted && (
-        <View style={[styles.quizResult, { backgroundColor: passed ? Colors.teal + '15' : Colors.error + '15' }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-            {passed ? (
-              <CheckCircle2 size={20} color={Colors.teal} />
-            ) : (
-              <AlertCircle size={20} color={Colors.error} />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text style={{ ...Typography.labelMd, color: Colors.onSurface }}>
-                {passed ? 'Quiz Passed' : 'Quiz Failed'}
-              </Text>
-              <Text style={{ ...Typography.bodySm, color: Colors.onSurfaceVariant }}>
-                Score: {scoreSummary(quiz.lastResult!)}
-              </Text>
-            </View>
-          </View>
+        <View style={styles.quizResult}>
+          <Notice
+            tone={passed ? 'success' : 'warn'}
+            text={`${passed ? 'Quiz Passed' : 'Quiz Failed'} — Score: ${scoreSummary(quiz.lastResult!)}`}
+          />
           {!passed && quiz.canStart !== false && (
-            <Pressable
-              onPress={start}
-              disabled={busy}
-              accessibilityRole="button"
-              style={[styles.retryButton, { borderColor: Colors.error }, busy && styles.quizButtonBusy]}
-            >
-              <Text style={{ ...Typography.labelSm, color: Colors.error }}>Retry</Text>
-            </Pressable>
+            <Button title="Retry" variant="ghost" onPress={start} disabled={busy} />
           )}
         </View>
       )}
@@ -136,23 +99,16 @@ function ModuleQuizSection({ module, isLessonsComplete }: { module: FilmAcademyM
 
 // A locked module still shows its outline (titles only — the server blanks the
 // lesson content), with the reason in words so it does not rely on the icon.
+// Locked is explained, not accused: the notice reads as information.
 function ModuleLockedBanner({ message }: { message: string }) {
-  return (
-    <View style={styles.lockedBanner} accessible accessibilityLabel={`Locked. ${message}`}>
-      <Lock size={18} color={Colors.onSurfaceVariant} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.lockedText}>Locked</Text>
-        <Text style={styles.lockedDetail}>{message}</Text>
-      </View>
-    </View>
-  );
+  return <Notice tone="info" text={`Locked — ${message}`} />;
 }
 
 function LessonRow({ lesson, locked }: { lesson: FilmAcademyLesson; locked?: boolean }) {
   if (locked) {
     return (
       <View style={styles.lessonRow} accessible accessibilityLabel={`${lesson.title}, locked`}>
-        <Lock size={16} color={Colors.onSurfaceVariant} />
+        <Tile icon={<Lock size={15} color={AcademyColors.muted} />} size={30} />
         <View style={styles.lessonBody}>
           <Text style={[styles.lessonTitle, styles.lessonTitleDone]}>{lesson.title}</Text>
           {!!lesson.estimated_minutes && (
@@ -165,23 +121,27 @@ function LessonRow({ lesson, locked }: { lesson: FilmAcademyLesson; locked?: boo
   return (
     <Pressable
       onPress={() => router.push(`/film-academy/lesson/${lesson.id}` as never)}
+      accessibilityRole="button"
       style={styles.lessonRow}
     >
-      {lesson.completed
-        ? <CircleCheck size={18} color={Colors.teal} />
-        : <Circle size={18} color={Colors.onSurfaceVariant} />}
+      <Tile
+        icon={lesson.completed
+          ? <CircleCheck size={16} color={AcademyColors.primary} />
+          : <Circle size={16} color={AcademyColors.muted} />}
+        size={30}
+      />
       <View style={styles.lessonBody}>
         <Text style={[styles.lessonTitle, lesson.completed && styles.lessonTitleDone]}>
           {lesson.title}
         </Text>
         {!!lesson.estimated_minutes && (
           <View style={styles.lessonMetaRow}>
-            <Clock size={12} color={Colors.onSurfaceVariant} />
+            <Clock size={12} color={AcademyColors.muted} />
             <Text style={styles.lessonMeta}>{lesson.estimated_minutes} min</Text>
           </View>
         )}
       </View>
-      <ChevronRight size={16} color={Colors.onSurfaceVariant} />
+      <ChevronRight size={16} color={AcademyColors.muted} />
     </Pressable>
   );
 }
@@ -202,7 +162,7 @@ export default function FilmAcademyLearnScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
+          <ChevronLeft size={24} color={AcademyColors.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>My course</Text>
         <HomeMenuButton />
@@ -210,11 +170,11 @@ export default function FilmAcademyLearnScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={AcademyColors.primary} />}
       >
         {isLoading && (
           <View style={styles.state}>
-            <ActivityIndicator color={Colors.primary} />
+            <ActivityIndicator color={AcademyColors.primary} />
             <Text style={styles.stateText}>Loading your course…</Text>
           </View>
         )}
@@ -222,23 +182,18 @@ export default function FilmAcademyLearnScreen() {
         {!!error && !isLoading && (
           <View style={styles.state}>
             <Text style={styles.stateText}>Could not load your course.</Text>
-            <Pressable onPress={() => refetch()} style={styles.retry}>
-              <Text style={styles.retryText}>Try again</Text>
-            </Pressable>
+            <Button title="Try again" variant="ghost" onPress={() => refetch()} />
           </View>
         )}
 
         {!isLoading && !error && data?.locked && (
-          <View style={styles.state}>
-            <Lock size={28} color={Colors.onSurfaceVariant} />
-            <Text style={styles.lockTitle}>{lock.title}</Text>
-            <Text style={styles.stateText}>{lock.detail}</Text>
-            {!!lock.cta && (
-              <Pressable onPress={() => router.push(lock.cta!.route as never)} style={styles.retry}>
-                <Text style={styles.retryText}>{lock.cta.label}</Text>
-              </Pressable>
+          <EmptyState
+            title={lock.title}
+            body={lock.detail}
+            action={!!lock.cta && (
+              <Button title={lock.cta.label} onPress={() => router.push(lock.cta!.route as never)} />
             )}
-          </View>
+          />
         )}
 
         {!isLoading && !error && !data?.locked && (
@@ -249,24 +204,22 @@ export default function FilmAcademyLearnScreen() {
                 {data!.completedLessons} of {data!.totalLessons} lesson
                 {data!.totalLessons === 1 ? '' : 's'} complete
               </Text>
-              <View style={styles.bar}>
-                <View style={[styles.barFill, { width: `${pct}%` }]} />
-              </View>
+              <ProgressMeter value={data!.completedLessons} max={data!.totalLessons} />
               <Pressable
                 onPress={() => router.push('/film-academy/assignments' as never)}
+                accessibilityRole="button"
                 style={styles.assignLink}
               >
                 <Text style={styles.assignLinkText}>My assignments</Text>
-                <ChevronRight size={16} color={Colors.gold} />
+                <ChevronRight size={16} color={AcademyColors.primary} />
               </Pressable>
             </View>
 
             {data!.modules.length === 0 && (
-              <View style={styles.state}>
-                <Text style={styles.stateText}>
-                  No lessons have been published yet. Check back soon.
-                </Text>
-              </View>
+              <EmptyState
+                title="No lessons yet"
+                body="No lessons have been published yet. Check back soon."
+              />
             )}
 
             {data!.modules.map((m, idx) => {
@@ -293,63 +246,44 @@ export default function FilmAcademyLearnScreen() {
   );
 }
 
+// Signature Studio kit pass: surfaces are white on the cloud ground, borders and
+// wells are lavender, text is ink/muted, and every strip/button/meter is a kit
+// component. Muted text sits at ≥14px (semibold labels) or ≥16px; the 12px
+// lesson meta reads in ink so small copy never relies on the muted ratio.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
+  safe:        { flex: 1, backgroundColor: AcademyColors.cloud },
   header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                  paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
   back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface },
+  headerTitle: { ...Typography.headlineMd, color: AcademyColors.ink },
   scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
 
   state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
-  lockTitle:   { ...Typography.titleMd, color: Colors.onSurface, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-                 borderRadius: Radius.md, backgroundColor: Colors.surfaceVariant },
-  retryText:   { ...Typography.labelLg, color: Colors.onSurface },
+  stateText:   { ...Typography.bodyMd, color: AcademyColors.muted, textAlign: 'center' },
 
-  card:        { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.xs },
-  cardMeta:    { ...Typography.bodySm, color: Colors.onSurfaceVariant },
-  progressPct: { ...Typography.headlineMd, color: Colors.onSurface },
-  bar:         { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceVariant,
-                 overflow: 'hidden', marginTop: Spacing.xs },
-  barFill:     { height: 6, borderRadius: 3, backgroundColor: Colors.gold },
+  // '#FFFFFF' card surface on cloud — the kit's own card colour (CohortCard).
+  card:        { backgroundColor: '#FFFFFF', borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.xs },
+  cardMeta:    { ...Typography.bodySm, color: AcademyColors.muted },
+  progressPct: { ...Typography.headlineMd, color: AcademyColors.ink },
   assignLink:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 marginTop: Spacing.sm },
-  assignLinkText: { ...Typography.labelLg, color: Colors.onWarning },
+                 minHeight: 44, marginTop: Spacing.sm },
+  assignLinkText: { ...Typography.labelLg, color: AcademyColors.primary },
 
-  moduleTitle: { ...Typography.titleMd, color: Colors.onSurface },
-  moduleMeta:  { ...Typography.labelSm, color: Colors.onSurfaceVariant, marginBottom: Spacing.xs },
+  moduleTitle: { ...Typography.titleMd, color: AcademyColors.ink },
+  moduleMeta:  { ...Typography.labelMd, color: AcademyColors.muted, marginBottom: Spacing.xs },
 
-  lessonRow:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-                 paddingVertical: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.surfaceVariant },
+  lessonRow:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 44,
+                 paddingVertical: Spacing.sm, borderTopWidth: 1, borderTopColor: AcademyColors.lavender },
   lessonBody:  { flex: 1, gap: 2 },
-  lessonTitle: { ...Typography.bodyMd, color: Colors.onSurface },
-  lessonTitleDone: { color: Colors.onSurfaceVariant },
+  lessonTitle: { ...Typography.bodyMd, color: AcademyColors.ink },
+  lessonTitleDone: { color: AcademyColors.muted },
   lessonMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  lessonMeta:  { ...Typography.labelSm, color: Colors.onSurfaceVariant },
+  lessonMeta:  { ...Typography.labelSm, color: AcademyColors.ink },
 
   quizSection: { marginTop: Spacing.md, paddingTop: Spacing.md, borderTopWidth: 1,
-                 borderTopColor: Colors.surfaceVariant, gap: Spacing.md },
-  quizHeader:  { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
-  quizTitle:   { ...Typography.labelLg, color: Colors.onSurface },
-  quizMeta:    { ...Typography.labelSm, color: Colors.onSurfaceVariant, marginTop: 2 },
-  quizState:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-                 paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: Radius.sm },
-  quizStateText: { ...Typography.bodySm, color: Colors.onSurfaceVariant },
-  quizButton:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, borderRadius: Radius.md },
-  quizButtonText: { ...Typography.labelLg, color: Colors.onPrimary, fontWeight: '600' },
-  quizButtonBusy: { opacity: 0.6 },
-  quizError:   { ...Typography.bodySm, color: Colors.error },
-  quizResult:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.md, paddingVertical: Spacing.md, borderRadius: Radius.sm },
-  retryButton: { borderWidth: 1, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
-                 borderRadius: Radius.sm },
-
-  lockedBanner: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginVertical: Spacing.xs,
-                  paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: Radius.sm,
-                  backgroundColor: Colors.surfaceVariant },
-  lockedText:  { ...Typography.labelLg, color: Colors.onSurface },
-  lockedDetail: { ...Typography.bodySm, color: Colors.onSurfaceVariant },
+                 borderTopColor: AcademyColors.lavender, gap: Spacing.md },
+  quizHeader:  { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  quizHeadBody: { flex: 1, gap: 6 },
+  quizTitle:   { ...Typography.labelLg, color: AcademyColors.ink },
+  quizResult:  { gap: Spacing.md },
 });
