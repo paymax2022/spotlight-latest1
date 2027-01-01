@@ -47,13 +47,26 @@
  * The captured `Authorization`/`Idempotency-Key` headers are asserted, so the
  * claim is checked rather than assumed.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { psql } from './helpers';
 
 const PAGE_PATH = '/service-details/film-academy';
-/** Supabase-less boot of the same lane, for the degraded-wall scenario. */
+/**
+ * Boot of this lane for the degraded-wall scenario. Recipe (NOT a blanked
+ * env): `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:<unused-port> npm run dev`
+ * with the REAL anon/service keys — i.e. a reachable-looking URL whose reads
+ * FAIL (connection refused → `{ error }` → `degraded: true`,
+ * directEnrol.ts:130-131). Blanking `NEXT_PUBLIC_SUPABASE_URL` instead makes
+ * `hasUsableSupabaseConfig()` false (runtime.ts:1-13), so `createAdminClient`
+ * returns the fallback client whose reads answer `{ data: [], error: null }`
+ * (fallbackClient.ts:73-75); `listPublicDirectOffers` then sees NO error and
+ * returns `degraded: false` (directEnrol.ts:133), the catalogue catch never
+ * fires (catalogue.ts:144), and the note never renders. The note needs a
+ * failing READ, not an absent config.
+ */
 const DEGRADED_BASE_URL = process.env.E2E_DEGRADED_BASE_URL || 'http://localhost:3102';
+const DEGRADED_NOTE = 'Live enrolment offers are temporarily unavailable.';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
 
 /** The 201 the panel must charge: kobo straight from the server quote. */
@@ -76,6 +89,21 @@ const RETIRED_OFFER = randomUUID();
 const SEAT_APPLICATION = randomUUID();
 const SEAT_ENROLMENT = randomUUID();
 const SEAT_USER = randomUUID();
+/** The 201's planId — the gateway `plan_id` custom field must carry it verbatim. */
+const ENROL_PLAN_ID = `acad008-plan-${RUN}`;
+
+/** `YYYY-MM-DD`, local calendar day (never UTC-shifted), N days from today. */
+function isoDate(daysFromNow: number): string {
+  const d = new Date(Date.now() + daysFromNow * 86_400_000);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+/**
+ * Computed, not hardcoded: `isIntakeOpen` (catalogue.ts:87-106) keeps a batch
+ * while `start_date + duration_weeks*7` has not passed, so a literal date
+ * silently retires every card once it elapses. Start 60 days out with 12 weeks
+ * of runway = ~144 days before this spec needs touching again.
+ */
+const BATCH_START = isoDate(60);
 
 const LIVE_PRICE_NGN = ENROL_AMOUNT_KOBO / 100; // ₦250,000 — 25000000 kobo
 const FULL_PRICE_NGN = 180000;
@@ -97,7 +125,7 @@ function enrol201(overrides: Record<string, unknown> = {}) {
     ok: true,
     enrolmentId: `acad008-enrolment-${RUN}`,
     applicationId: `acad008-application-${RUN}`,
-    planId: `acad008-plan-${RUN}`,
+    planId: ENROL_PLAN_ID,
     paymentId: `acad008-payment-${RUN}`,
     reference: ENROL_REFERENCE,
     amountKobo: ENROL_AMOUNT_KOBO,
@@ -246,6 +274,40 @@ async function signInLearner(page: Page): Promise<void> {
   );
 }
 
+// ── degraded-boot gate ──────────────────────────────────────────────────────
+
+/**
+ * Proves the (d) boot is DEGRADED, not merely up: polls the academy route
+ * until it serves the degraded note (the gate asserts the real condition, not
+ * a `GET /` that says nothing about it). A cold `next dev` route compile can
+ * outlast the APIRequestContext default 30 s, so every attempt carries its own
+ * timeout inside a compile-safe overall budget. Returns:
+ *  - `'degraded'` — the note has been served (test may run);
+ *  - `'absent'`   — nothing ever listened (the boot was never started);
+ *  - otherwise a human-readable reason the caller fails the test with.
+ */
+async function probeDegradedBoot(request: APIRequestContext, url: string, note: string): Promise<'degraded' | 'absent' | string> {
+  const started = Date.now();
+  let everReached = false;
+  let last = '';
+  while (Date.now() - started < 150_000) {
+    try {
+      const res = await request.get(url, { timeout: 20_000 });
+      everReached = true;
+      const body = await res.text();
+      if (res.ok() && body.includes(note)) return 'degraded';
+      last = `HTTP ${res.status()}`;
+    } catch (err) {
+      last = err instanceof Error ? err.message.split('\n')[0] : String(err);
+      // ECONNREFUSED for the whole early window means no process owns the port;
+      // anything else (reset, timeout during compile) keeps the poll alive.
+      if (!everReached && Date.now() - started > 8_000 && last.includes('ECONNREFUSED')) return 'absent';
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  return everReached ? `answers but never served the degraded note (last: ${last})` : `never answered (last: ${last})`;
+}
+
 // ── selectors ───────────────────────────────────────────────────────────────
 // CSS-module class names are hashed (`academy-module__<hash>__offerCard`), so
 // the stable handles are: the card's own area label, the panel's `aria-label`,
@@ -290,7 +352,7 @@ function seed(): void {
   }
   for (const batch of [LIVE_BATCH, FULL_BATCH, RETIRED_BATCH]) {
     psql(
-      `insert into academy_batches(id,batch_name,start_date,training_schedule,duration_weeks,status) values ('${batch}','E2E ACAD-008 ${batch.slice(0, 8)}','2027-06-01','weekdays',12,'upcoming');`,
+      `insert into academy_batches(id,batch_name,start_date,training_schedule,duration_weeks,status) values ('${batch}','E2E ACAD-008 ${batch.slice(0, 8)}','${BATCH_START}','weekdays',12,'upcoming');`,
     );
   }
   // capacity > 0 is a CHECK, so a sold-out cohort is capacity 1 with the seat
@@ -322,14 +384,26 @@ function cleanup(): void {
 
 test.describe('ACAD-008 web direct-enrolment journey', () => {
   test.beforeAll(async () => {
-    const reachable = await fetch(`${SUPABASE_URL}/rest/v1/academy_direct_offers?select=id&limit=1`, {
+    const probe = await fetch(`${SUPABASE_URL}/rest/v1/academy_direct_offers?select=id&limit=1`, {
       headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '', Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY || ''}` },
     })
-      .then((r) => r.ok)
-      .catch(() => false);
-    if (!reachable) {
+      .then((r) => ({ ok: r.ok, status: r.status }))
+      .catch(() => null);
+    if (!probe?.ok) {
+      // Three distinct causes, three remedies — "start the stack" must not be
+      // the message when the stack is up and only the keys are wrong.
+      if (!probe) {
+        throw new Error(
+          `ACAD-008 cannot REACH the local Supabase stack at ${SUPABASE_URL} (connection failed): the direct-offer wall is server-rendered, so its fixtures are rows. Start the stack (supabase start / docker) and re-run — nothing here is faked around it.`,
+        );
+      }
+      if (probe.status === 401 || probe.status === 403) {
+        throw new Error(
+          `ACAD-008: the stack at ${SUPABASE_URL} IS up but REJECTED the fixture keys (HTTP ${probe.status}). Fix NEXT_PUBLIC_SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY in frontend-web/.env.local (a stack re-initialised under another project ref ships different keys) — restarting the stack will not help.`,
+        );
+      }
       throw new Error(
-        `ACAD-008 needs the local Supabase stack at ${SUPABASE_URL}: the direct-offer wall is server-rendered, so its fixtures are rows. Start the local stack (supabase start / docker) and re-run — nothing here is faked around it.`,
+        `ACAD-008: the stack at ${SUPABASE_URL} answered the fixture probe with HTTP ${probe.status}${probe.status === 404 ? ' — academy_direct_offers is missing; apply supabase/migrations/20273300000000_academy_direct_enrolment_tables.sql' : ''}.`,
       );
     }
     seed();
@@ -371,12 +445,20 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     expect(config?.currency).toBe('NGN');
     expect(config?.email).toBe(LEARNER.email);
     expect(Array.isArray(config?.channels) && (config?.channels as string[]).length).toBeGreaterThan(0);
-    expect((config?.metadata?.custom_fields ?? []).map((f) => f.variable_name)).toEqual(
-      expect.arrayContaining(['plan_id', 'installment_number', 'purpose']),
-    );
-    // §7 contract: a Bearer session and one idempotency key per attempt.
+    // Names AND values: the webhook claim pair is `plan_id` = the 201's planId
+    // and `installment_number` (panel :415-418); checking names alone lets a
+    // wrong value through.
+    const fieldValues = Object.fromEntries((config?.metadata?.custom_fields ?? []).map((f) => [f.variable_name, f.value]));
+    expect(fieldValues).toMatchObject({
+      plan_id: ENROL_PLAN_ID,
+      installment_number: '1',
+      purpose: 'Film Academy direct enrolment',
+    });
+    // §7 contract: a Bearer session and exactly one well-formed idempotency key
+    // per attempt. Shape, not truthiness: `allHeaders()` joins duplicate
+    // headers with ', ', which a truthiness check would wave through.
     expect(enrol[0]?.auth).toContain('Bearer ');
-    expect(enrol[0]?.idempotency).toBeTruthy();
+    expect(enrol[0]?.idempotency).toMatch(/^[0-9a-f-]{36}$/);
     expect(enrol[0]?.body).toMatchObject({
       batchId: LIVE_BATCH,
       areaSlug: LIVE_AREA.slug,
@@ -422,6 +504,12 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     // The reference the learner would quote to admissions is the server's.
     expect(enrol[0]?.body?.paymentMode).toBe('full');
 
+    // Let onSuccess's own verify resolve BEFORE waking the panel: the wake is
+    // `guarded()` and no-ops while a verify is in flight (panel :224-230), so
+    // a visibilitychange dispatched during that window would be swallowed and
+    // the flip would wait for the 15 s poll. This poll closes the race.
+    await expect.poll(() => verified).toEqual(['pending']);
+
     // Prove the flip happens in the same document: a marker on `window` cannot
     // survive a reload. The panel also wakes on visibilitychange (its tab-return
     // path), which is the re-verify the rails rely on instead of a page refresh.
@@ -436,6 +524,41 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     await expect(page.getByRole('link', { name: /Open your dashboard/i })).toHaveAttribute('href', '/film-academy/dashboard');
     expect(await page.evaluate(() => (window as any).__acad008NoReload)).toBe('alive');
     expect(verified).toEqual(['pending', 'approved']);
+  });
+
+  test('the instalments plan divides the CTA display and charges the server-served first instalment labelled installment 1', async ({
+    page,
+  }) => {
+    const gateway = await installPaystackFake(page);
+    const enrol: EnrolRequest[] = [];
+    await stubApply(page);
+    // The live offer is ₦250,000 over 4 × monthly instalments. The rails quote
+    // instalment 1 as 250000/4 NGN = 62500 NGN = 6 250 000 kobo; the panel must
+    // hand THAT verbatim to the gateway (kobo is never re-scaled client-side).
+    const firstInstalmentKobo = (LIVE_PRICE_NGN / 4) * 100;
+    await stubEnrol(page, enrol, { status: 201, body: enrol201({ amountKobo: firstInstalmentKobo }) });
+    await signInLearner(page);
+
+    await page.goto(PAGE_PATH);
+    // startCheckout's `mode` parameter, exercised on its other branch (every
+    // other test here pays in full): the radio the learner actually picks.
+    const form = await startCheckout(page, LIVE_AREA.label, LIVE_OFFER, 'instalments');
+    // DISPLAY division (panel :471-473): the CTA must read the quarter, not the
+    // whole quote — proof the label comes from `perNgn` in instalments mode.
+    await expect(form.getByRole('button', { name: /Pay ₦62,500/ })).toBeEnabled();
+    // The plan option itself divides too (panel :472 feeds both label sites).
+    await expect(form.locator('label').filter({ hasText: /Instalments/i })).toContainText('₦62,500 × 4 · monthly');
+    await pressPay(page, form);
+
+    await expect.poll(() => gateway.calls()).toBe(1);
+    const config = await gateway.last();
+    expect(config?.amount).toBe(firstInstalmentKobo);
+    // The webhook claim pair again, in the mode it exists for: the popup must
+    // say instalment 1 of the plan the 201 named.
+    const fieldValues = Object.fromEntries((config?.metadata?.custom_fields ?? []).map((f) => [f.variable_name, f.value]));
+    expect(fieldValues).toMatchObject({ plan_id: ENROL_PLAN_ID, installment_number: '1' });
+    expect(enrol[0]?.body?.paymentMode).toBe('instalments');
+    expect(enrol[0]?.idempotency).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   test('enrol 409 already_enrolled → classroom copy, and the gateway is never opened', async ({ page }) => {
@@ -487,8 +610,17 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     const gateway = await installPaystackFake(page);
     const enrol: EnrolRequest[] = [];
     await stubApply(page);
-    // amountKobo that is not a number: nothing was priced, so nothing may charge.
-    await stubEnrol(page, enrol, { status: 201, body: enrol201({ amountKobo: 'NaN' }) });
+    // ONE stub, two queued replies (`stubEnrol` serves replies[i], the last
+    // repeats) — no route/unroute ordering assumption. Call 1: an amount that
+    // is not a number, so nothing was priced and nothing may charge. Call 2: a
+    // reference that is the literal string 'undefined' is no reference at all,
+    // so the copy must send the learner to support instead of quoting a fake.
+    await stubEnrol(
+      page,
+      enrol,
+      { status: 201, body: enrol201({ amountKobo: 'NaN' }) },
+      { status: 201, body: enrol201({ reference: 'undefined', amountKobo: ENROL_AMOUNT_KOBO }) },
+    );
     await signInLearner(page);
 
     await page.goto(PAGE_PATH);
@@ -501,16 +633,11 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     await expect(page.getByText(`Your reference is ${ENROL_REFERENCE}`, { exact: false })).toBeVisible();
     expect(await gateway.calls()).toBe(0);
 
-    // Second attempt, second shape of the same class of bug: a reference that is
-    // the literal string 'undefined' is no reference at all, so the copy must
-    // send the learner to support instead of quoting a fake one.
-    await page.unroute('**/api/academy/enrol');
-    await stubEnrol(page, enrol, {
-      status: 201,
-      body: enrol201({ reference: 'undefined', amountKobo: ENROL_AMOUNT_KOBO }),
-    });
     await pressPay(page, form);
     await expect(page.getByText(/Please contact support before trying to pay again/i)).toBeVisible();
+    // Prove the second notice was earned by a SECOND POST landing on queue
+    // position 2, not by leftover state from the first halt.
+    expect(enrol.length).toBe(2);
     expect(await gateway.calls()).toBe(0);
   });
 
@@ -547,18 +674,34 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     await gateway.close();
     await expect(page.getByText('Payment closed — nothing was charged. You can try again.')).toBeVisible();
     // Same attempt: the idempotency key survives, so a retry replays the order.
+    // Shape-pinned first — a ', '-joined duplicate header is still truthy and
+    // would replay "equal" against itself.
     await pressPay(page, form);
     await expect.poll(() => gateway.calls()).toBe(2);
+    expect(enrol[0]?.idempotency).toMatch(/^[0-9a-f-]{36}$/);
     expect(enrol[1]?.idempotency).toBe(enrol[0]?.idempotency);
     expect(verified).toEqual([]);
   });
 
   test('a degraded catalogue reads as its own note, with no card and no CTA', async ({ page, request }) => {
-    const up = await request
-      .get(`${DEGRADED_BASE_URL}/`)
-      .then((r) => r.ok())
-      .catch(() => false);
-    test.skip(!up, `ACAD-008 degraded case needs the Supabase-less boot of the lane at ${DEGRADED_BASE_URL} (E2E_DEGRADED_BASE_URL)`);
+    // The gate proves DEGRADATION, not reachability (a `GET /` that answers
+    // says nothing about the wall). See the recipe on `DEGRADED_BASE_URL`: the
+    // boot must carry a reachable-looking but FAILING Supabase URL, because a
+    // blanked env boots "clean" — empty fallback-client reads, no error,
+    // `degraded: false`, no note. Cold `next dev` compiles outlast the default
+    // 30 s request timeout, so the probe budgets for one; a boot that never
+    // started skips with its real reason, a boot that answers but never
+    // degrades FAILS loudly instead of masquerading as covered.
+    test.setTimeout(200_000); // the probe alone can outlast the default 60 s test budget
+    const gate = await probeDegradedBoot(request, `${DEGRADED_BASE_URL}${PAGE_PATH}`, DEGRADED_NOTE);
+    if (gate === 'absent') {
+      test.skip(true, `ACAD-008 (d): nothing is listening at ${DEGRADED_BASE_URL} (E2E_DEGRADED_BASE_URL) — the boot was never started. Boot this lane with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:<dead-port> and the real keys (recipe above).`);
+    }
+    if (gate !== 'degraded') {
+      throw new Error(
+        `ACAD-008 (d): the boot at ${DEGRADED_BASE_URL} ${gate}. A blanked NEXT_PUBLIC_SUPABASE_URL is the wrong recipe — blank config yields degraded:false and no note; point the boot at a dead port with real keys so the reads FAIL.`,
+      );
+    }
 
     const gateway = await installPaystackFake(page);
     const enrol: EnrolRequest[] = [];
@@ -567,7 +710,7 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     await signInLearner(page);
 
     await page.goto(`${DEGRADED_BASE_URL}${PAGE_PATH}`);
-    await expect(page.getByText('Live enrolment offers are temporarily unavailable.')).toBeVisible();
+    await expect(page.getByText(DEGRADED_NOTE)).toBeVisible();
     await expect(page.locator('[class*="offerCard"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Enrol now/i })).toHaveCount(0);
     expect(enrol).toEqual([]);
