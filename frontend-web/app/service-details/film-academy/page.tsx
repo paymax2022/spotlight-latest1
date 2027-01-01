@@ -8,6 +8,7 @@ import HeaderSpacer from './HeaderSpacer';
 import AcademyApplyProvider, { ApplyLink } from './ApplyDrawer';
 import AreaExplorer from './AreaExplorer';
 import TuitionPlanner from './TuitionPlanner';
+import { DirectOffers } from './DirectOffers';
 import { ACADEMY_CONTACT, ACADEMY_PAYMENTS, whatsappEnquiry } from './contact';
 import { formatProgrammeDate, intakePhase, scheduleLabel } from './format';
 import styles from './academy.module.css';
@@ -68,7 +69,7 @@ const JOURNEY = [
 ];
 
 export default async function FilmAcademyPage() {
-  const { areas, intakes, pricingStructure, deliverables, feeExclusions, maxAreas, settings, loadErrors } =
+  const { areas, intakes, pricingStructure, deliverables, feeExclusions, maxAreas, settings, directOffers, directOffersDegraded, loadErrors } =
     await getAcademyCatalogue();
 
   // An intake with no linked trainings accepts no application, so it gets a
@@ -417,6 +418,13 @@ export default async function FilmAcademyPage() {
             ) : null}
           </div>
         </section>
+
+        {/* ── Direct-offer wall ────────────────────────────────────────── */}
+        {/* The Signature Studio sub-theme rides the section wrapper so the
+            panel's --academy-* colours resolve without touching host tokens. */}
+        <div className={styles.academyTheme}>
+          <DirectOffers offers={directOffers} degraded={directOffersDegraded} />
+        </div>
 
         {/* ── Journey ──────────────────────────────────────────────────── */}
         <section className={styles.journey}>
