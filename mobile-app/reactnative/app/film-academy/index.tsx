@@ -7,29 +7,27 @@
 // The programme tuition is flat — see ACADEMY_PAYMENTS — registration is free,
 // and tuition is paid weekly at the venue or by bank transfer, not in-app.
 
-import CalendarDays from 'lucide-react-native/icons/calendar-days';
-import Check from 'lucide-react-native/icons/check';
-import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Clapperboard from 'lucide-react-native/icons/clapperboard';
 import ClipboardList from 'lucide-react-native/icons/clipboard-list';
-import Clock from 'lucide-react-native/icons/clock';
 import FileText from 'lucide-react-native/icons/file-text';
 import GraduationCap from 'lucide-react-native/icons/graduation-cap';
-import React, { useState } from 'react';
+import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
+import { AcademyColors, Colors } from '@/constants/tokens';
 import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import { getOverview } from '@/features/filmAcademy/api';
 import { ACADEMY_PAYMENTS } from '@/features/filmAcademy/payments';
-import type { FilmAcademyBatch, FilmAcademyInterestArea, FilmAcademyOverview } from '@/features/filmAcademy/types';
+import { formatNgn, seatsLabel } from '@/features/filmAcademy/direct';
+import { CohortCard, Notice, OfferBanner, Tile } from '@/features/filmAcademy/components';
+import type { FilmAcademyInterestArea, FilmAcademyOverview } from '@/features/filmAcademy/types';
 import { HomeMenuButton } from '@/components/HomeMenu';
 
 export const FILM_ACADEMY_KEY = ['film-academy', 'overview'];
@@ -44,10 +42,10 @@ function formatDate(iso: string | null): string {
 function TuitionStructureCard({ data }: { data: FilmAcademyOverview }) {
   const structure = data.pricingStructure;
   if (structure.length === 0) return null;
-  // Deliberately no area list here: every training is shown inside its own
-  // batch below, with its formats in the accordion. A standalone
-  // catalogue outside the batches went stale whenever a batch stopped offering
-  // one of these trainings.
+  // Deliberately no area list here: the craft grid below carries the labels,
+  // and each cohort's trainings/formats are opened on the screen the card
+  // lands on. A standalone catalogue outside the batches went stale whenever
+  // a batch stopped offering one of these trainings.
   return (
     <View style={styles.card}>
       {data.deliverables.length > 0 && (
@@ -77,196 +75,6 @@ function TuitionStructureCard({ data }: { data: FilmAcademyOverview }) {
   );
 }
 
-function BatchCard({ batch, areas, applied }: {
-  batch: FilmAcademyBatch; areas: FilmAcademyInterestArea[]; applied: boolean;
-}) {
-  // Accordion selection: { areaSlug: formatKey }. Tapping a training opens it;
-  // tapping one of its format lines selects the training IN that format (the
-  // choice the apply form and the server then carry). A legacy area with no
-  // format table is selected by its header directly, under the empty key.
-  const [selections, setSelections] = useState<Record<string, string>>({});
-  const [openSlug, setOpenSlug] = useState<string | null>(null);
-  const selectedSlugs = Object.keys(selections);
-  const selected = areas.filter((area) => area.slug in selections);
-
-  const pickSub = (area: FilmAcademyInterestArea, key: string) =>
-    setSelections((prev) => {
-      if (prev[area.slug] === key) {
-        const next = { ...prev };
-        delete next[area.slug];
-        return next;
-      }
-      if (!(area.slug in prev) && Object.keys(prev).length >= 2) return prev;
-      return { ...prev, [area.slug]: key };
-    });
-
-  const toggleArea = (area: FilmAcademyInterestArea) =>
-    setSelections((prev) => {
-      if (area.slug in prev) {
-        const next = { ...prev };
-        delete next[area.slug];
-        return next;
-      }
-      if (Object.keys(prev).length >= 2) return prev;
-      return { ...prev, [area.slug]: '' };
-    });
-
-  const apply = () => {
-    const query = new URLSearchParams({ batchId: batch.id });
-    if (selectedSlugs.length > 0) {
-      query.set('area', selectedSlugs.join(','));
-      const pairs = selectedSlugs.filter((s) => selections[s]).map((s) => `${s}:${selections[s]}`);
-      if (pairs.length > 0) query.set('formats', pairs.join(','));
-    }
-    router.push(`/film-academy/apply?${query.toString()}` as never);
-  };
-
-  return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <Text style={styles.cardTitle}>{batch.batch_name}</Text>
-        {applied && (
-          <View style={styles.appliedPill}>
-            <Text style={styles.appliedText}>Applied</Text>
-          </View>
-        )}
-      </View>
-
-      {!!batch.description && <Text style={styles.cardDesc}>{batch.description}</Text>}
-
-      <View style={styles.metaRow}>
-        <CalendarDays size={14} color={Colors.onSurfaceVariant} />
-        <Text style={styles.metaText}>Starts {formatDate(batch.start_date)}</Text>
-      </View>
-      {!!batch.duration_weeks && (
-        <View style={styles.metaRow}>
-          <Clock size={14} color={Colors.onSurfaceVariant} />
-          <Text style={styles.metaText}>
-            {batch.duration_weeks} weeks{batch.training_schedule ? ` · ${batch.training_schedule}` : ''}
-          </Text>
-        </View>
-      )}
-
-      <Text style={styles.trainingsTitle}>Choose a training</Text>
-      {areas.length === 0 ? (
-        <Text style={styles.feeNote}>
-          This cohort has no trainings configured yet — applications are closed
-          until the academy team sets them. Check back soon.
-        </Text>
-      ) : (
-        <View style={styles.trainings}>
-          {areas.map((area) => {
-            const chosenKey = selections[area.slug];
-            const on = chosenKey !== undefined;
-            const hasFormats = (area.pricing_options?.length ?? 0) > 0;
-            const isOpen = openSlug === area.slug;
-            const chosenOpt = hasFormats
-              ? (area.pricing_options ?? []).find((o) => o.key === chosenKey)
-              : undefined;
-            return (
-              <View key={area.slug} style={[styles.trainingGroup, on && styles.trainingRowOn]}>
-                <Pressable
-                  onPress={() => (hasFormats
-                    ? setOpenSlug(isOpen ? null : area.slug)
-                    : toggleArea(area))}
-                  disabled={applied || (!hasFormats && !on && selectedSlugs.length >= 2)}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: hasFormats && isOpen, selected: on, disabled: applied }}
-                  accessibilityLabel={chosenOpt
-                    ? `${area.label}, ${chosenOpt.label} selected`
-                    : `${area.label}${on ? ', selected' : ', tap to open its training formats'}`}
-                  style={styles.trainingRow}
-                >
-                  {!hasFormats && (
-                    <View style={[styles.trainingCheck, on && styles.trainingCheckOn]}>
-                      {on && <Check size={13} color={Colors.black} />}
-                    </View>
-                  )}
-                  <View style={styles.trainingBody}>
-                    <Text style={[styles.trainingLabel, on && styles.trainingLabelOn]}>{area.label}</Text>
-                    {chosenOpt ? (
-                      // Format only — the programme tuition is flat, so no
-                      // per-format price figures are shown.
-                      <Text style={styles.trainingMeta}>{chosenOpt.label}</Text>
-                    ) : (
-                      <>
-                        {!!area.description && (
-                          <Text style={styles.trainingMeta} numberOfLines={2}>{area.description}</Text>
-                        )}
-                        {hasFormats && (
-                          <Text style={styles.trainingMeta}>Tap to see the training formats</Text>
-                        )}
-                      </>
-                    )}
-                  </View>
-                  {hasFormats && (
-                    <ChevronDown
-                      size={18}
-                      color={Colors.onSurfaceVariant}
-                      style={{ transform: [{ rotate: isOpen ? '180deg' : '0deg' }] }}
-                    />
-                  )}
-                </Pressable>
-                {isOpen && hasFormats && (
-                  <View style={styles.subs}>
-                    {(area.pricing_options ?? []).map((o) => {
-                      const subOn = chosenKey === o.key;
-                      const blocked = !subOn && !on && selectedSlugs.length >= 2;
-                      return (
-                        <Pressable
-                          key={o.key}
-                          onPress={() => pickSub(area, o.key)}
-                          disabled={applied || blocked}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: subOn, disabled: applied || blocked }}
-                          accessibilityLabel={`${o.label}${o.note ? `, ${o.note}` : ''}`}
-                          style={[styles.subRow, subOn && styles.trainingRowOn, blocked && styles.chipBlocked]}
-                        >
-                          {subOn
-                            ? <Check size={14} color={Colors.primary} />
-                            : <View style={styles.subSpacer} />}
-                          <Text style={[styles.trainingLabel, subOn && styles.trainingLabelOn]}>
-                            {o.label}{o.note ? ` (${o.note})` : ''}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      )}
-
-      {selected.length > 0 && (
-        <View style={styles.selectedRow}>
-          <Text style={styles.selectedLabel}>Selected training</Text>
-          <Text style={styles.selectedValue}>
-            {selected.map(s => s.label).join(', ')} · Tuition ₦{ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')}
-          </Text>
-        </View>
-      )}
-
-      <Pressable
-        style={[styles.applyBtn, (applied || (areas.length > 0 && selected.length === 0)) && styles.applyBtnDone]}
-        disabled={applied || (areas.length > 0 && selected.length === 0)}
-        onPress={apply}
-      >
-        <Text style={[styles.applyText, (applied || (areas.length > 0 && selected.length === 0)) && styles.applyTextDone]}>
-          {applied
-            ? 'Application submitted'
-            : areas.length === 0
-              ? 'Apply to this cohort'
-              : selected.length > 0
-                ? `Apply for ${selected.length} training${selected.length > 1 ? 's' : ''}`
-                : 'Select a training above'}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
 export default function FilmAcademyScreen() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: FILM_ACADEMY_KEY,
@@ -287,6 +95,15 @@ export default function FilmAcademyScreen() {
       : catalogue.filter((area) => offered.includes(area.slug));
   };
 
+  // Same overview payload feeds the storefront: getOverview normalises
+  // `directOffers` to `[]`, so the list branches on the array, never on
+  // `undefined`. `degraded` is only ever true when the server could not read
+  // the offers at all — an empty list with the flag false means "nothing is
+  // purchasable", which shows no strip rather than a paused one.
+  const directOffers = data?.directOffers ?? [];
+  const offersDegraded = data?.directOffersDegraded === true;
+  const featuredOffer = directOffers[0] ?? null;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
@@ -306,6 +123,18 @@ export default function FilmAcademyScreen() {
             accessibilityLabel="Film Academy"
           />
         </View>
+
+        {offersDegraded && (
+          <Notice tone="warn" text="Live offer data is temporarily unavailable — enrolment is paused." />
+        )}
+        {featuredOffer && (
+          <OfferBanner
+            title={featuredOffer.areaLabel}
+            body={`Enrol now · ₦${formatNgn(featuredOffer.fullPayPriceNgn)} · ${seatsLabel(featuredOffer.seatsLeft)}`}
+            actionLabel="Enrol"
+            onAction={() => router.push({ pathname: '/film-academy/offer/[batchId]/[areaSlug]', params: { batchId: featuredOffer.batchId, areaSlug: featuredOffer.areaSlug } })}
+          />
+        )}
 
         {isLoading && (
           <View style={styles.state}>
@@ -377,19 +206,78 @@ export default function FilmAcademyScreen() {
         )}
 
         {/* The same formats describe every training — shown once, here, so the
-            cohort cards below can stay about choosing one. */}
+            cohort cards below stay a short list, not a form. */}
         {!!data && !isLoading && !error && data.interestAreas.length > 0 && (
           <TuitionStructureCard data={data} />
         )}
 
-        {batches.map((b) => (
-          <BatchCard
-            key={b.id}
-            batch={b}
-            areas={areasFor(b.id)}
-            applied={applied.has(b.id)}
-          />
-        ))}
+        {batches.map((b) => {
+          // One card per cohort, built on the batch row's own copy. Seats are
+          // shown ONLY when the server lists a direct offer for the batch —
+          // application-mode cohorts have no seat count to promise, so the
+          // prop is omitted rather than guessed. The card lands on the cohort
+          // detail (which owns the enrol/apply/classroom decision) when an
+          // offer exists, on the learner's classroom when they already
+          // applied, and on the apply form otherwise.
+          const bAreas = areasFor(b.id);
+          const batchOffer = directOffers.find((o) => o.batchId === b.id);
+          const isApplied = applied.has(b.id);
+          const meta: string[] = [`Starts ${formatDate(b.start_date)}`];
+          if (b.duration_weeks) {
+            meta.push(`${b.duration_weeks} weeks${b.training_schedule ? ` · ${b.training_schedule}` : ''}`);
+          }
+          if (bAreas.length === 0) {
+            meta.push('This cohort has no trainings configured yet — applications are closed until the academy team sets them. Check back soon.');
+          }
+          if (isApplied) meta.push('Applied');
+          return (
+            <CohortCard
+              key={b.id}
+              title={b.batch_name}
+              meta={meta}
+              priceNgn={b.training_fee_ngn}
+              seatsLeft={batchOffer?.seatsLeft}
+              onPress={() => {
+                if (batchOffer) {
+                  router.push({ pathname: '/film-academy/offer/[batchId]/[areaSlug]', params: { batchId: batchOffer.batchId, areaSlug: batchOffer.areaSlug } });
+                } else if (isApplied) {
+                  router.push('/film-academy/learn');
+                } else {
+                  router.push({ pathname: '/film-academy/apply', params: { batchId: b.id } });
+                }
+              }}
+            />
+          );
+        })}
+
+        {/* Craft grid: the admin-owned areas with their existing labels. A tile
+            deep-links into that area's open direct offer when the server lists
+            one; with no offer it stays a label, never a dead button. */}
+        {catalogue.length > 0 && (
+          <View style={styles.craftGrid}>
+            {catalogue.map((area) => {
+              const areaOffer = directOffers.find((o) => o.areaSlug === area.slug);
+              const well = (
+                <>
+                  <Tile icon={<Clapperboard size={20} color={AcademyColors.primary} />} />
+                  <Text style={styles.craftLabel} numberOfLines={2}>{area.label}</Text>
+                </>
+              );
+              return areaOffer ? (
+                <Pressable
+                  key={area.slug}
+                  accessibilityRole="button"
+                  onPress={() => router.push({ pathname: '/film-academy/offer/[batchId]/[areaSlug]', params: { batchId: areaOffer.batchId, areaSlug: areaOffer.areaSlug } })}
+                  style={styles.craftCell}
+                >
+                  {well}
+                </Pressable>
+              ) : (
+                <View key={area.slug} style={styles.craftCell}>{well}</View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -402,7 +290,10 @@ const styles = StyleSheet.create({
   back:        { width: 32, height: 32, justifyContent: 'center' },
   headerTitle: { ...Typography.headlineMd, color: Colors.onSurface },
   scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
-  heroBanner:  { aspectRatio: 2, borderRadius: Radius.lg, overflow: 'hidden', marginBottom: Spacing.md },
+  // D4: the hero sits on the solid deep-violet panel (gradient-free) while the
+  // academy photo loads over it — the panel itself is the brand surface.
+  heroBanner:  { aspectRatio: 2, borderRadius: Radius.lg, overflow: 'hidden', marginBottom: Spacing.md,
+                 backgroundColor: AcademyColors.deep },
   trackRow:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
                  backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg },
   trackIcon:   { width: 32, height: 32, borderRadius: Radius.sm, alignItems: 'center',
@@ -411,42 +302,15 @@ const styles = StyleSheet.create({
   trackLabel:  { ...Typography.labelLg, color: Colors.onSurface },
   trackMeta:   { ...Typography.bodySm, color: Colors.onSurfaceVariant },
   card:        { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.xs },
-  cardHead:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardTitle:   { ...Typography.titleMd, color: Colors.onSurface, flexShrink: 1 },
-  appliedPill: { backgroundColor: Colors.iconBgGreen, borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3 },
-  appliedText: { ...Typography.caption, color: Colors.teal },
-  cardDesc:    { ...Typography.bodyMd, color: Colors.onSurfaceVariant, marginBottom: Spacing.xs },
-  metaRow:     { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  metaText:    { ...Typography.caption, color: Colors.onSurfaceVariant },
+  // Craft grid — the prototype's two-up tiles: a Tile well carrying the icon,
+  // the area's own label beside it.
+  craftGrid:   { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  craftCell:   { width: '48%', flexDirection: 'row', alignItems: 'center', gap: 10,
+                 backgroundColor: '#FFFFFF', borderRadius: Radius.md, padding: Spacing.sm },
+  craftLabel:  { ...Typography.labelMd, color: AcademyColors.ink, flexShrink: 1 },
   trainingsTitle: { ...Typography.labelMd, color: Colors.onSurfaceVariant, marginTop: Spacing.sm },
-  trainingGroup: { gap: 0 },
-  subs: { paddingLeft: Spacing.sm, paddingBottom: Spacing.xs, gap: 2 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-            paddingHorizontal: Spacing.sm, paddingVertical: 10, borderRadius: Radius.md },
-  subSpacer: { width: 14 },
-  chipBlocked: { opacity: 0.35 },
-  trainings:   { gap: 6 },
-  trainingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-                 borderWidth: 1, borderColor: Colors.surfaceContainerHigh,
-                 borderRadius: Radius.md, paddingHorizontal: Spacing.sm, paddingVertical: 10 },
-  trainingRowOn: { borderColor: Colors.gold, backgroundColor: Colors.iconBgGold },
-  trainingCheck: { width: 18, height: 18, borderRadius: 9, borderWidth: 1,
-                   borderColor: Colors.onSurfaceVariant, alignItems: 'center', justifyContent: 'center' },
-  trainingCheckOn: { backgroundColor: Colors.gold, borderColor: Colors.gold },
-  trainingBody: { flex: 1, gap: 1 },
-  trainingLabel: { ...Typography.labelMd, color: Colors.onSurface },
-  trainingLabelOn: { color: Colors.onSurface },
   trainingMeta: { ...Typography.caption, color: Colors.onSurfaceVariant },
-  selectedRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                 gap: Spacing.sm, marginTop: Spacing.xs },
-  selectedLabel: { ...Typography.bodySm, color: Colors.onSurfaceVariant },
-  selectedValue: { ...Typography.labelMd, color: Colors.onSurface, flexShrink: 1, textAlign: 'right' },
   feeNote:     { ...Typography.caption, color: Colors.onSurfaceVariant },
-  applyBtn:    { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: 12,
-                 alignItems: 'center', marginTop: Spacing.sm },
-  applyBtnDone:{ backgroundColor: Colors.surfaceContainerHigh },
-  applyText:   { ...Typography.labelLg, color: '#FFFFFF' },
-  applyTextDone:{ color: Colors.onSurfaceVariant },
   state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
   stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
   retry:       { paddingHorizontal: Spacing.lg, paddingVertical: 8, borderRadius: Radius.md,
