@@ -17,8 +17,16 @@ export async function POST(request: Request) {
     if (!body?.enrolmentId) return errorResponse('enrolmentId is required', 400);
 
     const supabase = createAdminClient();
-    const { data: enrolment } = await supabase
+    // IM-1: all three row reads fail CLOSED. A transport error used to fall
+    // through as "not found" (404) or "plan missing" (500) — both lie about
+    // the order. 503 + a log line instead; the deliberate rail-fault→pending
+    // behaviour further down (R14) stays exactly as it was.
+    const { data: enrolment, error: enrolmentReadError } = await supabase
       .from('academy_self_enrolments').select('*').eq('id', body.enrolmentId).maybeSingle();
+    if (enrolmentReadError) {
+      console.error('[academy/enrol/verify] enrolment read failed', enrolmentReadError);
+      return errorResponse('We could not check this enrolment — try again in a moment.', 503);
+    }
     if (!enrolment) return errorResponse('Enrolment not found', 404);
     if (enrolment.user_id !== user.id) return errorResponse('Forbidden', 403);
 
@@ -32,12 +40,20 @@ export async function POST(request: Request) {
     // fresh idempotency keys for the same payment and diverge from the ledger.
     const reference = String(enrolment.paystack_reference);
     const applicationId = String(enrolment.application_id);
-    const { data: plan } = await supabase
+    const { data: plan, error: planReadError } = await supabase
       .from('academy_installment_plans').select('id').eq('application_id', applicationId).maybeSingle();
+    if (planReadError) {
+      console.error('[academy/enrol/verify] plan read failed', planReadError);
+      return errorResponse('We could not check this enrolment — try again in a moment.', 503);
+    }
     if (!plan) return errorResponse('Tuition plan not found for this enrolment', 500);
     const planId = String((plan as { id: string }).id);
-    const { data: payment } = await supabase
+    const { data: payment, error: paymentReadError } = await supabase
       .from('academy_installment_payments').select('id').eq('plan_id', planId).eq('installment_number', 1).maybeSingle();
+    if (paymentReadError) {
+      console.error('[academy/enrol/verify] first-payment read failed', paymentReadError);
+      return errorResponse('We could not check this enrolment — try again in a moment.', 503);
+    }
     if (!payment) return errorResponse('First payment row not found', 500);
     const paymentId = String((payment as { id: string }).id);
 

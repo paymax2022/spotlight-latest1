@@ -152,3 +152,80 @@ describe('createSelfEnrolment', () => {
     expect(db.inserts).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Final-review fix round (brief commit A). CR-1: the rails must refuse a plan
+// switch instead of replaying the OTHER plan's amount. IM-1: a failed read on
+// the POST rails is fail-closed 503, never a misattribution (`no_offer`) and
+// never a 201 carrying an unroutable empty planId. I-1: a schedule whose first
+// slice is ₦0 must not reach the gateway at all.
+// ---------------------------------------------------------------------------
+const pendingFull = {
+  id: 'e1', user_id: 'u1', offer_id: 'o1', batch_id: 'b1', area_slug: 'directing',
+  application_id: 'a1', payment_mode: 'full', price_snapshot_ngn: '100000.00',
+  status: 'pending', paystack_reference: 'academy-direct-x', idempotency_key: 'k1',
+};
+const rails = {
+  academy_installment_plans: [{ id: 'p1', application_id: 'a1' }],
+  academy_installment_payments: [{ id: 'pay1', plan_id: 'p1', installment_number: 1, amount_ngn: '100000.00' }],
+};
+
+describe('mode-switch refusal (CR-1)', () => {
+  it('keyed replay whose paymentMode differs from the stored row is 409 mode_conflict, writes nothing', async () => {
+    const db = fakeDb(tables({ academy_self_enrolments: [pendingFull], ...rails }));
+    const res = await createSelfEnrolment(db, { ...input, paymentMode: 'instalments' }, now);
+    expect(res).toMatchObject({ ok: false, status: 409, code: 'mode_conflict' });
+    expect(db.inserts).toHaveLength(0);
+    expect(db.updates).toHaveLength(0);
+  });
+
+  it('cohort replay (fresh key) whose paymentMode differs is 409 mode_conflict too', async () => {
+    const db = fakeDb(tables({ academy_self_enrolments: [pendingFull], ...rails }));
+    const res = await createSelfEnrolment(db, { ...input, paymentMode: 'instalments', idempotencyKey: 'k9' }, now);
+    expect(res).toMatchObject({ ok: false, status: 409, code: 'mode_conflict' });
+    expect(db.inserts).toHaveLength(0);
+    expect(db.updates).toHaveLength(0);
+  });
+
+  it('same mode + pending row still replays (resumed, unchanged amount) — the guard must not break retries', async () => {
+    const db = fakeDb(tables({ academy_self_enrolments: [pendingFull], ...rails }));
+    const res = await createSelfEnrolment(db, { ...input, idempotencyKey: 'k9' }, now);
+    expect(res).toMatchObject({ ok: true, enrolmentId: 'e1', planId: 'p1', paymentId: 'pay1', amountKobo: 10000000, resumed: true });
+    expect(db.inserts).toHaveLength(0);
+  });
+});
+
+describe('fail-closed replay reads (IM-1)', () => {
+  it('a failing plan read on the replay path is a fail, not a 201 with an empty planId', async () => {
+    const db = fakeDb(tables({ academy_self_enrolments: [pendingFull], ...rails }), ['academy_installment_plans']);
+    const res = await createSelfEnrolment(db, input, now);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res).toMatchObject({ status: 503, code: 'invalid' });
+    expect(res).not.toHaveProperty('amountKobo');
+  });
+
+  it('a replay row whose plan is simply absent fails too — the webhook cannot route an empty planId', async () => {
+    const db = fakeDb(tables({ academy_self_enrolments: [pendingFull] }));
+    const res = await createSelfEnrolment(db, input, now);
+    expect(res).toMatchObject({ ok: false, status: 503, code: 'invalid' });
+  });
+
+  it('a failing offer read is 503 invalid, never no_offer (\"the cohort closed\" would tell the learner not to retry)', async () => {
+    const db = fakeDb(tables(), ['academy_direct_offers']);
+    const res = await createSelfEnrolment(db, { ...input, idempotencyKey: 'k9' }, now);
+    expect(res).toMatchObject({ ok: false, status: 503, code: 'invalid' });
+    expect(db.inserts).toHaveLength(0);
+  });
+});
+
+describe('zero-slice refusal (I-1)', () => {
+  it('a ₦0.01 x 12 offer is refused 400 invalid before any insert', async () => {
+    const cheap = fakeDb(tables({
+      academy_direct_offers: [{ ...offer, full_pay_price_ngn: '0.01', instalments_count: 12 }],
+    }));
+    const res = await createSelfEnrolment(cheap, { ...input, paymentMode: 'instalments' }, now);
+    expect(res).toMatchObject({ ok: false, status: 400, code: 'invalid' });
+    expect(cheap.inserts).toHaveLength(0);
+  });
+});

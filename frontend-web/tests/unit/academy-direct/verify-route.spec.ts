@@ -28,7 +28,7 @@ const req = (body: unknown) =>
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
 
-function enrolmentDb(over: Record<string, unknown> = {}) {
+function enrolmentDb(over: Record<string, unknown> = {}, failing: string[] = []) {
   return fakeDb({
     academy_self_enrolments: [{
       id: 'e1', user_id: 'u1', application_id: 'a1', status: 'pending',
@@ -39,7 +39,7 @@ function enrolmentDb(over: Record<string, unknown> = {}) {
     academy_installment_plans: [{ id: 'p1', application_id: 'a1' }],
     academy_installment_payments: [{ id: 'pay1', plan_id: 'p1', installment_number: 1, status: 'paid', amount_ngn: '100000.00' }],
     academy_applications: [{ id: 'a1', full_name: 'Ada', email: 'ada@example.com' }],
-  });
+  }, failing);
 }
 
 beforeEach(() => {
@@ -154,5 +154,40 @@ describe('POST /api/academy/enrol/verify', () => {
     expect(await res2.json()).toMatchObject({ success: true, status: 'approved' });
     expect(ensureEnrollment).not.toHaveBeenCalled();
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
+  });
+});
+
+// IM-1 (brief commit A): every row read on the POST rails must fail CLOSED.
+// A transport error used to be destructured away, so a dead `academy_self_
+// enrolments` read answered 404 "Enrolment not found" — telling the learner
+// their order does not exist when the server merely could not look. The fix
+// answers 503 + logs; the deliberate rail-fault→pending behaviour (R14) stays.
+describe('POST /api/academy/enrol/verify fail-closed reads', () => {
+  it('a failing enrolment row read answers 503 with a logged error, not 404', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.db = enrolmentDb({}, ['academy_self_enrolments']);
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ success: false });
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('[academy/enrol/verify]'), expect.anything());
+    errSpy.mockRestore();
+  });
+
+  it('a failing plan read answers 503 instead of the 500 "plan not found" fiction', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.db = enrolmentDb({}, ['academy_installment_plans']);
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(res.status).toBe(503);
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('[academy/enrol/verify]'), expect.anything());
+    errSpy.mockRestore();
+  });
+
+  it('a failing first-payment read answers 503 and never calls the Go rail', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.db = enrolmentDb({}, ['academy_installment_payments']);
+    const res = await POST(req({ enrolmentId: 'e1' }));
+    expect(res.status).toBe(503);
+    expect(proxyToGoBackend).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 });

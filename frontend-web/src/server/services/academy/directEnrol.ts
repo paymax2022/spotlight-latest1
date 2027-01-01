@@ -205,30 +205,49 @@ export interface EnrolOk {
   reference: string; amountKobo: number; resumed: boolean;
 }
 export interface EnrolFail {
-  ok: false; status: 400 | 404 | 409 | 410;
-  code: 'invalid' | 'no_offer' | 'window_closed' | 'already_enrolled' | 'terms_stale';
+  ok: false; status: 400 | 404 | 409 | 410 | 503;
+  code: 'invalid' | 'mode_conflict' | 'no_offer' | 'window_closed' | 'already_enrolled' | 'terms_stale';
   message: string;
 }
 export type EnrolResult = EnrolOk | EnrolFail;
 
-const fail = (status: 400 | 404 | 409 | 410, code: EnrolFail['code'], message: string): EnrolFail =>
+const fail = (status: EnrolFail['status'], code: EnrolFail['code'], message: string): EnrolFail =>
   ({ ok: false, status, code, message });
 
-async function replayPayload(db: Db, row: SelfEnrolmentRow): Promise<EnrolOk> {
+/** IM-1: a read the rails could not complete is never reported as a verdict
+ *  about the learner's enrolment — it is a retryable server-side failure. */
+const READ_UNAVAILABLE = 'We could not check this enrolment — try again in a moment.';
+
+async function replayPayload(db: Db, row: SelfEnrolmentRow): Promise<EnrolResult> {
   let planId = '';
   let paymentId = '';
   let amount = Number(row.price_snapshot_ngn);
-  const { data: plan } = await db
+  const { data: plan, error: planErr } = await db
     .from('academy_installment_plans').select('id').eq('application_id', row.application_id).maybeSingle();
+  if (planErr) {
+    console.error('[academy/direct] replay plan read failed', planErr);
+    return fail(503, 'invalid', READ_UNAVAILABLE);
+  }
   if (plan) {
     planId = String((plan as { id: string }).id);
-    const { data: first } = await db
+    const { data: first, error: firstErr } = await db
       .from('academy_installment_payments').select('id, amount_ngn')
       .eq('plan_id', planId).eq('installment_number', 1).maybeSingle();
+    if (firstErr) {
+      console.error('[academy/direct] replay first-payment read failed', firstErr);
+      return fail(503, 'invalid', READ_UNAVAILABLE);
+    }
     if (first) {
       paymentId = String((first as { id: string }).id);
       amount = Number((first as { amount_ngn: number | string }).amount_ngn);
     }
+  }
+  // A replay that cannot name the plan and installment-#1 rows would hand the
+  // client a 201 whose charge the webhook cannot route (`planId: ''`). Refuse
+  // instead — an empty id is an integrity fault, not a resumable checkout.
+  if (!planId || !paymentId) {
+    console.error('[academy/direct] replay row has no routable plan/payment pair', { enrolmentId: String(row.id) });
+    return fail(503, 'invalid', READ_UNAVAILABLE);
   }
   return {
     ok: true, enrolmentId: String(row.id), applicationId: row.application_id,
@@ -247,34 +266,71 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
   }
 
   // 1. idempotent replay: same user + same key returns the original checkout
-  const { data: keyed } = await db
+  const { data: keyed, error: keyedErr } = await db
     .from('academy_self_enrolments').select('*')
     .eq('user_id', input.userId).eq('idempotency_key', input.idempotencyKey).maybeSingle();
+  if (keyedErr) {
+    console.error('[academy/direct] keyed replay read failed', keyedErr);
+    return fail(503, 'invalid', READ_UNAVAILABLE);
+  }
   if (keyed) {
     const row = keyed as unknown as SelfEnrolmentRow;
     // R13: paid is terminal — a retry on the SAME key must not re-present a
     // settled checkout as resumable (double-charge exposure on the money plane).
     if (row.status === 'paid') return fail(409, 'already_enrolled', 'You are already enrolled — open your classroom.');
+    // CR-1: the rails refuse a plan switch rather than re-pricing the stored
+    // order. Re-pricing would rewrite payment_mode, the plan's
+    // installments_count/frequency and the schedule rows — money records —
+    // under a partial unique index, and that belongs to the admin console,
+    // not to a learner-side replay. Same mode resumes; different mode is
+    // refused so the other plan's amount can never be charged under this one.
+    if (row.payment_mode !== input.paymentMode) {
+      return fail(
+        409,
+        'mode_conflict',
+        'You already have a different payment plan open for this cohort — finish that payment, or ask admissions to close it, before switching.',
+      );
+    }
     return replayPayload(db, row);
   }
 
   // 2. one checkout per learner per offer plane (spec §8)
-  const { data: existing } = await db
+  const { data: existing, error: existingErr } = await db
     .from('academy_self_enrolments').select('*')
     .eq('user_id', input.userId).eq('batch_id', input.batchId).eq('area_slug', input.areaSlug).maybeSingle();
+  if (existingErr) {
+    console.error('[academy/direct] cohort replay read failed', existingErr);
+    return fail(503, 'invalid', READ_UNAVAILABLE);
+  }
   if (existing) {
     const row = existing as unknown as SelfEnrolmentRow;
     if (row.status === 'paid') return fail(409, 'already_enrolled', 'You are already enrolled — open your classroom.');
     if (row.status === 'expired' || row.status === 'flagged') {
       return fail(409, 'already_enrolled', 'This enrolment needs academy staff review.');
     }
+    // CR-1: same rule as the keyed site above — refusing (409 mode_conflict)
+    // instead of re-pricing keeps the stored money records immutable from the
+    // storefront; re-pricing an open order is an admin-console operation.
+    if (row.payment_mode !== input.paymentMode) {
+      return fail(
+        409,
+        'mode_conflict',
+        'You already have a different payment plan open for this cohort — finish that payment, or ask admissions to close it, before switching.',
+      );
+    }
     return replayPayload(db, row); // pending/failed -> resume the SAME enrolment + reference
   }
 
   // 3. the server re-reads the offer; the client never sends an amount
-  const { data: offerRow } = await db
+  const { data: offerRow, error: offerErr } = await db
     .from('academy_direct_offers').select('*')
     .eq('batch_id', input.batchId).eq('area_slug', input.areaSlug).maybeSingle();
+  if (offerErr) {
+    // IM-1: a failed read is NOT `no_offer` — "the cohort closed" would tell
+    // the learner not to retry when the server merely could not look.
+    console.error('[academy/direct] offer read failed', offerErr);
+    return fail(503, 'invalid', READ_UNAVAILABLE);
+  }
   if (!offerRow) return fail(404, 'no_offer', 'This cohort is not open for self-enrolment.');
   const offer = offerRow as unknown as DirectOfferRow;
   const state = directOfferState(offer, now);
@@ -300,6 +356,13 @@ export async function createSelfEnrolment(db: Db, input: EnrolInput, now = new D
     ? 'monthly' // "upfront is not a cadence" — single payment stored as monthly count 1
     : (String(offer.fee_frequency) as InstalFrequency);
   const amounts = splitInstalments(price, count);
+  // I-1: splitInstalments floors each slice and gives the remainder to the
+  // last row, so a low-priced multi-instalment offer can produce amounts[0]=0
+  // — a Paystack sheet opened at 0 kobo AFTER pending application/plan/payment
+  // rows exist. Nothing may reach the gateway priced at zero.
+  if (!(Number(amounts[0]) > 0)) {
+    return fail(400, 'invalid', 'This offer price is too low to split into instalments.');
+  }
 
   // 4. the self-approving application (same row the approval flow reviews)
   const reference = `academy-direct-${crypto.randomUUID()}`;
