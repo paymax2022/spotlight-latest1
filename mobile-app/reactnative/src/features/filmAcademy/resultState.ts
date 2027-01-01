@@ -73,3 +73,27 @@ export function parseResultParams(params: {
 export function isPollable(state: ResultUiState, enrolmentId: string): boolean {
   return state === 'pending' && enrolmentId !== '';
 }
+
+/**
+ * The 409 read for the verify catch: a server-refused order IS the review state.
+ *
+ * Reads the ALREADY-NORMALISED `ApiFail` thrown by `verifyDirectEnrolment`
+ * (src/features/filmAcademy/api.ts:196 — `throw asApiFail(e)`), which carries
+ * `{ name, status, code }` as TOP-LEVEL properties on a plain Error and has no
+ * `response` at all. So: a non-null object whose top-level numeric `status` is 409.
+ *
+ * Do NOT push a value from `verifyDirectEnrolment` through `asApiFail` a second time
+ * before this check — `asApiFail` (direct.ts:172-178) reads only `error.response.status`
+ * and is therefore not idempotent: re-wrapping a normalised failure flattens every
+ * status to 0 and makes a staff refusal poll out the whole budget instead of flipping
+ * to `review`.
+ *
+ * Total by construction: null, primitives, a missing or non-numeric status, and a
+ * nested `response.status` all yield false, so a transient/network throw keeps waiting
+ * for the next tick rather than crashing the catch.
+ */
+export function isStaffReviewFailure(e: unknown): boolean {
+  if (e === null || typeof e !== 'object') return false;
+  const status = (e as { status?: unknown }).status;
+  return typeof status === 'number' && status === 409;
+}

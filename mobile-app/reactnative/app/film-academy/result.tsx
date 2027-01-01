@@ -38,9 +38,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { AcademyColors, Colors, Spacing, Typography } from '@/constants/tokens';
 import { goBack } from '@/lib/navigation';
 import { verifyDirectEnrolment } from '@/features/filmAcademy/api';
-import { enrolCopyFor, asApiFail } from '@/features/filmAcademy/direct';
+import { enrolCopyFor } from '@/features/filmAcademy/direct';
 import {
-  parseResultParams, isPollable, RESULT_POLL_INTERVAL_MS, RESULT_MAX_VERIFY_TICKS,
+  parseResultParams, isPollable, isStaffReviewFailure,
+  RESULT_POLL_INTERVAL_MS, RESULT_MAX_VERIFY_TICKS,
   type ResultUiState,
 } from '@/features/filmAcademy/resultState';
 import { Button, Notice, ResultState } from '@/features/filmAcademy/components';
@@ -77,8 +78,9 @@ export default function FilmAcademyResultScreen() {
       } catch (e) {
         // The server-refused order (409) IS the review state; anything else (status 0,
         // 5xx) is transport noise and waits for the next tick until the cap settles us.
-        const fail = asApiFail(e); // total: a non-object throw still yields status 0, never a TypeError in the catch
-        if (fail.status === 409) setState('review');
+        // `verifyDirectEnrolment` already throws a normalised ApiFail, so read its
+        // top-level status directly — re-wrapping would flatten 409 to 0 (see helper).
+        if (isStaffReviewFailure(e)) setState('review'); // total: a non-object throw yields false, never a TypeError in the catch
       } finally {
         inFlight = false;
       }
@@ -107,7 +109,7 @@ export default function FilmAcademyResultScreen() {
 
   function done() {
     // Ghost "Done" leaves the flow to the academy hub. dismissTo is the repo's
-    // payment-outcome idiom (~12 screens): it pops back to `/film-academy` when the
+    // payment-outcome idiom (~30 screens): it pops back to `/film-academy` when the
     // hub is on the stack and degrades to a replace when it isn't — which is exactly
     // the cold-deep-link case the old canDismiss branch hand-rolled.
     router.dismissTo('/film-academy');
@@ -184,7 +186,7 @@ export default function FilmAcademyResultScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityLabel="Back to academy">
+        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityLabel="Back to academy" testID="film-academy-result-header-back">
           <ChevronLeft size={24} color={Colors.onSurface} />
         </Pressable>
         <Text style={styles.headerTitle} numberOfLines={1}>Enrolment</Text>
