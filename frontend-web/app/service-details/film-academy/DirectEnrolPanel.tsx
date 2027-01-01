@@ -47,11 +47,19 @@ const MAX_VERIFY_TICKS = 40;
  * Server enrol codes -> honest copy. Mirrors `enrolCopyFor` in the mobile
  * rails (src/features/filmAcademy/direct.ts) — duplicated here on purpose:
  * no cross-package imports, and the table is the §8 refusal contract.
+ * Codes this table owns: invalid, mode_conflict, no_offer, window_closed,
+ * already_enrolled, terms_stale — `tests/unit/academy-direct/copy-parity.spec.ts`
+ * keeps this set, the mobile twin and the server's `EnrolFail['code']` union
+ * in lockstep.
  */
 export const enrolCopy: Record<string, { headline: string; body: string }> = {
   invalid: {
     headline: 'Check your details',
     body: 'Some required details are missing or invalid — fix them and try again.',
+  },
+  mode_conflict: {
+    headline: 'A different plan is already open',
+    body: 'You already have a different payment plan open for this cohort — finish that payment, or ask admissions to close it, before switching.',
   },
   no_offer: {
     headline: 'This offer is no longer listed',
@@ -340,7 +348,10 @@ export function DirectEnrolPanel({ offer }: { offer: PublicDirectOffer }) {
       const amountKobo = json.amountKobo as number;
       const reference = typeof json.reference === 'string' ? json.reference : '';
       const usableRef = reference.length > 0 && reference !== 'undefined';
-      if (!(Number.isFinite(amountKobo) && usableRef)) {
+      // MN-10 / I-1 client half: `Number.isFinite` admitted 0 and negatives,
+      // so a drifted 201 could open Paystack on a non-positive charge. Only a
+      // positive INTEGER kobo amount may reach the gateway.
+      if (!(Number.isInteger(amountKobo) && amountKobo > 0 && usableRef)) {
         paying.current = false;
         setPhase('form');
         setNotice(

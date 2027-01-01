@@ -2116,6 +2116,15 @@
   background: var(--academy-lavender);
 }
 
+/* IM-4: the selected chip is the load-bearing price line. Its figure used to
+   inherit --academy-muted, which measures 4.272:1 on --academy-lavender — a
+   WCAG 1.4.3 fail at 13px/600 (not "large text"). The selected state paints
+   the figure --academy-primary instead: 4.864:1 measured on lavender, AA.
+   The unselected chips keep --academy-muted (they sit on white). */
+.offerModeOn b {
+  color: var(--academy-primary);
+}
+
 .offerNotice {
   margin: 0;
   padding: 10px 12px;

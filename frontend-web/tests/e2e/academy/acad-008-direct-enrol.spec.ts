@@ -5,7 +5,8 @@
  * (`/service-details/film-academy`): the offer wall card, the inline terms +
  * plan + pay form, the Paystack hand-off, and every post-payment verdict the
  * panel can render — approved, pending→approved without a reload, the
- * `already_enrolled` refusal, an abandoned sheet — plus the states that must
+ * `already_enrolled` refusal, the retryable in-table `mode_conflict` notice, an
+ * abandoned sheet — plus the states that must
  * never reach a gateway: a malformed 201, a placeholder publishable key, a
  * sold-out offer with no form at all, and a degraded catalogue with no card.
  *
@@ -653,6 +654,33 @@ test.describe('ACAD-008 web direct-enrolment journey', () => {
     await pressPay(page, form);
 
     await expect(page.getByText('The payment gateway is not configured. Please contact admissions.')).toBeVisible();
+    expect(await gateway.calls()).toBe(0);
+  });
+
+  // B-extra (final-review fix round): the CR-1 409 mode_conflict refusal must
+  // stay an in-table notice — the form remains open and retryable — never a
+  // terminal card, and never a gateway popup.
+  test('a 409 mode_conflict refusal keeps the form retryable and never opens the gateway', async ({ page }) => {
+    const gateway = await installPaystackFake(page);
+    const enrol: EnrolRequest[] = [];
+    await stubApply(page);
+    await stubEnrol(page, enrol, {
+      status: 409,
+      body: {
+        success: false,
+        error: 'You already have a different payment plan open for this cohort — finish that payment, or ask admissions to close it, before switching.',
+        code: 'mode_conflict',
+      },
+    });
+    await signInLearner(page);
+
+    await page.goto(PAGE_PATH);
+    const form = await startCheckout(page, LIVE_AREA.label, LIVE_OFFER, 'full');
+    await pressPay(page, form);
+
+    await expect(page.getByText(/different payment plan open for this cohort/i)).toBeVisible();
+    await expect(form.getByRole('button', { name: /Pay ₦/ })).toBeVisible();
+    expect(enrol.length).toBe(1);
     expect(await gateway.calls()).toBe(0);
   });
 

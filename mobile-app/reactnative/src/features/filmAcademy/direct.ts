@@ -75,11 +75,19 @@ export function ctaMode({ offer, applied, entitled }: { offer?: PublicDirectOffe
  * Server enrol codes -> honest copy. These are the codes the landed
  * `POST /api/academy/enrol` handler can return; each sentence says what happened
  * and what to do, and never implies money moved when the server said it did not.
+ * Codes this table owns: invalid, mode_conflict, no_offer, window_closed,
+ * already_enrolled, terms_stale — `frontend-web/tests/unit/academy-direct/
+ * copy-parity.spec.ts` keeps this set, the web twin `enrolCopy` and the
+ * server's `EnrolFail['code']` union in lockstep.
  */
 const ENROL_COPY: Record<string, { headline: string; body: string }> = {
   invalid: {
     headline: 'Check your details',
     body: 'Some required details are missing or invalid — fix them and try again.',
+  },
+  mode_conflict: {
+    headline: 'A different plan is already open',
+    body: 'You already have a different payment plan open for this cohort — finish that payment, or ask admissions to close it, before switching.',
   },
   no_offer: {
     headline: 'This offer is no longer listed',
