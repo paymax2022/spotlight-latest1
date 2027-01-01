@@ -1914,3 +1914,262 @@
 .page .intakeAccent span {
   color: #5c2a17;
 }
+
+/* Signature Studio sub-theme (spec D4) — academy-scoped; host tokens stay untouched. */
+.academyTheme {
+  --academy-primary: #6C3BFF;
+  --academy-pressed: #5126D8;
+  --academy-deep: #251450;
+  --academy-lavender: #F0EBFF;
+  --academy-cloud: #F8F9FC;
+  --academy-ink: #101828;
+  --academy-muted: #667085;
+}
+
+/* ── Direct-offer wall (Task 10) ─────────────────────────────────────────
+   Rendered under the .academyTheme wrapper page.tsx applies, so every
+   colour below resolves through the Signature Studio vars, nothing else. */
+.offerWall {
+  padding: 72px max(2rem, calc((100% - 1320px) / 2));
+  background: #ffffff;
+  border-block: 1px solid var(--academy-lavender);
+}
+
+.offerWall h2 {
+  margin: 0 0 24px;
+  color: var(--academy-ink);
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 700;
+}
+
+.offerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.offerCard {
+  border-radius: 16px;
+  border: 1px solid var(--academy-lavender);
+  background: var(--academy-cloud);
+  padding: 22px;
+}
+
+.offerCard h3 {
+  margin: 0 0 6px;
+  color: var(--academy-ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.offerMeta {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--academy-muted);
+}
+
+.offerPrice {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--academy-ink);
+}
+
+.offerPrice span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--academy-muted);
+}
+
+.offerDegradedNote {
+  margin: 0;
+  padding: 20px max(2rem, calc((100% - 1320px) / 2));
+  background: #ffffff;
+  border-block: 1px solid var(--academy-lavender);
+  font-size: 14px;
+  color: var(--academy-muted);
+}
+
+/* Enrol panel --------------------------------------------------------- */
+.offerEnrolBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  margin-top: 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.offerEnrolBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.offerEnrolBtnGhost {
+  background: #ffffff;
+  border-color: var(--academy-lavender);
+  color: var(--academy-primary);
+}
+
+.offerEnrolBtnGhost:hover {
+  border-color: var(--academy-primary);
+}
+
+.offerEnrolBtnPrimary {
+  background: var(--academy-primary);
+  color: #ffffff;
+}
+
+.offerEnrolBtnPrimary:hover {
+  background: var(--academy-pressed);
+}
+
+.offerPanel {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--academy-lavender);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.offerLabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--academy-ink);
+}
+
+.offerReq {
+  color: var(--academy-primary);
+}
+
+.offerInput {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--academy-lavender);
+  background: var(--academy-cloud);
+  color: var(--academy-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.offerInput:focus {
+  outline: 2px solid var(--academy-primary);
+  outline-offset: 1px;
+}
+
+.offerCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--academy-ink);
+  cursor: pointer;
+}
+
+.offerCheckbox {
+  margin-top: 3px;
+  accent-color: var(--academy-primary);
+}
+
+.offerModes {
+  display: grid;
+  gap: 8px;
+}
+
+.offerMode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--academy-lavender);
+  border-radius: 10px;
+  color: var(--academy-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.offerMode input {
+  accent-color: var(--academy-primary);
+}
+
+.offerMode b {
+  margin-left: auto;
+  color: var(--academy-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.offerModeOn {
+  border-color: var(--academy-primary);
+  background: var(--academy-lavender);
+}
+
+/* IM-4: the selected chip is the load-bearing price line. Its figure used to
+   inherit --academy-muted, which measures 4.272:1 on --academy-lavender — a
+   WCAG 1.4.3 fail at 13px/600 (not "large text"). The selected state paints
+   the figure --academy-primary instead: 4.864:1 measured on lavender, AA.
+   The unselected chips keep --academy-muted (they sit on white). */
+.offerModeOn b {
+  color: var(--academy-primary);
+}
+
+.offerNotice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--academy-lavender);
+  border-radius: 10px;
+  background: var(--academy-cloud);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--academy-ink);
+}
+
+.offerResult {
+  display: grid;
+  gap: 8px;
+}
+
+.offerResultHead {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--academy-deep);
+}
+
+.offerSmall {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--academy-muted);
+}
+
+.offerSpinner {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--academy-lavender);
+  border-top-color: var(--academy-primary);
+  animation: offerSpin 0.8s linear infinite;
+}
+
+@keyframes offerSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

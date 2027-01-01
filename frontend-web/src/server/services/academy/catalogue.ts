@@ -1,6 +1,6 @@
 // The Film Academy catalogue as PUBLIC surfaces read it: the admin-managed areas
-// of study, the admin-managed formats each area is offered in, and the intakes a
-// visitor could still join.
+// of study, the admin-managed formats each area is offered in, the intakes a
+// visitor could still join, and the direct offers open for enrolment right now.
 //
 // GET /api/academy/apply answers the same questions for someone mid-application;
 // this answers them for a signed-out visitor, from the same rows with the same
@@ -18,6 +18,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { newSsrReadDeadline } from '@/lib/supabase/readDeadline';
 import { getActiveAcademySettings } from '@/src/server/services/academy';
 import { tryGetTrainingFormats } from './formats';
+import { listPublicDirectOffers, type PublicDirectOffer } from './directEnrol';
 import {
   ACADEMY_DELIVERABLES,
   ACADEMY_FEE_EXCLUSIONS,
@@ -64,6 +65,13 @@ export interface AcademyCatalogue {
   /** Null when the settings row could not be read — never assumed to be free. */
   settings: Awaited<ReturnType<typeof getActiveAcademySettings>> | null;
   /**
+   * The direct-offer wall (spec §6): open, priced, seat-counted offers as the
+   * enrol endpoint itself would serve them. `directOffersDegraded` separates a
+   * catalogue that answered "nothing is open" from one that could not answer.
+   */
+  directOffers: PublicDirectOffer[];
+  directOffersDegraded: boolean;
+  /**
    * Fixed names of the reads that failed, so the page can say which part of the
    * catalogue is unconfirmed. Raw provider errors stay out of the response.
    */
@@ -98,8 +106,8 @@ export function isIntakeOpen(
 }
 
 export async function getAcademyCatalogue(): Promise<AcademyCatalogue> {
-  // One deadline for the whole read: this function awaits six queries, and a page
-  // must not pay the budget six times over when the database has stopped answering.
+  // One deadline for the whole read: this function awaits seven queries, and a page
+  // must not pay the budget seven times over when the database has stopped answering.
   const deadlineAt = newSsrReadDeadline();
   const supabase = createAdminClient({ deadlineAt });
   const loadErrors: string[] = [];
@@ -129,6 +137,11 @@ export async function getAcademyCatalogue(): Promise<AcademyCatalogue> {
   // format the application endpoint would refuse (or hide one it would accept).
   const { formats, degraded } = await tryGetTrainingFormats({ deadlineAt });
   if (degraded) loadErrors.push('tuition formats');
+
+  // Seventh read — the direct-offer wall (spec §6). Same client, same deadline, one
+  // catalogue read per request; a throw here degrades the wall to its own banner
+  // instead of pushing `loadErrors`, because the section states its own condition.
+  const direct = await listPublicDirectOffers(supabase).catch(() => ({ offers: [] as PublicDirectOffer[], degraded: true }));
 
   // A batch offers EXACTLY the trainings linked to it. An empty entry is that
   // batch offering nothing yet — not a query that failed.
@@ -179,6 +192,8 @@ export async function getAcademyCatalogue(): Promise<AcademyCatalogue> {
     feeExclusions: ACADEMY_FEE_EXCLUSIONS,
     maxAreas: MAX_INTEREST_AREAS_PER_APPLICATION,
     settings,
+    directOffers: direct.offers,
+    directOffersDegraded: direct.degraded,
     loadErrors,
   };
 }

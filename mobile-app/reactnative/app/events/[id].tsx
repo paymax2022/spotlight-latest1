@@ -3,7 +3,7 @@ import Heart from 'lucide-react-native/icons/heart';
 import MapPin from 'lucide-react-native/icons/map-pin';
 import Wallet from 'lucide-react-native/icons/wallet';
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Image, Pressable } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Colors } from '@/constants/tokens';
@@ -18,13 +18,21 @@ import MapView from '@/features/mobility/components/MapView';
 import { useEvent, useLikeEvent } from '@/features/events/hooks';
 import { venueMapState } from '@/features/events/venue';
 import { socialErrorMessage } from '@/features/events/social';
-import { EventColors, formatNaira, eventCoverEmoji, eventBannerColor } from '@/features/events/constants/events.constants';
+import { EventColors, formatNaira, EVENT_CATEGORIES, EVENT_STATE_BADGE } from '@/features/events/constants/events.constants';
+import EventArt from '@/features/events/components/EventArt';
+import { EventsInk, EventRadius } from '@/features/events/design/tokens';
+import { dateParts } from '@/features/events/design/discovery';
 
 // events-social flag: exactly the string 'true' turns it on; default off.
 const EVENTS_SOCIAL = process.env.EXPO_PUBLIC_EVENTS_SOCIAL === 'true';
 
-function dt(iso: string): string {
-  return new Date(iso).toLocaleString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+// Local-time, hand-rolled, identical to the hero's date line: `toLocaleString`
+// depends on ICU coverage that Android/Hermes does not guarantee, and a detail
+// screen that dates its own event differently from the card that opened it is worse
+// than a shorter string.
+function whenLine(iso: string): string {
+  const p = dateParts(iso);
+  return p.valid ? `${p.weekday} ${p.day} ${p.month} · ${p.time} WAT` : 'Date to be confirmed';
 }
 
 export default function EventDetail() {
@@ -40,7 +48,6 @@ export default function EventDetail() {
   const onSale = e.state === 'LIVE' || e.state === 'APPROVED';
   const activeTiers = e.tiers.filter((t) => t.active);
   const fromPriceKobo = activeTiers.length ? Math.min(...activeTiers.map((t) => t.price_kobo)) : 0;
-  const showBanner = EVENTS_SOCIAL && !!e.banner_url;
   const showMap = EVENTS_SOCIAL && venueMapState(e) === 'pin';
   const cashlessEnabled = true; // every event supports the shared closed-loop wallet module
 
@@ -48,14 +55,16 @@ export default function EventDetail() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title="Event" />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={[styles.cover, { backgroundColor: eventBannerColor(e.id, e.category) }]}>
-          {showBanner ? (
-            <Image source={{ uri: e.banner_url as string }} style={styles.coverImage} resizeMode="cover" accessibilityLabel={`${e.title} banner`} />
-          ) : (
-            <Text style={styles.coverEmoji}>{eventCoverEmoji(e.category)}</Text>
-          )}
-        </View>
+        <EventArt
+          eventId={e.id}
+          category={e.category}
+          bannerUrl={e.banner_url}
+          style={styles.cover}
+          minSide={COVER_HEIGHT}
+          accessibilityLabel={`${e.title} artwork`}
+        />
 
+        <Text style={styles.eyebrow}>{eyebrow(e.category, e.state)}</Text>
         <Text style={styles.title}>{e.title}</Text>
 
         {EVENTS_SOCIAL ? (
@@ -86,7 +95,7 @@ export default function EventDetail() {
         ) : null}
 
         <View style={styles.metaCard}>
-          <Meta Icon={Calendar} text={dt(e.starts_at)} />
+          <Meta Icon={Calendar} text={whenLine(e.starts_at)} />
           <Meta Icon={MapPin} text={e.venue} />
           {cashlessEnabled ? <Meta Icon={Wallet} text="Cashless event wallet enabled" /> : null}
         </View>
@@ -143,12 +152,23 @@ function Meta({ Icon, text }: { Icon: typeof Calendar; text: string }) {
   );
 }
 
+const COVER_HEIGHT = 215;
+
+// The kit's `.detail small` line: what kind of event it is and where it stands.
+// Built from the two fields the API really returns — there is no organiser display
+// name on `Event`, only `organiser_id`, so the kit's "category · organiser" reads
+// "category · state" here rather than inventing a name.
+function eyebrow(category: string, state: string): string {
+  const cat = EVENT_CATEGORIES.find((c) => c.value === category)?.label ?? 'Event';
+  const badge = EVENT_STATE_BADGE[state] ?? EVENT_STATE_BADGE.APPROVED;
+  return `${cat} · ${badge.label}`;
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   scroll: { paddingHorizontal: Spacing.containerMargin, gap: Spacing.sm },
-  cover: { height: 180, borderRadius: Radius.xl, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.sm },
-  coverEmoji: { fontSize: 72 },
-  coverImage: { width: '100%', height: '100%', borderRadius: Radius.xl },
+  cover: { height: COVER_HEIGHT, borderRadius: EventRadius.cover, backgroundColor: EventsInk.surfaceRaised, marginBottom: Spacing.sm },
+  eyebrow: { ...Typography.labelSm, color: EventsInk.accent, textTransform: 'uppercase', letterSpacing: 1.6, fontWeight: '700' as const },
   socialRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   likeBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.xs, paddingRight: Spacing.sm },
   likeBtnDisabled: { opacity: 0.5 },

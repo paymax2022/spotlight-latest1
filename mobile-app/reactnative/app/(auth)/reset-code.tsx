@@ -1,66 +1,75 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import AuthScreenWrapper from '@/components/AuthScreenWrapper';
-import PrimaryButton from '@/components/PrimaryButton';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import KitButton from '@/components/welcome/KitButton';
+import KitCode, { type KitCodeHandle } from '@/components/welcome/KitCode';
+import KitLink, { KitPrompt } from '@/components/welcome/KitLink';
+import { goBack } from '@/lib/navigation';
+import { KitColor, KitShape, KitType } from '@/constants/welcomeKit';
 import * as authApi from '@/api/auth.api';
 import { setPendingReset } from '@/api/authOtp';
 import { getErrorMessage } from '@/utils/errorMapper';
-import { otpLength, distributeOtpInput, nextOtpFocus } from '@/features/auth/otp';
+import { showToast } from '@/store/toastStore';
+import { otpLength, isOtpComplete } from '@/features/auth/otp';
 
+/**
+ * Step 2 of the password reset, drawn to the kit's code screen (`otp()` from app.js:118-122,
+ * `.codewrap` from styles.css:178-182) — the same sheet verify-otp.tsx uses, because to a person in a
+ * hurry it is the same task: type the digits that arrived.
+ *
+ * Step 2 of the OTP reset. The code is checked against the server HERE, so the
+ * new-password screen is only ever reached with a verified code. The returned
+ * single-use token is kept in memory (setPendingReset), never in the route.
+ *
+ * The kit's `.sample` ("Use demo code 426 819") is prototype furniture and its `.help` ("Need help?")
+ * has nowhere to go — every support surface in this app sits behind a signed-in module. `.resend` and
+ * the `.prompt` line are real here, so they stay.
+ */
 const OTP_LENGTH = otpLength();
 
-// Step 2 of the OTP reset. The code is checked against the server HERE, so the
-// new-password screen is only ever reached with a verified code. The returned
-// single-use token is kept in memory (setPendingReset), never in the route.
 export default function ResetCodeScreen() {
   const { identifier } = useLocalSearchParams<{ identifier?: string }>();
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [apiError, setApiError] = useState('');
-  const [resendMsg, setResendMsg] = useState('');
-  const inputs = useRef<(TextInput | null)[]>([]);
+  const code = useRef<KitCodeHandle>(null);
 
   const clear = () => setOtp(Array(OTP_LENGTH).fill(''));
 
-  const handleChange = (text: string, index: number) => {
-    const next = distributeOtpInput(otp, index, text);
-    setOtp(next);
-    if (text) inputs.current[nextOtpFocus(next, index)]?.focus();
-  };
-
-  const handleKeyPress = (key: string, index: number) => {
-    if (key === 'Backspace' && !otp[index] && index > 0) inputs.current[index - 1]?.focus();
-  };
-
   const handleVerify = async () => {
-    const code = otp.join('');
-    if (code.length < OTP_LENGTH) { setApiError(`Enter all ${OTP_LENGTH} digits.`); return; }
+    const value = otp.join('');
+    if (value.length < OTP_LENGTH) { setApiError(`Enter all ${OTP_LENGTH} digits.`); return; }
     setApiError(''); setLoading(true);
     try {
-      const resetToken = await authApi.verifyResetCode({ identifier: identifier ?? '', code });
+      const resetToken = await authApi.verifyResetCode({ identifier: identifier ?? '', code: value });
       setPendingReset(identifier ?? '', resetToken);
+      // replace, not push: backing out of the new-password screen must not return to a form that can
+      // only fail.
       router.replace('/(auth)/reset-password');
     } catch (err) {
       setApiError(getErrorMessage(err));
       clear();
-      inputs.current[0]?.focus();
+      // The code is spent either way, so the caret goes back to the first cell rather than to the one
+      // that held the last digit of a wrong code.
+      code.current?.focus(0);
     } finally {
       setLoading(false);
     }
   };
 
   const handleResend = async () => {
-    setResendMsg(''); setApiError(''); setResending(true);
+    setApiError(''); setResending(true);
     try {
       await authApi.forgotPassword({ identifier: identifier ?? '' });
       clear();
-      setResendMsg('A new code is on its way if an account matches.');
+      // The kit reports a renewed code with `say()` — its toast — not with a line inside the sheet.
+      showToast({
+        variant: 'success',
+        title: 'Code sent',
+        message: 'A new code is on its way if an account matches.',
+      });
     } catch (err) {
       setApiError(getErrorMessage(err));
     } finally {
@@ -70,44 +79,54 @@ export default function ResetCodeScreen() {
 
   return (
     <AuthScreenWrapper
-      title="Enter reset code"
+      title="Enter your reset code."
       subtitle={`If an account matches ${identifier ?? 'what you entered'}, a ${OTP_LENGTH}-digit code was emailed to it.`}
       showBack
     >
-      <View style={styles.otpRow}>
-        {otp.map((digit, i) => (
-          <TextInput
-            key={i}
-            ref={(r) => { inputs.current[i] = r; }}
-            style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
-            value={digit}
-            onChangeText={(t) => handleChange(t, i)}
-            onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key, i)}
-            keyboardType="number-pad"
-            maxLength={OTP_LENGTH}
-            selectTextOnFocus
-          />
-        ))}
+      <KitCode ref={code} length={OTP_LENGTH} value={otp} onChange={(next) => setOtp(next)} testID="reset-code-input" />
+
+      {apiError ? (
+        <Text style={styles.apiError} accessibilityRole="alert" testID="reset-code-error">{apiError}</Text>
+      ) : null}
+
+      <KitButton
+        label="Verify code"
+        onPress={handleVerify}
+        loading={loading}
+        disabled={!isOtpComplete(otp, OTP_LENGTH)}
+        testID="reset-code-verify"
+      />
+
+      <View style={styles.resend}>
+        <KitLink
+          label={resending ? 'Sending…' : 'Resend code'}
+          onPress={handleResend}
+          navigates={false}
+          testID="reset-code-resend"
+        />
       </View>
 
-      {apiError  ? <Text style={styles.error}>{apiError}</Text>   : null}
-      {resendMsg ? <Text style={styles.success}>{resendMsg}</Text> : null}
-
-      <PrimaryButton label="Verify Code" onPress={handleVerify} loading={loading} style={{ marginTop: Spacing.md }} />
-
-      <Pressable onPress={handleResend} disabled={resending} style={styles.resend}>
-        <Text style={styles.resendText}>{resending ? 'Sending…' : "Didn't receive it? Resend code"}</Text>
-      </Pressable>
+      <KitPrompt
+        text="Wrong account?"
+        linkLabel="Change account"
+        onPress={() => goBack('/(auth)/forgot-password')}
+        testID="reset-code-prompt"
+        linkTestID="reset-code-change"
+        style={styles.prompt}
+      />
     </AuthScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  otpRow:      { flexDirection: 'row', gap: Spacing.sm, justifyContent: 'center', marginVertical: Spacing.lg },
-  otpBox:      { width: 40, height: 56, borderRadius: Radius.md, borderWidth: 1.5, borderColor: Colors.outlineVariant, textAlign: 'center', fontSize: 22, fontWeight: '700', color: Colors.onSurface, backgroundColor: Colors.surfaceContainerLow },
-  otpBoxFilled:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
-  error:       { ...Typography.labelSm, color: Colors.error, textAlign: 'center', marginBottom: Spacing.sm },
-  success:     { ...Typography.labelSm, color: Colors.teal, textAlign: 'center', marginBottom: Spacing.sm },
-  resend:      { alignItems: 'center', marginTop: Spacing.lg },
-  resendText:  { ...Typography.labelMd, color: Colors.secondary },
+  // Same arithmetic as verify-otp.tsx: `.codewrap` already leaves 12px below the cells, and CSS would
+  // collapse the message's own 12 against it.
+  apiError: {
+    ...KitType.error,
+    color: KitColor.error,
+    marginTop: 0,
+    marginBottom: KitShape.errorGap,
+  },
+  resend: { alignItems: 'center', marginTop: KitShape.promptGap },
+  prompt: { textAlign: 'center', marginTop: KitShape.promptGap },
 });

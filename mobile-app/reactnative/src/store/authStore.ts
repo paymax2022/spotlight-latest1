@@ -11,7 +11,12 @@ interface AuthState {
   init: () => Promise<void>;
   /** identifier is an email OR a phone number — resolved server-side. */
   login: (identifier: string, password: string) => Promise<void>;
-  register: (payload: { fullName: string; email: string; phone: string; password: string; referralCode?: string }) => Promise<{ needsOtp: boolean; email: string }>;
+  /**
+   * The two consent choices are part of registration, not a follow-up call: Go writes
+   * them against the id the account is created with, so a record of what was agreed
+   * exists from the first moment there is an account to agree about.
+   */
+  register: (payload: { fullName: string; email: string; phone: string; password: string; referralCode?: string; acceptsTerms: boolean; marketingOptIn: boolean }) => Promise<{ needsOtp: boolean; email: string }>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
   setPendingVerifyEmail: (email: string | null) => void;

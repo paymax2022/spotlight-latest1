@@ -21,12 +21,32 @@ const ROOT = path.resolve(import.meta.dirname, '../../..');
 
 // Measured 2026-12-17 on the tree with Steps 1-5 landed. Raise a number only by deleting a
 // defect, never by adding one; PERFORMANCE_BUDGETS.md §1 rule 2.
+//
+// 2026-12-29, pre-auth redesign (PERFORMANCE_BUDGETS.md §1 rule 2 — this is the written reason):
+//  • lists 223 -> 224. src/components/PhoneNumberInput.tsx now holds a FlatList per tone (the kit's
+//    `tone="welcome"` entry and the app-wide one), where it previously had one. Both supply a
+//    keyExtractor, so the row below still measures 0 missing; only the denominator moved, and it
+//    matters because the extractor assertion is expressed against it.
+//  • maxIndexKeys 119 -> 121. Net two, from four added and two removed. The two removed were the
+//    OTP cell maps in app/(auth)/verify-otp.tsx and app/(auth)/reset-code.tsx; those cells are
+//    addressed by position (refs and cursor arithmetic), so consolidating them into one component
+//    moved two index keys into one rather than deleting them. The four added are:
+//      - KitCode.tsx:55 — the same positional OTP cells, now in one place. Cell i *is* the identity:
+//        `inputs.current[i]` and nextOtpFocus() navigate by index, so a content key would be a lie
+//        (two cells hold the same digit).
+//      - LegalDocument.tsx:41/:66/:86 — the bundled Terms and Privacy render as static, stateless
+//        text: emphasis runs, list items, and paragraphs. Nothing is editable, focusable or
+//        reorderable inside them, and the whole tree re-mounts when `doc` changes, so there is no
+//        row state a stale key could misattribute. This is the category the preamble above already
+//        accepts (skeletons, a rating-star row, a calendar grid, the bulk-payout preview).
+//    src/legal/* is new in this change, so the document renderer's three sites are new too; there
+//    is no stable identity to adopt without inventing one out of the text itself.
 const BASELINE = {
   minFiles: 3000,
-  lists: 223,
+  lists: 224,
   missingKeyExtractor: 0,
   collisions: 0,
-  maxIndexKeys: 119,
+  maxIndexKeys: 121,
 };
 
 const census = scanTree(path.join(ROOT, 'app'));

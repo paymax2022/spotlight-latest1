@@ -8,6 +8,8 @@
 import { Platform } from 'react-native';
 import { api } from '@/api/client';
 import { createSupabaseClient } from '@/lib/supabase';
+import { asApiFail, mapVerifyStatus } from './direct';
+import type { EnrolAccepted, EnrolVerdict } from './direct';
 import type {
   FilmAcademyOverview,
   FilmAcademyApplicationInput,
@@ -70,6 +72,11 @@ export async function getOverview(): Promise<FilmAcademyOverview> {
     pricingStructure: body?.pricingStructure ?? [],
     deliverables: body?.deliverables ?? [],
     feeExclusions: body?.feeExclusions ?? [],
+    // Direct-enrolment offers are relayed, never invented: an empty list with
+    // `directOffersDegraded` false means the server found nothing purchasable,
+    // and the screens must not substitute a cached or hardcoded price.
+    directOffers: body?.directOffers ?? [],
+    directOffersDegraded: body?.directOffersDegraded ?? false,
   };
 }
 
@@ -120,6 +127,76 @@ export async function payInstalment(input: {
   reference: string;
 }): Promise<void> {
   await api.post('/api/academy/installments/pay', input);
+}
+
+// ── Direct enrolment (Signature Studio storefront) ──────────────────────────
+// The pay-now path: an open cohort sells itself, so the learner pays without
+// waiting on an approval. Two calls, and screens import ONLY these from this
+// module — the offer shape, the CTA rule and the refusal wording live in
+// './direct' so a screen never re-decides what the server already decided.
+//
+// The server owns every number. `amountKobo` is returned as sent (kobo) and is
+// what Paystack charges; nothing here scales it. `termsVersion` travels with the
+// order and a stale one comes back as `terms_stale` rather than a silent bind.
+
+/**
+ * Open (or replay) a direct-enrolment checkout.
+ *
+ * `idempotencyKey` goes in the `Idempotency-Key` header, not the JSON body: a
+ * retried tap must resume the server's own order rather than create a second
+ * one, and the server keys the replay on the header. A refusal throws an
+ * `ApiFail` carrying the HTTP status plus the server's `code` — the six values of
+ * `EnrolFail['code']` in `directEnrol.ts`, in that order:
+ * (`invalid` / `mode_conflict` / `no_offer` / `window_closed` /
+ * `already_enrolled` / `terms_stale`) — and its own sentence, see `enrolCopyFor`
+ * in './direct'.
+ */
+export async function startDirectEnrolment(input: {
+  batchId: string;
+  areaSlug: string;
+  paymentMode: 'full' | 'instalments';
+  fullName: string;
+  email: string;
+  phone: string;
+  termsVersion: string;
+  idempotencyKey: string;
+}): Promise<EnrolAccepted> {
+  const { idempotencyKey, ...payload } = input;
+  try {
+    const res = await api.post('/api/academy/enrol', payload, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+    const b = unwrap<Record<string, unknown>>(res);
+    return {
+      enrolmentId: String(b.enrolmentId),
+      reference: String(b.reference),
+      // Kobo end-to-end — the checkout charges this value verbatim.
+      amountKobo: Number(b.amountKobo),
+      planId: String(b.planId),
+      paystackPublicKey: String(b.paystackPublicKey ?? ''),
+    };
+  } catch (e) {
+    throw asApiFail(e);
+  }
+}
+
+/**
+ * Ask the server whether a paid enrolment settled. Verification happens there
+ * against Paystack, so this only reports the verdict, mapped from the RAW RPC
+ * status the route carries in its 200 body: `approved` unlocks the classroom,
+ * `pending` is a transient wait (money recognised, or an unpaid order a webhook
+ * may still settle), `declined` is terminal-but-retryable, and `review` is an
+ * anomaly that needs staff. A non-settleable order 409s and surfaces as an
+ * `ApiFail`.
+ */
+export async function verifyDirectEnrolment(enrolmentId: string): Promise<EnrolVerdict> {
+  try {
+    const res = await api.post('/api/academy/enrol/verify', { enrolmentId });
+    const b = unwrap<{ status?: string }>(res);
+    return mapVerifyStatus(String(b?.status ?? 'pending')); // drift-guard: an unrecognised shape stays honest-pending, the result screen caps polling
+  } catch (e) {
+    throw asApiFail(e);
+  }
 }
 
 // ── Topic mastery path (TMFA curriculum pack) ───────────────────────────────

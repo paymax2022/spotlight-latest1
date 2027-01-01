@@ -21,12 +21,13 @@ interface Props {
 /**
  * The area/format picker, plus the programme's payment terms.
  *
- * Tuition is flat (ACADEMY_PAYMENTS), so the per-area estimate this card used
- * to compute from the stored format prices is gone: what an applicant chooses
- * decides WHAT they train in, not what they pay. Registration is free and
- * tuition is settled offline — weekly at the venue, or by bank transfer — so
- * nothing on this card is a charge the platform takes. What is actually owed
- * is still computed server-side at submit (`api/academy/apply/route.ts`).
+ * The figures shown are the STANDARD programme tuition (ACADEMY_PAYMENTS), so the
+ * per-area estimate this card used to compute from the stored format prices is
+ * gone: what an applicant chooses decides WHAT they train in, not what they pay.
+ * Registration is free. A listed direct offer prices itself — the offer page is
+ * what is payable in-app — and the venue / bank-transfer settlement below is the
+ * offline route, so nothing on this card is a charge the platform takes. What is
+ * actually owed is still computed server-side at submit (`api/academy/apply/route.ts`).
  */
 export default function TuitionPlanner({
   areas,
@@ -106,10 +107,11 @@ export default function TuitionPlanner({
         </div>
 
         <aside className={styles.totalCard}>
-          <h3>Your tuition</h3>
+          <h3>Standard programme tuition</h3>
           <span className={styles.totalFigure}>{formatNaira(ACADEMY_PAYMENTS.tuitionNgn)}</span>
           <p className={styles.totalNote}>
-            One flat programme tuition — what you choose decides what you train in, not what you pay.
+            One flat standard tuition — what you choose decides what you train in, not what you pay. Where a direct
+            offer is listed on this page, the offer price shown there is what you pay in-app.
           </p>
 
           <p className={styles.feeNote}>
@@ -129,9 +131,10 @@ export default function TuitionPlanner({
           <div className={styles.exclusions}>
             <b>How tuition is paid</b>
             <p>
-              Tuition can be paid in instalments — {formatNaira(ACADEMY_PAYMENTS.weeklyNgn)} per week, at the Film
-              Academy venue ({ACADEMY_CONTACT.address.join(', ')}) or by bank transfer to{' '}
-              {ACADEMY_PAYMENTS.bankName}, Account: {ACADEMY_PAYMENTS.accountNumber}.
+              The standard tuition can be paid in instalments — {formatNaira(ACADEMY_PAYMENTS.weeklyNgn)} per week, at
+              the Film Academy venue ({ACADEMY_CONTACT.address.join(', ')}) or by bank transfer to{' '}
+              {ACADEMY_PAYMENTS.bankName}, Account: {ACADEMY_PAYMENTS.accountNumber}. That is the offline route: where a
+              direct offer is listed on this page, the offer price shown there is what you pay in-app instead.
             </p>
           </div>
 

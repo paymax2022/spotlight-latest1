@@ -8,6 +8,7 @@ import HeaderSpacer from './HeaderSpacer';
 import AcademyApplyProvider, { ApplyLink } from './ApplyDrawer';
 import AreaExplorer from './AreaExplorer';
 import TuitionPlanner from './TuitionPlanner';
+import { DirectOffers } from './DirectOffers';
 import { ACADEMY_CONTACT, ACADEMY_PAYMENTS, whatsappEnquiry } from './contact';
 import { formatProgrammeDate, intakePhase, scheduleLabel } from './format';
 import styles from './academy.module.css';
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
     'Areas of study, training formats and tuition for the Spotlight Film Academy in Lekki, Lagos — acting, directing, cinematography, editing, sound, producing, production design and script writing, taught through real movie projects.',
   openGraph: {
     title: 'Spotlight Film Academy | Train on real sets in Lagos',
-    description: 'Choose a craft, pick a training format — registration is free and tuition is ₦50,000, payable in instalments.',
+    description: 'Choose a craft, pick a training format — registration is free, the standard programme tuition is ₦50,000 payable in instalments, and a listed direct offer shows the price you pay in-app.',
     images: [{ url: HERO_IMAGE, width: 1586, height: 992, alt: 'Spotlight Film Academy trainees at work on a film set.' }],
   },
 };
@@ -68,7 +69,7 @@ const JOURNEY = [
 ];
 
 export default async function FilmAcademyPage() {
-  const { areas, intakes, pricingStructure, deliverables, feeExclusions, maxAreas, settings, loadErrors } =
+  const { areas, intakes, pricingStructure, deliverables, feeExclusions, maxAreas, settings, directOffers, directOffersDegraded, loadErrors } =
     await getAcademyCatalogue();
 
   // An intake with no linked trainings accepts no application, so it gets a
@@ -314,9 +315,11 @@ export default async function FilmAcademyPage() {
                   </h2>
                 </div>
                 <p className={styles.sectionKicker}>
-                  Tuition is ₦{ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')} for the programme, and registration is
-                  free. It can be paid in instalments — ₦{ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly, at the
-                  academy venue or by bank transfer.
+                  Registration is free — you apply without paying. The standard programme tuition is ₦
+                  {ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')}, payable in instalments of ₦
+                  {ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly. Where a cohort below lists an enrol-now
+                  offer, the offer price shown there is what you pay in-app — you can still settle offline, weekly at
+                  the academy venue or by bank transfer.
                 </p>
               </div>
               <TuitionPlanner
@@ -418,6 +421,13 @@ export default async function FilmAcademyPage() {
           </div>
         </section>
 
+        {/* ── Direct-offer wall ────────────────────────────────────────── */}
+        {/* The Signature Studio sub-theme rides the section wrapper so the
+            panel's --academy-* colours resolve without touching host tokens. */}
+        <div className={styles.academyTheme}>
+          <DirectOffers offers={directOffers} degraded={directOffersDegraded} />
+        </div>
+
         {/* ── Journey ──────────────────────────────────────────────────── */}
         <section className={styles.journey}>
           <div className={styles.wrap}>
@@ -487,10 +497,12 @@ export default async function FilmAcademyPage() {
                 What does the training cost? <span aria-hidden="true">+</span>
               </summary>
               <p>
-                Tuition is ₦{ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')} for the programme, and an application
-                carries up to {maxAreas} areas of study. Registration is free — nothing is charged to apply. Tuition can
-                be paid in instalments — ₦{ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly, either at the Film
-                Academy venue or by bank transfer to {ACADEMY_PAYMENTS.bankName}, Account:{' '}
+                The standard programme tuition is ₦{ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')} for the
+                programme, and an application carries up to {maxAreas} areas of study. Registration is free — nothing is
+                charged to apply. Where a direct offer is listed above, the offer price shown there is what you pay in-app.
+                The standard tuition can still be settled offline — ₦
+                {ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly, either at the Film Academy venue or by bank
+                transfer to {ACADEMY_PAYMENTS.bankName}, Account:{' '}
                 {ACADEMY_PAYMENTS.accountNumber}. The project
                 costs listed above are not covered by tuition.
               </p>

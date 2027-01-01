@@ -7,6 +7,10 @@ export type Row = Record<string, unknown>;
 
 export function fakeDb(tables: Record<string, Row[]>, failing: string[] = []) {
   const updates: Array<{ table: string; patch: Row }> = [];
+  const inserts: Array<{ table: string; row: Row }> = [];
+  const rpcCalls: Array<{ fn: string; args: Row }> = [];
+  const rpcHandlers: Record<string, (args: Row) => { data: unknown; error: { message: string } | null }> = {};
+  let serial = 0;
   const db = {
     updates,
     from(table: string) {
@@ -38,6 +42,21 @@ export function fakeDb(tables: Record<string, Row[]>, failing: string[] = []) {
           rows.sort((a, b) => Number(a[col] ?? 0) - Number(b[col] ?? 0));
           return builder;
         },
+        insert(payload: Row | Row[]) {
+          if (error) return builder;
+          const added = (Array.isArray(payload) ? payload : [payload]).map((r) => ({
+            id: `${table}-${++serial}`, created_at: new Date(0).toISOString(), ...r,
+          }));
+          tables[table] = [...(tables[table] ?? []), ...added];
+          added.forEach((row) => inserts.push({ table, row }));
+          rows = added;
+          return builder;
+        },
+        single() {
+          return Promise.resolve(
+            error ? { data: null, error } : rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { message: `fakeDb: expected 1 row, got ${rows.length}` } },
+          );
+        },
         maybeSingle() {
           return Promise.resolve(error ? { data: null, error } : { data: rows[0] ?? null, error: null });
         },
@@ -46,5 +65,16 @@ export function fakeDb(tables: Record<string, Row[]>, failing: string[] = []) {
       return builder;
     },
   };
-  return db as unknown as ReturnType<typeof createAdminClient> & { updates: typeof updates };
+  (db as Row).rpc = async (fn: string, args: Row) => {
+    rpcCalls.push({ fn, args });
+    const h = rpcHandlers[fn];
+    return h ? h(args) : { data: null, error: null };
+  };
+  (db as Row).inserts = inserts;
+  (db as Row).rpcCalls = rpcCalls;
+  (db as Row).setRpc = (fn: string, h: (args: Row) => { data: unknown; error: { message: string } | null }) => { rpcHandlers[fn] = h; };
+  return db as unknown as ReturnType<typeof createAdminClient> & {
+    updates: typeof updates; inserts: typeof inserts; rpcCalls: typeof rpcCalls;
+    setRpc: (fn: string, h: (args: Row) => { data: unknown; error: { message: string } | null }) => void;
+  };
 }

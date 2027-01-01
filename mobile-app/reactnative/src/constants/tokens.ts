@@ -23,6 +23,14 @@ export const Colors = {
 
   // Accent — Subtle Gold (favorites / elite / rewards, per DESIGN-Mobile.md)
   gold:                 '#EAB308',
+  // Readable sibling of `gold` for gold TEXT on light surfaces. `Colors.gold`
+  // (#EAB308) measures 1.92:1 on #FFFFFF and 1.82:1 on #F8F9FC — a WCAG 1.4.3
+  // fail for small labels — so anything that paints a gold-worded label (the
+  // academy AVAILABLE/"Ready" state chip) uses this instead. #A15C07 measures
+  // 5.19:1 on #FFFFFF and 4.93:1 on #F8F9FC (both AA), and sits ~14° off
+  // `onWarning` (#8A6D00, hue 47) so AVAILABLE stays distinguishable from
+  // PASSED by hue once lightness is forced down for contrast.
+  goldText:             '#A15C07',
 
   // Surface layers
   background:               '#F8F9FF',
@@ -78,6 +86,13 @@ export const Colors = {
   iconBgGold:    'rgba(234,179,  8, 0.12)',
   iconBgGreen:   'rgba( 22,163, 74, 0.08)',
   iconBgRed:     'rgba(220, 38, 38, 0.08)',
+
+  // Photo scrims — a dark ground under white copy on an image (events hero,
+  // organiser CTA). Same ink as onSurface #0B1C30 at three strengths, so a
+  // gradient never invents a colour the palette does not already have.
+  scrimTop:      'rgba(11, 28, 48, 0.22)',
+  scrimMid:      'rgba(11, 28, 48, 0.45)',
+  scrimBottom:   'rgba(11, 28, 48, 0.92)',
 
   // Utility
   white:       '#FFFFFF',
@@ -263,3 +278,19 @@ export const glassCard = Platform.select({
   },
   android: { elevation: 4 },
 }) ?? {};
+
+/**
+ * Signature Studio sub-theme (spec D4). Academy-scoped ONLY: nothing outside
+ * app/film-academy/** or src/features/filmAcademy/** may import this, and the
+ * unit guard in tests/unit/filmAcademy/academy-theme.spec.ts enforces it.
+ * The host brand primary stays #340075 everywhere else. No new fonts.
+ */
+export const AcademyColors = {
+  primary: '#6C3BFF',
+  pressed: '#5126D8',
+  deep: '#251450',
+  lavender: '#F0EBFF',
+  cloud: '#F8F9FC',
+  ink: '#101828',
+  muted: '#667085',
+} as const;

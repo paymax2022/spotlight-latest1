@@ -1,5 +1,3 @@
-import CheckCircle2 from 'lucide-react-native/icons/circle-check';
-import Circle from 'lucide-react-native/icons/circle';
 import Info from 'lucide-react-native/icons/info';
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
@@ -9,20 +7,22 @@ import { Typography } from '@/constants/tokens';
 import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import StateView from '@/components/StateView';
-import { useReferralDashboard, useReferralMilestones } from '@/features/referral/rewards/hooks';
-import { TIER_TABLE, MILESTONE_TABLE, formatNaira, formatRate, EARN_PROMISE, RewardColors } from '@/features/referral/rewards/constants';
+import { useReferralDashboard } from '@/features/referral/rewards/hooks';
+import { TIER_TABLE, formatRate, RewardColors } from '@/features/referral/rewards/constants';
+import { HOW_YOU_EARN_RULE } from '@/features/referral/constants/referral.constants';
 import { RewardHeader, Card } from '@/features/referral/rewards/components';
 
-// PRD §5.1.5 — Tier & Rewards Explainer. Full tier table (current highlighted),
-// full milestone table (achieved checked), plain-language promise.
+// PRD §5.1.5 — Tier & Rewards Explainer. Full tier table (current highlighted) and the
+// earning rule in plain language. The one-time milestone table was removed: it listed
+// ₦ figures against a headcount, which reads as money for signing people up. The engine
+// still pays those bonuses, but the hub tells the moment it happens rather than
+// advertising the price list.
 export default function TierExplainer() {
   const dash = useReferralDashboard();
-  const ms = useReferralMilestones();
 
   const currentTier = dash.data?.current_tier;
-  const achievedThresholds = new Set((ms.data?.achieved ?? []).map((a) => a.threshold));
 
-  if (dash.isLoading || ms.isLoading) {
+  if (dash.isLoading) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <RewardHeader title="Tiers & rewards" />
@@ -38,7 +38,7 @@ export default function TierExplainer() {
         {/* Promise */}
         <Card style={styles.promise}>
           <View style={styles.promiseIcon}><Info size={20} color={Colors.primary} strokeWidth={2} /></View>
-          <Text style={styles.promiseText}>{EARN_PROMISE}</Text>
+          <Text style={styles.promiseText}>{HOW_YOU_EARN_RULE}</Text>
         </Card>
 
         {/* Tier table */}
@@ -61,22 +61,6 @@ export default function TierExplainer() {
                 </View>
                 <Text style={[styles.tCell, styles.tCellRange, styles.tText, on && styles.tActiveText]}>{range}</Text>
                 <Text style={[styles.tCell, styles.tCellRate, styles.tRate, on && styles.tActiveText]}>{formatRate(t.rate)}</Text>
-              </View>
-            );
-          })}
-        </Card>
-
-        {/* Milestone table */}
-        <Text style={styles.sectionTitle}>One-time milestone bonuses</Text>
-        <Text style={styles.sectionSub}>Paid once, the first time your active referral count crosses a threshold. These stack on top of your ongoing share.</Text>
-        <Card style={styles.tableCard}>
-          {MILESTONE_TABLE.map((m) => {
-            const done = achievedThresholds.has(m.threshold);
-            return (
-              <View key={m.threshold} style={styles.msRow}>
-                {done ? <CheckCircle2 size={22} color={RewardColors.ok} strokeWidth={2} /> : <Circle size={22} color={Colors.outlineVariant} strokeWidth={2} />}
-                <Text style={[styles.msLabel, done && styles.msDone]}>{m.threshold.toLocaleString()} active referrals</Text>
-                <Text style={[styles.msBonus, done && styles.msDone]}>{formatNaira(m.bonus_kobo)}</Text>
               </View>
             );
           })}
@@ -115,11 +99,6 @@ const styles = StyleSheet.create({
   tRate: { ...Typography.labelLg, color: Colors.onSurface, fontWeight: '800' },
   tActiveText: { color: Colors.primary },
   youTag: { ...Typography.caption, color: Colors.onPrimary, backgroundColor: Colors.primary, paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.full, overflow: 'hidden', fontWeight: '700' },
-
-  msRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 14, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: RewardColors.border },
-  msLabel: { ...Typography.bodyMd, color: Colors.onSurface, flex: 1 },
-  msBonus: { ...Typography.labelLg, color: Colors.onSurface, fontWeight: '800' },
-  msDone: { color: RewardColors.ok },
 
   footNote: { ...Typography.bodySm, color: Colors.onSurfaceVariant, marginTop: Spacing.md, lineHeight: 20 },
 });

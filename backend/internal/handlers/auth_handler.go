@@ -59,6 +59,10 @@ type AuthHandler struct {
 	// creation path does not enforce. Nil when registration still goes through
 	// /auth/v1/signup, where GoTrue applies it itself.
 	signupGate SignupGate
+
+	// signupConsent files the T&C / marketing answers from a registration into the
+	// durable consent ledger. Nil simply records nothing.
+	signupConsent SignupConsenter
 }
 
 func NewAuthHandler(auth services.AuthService, rbac services.RBACService, audit services.AuditService) *AuthHandler {
@@ -109,6 +113,33 @@ type SignupGate func(ctx context.Context, ip string) (allowed bool, err error)
 // WithSignupGate wires the cross-replica signup budget.
 func (h *AuthHandler) WithSignupGate(g SignupGate) *AuthHandler {
 	h.signupGate = g
+	return h
+}
+
+// SignupConsents is what the applicant answered, plus the provenance that turns an
+// answer into evidence. IP arrives raw: the ledger stores a hash, never an address
+// (see user_consents.ip_hash and the deliberate absence of addresses in this file's
+// log lines), so hashing belongs with the writer that owns the column.
+type SignupConsents struct {
+	Terms     bool
+	Marketing bool
+	UserAgent string
+	IP        string
+}
+
+// SignupConsenter records the sign-up consents of a freshly-created account into
+// public.user_consents. A function for the same reason ReferralAttributor is: the
+// write needs the shared pgx pool, which is built after this handler. The ledger is
+// append-only and fail-closed — no row already means not consented — so this is
+// called only when something was granted, and only for a real user id. Never the
+// duplicate-address decoy.
+type SignupConsenter func(ctx context.Context, userID string, in SignupConsents) error
+
+// WithSignupConsent wires consent recording into registration. Without it Register
+// behaves exactly as it shipped: an unchecked consent is a client-side gate, not a
+// server-side precondition.
+func (h *AuthHandler) WithSignupConsent(fn SignupConsenter) *AuthHandler {
+	h.signupConsent = fn
 	return h
 }
 
@@ -270,6 +301,25 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		if h.attributeReferral != nil && res.UserID != "" {
 			if err := h.attributeReferral(c.Request.Context(), res.UserID, in.ReferralCode); err != nil {
 				log.Printf("[auth] register: referral attribution failed for %s: %v", res.UserID, err)
+			}
+		}
+
+		// Consents, same branch and same contract as attribution above: only for a
+		// real account, and never at the cost of the registration. This is the one
+		// moment the platform gets an explicit answer to "did you accept the terms",
+		// so it is recorded while the request that carries it is still here — a
+		// client-side call afterwards cannot work on the OTP path, where no session
+		// exists yet and an authenticated write would 401 for every new user.
+		if h.signupConsent != nil && res.UserID != "" && (in.AcceptsTerms || in.MarketingOptIn) {
+			if err := h.signupConsent(c.Request.Context(), res.UserID, SignupConsents{
+				Terms:     in.AcceptsTerms,
+				Marketing: in.MarketingOptIn,
+				UserAgent: c.Request.UserAgent(),
+				IP:        c.ClientIP(),
+			}); err != nil {
+				// No address here either. The user id is enough to find the account
+				// in the ledger, and an access log of who consented to what is a list.
+				log.Printf("[auth] register: consent recording failed for %s: %v", res.UserID, err)
 			}
 		}
 

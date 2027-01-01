@@ -19,12 +19,10 @@ import { Spacing } from '@/constants/tokens';
 import { Radius } from '@/constants/tokens';
 import StateView from '@/components/StateView';
 import { ReferralHeader, DisclosureCard, EarnStatePill } from '@/features/referral/components';
-import { RemoteBanner } from '@/features/media/banners';
-import { ReferralColors, COMPLIANT_EARN_SHORT } from '@/features/referral/constants/referral.constants';
+import { ReferralColors, HOW_YOU_EARN_RULE } from '@/features/referral/constants/referral.constants';
 import { formatNaira } from '@/features/referral/constants/format';
 import { useDashboard, useActivity } from '@/features/referral/home/hooks';
-import { tierLabel, milestoneProgress } from '@/features/referral/home/homeMap';
-import type { NextMilestone } from '@/features/referral/home/types';
+import { tierLabel } from '@/features/referral/home/homeMap';
 
 // M-HOME-01 — Earn dashboard. Earnings snapshot (paid/pending/vesting/clawed-back),
 // invite count + funnel, leaderboard rank, quick-share, recent activity preview.
@@ -56,9 +54,12 @@ export default function ReferralHome() {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={isRefetching || activity.isRefetching} onRefresh={onRefresh} tintColor={Colors.primary} />}
         >
-          <DisclosureCard tone="compliant" title="How you earn" body={COMPLIANT_EARN_SHORT} />
+          <DisclosureCard tone="compliant" title="How you earn" body={HOW_YOU_EARN_RULE} />
 
-          <RemoteBanner slug="refer-earn" priority />
+          {/* No CMS banner slot here. The `refer-earn` RemoteBanner used to render
+              directly under the card above; a campaign ad on the screen whose job is to
+              explain how money is earned reads as a promise, so the rule is the only
+              thing at the top of the hub. The slot itself still exists in the CMS. */}
 
           {/* Eligible balance hero */}
           <View style={styles.hero}>
@@ -120,7 +121,10 @@ export default function ReferralHome() {
             />
           </View>
 
-          {data.nextMilestone && data.nextMilestone.remaining > 0 ? <MilestoneCard milestone={data.nextMilestone} /> : null}
+          {/* Deliberately no "N more activations to earn ₦X" progress card: an
+              activation is not an earning event, so the hub states the rule and shows
+              money that actually moved. Milestone bonuses are announced when the
+              backend pays one (/referral/rewards/milestone), not promised up front. */}
 
           {/* Quick-share */}
           <View style={styles.quickShare}>
@@ -193,20 +197,6 @@ function SnapTile({ state, amount }: { state: 'pending' | 'vesting' | 'paid' | '
   );
 }
 
-function MilestoneCard({ milestone }: { milestone: NextMilestone }) {
-  const { done, pct } = milestoneProgress(milestone);
-  const left = Math.max(milestone.remaining, 0);
-  return (
-    <View style={styles.milestone} accessibilityLabel={`${left} more activations to earn ${formatNaira(milestone.bonusKobo)}`}>
-      <Text style={styles.milestoneTitle}>
-        {left} more {left === 1 ? 'activation' : 'activations'} to earn {formatNaira(milestone.bonusKobo)}
-      </Text>
-      <View style={styles.milestoneBar}><View style={[styles.milestoneFill, { width: `${pct}%` }]} /></View>
-      <Text style={styles.milestoneSub}>{done} of {milestone.threshold} activations</Text>
-    </View>
-  );
-}
-
 function StatCard({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
   return (
     <View style={styles.statCard}>
@@ -252,12 +242,6 @@ const styles = StyleSheet.create({
   snapAmount: { ...Typography.titleMd, color: Colors.onSurface, fontWeight: '700' as const },
 
   unavailableText: { ...Typography.bodySm, color: Colors.onSurfaceVariant },
-
-  milestone: { backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, padding: Spacing.md, gap: Spacing.sm },
-  milestoneTitle: { ...Typography.labelLg, color: Colors.onSurface },
-  milestoneBar: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceVariant, overflow: 'hidden' },
-  milestoneFill: { height: 6, borderRadius: 3, backgroundColor: Colors.primary },
-  milestoneSub: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
 
   statsRow: { flexDirection: 'row', gap: Spacing.sm },
   statCard: { flex: 1, backgroundColor: Colors.surfaceContainerLowest, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.surfaceContainerHigh, paddingVertical: Spacing.md, alignItems: 'center', gap: 4 },

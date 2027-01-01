@@ -11,6 +11,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { proxyToGoBackend } from '@/src/lib/go-backend';
 import { sendTransactionalEmail } from '@/src/lib/email';
 import { ensureEnrollment } from '@/src/server/services/academy';
+import { settleSelfEnrolmentByApplication } from '@/src/server/services/academy/directEnrol';
 
 export async function POST(request: Request) {
   try {
@@ -64,6 +65,9 @@ export async function POST(request: Request) {
       await ensureEnrollment(supabase, applicationId).catch((e) => {
         // second charge for an instalment that is already paid.
         console.error('[academy/installments/pay] enrolment failed after payment', e);
+      });
+      await settleSelfEnrolmentByApplication(supabase, applicationId).catch((e) => {
+        console.error('[academy/installments/pay] direct-enrolment settle failed', e);
       });
     }
 

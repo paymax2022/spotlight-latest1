@@ -95,4 +95,42 @@ describe('POST /api/auth/register', () => {
     const res = await callRoute({ fullName: 'A B', email: 'a@b.test', password: 'Str0ngPass!23' });
     expect(res.status).toBe(504);
   });
+
+  // The mobile sign-up redesign asks two consent questions and sends them (see
+  // mobile-app/reactnative/src/api/auth.api.ts: acceptsTerms, marketingOptIn), and
+  // handlers.SignupConsenter is the only place the answer becomes provable. This route
+  // re-serialises the body field by field, so a field it does not name is silently
+  // dropped — sign-up then returns 200 with the tick on screen and no ledger row.
+  it('forwards both consent answers so the sign-up ledger can be written', async () => {
+    const spy = mockUpstream(201, { success: true, user: { id: 'u-1' }, tokens: {} });
+
+    await callRoute({
+      fullName: 'Ada Obi', email: 'ada@example.test', phone: '08031234567',
+      password: 'Str0ngPass!23', acceptsTerms: true, marketingOptIn: false,
+    });
+
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = JSON.parse(String(init.body));
+    expect(sent.acceptsTerms).toBe(true);
+    // false is an answer too: an unchecked marketing box must arrive as a refusal,
+    // not vanish into "not asked".
+    expect(sent.marketingOptIn).toBe(false);
+  });
+
+  // Go reads an absent consent field as "not asked" (domain.RegisterRequest: NOT
+  // binding:"required", because web sign-up and apps/mobile-starter post here as well).
+  // So the route may only forward what the caller supplied — defaulting to false here
+  // would turn every existing web registration into a recorded refusal.
+  it('omits consent keys the caller never sent', async () => {
+    const spy = mockUpstream(201, { success: true, user: { id: 'u-1' }, tokens: {} });
+
+    await callRoute({
+      fullName: 'Ada Obi', email: 'ada@example.test', password: 'Str0ngPass!23',
+    });
+
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = JSON.parse(String(init.body));
+    expect('acceptsTerms' in sent).toBe(false);
+    expect('marketingOptIn' in sent).toBe(false);
+  });
 });

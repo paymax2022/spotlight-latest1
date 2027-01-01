@@ -30,8 +30,12 @@ test.describe('Referral E2E - Earn hub', () => {
     await expect(page.getByText('Rising', { exact: true })).toBeVisible();
     await expect(page.getByText('#23')).toHaveCount(0);
 
-    // Next milestone from MOCK_SUMMARY.nextMilestone (6 left of 10, ₦5,000 bonus).
-    await expect(page.getByText('6 more activations to earn ₦5,000')).toBeVisible();
+    // The hub no longer promises cash for a count: MOCK_SUMMARY.nextMilestone still
+    // arrives from the API, but nothing renders "6 more activations to earn ₦5,000".
+    await expect(page.getByText(/more activations to earn/)).toHaveCount(0);
+    // Instead it states when money actually arrives, and the only ₦5,000 on screen is
+    // the lifetime figure above - never a bonus being chased.
+    await expect(page.getByText('You earn when the person you referred carries out a transaction')).toBeVisible();
   });
 
   test('shows quick-share entry points and recent activity', async ({ page }) => {

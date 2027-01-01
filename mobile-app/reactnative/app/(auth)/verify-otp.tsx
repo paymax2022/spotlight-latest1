@@ -1,21 +1,39 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import AuthScreenWrapper from '@/components/AuthScreenWrapper';
-import PrimaryButton from '@/components/PrimaryButton';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import KitButton from '@/components/welcome/KitButton';
+import KitCode from '@/components/welcome/KitCode';
+import KitLink, { KitPrompt } from '@/components/welcome/KitLink';
+import { goBack } from '@/lib/navigation';
+import { KitColor, KitShape, KitType } from '@/constants/welcomeKit';
 import * as authApi from '@/api/auth.api';
-import { setSecureItem } from '@/lib/secureStorage';
 import { useAuthStore } from '@/store/authStore';
 import { getErrorMessage } from '@/utils/errorMapper';
 import { showToast } from '@/store/toastStore';
-import { otpLength, distributeOtpInput, nextOtpFocus, isOtpComplete, shouldAutoVerify } from '@/features/auth/otp';
+import { otpLength, isOtpComplete, shouldAutoVerify } from '@/features/auth/otp';
 
-// Was hardcoded 6 while PRODUCTION issues 8-digit codes, so a production user
-// could not enter the code they were sent. Must match the project's
+/**
+ * Code entry, drawn to concept 4 "Signature" of the Spotlight_Welcome_Kit — `otp()` from app.js:118-122
+ * for the block order and `.codewrap` from styles.css:178-182 for the cells (both via KitCode).
+ *
+ * Three places the flow, not the stylesheet, decides:
+ *  • `button('fillcode','Use demo code 426 819','sample')` is prototype furniture. Real codes arrive by
+ *    email; a button that fills one in would be a lie, so the row is absent and the grid's own 29px top
+ *    margin is what separates it from the lead paragraph.
+ *  • `.help` ("Need help?") has nowhere to go — every support surface in this app sits behind a
+ *    signed-in module. `.resend` has a real action and stays, as the kit's centred 9px-below link row.
+ *  • The kit's `say('Demo code renewed')` toast is what the inline resend confirmation becomes. The
+ *    stylesheet has no success line inside a sheet, and this screen already reports its other outcome
+ *    ("Email verified") through the app's toast host.
+ *
+ * Copy stays the app's rather than the kit's "Let’s verify it’s you." because one route redeems two
+ * different codes: the one that CREATES an account and the one that FINISHES a 2FA sign-in. The heading
+ * is the only place that difference is visible, so it is the one place the kit's line does not fit.
+ *
+ * Was hardcoded 6 while PRODUCTION issues 8-digit codes, so a production user
+ * could not enter the code they were sent. Must match the project's
+ */
 const OTP_LENGTH = otpLength();
 
 export default function VerifyOtpScreen() {
@@ -28,8 +46,6 @@ export default function VerifyOtpScreen() {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [apiError, setApiError]   = useState('');
-  const [resendMsg, setResendMsg] = useState('');
-  const inputs = useRef<(TextInput | null)[]>([]);
 
   // One predicate for two promises: the button is inactive until every box holds a
   // digit, and the screen verifies on its own at exactly that moment. Written
@@ -37,21 +53,14 @@ export default function VerifyOtpScreen() {
   // short enough to fail after a round trip.
   const complete = isOtpComplete(otp, OTP_LENGTH);
 
-  const handleChange = (text: string, index: number) => {
+  const handleChange = (next: string[]) => {
+    const prev = otp;
     // and verification failed with nothing on screen to explain why.
-    const next = distributeOtpInput(otp, index, text);
     setOtp(next);
-    if (text) inputs.current[nextOtpFocus(next, index)]?.focus();
     // The last digit IS the submit. The code is single-use and already on screen,
     // so a tap between the final digit and the check buys nothing. `next` is passed
     // explicitly because `otp` is still the pre-edit state inside this closure.
-    if (shouldAutoVerify(otp, next, OTP_LENGTH, loading)) void handleVerify(next.join(''));
-  };
-
-  const handleKeyPress = (key: string, index: number) => {
-    if (key === 'Backspace' && !otp[index] && index > 0) {
-      inputs.current[index - 1]?.focus();
-    }
+    if (shouldAutoVerify(prev, next, OTP_LENGTH, loading)) void handleVerify(next.join(''));
   };
 
   const handleVerify = async (codeArg?: string) => {
@@ -97,7 +106,7 @@ export default function VerifyOtpScreen() {
   };
 
   const handleResend = async () => {
-    setResendMsg(''); setApiError(''); setResending(true);
+    setApiError(''); setResending(true);
     try {
       if (isLoginStepUp) {
         // Sign-in codes are issued only by the password step — /otp/request
@@ -107,7 +116,7 @@ export default function VerifyOtpScreen() {
         return;
       }
       await authApi.resendOtp({ email: email ?? '' });
-      setResendMsg('A new code has been sent.');
+      showToast({ variant: 'success', title: 'Code sent', message: 'A new code has been sent.' });
     } catch (err) {
       setApiError(getErrorMessage(err));
     } finally {
@@ -121,50 +130,61 @@ export default function VerifyOtpScreen() {
       subtitle={`Enter the ${OTP_LENGTH}-digit code sent to ${email ?? 'your email'}.`}
       showBack
     >
-      <View style={styles.otpRow}>
-        {otp.map((digit, i) => (
-          <TextInput
-            key={i}
-            ref={(r) => { inputs.current[i] = r; }}
-            style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
-            value={digit}
-            onChangeText={(t) => handleChange(t, i)}
-            onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key, i)}
-            keyboardType="number-pad"
-            maxLength={OTP_LENGTH}
-            selectTextOnFocus
-          />
-        ))}
-      </View>
+      <KitCode
+        length={OTP_LENGTH}
+        value={otp}
+        onChange={handleChange}
+        testID="otp-code"
+      />
 
-      {apiError  ? <Text style={styles.error}>{apiError}</Text>   : null}
-      {resendMsg ? <Text style={styles.success}>{resendMsg}</Text> : null}
+      {/*
+        `.error:not(:empty){margin:12px 0}` against `.codewrap{margin:29px 0 12px}` collapses to 12 in
+        the browser and would add to 24 here, so the message keeps only its bottom margin. The button
+        has no top margin either way: `#page .error:empty+.primary{margin-top:8px}` loses to the 12
+        above it, which is what a codeless sheet shows too.
+      */}
+      {apiError ? (
+        <Text style={styles.apiError} accessibilityRole="alert" testID="otp-error">{apiError}</Text>
+      ) : null}
 
-      {/* Inactive until the code is whole. It still reads as the next step (same
-          control, same label, just dimmed) so the screen never looks like it is
-          waiting on something else, and it stays pressable once a code has been
-          sent and failed — that is the retry path. */}
-      <PrimaryButton
-        label="Verify Code"
+      <KitButton
+        label="Verify code"
         onPress={() => handleVerify()}
         loading={loading}
         disabled={!complete}
-        style={{ marginTop: Spacing.md }}
+        testID="otp-verify"
       />
 
-      <Pressable onPress={handleResend} disabled={resending} style={styles.resend}>
-        <Text style={styles.resendText}>{resending ? 'Sending…' : "Didn't receive it? Resend code"}</Text>
-      </Pressable>
+      {/* `.resend{font-size:.91rem;text-align:center;margin-top:9px}` holding a `button.link`. */}
+      <View style={styles.resend}>
+        <KitLink
+          label={resending ? 'Sending…' : 'Resend code'}
+          onPress={handleResend}
+          navigates={false}
+          testID="otp-resend"
+        />
+      </View>
+
+      {/* `.prompt` — the kit's way out of a code screen: the address is wrong, so go back and change it. */}
+      <KitPrompt
+        text={isLoginStepUp ? 'Wrong account?' : 'Wrong address?'}
+        linkLabel={isLoginStepUp ? 'Change account' : 'Change email'}
+        onPress={() => goBack(isLoginStepUp ? '/(auth)/login' : '/(auth)/signup')}
+        testID="otp-prompt"
+        linkTestID="otp-change-link"
+        style={styles.prompt}
+      />
     </AuthScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  otpRow:      { flexDirection: 'row', gap: Spacing.sm, justifyContent: 'center', marginVertical: Spacing.lg },
-  otpBox:      { width: 48, height: 56, borderRadius: Radius.md, borderWidth: 1.5, borderColor: Colors.outlineVariant, textAlign: 'center', fontSize: 22, fontWeight: '700', color: Colors.onSurface, backgroundColor: Colors.surfaceContainerLow },
-  otpBoxFilled:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
-  error:       { ...Typography.labelSm, color: Colors.error, textAlign: 'center', marginBottom: Spacing.sm },
-  success:     { ...Typography.labelSm, color: Colors.teal, textAlign: 'center', marginBottom: Spacing.sm },
-  resend:      { alignItems: 'center', marginTop: Spacing.lg },
-  resendText:  { ...Typography.labelMd, color: Colors.secondary },
+  apiError: {
+    ...KitType.error,
+    color: KitColor.error,
+    marginTop: 0,
+    marginBottom: KitShape.errorGap,
+  },
+  resend: { alignItems: 'center', marginTop: KitShape.promptGap },
+  prompt: { textAlign: 'center', marginTop: KitShape.promptGap },
 });

@@ -48,6 +48,19 @@ type RegisterRequest struct {
 	Country         string `json:"country"`
 	State           string `json:"state"`
 	City            string `json:"city"`
+
+	// The two sign-up consent choices: acceptance of the platform Terms and
+	// Conditions, and an optional opt-in to marketing.
+	//
+	// NOT binding:"required", unlike Email and Password. This endpoint is shared —
+	// frontend-web/src/features/auth/loginFlow.ts and apps/mobile-starter post to it
+	// and neither has been changed by the mobile sign-up redesign — so a required
+	// field would 400 every existing caller. Enforcement of acceptance lives in the
+	// client that asks for it; these fields say what the applicant answered, and
+	// handlers.SignupConsenter files the answer where it can be read back. Absent
+	// means "not asked", which records nothing rather than recording a refusal.
+	AcceptsTerms   bool `json:"acceptsTerms"`
+	MarketingOptIn bool `json:"marketingOptIn"`
 }
 
 // FullNameOrJoin returns the display name, preferring an explicit fullName and
