@@ -22,7 +22,11 @@ export function topicStateColor(state: TopicLearnerState): string {
   switch (state) {
     case 'MASTERED': return Colors.teal;
     case 'PASSED': return Colors.onWarning;
-    case 'AVAILABLE': return Colors.gold;
+    // AVAILABLE wears the readable gold sibling: Colors.gold (#EAB308) is only
+    // ~1.9:1 on white/cloud and fails WCAG 1.4.3 at label sizes. goldText keeps
+    // the gold identity while clearing 4.5:1 on both surfaces; the glyph/well
+    // treatment (state colour on the icon, colour+'20' pill) is unchanged.
+    case 'AVAILABLE': return Colors.goldText;
     case 'IN_PROGRESS': return Colors.primary;
     case 'REMEDIATION_REQUIRED': return Colors.error;
     case 'UNDER_REVIEW': return Colors.primary;

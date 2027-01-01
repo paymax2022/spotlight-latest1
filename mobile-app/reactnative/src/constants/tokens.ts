@@ -23,6 +23,14 @@ export const Colors = {
 
   // Accent — Subtle Gold (favorites / elite / rewards, per DESIGN-Mobile.md)
   gold:                 '#EAB308',
+  // Readable sibling of `gold` for gold TEXT on light surfaces. `Colors.gold`
+  // (#EAB308) measures 1.92:1 on #FFFFFF and 1.82:1 on #F8F9FC — a WCAG 1.4.3
+  // fail for small labels — so anything that paints a gold-worded label (the
+  // academy AVAILABLE/"Ready" state chip) uses this instead. #A15C07 measures
+  // 5.19:1 on #FFFFFF and 4.93:1 on #F8F9FC (both AA), and sits ~14° off
+  // `onWarning` (#8A6D00, hue 47) so AVAILABLE stays distinguishable from
+  // PASSED by hue once lightness is forced down for contrast.
+  goldText:             '#A15C07',
 
   // Surface layers
   background:               '#F8F9FF',
