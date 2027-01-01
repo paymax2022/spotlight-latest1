@@ -20,11 +20,12 @@
 // (status 0 network, 5xx) is transient: stay pending and let the next tick retry,
 // because one dropped poll says nothing about the money.
 //
-// EXIT: approved's ghost "Done" dismisses the flow if this screen sits on a stack
-// (`router.canDismiss`), otherwise replaces to `/film-academy` — a cold deep link
-// must not dismiss into nothing. Every other panel leaves through "Back to academy"
-// via `goBack`, the shared cold-entry-safe back (a bare `router.back()` on a
-// replace-arrived web deep link does nothing).
+// EXIT: approved's ghost "Done" uses `router.dismissTo('/film-academy')`, the repo's
+// payment-outcome idiom — it dismisses the flow when this screen sits on a stack and
+// degrades to a replace to the academy hub when the href isn't on the stack (cold deep
+// link included). Every other panel leaves through "Back to academy" via `goBack`, the
+// shared cold-entry-safe back (a bare `router.back()` on a replace-arrived web deep link
+// does nothing).
 
 import CheckCircle2 from 'lucide-react-native/icons/circle-check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
@@ -37,7 +38,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { AcademyColors, Colors, Spacing, Typography } from '@/constants/tokens';
 import { goBack } from '@/lib/navigation';
 import { verifyDirectEnrolment } from '@/features/filmAcademy/api';
-import { enrolCopyFor, type ApiFail } from '@/features/filmAcademy/direct';
+import { enrolCopyFor, asApiFail } from '@/features/filmAcademy/direct';
 import {
   parseResultParams, isPollable, RESULT_POLL_INTERVAL_MS, RESULT_MAX_VERIFY_TICKS,
   type ResultUiState,
@@ -76,7 +77,7 @@ export default function FilmAcademyResultScreen() {
       } catch (e) {
         // The server-refused order (409) IS the review state; anything else (status 0,
         // 5xx) is transport noise and waits for the next tick until the cap settles us.
-        const fail = e as ApiFail;
+        const fail = asApiFail(e); // total: a non-object throw still yields status 0, never a TypeError in the catch
         if (fail.status === 409) setState('review');
       } finally {
         inFlight = false;
@@ -102,16 +103,14 @@ export default function FilmAcademyResultScreen() {
     };
   }, [state, capped, enrolmentId]);
 
-  const back = <Button title="Back to academy" variant="ghost" onPress={() => goBack('/film-academy')} />;
+  const back = <Button title="Back to academy" variant="ghost" onPress={() => goBack('/film-academy')} testID="film-academy-result-back" />;
 
   function done() {
-    // Ghost "Done" leaves the flow: dismiss when we sit atop one, replace to the
-    // academy hub when a cold deep link gave us nothing to dismiss.
-    if (router.canDismiss()) {
-      router.dismiss();
-      return;
-    }
-    router.replace('/film-academy');
+    // Ghost "Done" leaves the flow to the academy hub. dismissTo is the repo's
+    // payment-outcome idiom (~12 screens): it pops back to `/film-academy` when the
+    // hub is on the stack and degrades to a replace when it isn't — which is exactly
+    // the cold-deep-link case the old canDismiss branch hand-rolled.
+    router.dismissTo('/film-academy');
   }
 
   let panel: React.ReactNode;
@@ -119,7 +118,7 @@ export default function FilmAcademyResultScreen() {
     panel = (
       <ResultState icon={ICON_SUCCESS} tone="success" title="You're in" body="Classroom unlocked.">
         <Button title="Go to classroom" onPress={() => router.replace('/film-academy/learn')} testID="film-academy-result-classroom" />
-        <Button title="Done" variant="ghost" onPress={done} />
+        <Button title="Done" variant="ghost" onPress={done} testID="film-academy-result-done" />
       </ResultState>
     );
   } else if (state === 'pending') {
