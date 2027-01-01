@@ -45,7 +45,7 @@ interface PublicDirectOffer {
 
 `POST /api/academy/enrol` — auth required; body `{ batchId, areaSlug, paymentMode: 'full'|'instalments', fullName, email, phone, termsVersion }`; header `Idempotency-Key` (client mints a UUID per checkout attempt). 201 → `{ success: true, enrolmentId, applicationId, planId, paymentId, reference, amountKobo, resumed, paystackPublicKey }`. Failure body `{ success: false, error, code }`; `errorResponse` = `frontend-web/src/lib/api/responses.ts:40`. Codes/statuses: `invalid` 400 · `no_offer` 404 · `window_closed` 410 · `already_enrolled` 409 · `terms_stale` 409 (`directEnrol.ts:205-209`).
 
-`POST /api/academy/enrol/verify` — body `{ enrolmentId }` → `{ success: true, status }`, `status ∈ 'approved' | 'pending'` for the learner-facing cases; non-settleable states return 409 `{ success: false, error: 'This enrolment needs academy staff review' }`. Server vocabulary behind it: `RpcEnrolmentResult = approved|noop|sold_out|unpaid|not_found|failed|expired|flagged|captured_no_seat` (`directEnrol.ts:391-393`).
+`POST /api/academy/enrol/verify` — body `{ enrolmentId }` → `{ success: true, status }`; **on 200, `status` is the raw RPC verdict** (`verify/route.ts:79` returns `settled.result === 'noop' ? 'approved' : settled.result`), so it can be `approved|sold_out|unpaid|not_found|failed|expired|flagged|captured_no_seat` — plus the row-short-circuit `approved` (`route.ts:26`). Row status outside {pending, failed, paid} returns 409 `{ success: false, error: 'This enrolment needs academy staff review' }` (`route.ts:27-28`). The client maps 200 statuses through the pure `mapVerifyStatus` (Task 4) into the four-value `EnrolVerdict`; nothing folds into a false 'pending'. Server vocabulary: `RpcEnrolmentResult = approved|noop|sold_out|unpaid|not_found|failed|expired|flagged|captured_no_seat` (`directEnrol.ts:391-393`).
 
 Paystack init (both platforms): amount=`amountKobo`, email, `reference` from enrol, `channels: PAYSTACK_ALL_CHANNELS`, custom fields `plan_id` + `installment_number:'1'`. Mobile does this through `gateway.open({ email, amountKobo, domain: 'academy_direct_enrol', reference, channels, metadataFields, onSuccess, onCancel, onError })` (`usePaystackGateway`, args per `paystackGateway.ts` `PaystackChargeArgs`); web through `academyCheckoutConfig` (`frontend-web/src/lib/payments/academy-checkout.ts:42`) + `PaystackPop.newTransaction`.
 
@@ -348,12 +348,14 @@ export type CtaMode = 'enrol' | 'enrol_full' | 'apply' | 'classroom';
 export function ctaMode(args: { offer?: PublicDirectOffer; applied: boolean; entitled: boolean }): CtaMode
 export function enrolCopyFor(code: string): { headline: string; body: string } // server enrol codes -> UI copy
 export function newIdempotencyKey(): string // Hermes-safe uuid (never bare crypto.randomUUID)
+export type EnrolVerdict = 'approved' | 'pending' | 'declined' | 'review'
+export function mapVerifyStatus(status: string): EnrolVerdict // pure mapper for the raw RPC verdict in verify's 200
 export interface EnrolAccepted { enrolmentId: string; reference: string; amountKobo: number; planId: string; paystackPublicKey: string }
 export interface ApiFail extends Error { status: number; code?: string }
 // api.ts (network calls; consumers import ONLY these two from '@/features/filmAcademy/api')
 export function startDirectEnrolment(input: { batchId: string; areaSlug: string; paymentMode: 'full' | 'instalments';
   fullName: string; email: string; phone: string; termsVersion: string; idempotencyKey: string }): Promise<EnrolAccepted> // throws ApiFail
-export function verifyDirectEnrolment(enrolmentId: string): Promise<'approved' | 'pending'>  // throws ApiFail
+export function verifyDirectEnrolment(enrolmentId: string): Promise<EnrolVerdict>  // throws ApiFail; maps 200 status via mapVerifyStatus
 ```
 
 - [ ] **Step 1: Write the failing spec** `tests/unit/filmAcademy/direct-enrol.spec.ts`:
@@ -361,7 +363,7 @@ export function verifyDirectEnrolment(enrolmentId: string): Promise<'approved' |
 ```ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findOffer, formatNgn, seatsLabel, ctaMode, enrolCopyFor, newIdempotencyKey } from '@/features/filmAcademy/direct';
+import { findOffer, formatNgn, seatsLabel, ctaMode, enrolCopyFor, newIdempotencyKey, mapVerifyStatus } from '@/features/filmAcademy/direct';
 
 const offer = { offerId: 'o1', batchId: 'b1', areaSlug: 'cinematography', areaLabel: 'Cinematography',
   enrolOpensAt: null, enrolClosesAt: null, fullPayPriceNgn: 250000, instalments: { count: 4, frequency: 'monthly' as const },
@@ -399,6 +401,18 @@ test('idempotency keys are uuid-shaped and distinct on both branches of the guar
   const k1 = newIdempotencyKey(); const k2 = newIdempotencyKey();
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   assert.match(k1, uuid); assert.match(k2, uuid); assert.notEqual(k1, k2);
+});
+test('mapVerifyStatus routes every RPC verdict honestly — no terminal state folds into pending', () => {
+  assert.equal(mapVerifyStatus('approved'), 'approved');
+  assert.equal(mapVerifyStatus('noop'), 'approved');           // defensive: route maps noop→approved before the client sees it
+  assert.equal(mapVerifyStatus('pending'), 'pending');
+  assert.equal(mapVerifyStatus('unpaid'), 'pending');          // confirm rail transient — webhook may still settle
+  assert.equal(mapVerifyStatus('failed'), 'declined');         // charge not captured — learner may retry
+  assert.equal(mapVerifyStatus('expired'), 'declined');
+  assert.equal(mapVerifyStatus('flagged'), 'review');
+  assert.equal(mapVerifyStatus('captured_no_seat'), 'review');
+  assert.equal(mapVerifyStatus('sold_out'), 'review');
+  assert.equal(mapVerifyStatus('not_found'), 'review');
 });
 ```
 
@@ -448,7 +462,17 @@ export function newIdempotencyKey(): string {
 }
 ```
 
-`startDirectEnrolment` / `verifyDirectEnrolment` in `api.ts` (idioms: shared axios `api`, `unwrap`, envelope `{success,error,code}` on failure):
+`verifyDirectEnrolment` in `api.ts` (idioms: shared axios `api`, `unwrap`, envelope `{success,error,code}` on failure). The route's 200 carries the raw RPC verdict — map it through the pure `mapVerifyStatus` you add to `direct.ts` right after `newIdempotencyKey`:
+
+```ts
+export type EnrolVerdict = 'approved' | 'pending' | 'declined' | 'review';
+export function mapVerifyStatus(status: string): EnrolVerdict {
+  if (status === 'approved' || status === 'noop') return 'approved';
+  if (status === 'pending' || status === 'unpaid') return 'pending';
+  if (status === 'failed' || status === 'expired') return 'declined';
+  return 'review'; // sold_out | not_found | flagged | captured_no_seat: anomalies need staff, never a false terminal
+}
+```
 
 ```ts
 export async function startDirectEnrolment(body: {
@@ -466,11 +490,11 @@ export async function startDirectEnrolment(body: {
     };
   } catch (e) { throw asApiFail(e); }
 }
-export async function verifyDirectEnrolment(enrolmentId: string): Promise<'approved' | 'pending'> {
+export async function verifyDirectEnrolment(enrolmentId: string): Promise<EnrolVerdict> {
   try {
     const res = await api.post('/api/academy/enrol/verify', { enrolmentId });
     const b = unwrap<{ status?: string }>(res);
-    return b?.status === 'approved' ? 'approved' : 'pending';
+    return mapVerifyStatus(String(b?.status ?? 'pending')); // drift-guard: an unrecognised shape stays honest-pending, the result screen caps polling
   } catch (e) { throw asApiFail(e); }
 }
 ```
@@ -591,9 +615,9 @@ Render `<gateway.Sheet />` next to the CTA (native WebView host — same as `tui
 
 ### Task 7: Result screen — `app/film-academy/result.tsx`
 
-Params `enrolmentId`, `state ∈ 'approved' | 'pending' | 'already_enrolled' | 'window_closed' | 'no_offer'`.
+Params `enrolmentId`, `state ∈ 'approved' | 'pending' | 'declined' | 'review' | 'already_enrolled' | 'window_closed' | 'no_offer'`.
 
-- [ ] **Step 1: Implement.** Map to `ResultState`: approved → tone success, title "You're in", body "Classroom unlocked.", actions `Button title="Go to classroom" → /film-academy/learn` + ghost "Done" → `router.dismiss()` to `/film-academy`. pending → tone pending, title "Confirming your payment", body "This usually takes a moment — we verify every payment with Paystack before unlocking.", plus auto re-verify: `useEffect` interval 15s calling `verifyDirectEnrolment`, clear on state change/unmount AND on `AppState` 'active' (once, not interval); flip to approved on `approved`; fail → tone fail (server-refused 409 from verify) title "Needs staff review" body "Academy staff have been flagged — we'll email you." Codes `already_enrolled` / `window_closed` / `no_offer` render their `enrolCopyFor` headline/body as a fail/pending `ResultState` with a ghost "Back to academy".
+- [ ] **Step 1: Implement.** Map to `ResultState`: approved → tone success, title "You're in", body "Classroom unlocked.", actions `Button title="Go to classroom" → /film-academy/learn` + ghost "Done" → `router.dismiss()` to `/film-academy`. pending → tone pending, title "Confirming your payment", body "This usually takes a moment — we verify every payment with Paystack before unlocking.", plus auto re-verify: `useEffect` interval 15s calling `verifyDirectEnrolment`, clear on state change/unmount AND on `AppState` 'active' (once, not interval); re-verify only while pending — flip to approved on `approved`, and on `declined`/`review` stop polling and switch to those states; cap the interval at 40 ticks (~10 min) and settle into the pending display with a ghost "Back to academy" (honest: still confirming, webhook may settle it). declined → tone fail, title "Payment not completed", body "Paystack did not confirm this charge, so your seat was released. You can try again from the academy." + ghost "Back to academy". review (and the server-refused 409 from verify, which throws `ApiFail` — catch it into this same state) → tone fail, title "Needs staff review", body "Academy staff have been flagged — we'll email you." Codes `already_enrolled` / `window_closed` / `no_offer` render their `enrolCopyFor` headline/body as a fail/pending `ResultState` with a ghost "Back to academy".
 
 - [ ] **Step 2: Gates** typecheck + suite green.
 
@@ -708,7 +732,7 @@ export function DirectOffers({ offers, degraded }: { offers: PublicDirectOffer[]
 
 - [ ] **Step 3: Client panel** `DirectEnrolPanel.tsx` — a "Enrol now" ghost→primary button that opens a
   small inline flow (details → terms `input[type=checkbox]` → mode radio pair → pay):
-  fetch wrapper: `fetch('/api/academy/enrol', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': keyRef.current ||= crypto.randomUUID(), ...authHeaders() }, body: JSON.stringify({ batchId: offer.batchId, areaSlug: offer.areaSlug, paymentMode, fullName, email, phone, termsVersion: offer.termsVersion ?? '' }) })` — auth + `authHeaders()`/error-shape idioms: copy them from the existing `ApplyForm.tsx` paystack submit path verbatim (same session, same envelope), and the popup via `academyCheckoutConfig({ publicKey, email, amountKobo, reference, channels: PAYSTACK_ALL_CHANNELS, metadata: { custom_fields: [ { variable_name: 'plan_id', value: planId }, { variable_name: 'installment_number', value: '1' }, …] } })` then `PaystackPop.setup({ ...config, callback, onClose }).initiateFlow()` — mirror ApplyForm's setup call exactly for SDK bootstrap/script loading. `callback` → `fetch('/api/academy/enrol/verify', …)` → render status: approved → "Confirmed — open your dashboard" link `/film-academy/dashboard`; pending → spinner card re-verifying on `visibilitychange` + 15s interval (clear on unmount); 409 → staff-review copy. Handle `!res.ok`: parse `{ error, code }`, reuse the §8 copy table (mirror `enrolCopyFor` as `enrolCopy` const inside the panel file — no cross-package import).
+  fetch wrapper: `fetch('/api/academy/enrol', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': keyRef.current ||= crypto.randomUUID(), ...authHeaders() }, body: JSON.stringify({ batchId: offer.batchId, areaSlug: offer.areaSlug, paymentMode, fullName, email, phone, termsVersion: offer.termsVersion ?? '' }) })` — auth + `authHeaders()`/error-shape idioms: copy them from the existing `ApplyForm.tsx` paystack submit path verbatim (same session, same envelope), and the popup via `academyCheckoutConfig({ publicKey, email, amountKobo, reference, channels: PAYSTACK_ALL_CHANNELS, metadata: { custom_fields: [ { variable_name: 'plan_id', value: planId }, { variable_name: 'installment_number', value: '1' }, …] } })` then `PaystackPop.setup({ ...config, callback, onClose }).initiateFlow()` — mirror ApplyForm's setup call exactly for SDK bootstrap/script loading. `callback` → `fetch('/api/academy/enrol/verify', …)` → render the raw 200 `status` honestly: `approved` → "Confirmed — open your dashboard" link `/film-academy/dashboard`; `pending`/`unpaid` → spinner card re-verifying on `visibilitychange` + 15s interval (clear on unmount, cap ~40 ticks then stay pending with the reference quoted); `failed`/`expired` → "Payment not completed" copy with a try-again affordance; any other status (`sold_out`/`not_found`/`flagged`/`captured_no_seat`) and the 409 → staff-review copy — the same four-way split as mobile's `mapVerifyStatus`, inlined here since no cross-package import is allowed. Handle `!res.ok`: parse `{ error, code }`, reuse the §8 copy table (mirror `enrolCopyFor` as `enrolCopy` const inside the panel file — no cross-package import).
   Unauthenticated click: route to the same login path ApplyForm uses for guests.
 
 - [ ] **Step 4: Mount** in `page.tsx` after the intakes/areas sections (before the footer CTA block),
