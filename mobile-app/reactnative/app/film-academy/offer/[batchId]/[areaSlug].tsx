@@ -6,7 +6,9 @@
 // The offer, its batch and its area are all derived from that one payload; a
 // cohort page never fetches its own catalogue view. The learner's OWN application
 // is a separate per-user read (not a catalogue read) on the key the status and
-// tuition screens already share, and it only fires when signed in.
+// tuition screens already share, and it only fires when signed in. While that read is
+// still in flight or has failed, its answer is unknown — and an unknown entitlement never
+// gets to render a button that charges money.
 //
 // MONEY: every figure here is the server's own naira number, formatted for
 // grouping only (`formatNgn`). Nothing is multiplied, divided or summed: the
@@ -128,13 +130,28 @@ export default function FilmAcademyOfferDetailScreen() {
     queryKey: FILM_ACADEMY_KEY,
     queryFn: getOverview,
   });
-  const { data: applicationData } = useQuery({
+  const {
+    data: applicationData,
+    // Named apart from the catalogue query's flags: two reads on one screen, and the
+    // page-level loading branch below belongs to the catalogue alone.
+    isPending: isStatusPending,
+    isError: isStatusError,
+    refetch: refetchStatus,
+  } = useQuery({
     queryKey: FILM_ACADEMY_STATUS_KEY,
     queryFn: getApplicationStatus,
     // Signed out there is no application to read; a doomed 401 would only make
     // the page look broken. `entitled` stays false until the server says otherwise.
     enabled: !!account,
   });
+
+  // One pull revalidates BOTH reads: a learner shown a held CTA needs the gesture that
+  // can settle it. Guarded exactly like the query's `enabled`, so an anonymous pull still
+  // refreshes the catalogue and nothing else.
+  const refreshAll = () => {
+    refetch();
+    if (account) refetchStatus();
+  };
 
   const offer = findOffer(data?.directOffers ?? [], batchId, areaSlug);
   const batch = data?.batches.find((b) => b.id === batchId);
@@ -205,6 +222,16 @@ export default function FilmAcademyOfferDetailScreen() {
   }
 
   const mode = ctaMode({ offer, applied, entitled });
+  // `entitled` above is only a DEFAULT while that per-user read has not answered (cold
+  // cache) or has failed (401/500/offline after a warm catalogue). Treating it as an
+  // answer would offer "Enrol & pay" to someone the server would refuse 409
+  // `already_enrolled`, and a screen must not lie about money: while the read is
+  // unresolved, the enrol-path CTA waits instead.
+  const entitlementUnknown = !!account && (isStatusPending || isStatusError);
+  // The two modes that would charge money, and therefore the only two this hold can
+  // touch. `apply` and `classroom` are untouched (neither pays), and a paused OFFER
+  // read already holds the button for its own honest reason, so `degraded` wins there.
+  const holdEnrolCta = !degraded && (mode === 'enrol' || mode === 'enrol_full') && entitlementUnknown;
   const chips: Array<{ key: string; label: string }> = [];
   const start = formatDate(batch?.start_date);
   if (start) chips.push({ key: 'dates', label: `Starts ${start}` });
@@ -218,7 +245,7 @@ export default function FilmAcademyOfferDetailScreen() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollBody}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} tintColor={AcademyColors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refreshAll} tintColor={AcademyColors.primary} />}
       >
         <View style={styles.hero}>
           <Image source={{ uri: HERO_URI }} style={styles.heroImage} resizeMode="cover" accessibilityLabel={title} />
@@ -245,6 +272,13 @@ export default function FilmAcademyOfferDetailScreen() {
             never tell the learner two different things about their own state. */}
         {!degraded && mode === 'apply' && (
           <Notice tone="info" text="Direct enrolment is not open for this training — you can still apply." />
+        )}
+
+        {/* Same pairing rule as the notice above, and placed like the degraded one: this
+            strip only ever accompanies the held `Checking your status…` button, and only
+            when the read FAILED — a merely in-flight read gets the button alone. */}
+        {holdEnrolCta && isStatusError && (
+          <Notice tone="info" text="We can't confirm your enrolment status right now — pull to refresh or try again shortly." />
         )}
 
         <View style={styles.card}>
@@ -275,13 +309,17 @@ export default function FilmAcademyOfferDetailScreen() {
       </ScrollView>
 
       <StickyBar>
-        {!degraded && mode === 'enrol' && (
+        {/* The enrol-path pair is exhaustive: either the settled verdict (live enrol or
+            the sold-out statement) or the hold, and `holdEnrolCta` cannot be true for
+            both buttons at once — one button leaves this bar, never zero or two. */}
+        {!holdEnrolCta && !degraded && mode === 'enrol' && (
           <Button
             title="Enrol & pay"
             onPress={() => router.push({ pathname: '/film-academy/enrol', params: { offerId: offer!.offerId } })}
           />
         )}
-        {!degraded && mode === 'enrol_full' && <Button title="Sold out" disabled />}
+        {!holdEnrolCta && !degraded && mode === 'enrol_full' && <Button title="Sold out" disabled />}
+        {holdEnrolCta && <Button title="Checking your status…" disabled />}
         {!degraded && mode === 'apply' && (
           <Button
             title="Apply"
