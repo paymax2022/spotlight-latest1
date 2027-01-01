@@ -58,11 +58,12 @@ const ICON_FAIL = <XCircle size={36} color="#B42318" />;
 export default function FilmAcademyResultScreen() {
   const params = useLocalSearchParams<{ enrolmentId?: string; state?: string; reference?: string }>();
   const { enrolmentId, state: initial, reference } = parseResultParams(params);
-  // IM-3: the web panel quotes the Paystack reference in every post-payment state
-  // (DirectEnrolPanel.tsx:517); mobile must too — `review` and a capped `pending`
-  // end with a human looking the order up. Absent reference -> empty tail, so the
-  // panels keep their current text and never print `Reference undefined`.
-  const quote = reference ? ` Reference ${reference} — quote it to admissions.` : '';
+  // IM-3 / RR-4: the web panel words the reference per state (DirectEnrolPanel.tsx:517
+  // capped pending, :530 declined, :545 review); mobile mirrors those three tails, each
+  // carrying the closing full stop, so an absent reference stays reference-free & clean.
+  const tailPending = reference ? ` Reference ${reference} — quote it to admissions if it does not finish.` : '.';
+  const tailDeclined = reference ? ` — reference ${reference}.` : '.';
+  const tailReview = reference ? ` Quote reference ${reference} if you need to reach them sooner.` : '.';
 
   const [state, setState] = useState<ResultUiState>(initial);
   const [capped, setCapped] = useState(false);
@@ -140,7 +141,7 @@ export default function FilmAcademyResultScreen() {
       >
         {capped ? (
           <>
-            <Notice tone="info" text={`Still confirming — the payment may settle on its own. You can go back and check again later.${quote}`} />
+            <Notice tone="info" text={`Still confirming — the payment may settle on its own. You can go back and check again later${tailPending}`} />
             {back}
           </>
         ) : (
@@ -157,14 +158,14 @@ export default function FilmAcademyResultScreen() {
         icon={ICON_FAIL}
         tone="fail"
         title="Payment not completed"
-        body={`Paystack did not confirm this charge, so your seat was released. You can try again from the academy.${quote}`}
+        body={`Paystack did not confirm this charge, so your seat was released. You can try again from the academy${tailDeclined}`}
       >
         {back}
       </ResultState>
     );
   } else if (state === 'review') {
     panel = (
-      <ResultState icon={ICON_FAIL} tone="fail" title="Needs staff review" body={`Academy staff have been flagged — we'll email you.${quote}`}>
+      <ResultState icon={ICON_FAIL} tone="fail" title="Needs staff review" body={`Academy staff have been flagged — we'll email you${tailReview}`}>
         {back}
       </ResultState>
     );

@@ -145,9 +145,11 @@ export async function payInstalment(input: {
  * `idempotencyKey` goes in the `Idempotency-Key` header, not the JSON body: a
  * retried tap must resume the server's own order rather than create a second
  * one, and the server keys the replay on the header. A refusal throws an
- * `ApiFail` carrying the HTTP status plus the server's `code`
- * (`invalid` / `no_offer` / `already_enrolled` / `terms_stale` /
- * `window_closed`) and its own sentence — see `enrolCopyFor` in './direct'.
+ * `ApiFail` carrying the HTTP status plus the server's `code` — the six values of
+ * `EnrolFail['code']` in `directEnrol.ts`, in that order:
+ * (`invalid` / `mode_conflict` / `no_offer` / `window_closed` /
+ * `already_enrolled` / `terms_stale`) — and its own sentence, see `enrolCopyFor`
+ * in './direct'.
  */
 export async function startDirectEnrolment(input: {
   batchId: string;
