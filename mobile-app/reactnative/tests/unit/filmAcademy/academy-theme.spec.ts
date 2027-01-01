@@ -90,12 +90,14 @@ test('containment matcher flags every reachable leak form', () => {
 
 test('AcademyColors is imported only inside the academy surfaces', () => {
   const offenders: string[] = [];
+  let seen = 0;
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       if (name === 'node_modules' || name.startsWith('.')) continue;
       const full = join(dir, name);
       if (statSync(full).isDirectory()) { walk(full); continue; }
       if (!/\.(ts|tsx)$/.test(name)) continue;
+      seen += 1;
       const rel = relative(RN_ROOT, full).split(sep).join('/');
       if (leaksAcademyColors(rel, readFileSync(full, 'utf8'))) offenders.push(rel);
     }
@@ -104,5 +106,13 @@ test('AcademyColors is imported only inside the academy surfaces', () => {
     const dir = join(RN_ROOT, root);
     if (existsSync(dir)) walk(dir);
   }
+  // MN-2 (final-review round): the walk must prove it walked. A root rename
+  // (app/ or src/ moving) would turn the containment guard into a green no-op
+  // over zero files. Measured 3319 .ts/.tsx files at authoring; the floor sits
+  // far below that so ordinary churn cannot trip it, but silence can.
+  assert.ok(
+    seen > 2000,
+    `theme walk saw only ${seen} .ts/.tsx files under app/ and src/ — measured 3319 at authoring; a root rename is silently disarming this guard`,
+  );
   assert.deepEqual(offenders, []);
 });

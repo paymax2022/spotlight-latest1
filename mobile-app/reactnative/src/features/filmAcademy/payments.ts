@@ -1,9 +1,9 @@
-// Programme payment terms for the Film Academy, as supplied by the academy
-// team. Registration is free — an application charges nothing — and tuition is
-// settled offline: weekly at the academy venue, or by bank transfer. Nothing
-// here is charged in-app, so these figures are presentation copy, not a quote
-// the platform collects. (They mirror ACADEMY_PAYMENTS on the web app; the two
-// interfaces share an API but not UI code.)
+// Programme payment terms for the Film Academy, as supplied by the academy team
+// — the STANDARD programme tuition. Registration is free. Where a direct offer
+// is listed, the offer price on the page is what is payable in-app; these
+// figures are presentation copy for the offline route — weekly at the academy
+// venue, or by bank transfer — not a quote the platform collects here. (They
+// mirror ACADEMY_PAYMENTS on the web app; the two share an API but not UI code.)
 export const ACADEMY_PAYMENTS = {
   tuitionNgn: 50000,
   weeklyNgn: 15000,

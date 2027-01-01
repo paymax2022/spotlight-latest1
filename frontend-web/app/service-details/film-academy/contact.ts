@@ -18,11 +18,12 @@ export const ACADEMY_CONTACT = {
 } as const;
 
 /**
- * Programme payment terms for the Film Academy, as supplied by the academy
- * team. Registration is free — an application charges nothing — and tuition is
- * settled offline: weekly at the academy venue, or by bank transfer. Nothing
- * here is charged in-app, so these figures are presentation copy, not a quote
- * the platform collects.
+ * Programme payment terms for the Film Academy, as supplied by the academy team
+ * — the STANDARD programme tuition. Registration is free — an application
+ * charges nothing. Where a direct offer is listed on the page, the offer price
+ * is what is payable in-app; these figures are presentation copy for the
+ * offline route — weekly at the academy venue, or by bank transfer — not a
+ * quote this block collects.
  */
 export const ACADEMY_PAYMENTS = {
   tuitionNgn: 50000,

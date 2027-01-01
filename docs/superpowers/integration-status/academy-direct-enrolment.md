@@ -21,3 +21,51 @@
 | Lesson-tree classroom | deferred (spec D2) |
 | Reconciliation lane (branch `recon/academy-landing` off `origin/main`) | ports `e420647d1` + Plan-1 set `94a773253..29e965b04` (34 commits, cherry-picked `-x`); gates on lane tree 2026-12-31: academy-direct 7/7 files green, golden-path 11/11 files (enrol spec 1/1), full vitest 622 pass (2 fails = `certificate-artifact` 5s-timeout flakes under load, green standalone 13/13 — pre-existing, not port fallout), `tsc --noEmit` 0, eslint 0 errors (1 inherited warning), migration-version guard 779 unique, replay script ALL GUARDS PASSED on dev DB, go build/vet/test academy ok, mobile payments node --test 27/27 incl. per-icon lucide hook |
 | Landed on origin/main | yes — `merge: recon/academy-landing into main` @ `0be09b4bc` (2026-12-31); Plan-1 train + `e420647d1` now on the authoritative line |
+
+## Final-review fix round (2027-01-01, lane `feat/academy-signature-storefront`)
+
+Four commits closed the consolidated final review of the storefront branch
+(BASE `d52a785df`): `f1d12b8da` (rails), `c007dc4be` (web), `29f9e24ba`
+(mobile), plus this commit (copy truth / guard floor / a11y). What changed,
+beyond the per-row history above:
+
+- **Mode-switch refusal (CR-1):** both replay sites in `directEnrol.ts` compare
+  the stored `payment_mode` and refuse a switch with 409 `mode_conflict`
+  instead of replaying the other plan's amount; re-pricing belongs to the
+  admin console. Copy shipped byte-identical on both planes.
+- **Fail-closed POST rails (IM-1):** every read on `POST /enrol` and
+  `POST /enrol/verify` is checked; unreadable replay/offer/verify rows answer
+  logged 503s (never a `no_offer` fiction), and `EnrolFail` widened to 503.
+- **Zero-slice refusal (I-1):** a schedule whose first instalment floors to 0
+  is refused before any insert; client gates (both planes) now demand a
+  positive INTEGER kobo amount on a 201 before the gateway may open.
+- **Server-side key gate (I-4/A4):** `POST /enrol` refuses with 503 when
+  `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` is unset or filler-shaped, before creating
+  any row; the classifier moved to `src/lib/payments/paystackKey.ts` (web
+  deliberately stricter than the mobile `paystackKeyClass` — ruling, debt
+  noted in `paystackGateway.ts`).
+- **AA-corrected price lines (IM-4):** web selected-mode chip price repaints
+  `--academy-primary` on lavender (4.272 fail -> 4.864:1); mobile selected
+  `ChoiceRow` sub-line paints `primary` (pinned in-test by
+  `choice-row-contrast.spec.ts`).
+- **Reference on mobile (IM-3):** `finish()` threads the Paystack reference to
+  the result route; `pending`-capped, `declined` and `review` quote it,
+  missing-reference degrades to the old text.
+- **Copy-parity guard (IM-6):** `frontend-web/tests/unit/
+  academy-direct/copy-parity.spec.ts` pins both refusal-copy tables, the
+  fallback pair, the server code union and `mapVerifyStatus` across planes.
+
+Gate evidence (final round, this tree): web vitest (academy-direct + academy +
+golden-path, `--no-file-parallelism`) 45 files, 657 pass / 2 skipped / 0 fail
+(~17s); `npx tsc --noEmit` exit 0; acad-008 e2e 20/20 (chromium-desktop +
+mobile-chrome, own :3130/:3131 boots, `--workers=1`, ~2m11s) — the new
+mode_conflict scenario proves the retryable in-table notice and zero gateway
+calls; mobile `npm run test:film-academy` 44/44 — the four ACAD fixes added 4
+specs and the theme-walk floor assertion is an inline `assert.ok` on the walk
+count (measured 3319 files), not a new test); mobile project-wide
+`npm run typecheck` exit 0
+(~3m08s). The `tests/e2e/academy` directory as a whole is NOT green — 16
+specs in acad-002/003/005/006/007 fail for pre-existing foreign-backend
+reasons and were not run. The Paystack **sandbox §9.7 end-to-end row stays
+NOT YET**: everything above is stubbed-POST e2e and unit evidence; one
+owner-run live sandbox payment still closes it.

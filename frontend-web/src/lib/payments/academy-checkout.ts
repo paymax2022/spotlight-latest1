@@ -1,13 +1,15 @@
 /**
  * The one place the Film Academy builds a Paystack checkout config.
  *
- * Two screens charge an applicant: the application form (registration fee plus
- * the first tuition instalment, against a reference the server minted and priced)
- * and the student dashboard (a later instalment). Both used to hand
+ * Three screens charge an applicant: the application form (registration fee plus
+ * the first tuition instalment, against a reference the server minted and priced),
+ * the student dashboard (a later instalment), and the direct-enrolment panel
+ * (a Signature Studio offer, charged against the reference the enrol rails
+ * created). All used to hand
  * `PaystackPop.newTransaction` a card-shaped config, and the form's copy told
  * applicants "Card payment secured by Paystack". Building the config here means
  * the payment options — and the reference rule — are stated once instead of
- * drifting between the two call sites.
+ * drifting between the three call sites.
  */
 
 import {

@@ -4,8 +4,10 @@
 // kobo convention used across finance. The per-training formats
 // (academy_area_pricing_options: weekend / weekdays, each with and without
 // boarding, plus a 30-day full-time boarding format) describe HOW you train.
-// The programme tuition is flat — see ACADEMY_PAYMENTS — registration is free,
-// and tuition is paid weekly at the venue or by bank transfer, not in-app.
+// The programme tuition is flat — see ACADEMY_PAYMENTS — and registration is
+// free. Direct enrolment now ships: where an offer is listed, the OFFER price on
+// the page is what is payable in-app, and venue / bank-transfer settlement
+// remains the offline route.
 
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
@@ -65,11 +67,12 @@ function TuitionStructureCard({ data }: { data: FilmAcademyOverview }) {
         </>
       )}
       <Text style={styles.feeNote}>
-        Registration is free — you apply without paying. Tuition is ₦
-        {ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')} and can be paid in instalments of ₦
-        {ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly, at the Film Academy venue or by bank transfer
-        to {ACADEMY_PAYMENTS.bankName} ({ACADEMY_PAYMENTS.accountNumber}). Open a training in a cohort
-        below and tap the format you want, then continue to apply.
+        Registration is free — you apply without paying. The standard programme tuition is ₦
+        {ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')}, payable in instalments of ₦
+        {ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly. Where a cohort below lists an
+        enrol-now offer, the offer price shown there is what you pay in-app: open the offer, accept
+        the terms, pick a payment plan and pay. You can still settle offline instead — weekly at the
+        Film Academy venue, or by bank transfer to {ACADEMY_PAYMENTS.bankName} ({ACADEMY_PAYMENTS.accountNumber}).
       </Text>
     </View>
   );

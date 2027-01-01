@@ -176,7 +176,7 @@ export default function FilmAcademyOfferDetailScreen() {
   const shell = (children: React.ReactNode) => (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityLabel="Back to academy">
+        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to academy">
           <ChevronLeft size={24} color={Colors.onSurface} />
         </Pressable>
         <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
@@ -190,7 +190,7 @@ export default function FilmAcademyOfferDetailScreen() {
     return shell(
       <View style={styles.state}>
         <Text style={styles.stateText}>Could not load this cohort.</Text>
-        <Pressable onPress={() => refetch()} style={styles.retry}>
+        <Pressable onPress={() => refetch()} style={styles.retry} accessibilityRole="button">
           <Text style={styles.retryText}>Try again</Text>
         </Pressable>
       </View>,
