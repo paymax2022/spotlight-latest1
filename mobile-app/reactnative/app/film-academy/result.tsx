@@ -60,10 +60,13 @@ export default function FilmAcademyResultScreen() {
   const { enrolmentId, state: initial, reference } = parseResultParams(params);
   // IM-3 / RR-4: the web panel words the reference per state (DirectEnrolPanel.tsx:517
   // capped pending, :530 declined, :545 review); mobile mirrors those three tails, each
-  // carrying the closing full stop, so an absent reference stays reference-free & clean.
-  const tailPending = reference ? ` Reference ${reference} — quote it to admissions if it does not finish.` : '.';
+  // owing its own punctuation — pending/review open with the stop the base sentence
+  // doesn't carry, declined continues with an em dash — so an absent reference degrades
+  // to a bare '.' and a present one never welds two sentences together.
+  // tests/unit/filmAcademy/result-reference-punctuation.spec.ts pins that seam.
+  const tailPending = reference ? `. Reference ${reference} — quote it to admissions if it does not finish.` : '.';
   const tailDeclined = reference ? ` — reference ${reference}.` : '.';
-  const tailReview = reference ? ` Quote reference ${reference} if you need to reach them sooner.` : '.';
+  const tailReview = reference ? `. Quote reference ${reference} if you need to reach them sooner.` : '.';
 
   const [state, setState] = useState<ResultUiState>(initial);
   const [capped, setCapped] = useState(false);
