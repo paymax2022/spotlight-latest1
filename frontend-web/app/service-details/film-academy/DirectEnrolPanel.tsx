@@ -88,6 +88,22 @@ function mapVerifyStatus(status: string): Verdict {
 }
 
 /**
+ * Is this a publishable key, or a config value that merely has one's shape?
+ * ApplyForm's rule (ApplyForm.tsx:374-379: non-empty, no `placeholder`) is the
+ * copy of the notice, and the mobile rails' `paystackKeyClass`
+ * (src/features/payments/paystackGateway.ts:26-36) is the shape rule: a
+ * `pk_test_`/`pk_live_` prefix WITH a body. Truthiness alone admits
+ * `pk_test_xxx` copied from `.env.example` or `replace-with-paystack-test-key`
+ * from the loadtest env, and a popup opened on either charges an account nobody
+ * can look up afterwards. Never returns or logs the key itself.
+ */
+function isUsablePublishableKey(key: string): boolean {
+  const value = key.trim();
+  if (!value || value.toLowerCase().includes('placeholder')) return false;
+  return value.length > 'pk_live_'.length && (value.startsWith('pk_live_') || value.startsWith('pk_test_'));
+}
+
+/**
  * One idempotency key per checkout attempt. `crypto.randomUUID` exists only in
  * secure contexts, so the global is probed (the mobile rails follow the same
  * rule for Hermes) and a non-secure origin builds the uuid locally instead of
@@ -308,6 +324,17 @@ export function DirectEnrolPanel({ offer }: { offer: PublicDirectOffer }) {
           setPhase('refused');
           return;
         }
+        // A code the table does not know (route drift, a non-envelope body) is
+        // exactly what `enrolCopyFallback` exists for, and mobile shows it as a
+        // headline + body panel, not a line of small print
+        // (result.tsx:176-183 -> `enrolCopyFor('unknown')`). Rendering only the
+        // server's sentence would leave a refusal that reads like a validation
+        // hint; `copy` IS the fallback here, and this card is terminal.
+        if (!Object.prototype.hasOwnProperty.call(enrolCopy, code)) {
+          setRefusal({ ...copy, enrolled: false });
+          setPhase('refused');
+          return;
+        }
         setNotice(String(json?.error || '') || copy.body);
         return;
       }
@@ -332,9 +359,15 @@ export function DirectEnrolPanel({ offer }: { offer: PublicDirectOffer }) {
       }
 
       // Key: the route serves its own publishable key in the 201; env is the
-      // fallback. The placeholder rule is ApplyForm's (ApplyForm.tsx:374-379).
-      const publicKey = String(json.paystackPublicKey ?? '') || process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || '';
-      if (!publicKey || publicKey.includes('placeholder')) {
+      // fallback. The `||` must compare KEYS, not truthiness — a half-filled
+      // value the route handed back (`pk_test_xxx`, `replace-with-…`, blank
+      // spaces) used to win the chain and then sail past a `placeholder`
+      // substring test into `newTransaction`. Only an unserved key falls through
+      // to the bundle's env: a key the server did name stays authoritative, so
+      // the client can never swap in an account the server cannot verify.
+      const servedKey = String(json.paystackPublicKey ?? '').trim();
+      const publicKey = servedKey || (process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || '').trim();
+      if (!isUsablePublishableKey(publicKey)) {
         paying.current = false;
         setPhase('form');
         setNotice('The payment gateway is not configured. Please contact admissions.');
@@ -429,8 +462,27 @@ export function DirectEnrolPanel({ offer }: { offer: PublicDirectOffer }) {
           : `Pay ${formatNaira(payAmount)}`;
   const busy = phase === 'submitting' || phase === 'gateway' || phase === 'pending';
   const uid = (name: string) => `${name}-${offer.offerId}`;
+  // The offer's own seat verdict, read the way the mobile rails read it:
+  // `seatsLeft === 0` is sold out, `null` is uncapped (direct.ts:70). Strict
+  // equality, so a missing/undefined count can never be mistaken for full.
+  const soldOut = offer.seatsLeft === 0;
 
   if (!open) {
+    // Parity with the mobile CTA rule: a sold-out cohort reads as an inert
+    // "Sold out" statement rather than a button the learner has to be refused by
+    // (offer/[batchId]/[areaSlug].tsx:321, label from direct.ts:56). The web
+    // needs this more than the rails do: `createSelfEnrolment` guards the window,
+    // the terms and the instalment rule, but never the seat count (capacity is
+    // only read for `seatsLeft`, directEnrol.ts:186) — the seat check happens at
+    // fulfilment, so a live CTA here can take money for a full cohort and the
+    // `sold_out` verdict leaves a PAID learner on staff goodwill.
+    if (soldOut) {
+      return (
+        <button type="button" className={`${styles.offerEnrolBtn} ${styles.offerEnrolBtnGhost}`} disabled>
+          Sold out
+        </button>
+      );
+    }
     return (
       <button type="button" className={`${styles.offerEnrolBtn} ${styles.offerEnrolBtnGhost}`} onClick={openPanel}>
         Enrol now <span aria-hidden="true">↗</span>
@@ -509,7 +561,23 @@ export function DirectEnrolPanel({ offer }: { offer: PublicDirectOffer }) {
         </div>
       )}
 
-      {(phase === 'form' || phase === 'submitting' || phase === 'gateway') && (
+      {/* Seats can reach zero under an open panel — a `terms_stale` refresh
+          re-reads the wall, or the card re-renders from the server. The rest of
+          the flow is untouched (an in-flight submit/gateway keeps its real
+          verdict), but an idle form for a full cohort must not stay payable. */}
+      {soldOut && phase === 'form' && (
+        <div className={styles.offerResult} role="status">
+          <p className={styles.offerResultHead}>Sold out</p>
+          <p className={styles.offerSmall}>
+            This cohort has no seats left, so there is nothing to pay for — nothing has been charged.
+          </p>
+          <button type="button" className={`${styles.offerEnrolBtn} ${styles.offerEnrolBtnGhost}`} onClick={closePanel}>
+            Back to the academy
+          </button>
+        </div>
+      )}
+
+      {(phase === 'form' || phase === 'submitting' || phase === 'gateway') && !(soldOut && phase === 'form') && (
         <>
           <label className={styles.offerLabel} htmlFor={uid('academy-enrol-name')}>
             Full name <span className={styles.offerReq}>*</span>
