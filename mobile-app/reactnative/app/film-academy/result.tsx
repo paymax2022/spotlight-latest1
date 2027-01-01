@@ -2,7 +2,9 @@
 //
 // TRUTH: nothing on this screen claims an outcome the server has not given. The
 // checkout arrives here by `router.replace` with `enrolmentId` + one of seven state
-// words; verdict states render verbatim, code-driven arrivals (`already_enrolled`,
+// words, plus the Paystack `reference` on the post-payment transitions only (IM-3 —
+// quoted in the pending-capped, declined and review bodies; never invented); verdict
+// states render verbatim, code-driven arrivals (`already_enrolled`,
 // `window_closed`, `no_offer`) keep the server-owned `enrolCopyFor` wording, and
 // `pending` is the only state allowed to wait — backed by a real re-verify loop
 // against `verifyDirectEnrolment`, never by optimism.
@@ -54,8 +56,13 @@ const ICON_PENDING = <Clock size={36} color={AcademyColors.primary} />;
 const ICON_FAIL = <XCircle size={36} color="#B42318" />;
 
 export default function FilmAcademyResultScreen() {
-  const params = useLocalSearchParams<{ enrolmentId?: string; state?: string }>();
-  const { enrolmentId, state: initial } = parseResultParams(params);
+  const params = useLocalSearchParams<{ enrolmentId?: string; state?: string; reference?: string }>();
+  const { enrolmentId, state: initial, reference } = parseResultParams(params);
+  // IM-3: the web panel quotes the Paystack reference in every post-payment state
+  // (DirectEnrolPanel.tsx:517); mobile must too — `review` and a capped `pending`
+  // end with a human looking the order up. Absent reference -> empty tail, so the
+  // panels keep their current text and never print `Reference undefined`.
+  const quote = reference ? ` Reference ${reference} — quote it to admissions.` : '';
 
   const [state, setState] = useState<ResultUiState>(initial);
   const [capped, setCapped] = useState(false);
@@ -133,7 +140,7 @@ export default function FilmAcademyResultScreen() {
       >
         {capped ? (
           <>
-            <Notice tone="info" text="Still confirming — the payment may settle on its own. You can go back and check again later." />
+            <Notice tone="info" text={`Still confirming — the payment may settle on its own. You can go back and check again later.${quote}`} />
             {back}
           </>
         ) : (
@@ -150,14 +157,14 @@ export default function FilmAcademyResultScreen() {
         icon={ICON_FAIL}
         tone="fail"
         title="Payment not completed"
-        body="Paystack did not confirm this charge, so your seat was released. You can try again from the academy."
+        body={`Paystack did not confirm this charge, so your seat was released. You can try again from the academy.${quote}`}
       >
         {back}
       </ResultState>
     );
   } else if (state === 'review') {
     panel = (
-      <ResultState icon={ICON_FAIL} tone="fail" title="Needs staff review" body="Academy staff have been flagged — we'll email you.">
+      <ResultState icon={ICON_FAIL} tone="fail" title="Needs staff review" body={`Academy staff have been flagged — we'll email you.${quote}`}>
         {back}
       </ResultState>
     );

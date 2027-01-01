@@ -7,7 +7,7 @@ import {
 
 test('parseResultParams passes through all seven brief states with a real id', () => {
   for (const state of RESULT_STATES) {
-    assert.deepEqual(parseResultParams({ enrolmentId: 'e1', state }), { enrolmentId: 'e1', state });
+    assert.deepEqual(parseResultParams({ enrolmentId: 'e1', state }), { enrolmentId: 'e1', state, reference: '' });
   }
 });
 
@@ -26,20 +26,42 @@ test('pending without an enrolmentId degrades to unknown and is never pollable',
 });
 
 test('cold entry with no params is unknown; an id alone routes to a verifiable pending', () => {
-  assert.deepEqual(parseResultParams({}), { enrolmentId: '', state: 'unknown' });
-  assert.deepEqual(parseResultParams({ enrolmentId: 'e1' }), { enrolmentId: 'e1', state: 'pending' });
+  assert.deepEqual(parseResultParams({}), { enrolmentId: '', state: 'unknown', reference: '' });
+  assert.deepEqual(parseResultParams({ enrolmentId: 'e1' }), { enrolmentId: 'e1', state: 'pending', reference: '' });
   assert.equal(isPollable('pending', 'e1'), true);
 });
 
 test('junk params normalise: arrays take the first string, the literal undefined id counts as absent', () => {
   assert.deepEqual(parseResultParams({ enrolmentId: ['e1', 'e2'], state: ['approved', 'declined'] }),
-    { enrolmentId: 'e1', state: 'approved' });
+    { enrolmentId: 'e1', state: 'approved', reference: '' });
   assert.deepEqual(parseResultParams({ enrolmentId: { toString: 1 }, state: 42 }),
-    { enrolmentId: '', state: 'unknown' });
+    { enrolmentId: '', state: 'unknown', reference: '' });
   assert.deepEqual(parseResultParams({ enrolmentId: 'undefined', state: 'pending' }),
-    { enrolmentId: '', state: 'unknown' });
+    { enrolmentId: '', state: 'unknown', reference: '' });
   assert.deepEqual(parseResultParams({ enrolmentId: '   e1  ', state: ' review ' }),
-    { enrolmentId: 'e1', state: 'review' });
+    { enrolmentId: 'e1', state: 'review', reference: '' });
+});
+
+// ── C3 / IM-3: the result screen must be able to quote the Paystack reference ──
+// Web prints it in all four post-payment states; mobile could not because
+// `parseResultParams` only read `enrolmentId`/`state`. Money recorded + access
+// denied (`declined` here never happens post-capture, but `review` and a capped
+// `pending` both end with a human carrying the reference), so the param grammar
+// gains an optional reference, normalised with the SAME care as the id: a
+// stringified missing field is not a reference and must never print.
+
+test('parseResultParams threads an optional reference, normalised empty-safe', () => {
+  assert.deepEqual(parseResultParams({ enrolmentId: 'e1', state: 'declined', reference: 'acad-ref-7' }),
+    { enrolmentId: 'e1', state: 'declined', reference: 'acad-ref-7' });
+  // missing / literal-'undefined' / junk all degrade to '' — the screen keeps
+  // its current text instead of printing `Reference undefined`.
+  assert.equal(parseResultParams({ enrolmentId: 'e1', state: 'pending' }).reference, '');
+  assert.equal(parseResultParams({ enrolmentId: 'e1', state: 'review', reference: 'undefined' }).reference, '');
+  assert.equal(parseResultParams({ enrolmentId: 'e1', state: 'review', reference: 'null' }).reference, '');
+  assert.equal(parseResultParams({ enrolmentId: 'e1', state: 'approved', reference: 42 }).reference, '');
+  // first string of a repeated param, trimmed — same grammar as `state`
+  assert.equal(parseResultParams({ enrolmentId: 'e1', state: 'pending', reference: ['acadX', 'acadY'] }).reference, 'acadX');
+  assert.equal(parseResultParams({ enrolmentId: 'e1', state: 'pending', reference: '  acad9  ' }).reference, 'acad9');
 });
 
 test('isPollable is false for every terminal and code state; the budget is 15s x 40 ticks', () => {

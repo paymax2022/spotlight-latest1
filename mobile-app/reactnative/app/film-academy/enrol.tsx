@@ -154,7 +154,10 @@ export default function FilmAcademyEnrolScreen() {
       const usableRef = typeof acc.reference === 'string'
         && acc.reference.length > 0
         && acc.reference !== 'undefined';
-      if (!(Number.isFinite(acc.amountKobo) && usableRef)) {
+      // MN-10 / I-1 (mobile half, final-review round): `Number.isFinite` admitted 0
+      // and negatives, so a drifted 201 could open Paystack on a non-positive
+      // charge. Only a positive INTEGER kobo amount may reach the gateway.
+      if (!(Number.isInteger(acc.amountKobo) && acc.amountKobo > 0 && usableRef)) {
         paying.current = false;
         setBusy(false);
         setNotice(
@@ -178,7 +181,7 @@ export default function FilmAcademyEnrolScreen() {
           { display_name: 'Instalment', variable_name: 'installment_number', value: '1' },
           { display_name: 'Purpose', variable_name: 'purpose', value: 'Film Academy direct enrolment' },
         ],
-        onSuccess: () => finish(acc.enrolmentId),
+        onSuccess: () => finish(acc.enrolmentId, acc.reference),
         onCancel: () => {
           paying.current = false;
           setBusy(false);
@@ -199,7 +202,17 @@ export default function FilmAcademyEnrolScreen() {
       // Task 7 maps the code via enrolCopyFor: the refusal copy stays server-owned on the
       // result screen rather than being re-decided here.
       if (fail.code === 'already_enrolled') {
+        // No reference to thread: this POST never returned one (IM-3 only quotes
+        // the paid transitions in `finish`).
         router.replace({ pathname: '/film-academy/result', params: { enrolmentId: '', state: 'already_enrolled' } });
+        return;
+      }
+      if (fail.code === 'mode_conflict') {
+        // The other open order IS the reason, and the form stays usable: the
+        // learner either finishes that payment or asks admissions to close it.
+        // Deliberately no `Your payment may not have started — try again` tail —
+        // retrying repeats the same refusal through the same idempotency key.
+        setNotice(enrolCopyFor('mode_conflict').body);
         return;
       }
       if (fail.code === 'terms_stale') {
@@ -218,21 +231,28 @@ export default function FilmAcademyEnrolScreen() {
     }
   }
 
-  async function finish(enrolmentId: string) {
+  async function finish(enrolmentId: string, reference: string) {
     // Only the checkout this screen still owns may navigate. A sheet can report back after
     // the learner cancelled and switched plan, and that stale id would send the result
     // screen an enrolment they did not just pay for.
     if (gatewayRef.current !== enrolmentId) return;
     try {
       const st = await verifyDirectEnrolment(enrolmentId);
-      router.replace({ pathname: '/film-academy/result', params: { enrolmentId, state: st } });
+      // IM-3: the reference rides along — the paid order's only human handle, and
+      // `review`/capped `pending` panels quote it (result.tsx).
+      router.replace({ pathname: '/film-academy/result', params: { enrolmentId, state: st, reference } });
     } catch {
       // Sheet said paid; server truth is unproven -> honest pending, result screen keeps
       // polling. Claiming a place from the client's word alone is the failure this whole
       // screen exists to avoid.
-      router.replace({ pathname: '/film-academy/result', params: { enrolmentId, state: 'pending' } });
+      router.replace({ pathname: '/film-academy/result', params: { enrolmentId, state: 'pending', reference } });
+    } finally {
+      // MN-7: this attempt is over whatever the navigation did — release both locks
+      // in a `finally` so a `router.replace` that never lands cannot strand the
+      // screen busy (and the double-tap guard locked) forever.
+      paying.current = false;
+      setBusy(false);
     }
-    paying.current = false;
   }
 
   const shell = (children: React.ReactNode) => (

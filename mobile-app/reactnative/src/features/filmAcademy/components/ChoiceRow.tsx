@@ -19,7 +19,7 @@ export function ChoiceRow({ label, sub, selected, onPress }: {
       </View>
       <View style={styles.copy}>
         <Text style={styles.label}>{label}</Text>
-        {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+        {sub ? <Text style={[styles.sub, selected && styles.subOn]}>{sub}</Text> : null}
       </View>
     </Pressable>
   );
@@ -52,4 +52,10 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   label: { color: AcademyColors.ink, fontSize: 15, fontWeight: '600' },
   sub: { color: AcademyColors.muted, fontSize: 13, marginTop: 2 },
+  // IM-4 (WCAG 1.4.3): the sub line is 13px normal text, and over the selected
+  // surface `lavender` the muted token measures 4.272:1 — below the 4.5:1 floor.
+  // Selected rows paint it primary instead (4.864:1 on lavender). Unselected rows
+  // keep muted on the white card, which measures above the floor. Pinned by
+  // tests/unit/filmAcademy/choice-row-contrast.spec.ts.
+  subOn: { color: AcademyColors.primary },
 });

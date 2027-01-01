@@ -16,9 +16,18 @@ export const PAYSTACK_PUBLIC_KEY = process.env.EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY ?
  * Which Paystack account mode a publishable key belongs to. Deliberately a
  * prefix reading and nothing more: the key body is never returned, compared or
  * logged, so every message built from this class is safe to print in a build
- * log. `unrecognised` is its own class so a placeholder (`CHANGE_ME`,
- * `pk_test_xxx` copied from `.env.example`, a stray `sk_` secret key) can never
- * be mistaken for a valid choice.
+ * log.
+ *
+ * What this DOES do (IM-5 rewrite, final-review round): any `pk_live_`/`pk_test_`
+ * with a non-empty body classifies as that mode — so a shaped placeholder copied
+ * from `.env.example` (`pk_test_xxx`) reads 'test' here, and only a blank value,
+ * the bare prefix (`pk_test_`) or a prefix-less string (`CHANGE_ME`, a stray `sk_`
+ * secret key) reads 'unrecognised'. The web storefront guard
+ * (`frontend-web/src/lib/payments/paystackKey.ts`, `isUsablePublishableKey`) is
+ * deliberately STRICTER: it additionally refuses filler-shaped bodies. That
+ * divergence is a ruling, not an accident — this classifier names a mode for
+ * build-log messages, it does not gate a checkout — but aligning the two planes
+ * under one parity rule is filed as debt.
  */
 export type PaystackKeyClass = 'live' | 'test' | 'missing' | 'unrecognised';
 
