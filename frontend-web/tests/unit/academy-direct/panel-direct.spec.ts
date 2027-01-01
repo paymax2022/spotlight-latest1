@@ -110,9 +110,20 @@ describe('enrolCopy — §8 refusal table + fallback', () => {
 
   it('known code resolves to its table row (the lookup the panel runs)', () => {
     // Mirrors `enrolCopy[code] ?? enrolCopyFallback` at DirectEnrolPanel.tsx:325.
+    // The claim of this case is that a KNOWN code does not fall through, so the
+    // assertions have to be able to tell the two rows apart. Comparing
+    // `enrolCopy[code] ?? fallback` with `enrolCopy[code]` alone cannot: it
+    // holds for any table shape, and pins nothing about the §8 copy the panel
+    // actually paints. Pinned instead: object identity with the module's own
+    // exported row, non-identity with the fallback, and the exact strings.
     const code = 'already_enrolled';
-    expect(enrolCopy[code] ?? enrolCopyFallback).toBe(enrolCopy[code]);
-    expect((enrolCopy[code] ?? enrolCopyFallback).headline).toBe(enrolCopy[code].headline);
+    const resolved = enrolCopy[code] ?? enrolCopyFallback;
+    expect(resolved).toBe(enrolCopy['already_enrolled']);
+    expect(resolved).not.toBe(enrolCopyFallback);
+    expect(resolved.headline).toBe('You are already enrolled');
+    expect(resolved.body).toBe('You have an active enrolment for this cohort — go to your classroom instead of paying again.');
+    // and the fallback this code must NOT reach says something else entirely
+    expect(enrolCopyFallback.headline).not.toBe(resolved.headline);
   });
 
   it('unknown code (route drift / non-envelope) falls back, never undefined', () => {
