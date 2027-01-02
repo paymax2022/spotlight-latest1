@@ -40,14 +40,29 @@ export const T = {
   /** Notice box (success). */
   successBorder: '#CCEEE0',
   successBg: '#E7F7EF',
+  /**
+   * Warning and failure boxes. The prototype needed neither — every demo state
+   * was reachable, so `Info` has one neutral tint and one green — but this app
+   * has refusals, expired papers and unpaid plans. These are the kit `Notice`
+   * tones' values, kept here so a screen never carries its own amber or red;
+   * `Notice.tsx` reads them from this file.
+   */
+  warnText: '#8A4B10',
+  warnBg: '#FDF3E7',
+  warnBorder: '#F1DCC2',
+  failText: '#B42318',
+  failBg: '#FBEAE8',
+  failBorder: '#F5D5D0',
   /** Filter chip when active. */
   filterOnBorder: '#D9C8FF',
   /** Progress track. */
   track: '#E6E0F1',
   /** Unchecked box outline. */
   checkIdle: '#BFBBCB',
-  /** "Enrolled" pill. */
+  /** "Enrolled" pill, and the done state on a classroom/assignment row (App.js:71). */
   enrolledBg: '#DDF5E9',
+  /** Locked / not-yet-available row fill (App.js:71) — the third state tint. */
+  locked: '#F1F0F5',
   /** Selected choice row fill. */
   choiceOnBg: '#FAF8FF',
   /** Active module row fill. */
@@ -94,6 +109,16 @@ export const base = StyleSheet.create({
   para: { fontSize: 14, lineHeight: 22, color: T.body, marginVertical: 14 },
 
   // ── controls ──────────────────────────────────────────────────────────────
+  /**
+   * Press and disabled veils, from App.js:15 — `disabled&&{opacity:.45},
+   * pressed&&{opacity:.78}`. The prototype states them inline on its Button (they
+   * are not `s.*` keys), and they are the ONLY two dimming values in the whole
+   * design. Named here so every pressable in the module dims alike: a screen that
+   * invents 0.85 or 0.35 is a third and fourth press language the design never
+   * speaks.
+   */
+  pressed: { opacity: 0.78 },
+  disabledVeil: { opacity: 0.45 },
   button: { backgroundColor: T.primary, minHeight: 47, borderRadius: 12, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 13, paddingVertical: 11 },
   buttonText: { color: T.white, fontSize: 14, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   secondary: { backgroundColor: T.lavender },
@@ -135,11 +160,20 @@ export const base = StyleSheet.create({
   enrolled: { padding: 6, backgroundColor: T.enrolledBg, borderRadius: 7, color: T.green, fontSize: 10, fontWeight: '700' },
   notice: { padding: 13, borderWidth: 1, borderColor: T.noticeBorder, backgroundColor: T.noticeBg, borderRadius: 12 },
   noticeText: { fontSize: 12, lineHeight: 19, color: T.noticeText },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 5 },
+  /**
+   * The design solves chip-row alignment on the child (`s.chip.alignSelf`,
+   * App.js:101) rather than on the row. Same rendering, one rule broader: a wrapped
+   * row stretches its items to the tallest line, and a chip row carries more than
+   * `Chip` now that a state pill can sit in it — so the row declares the alignment
+   * every child would otherwise have to repeat.
+   */
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 7, marginTop: 5 },
   chip: { alignSelf: 'flex-start', flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: T.lavender, borderRadius: 9, padding: 8 },
   chipText: { fontSize: 11, fontWeight: '600', color: T.purple },
   progress: { height: 7, borderRadius: 6, overflow: 'hidden', backgroundColor: T.track, marginTop: 7 },
   progressFill: { height: '100%', backgroundColor: T.primary, borderRadius: 6 },
+  /** The percentage that rides the progress row (`App.js:28`), inline in the prototype. */
+  meterPct: { color: T.primary, fontSize: 12, fontWeight: '700' },
   resultCircle: { width: 85, height: 85, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
   moduleList: { borderWidth: 1, borderColor: T.border, borderRadius: 14, overflow: 'hidden' },
   module: { padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center', borderBottomWidth: 1, borderColor: T.border },

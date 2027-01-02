@@ -8,25 +8,20 @@
 // THE RECEIPT IS AT-MOST-ONCE. A duplicate submit returns the same committed
 // result, and the mastery event stream (polled by the path screen) reconciles
 // other devices shortly after.
+//
+// DESIGN: the prototype's `assignment` page (App.js:77) for the running attempt —
+// an exercise chip, the title, one card per question, the design's `choice` rows
+// as options, and the submit CTA docked in `sticky` above the answered count — and
+// its `result` page (App.js:67) for the receipt.
 
-import Award from 'lucide-react-native/icons/award';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import Clock from 'lucide-react-native/icons/clock';
-import Target from 'lucide-react-native/icons/target';
-import Timer from 'lucide-react-native/icons/timer';
-import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { goBack } from '@/lib/navigation';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import {
   getTopicAttempt,
@@ -38,11 +33,21 @@ import {
   FILM_ACADEMY_PATH_KEY,
 } from '@/features/filmAcademy/api';
 import { getErrorMessage } from '@/utils/errorMapper';
+import { topicStateColor } from '@/features/filmAcademy/topicState';
+import {
+  Button, Chip, ChoiceRow, Notice, ResultState, Spacer, StickyBar, StudioHeader,
+} from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
+import { T, base } from '@/features/filmAcademy/studio';
 import type {
   FilmTopicAttemptView,
   FilmTopicQuizReceipt,
   TopicLearnerState,
 } from '@/features/filmAcademy/types';
+
+/** The app's urgency accent, asked of the module that maps learner states — the
+ *  Signature Studio palette has no red of its own (see `path.tsx`). */
+const RETAKE = topicStateColor('REMEDIATION_REQUIRED');
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -89,46 +94,45 @@ function ResultView({
   outcomes: Map<string, string>;
 }) {
   const passed = result.masteryState === 'MASTERED' || result.masteryState === 'PASSED';
-  const bg = passed ? Colors.iconBgGreen : Colors.errorContainer;
-  const fg = passed ? Colors.teal : Colors.error;
 
   return (
-    <View style={styles.resultWrap}>
-      <View style={[styles.resultBadge, { backgroundColor: bg }]}>
-        {passed ? <Award size={30} color={fg} /> : <XCircle size={30} color={fg} />}
-        <Text style={[styles.resultVerdict, { color: fg }]}>
-          {result.masteryState === 'MASTERED'
-            ? 'Mastered'
-            : result.masteryState === 'PASSED'
-              ? 'Passed — hold open'
-              : 'Not passed'}
-        </Text>
-      </View>
-
-      <Text style={styles.resultScore}>{result.percentage}%</Text>
-      <Text style={styles.meta}>
-        {result.earnedPoints} of {result.possiblePoints} points · {result.answeredCount} of{' '}
-        {result.totalCount} answered · pass mark {result.threshold}%
-      </Text>
-      <Text style={styles.stateText}>{masteryMessage(result.masteryState, passed)}</Text>
+    <ResultState
+      icon={(
+        <Glyph
+          name={result.masteryState === 'MASTERED' ? 'certificate' : passed ? 'done' : 'failed'}
+          size={43}
+          color={passed ? T.green : T.primary}
+        />
+      )}
+      tone={passed ? 'success' : 'fail'}
+      title={result.masteryState === 'MASTERED'
+        ? 'Mastered'
+        : result.masteryState === 'PASSED'
+          ? 'Passed — hold open'
+          : 'Not passed'}
+      body={`${result.percentage}% · ${result.earnedPoints} of ${result.possiblePoints} points · ${
+        result.answeredCount} of ${result.totalCount} answered · pass mark ${result.threshold}%`}
+    >
+      <Notice tone={passed ? 'success' : 'warn'} text={masteryMessage(result.masteryState, passed)} />
 
       {result.objectives.length > 0 && (
-        <View style={styles.objectivesCard}>
-          <View style={styles.objectivesHead}>
-            <Target size={16} color={Colors.gold} />
-            <Text style={styles.objectivesTitle}>By learning outcome</Text>
+        <View style={base.box}>
+          <View style={base.row}>
+            <Glyph name="certificate" size={17} color={T.pressed} />
+            <Text accessibilityRole="header" style={base.section}>By learning outcome</Text>
           </View>
+          <Spacer h={4} />
           {result.objectives.map((objective) => (
-            <View key={objective.objectiveId} style={styles.objectiveRow}>
-              <View style={{ flex: 1 }}>
+            <View key={objective.objectiveId} style={base.summaryRow}>
+              <View style={base.flex}>
                 <Text style={styles.objectiveId}>{objective.objectiveId}</Text>
                 {!!outcomes.get(objective.objectiveId) && (
-                  <Text style={styles.objectiveDesc} numberOfLines={2}>
+                  <Text style={base.muted} numberOfLines={2}>
                     {outcomes.get(objective.objectiveId)}
                   </Text>
                 )}
               </View>
-              <Text style={styles.objectiveScore}>
+              <Text style={base.label}>
                 {objective.earnedPoints}/{objective.possiblePoints}
               </Text>
             </View>
@@ -137,22 +141,18 @@ function ResultView({
       )}
 
       {result.nextTopic && result.masteryState === 'MASTERED' && result.nextTopic.canStartQuiz && (
-        <Pressable
+        <Button
+          title={`Next: ${result.nextTopic.title}`}
+          icon="arrow"
           onPress={() => router.replace(`/film-academy/topic/${result.nextTopic!.topicId}` as never)}
-          style={styles.primaryBtn}
-        >
-          <Text style={styles.primaryBtnText} numberOfLines={1}>
-            Next: {result.nextTopic.title}
-          </Text>
-        </Pressable>
+        />
       )}
-      <Pressable
+      <Button
+        title="Back to topic"
+        variant="secondary"
         onPress={() => router.replace(`/film-academy/topic/${result.topicId}` as never)}
-        style={styles.secondaryBtn}
-      >
-        <Text style={styles.secondaryBtnText}>Back to topic</Text>
-      </Pressable>
-    </View>
+      />
+    </ResultState>
   );
 }
 
@@ -243,177 +243,125 @@ export default function FilmAcademyTopicAttemptScreen() {
     `/film-academy/topic/${data?.topicId ?? ''}` as never,
   );
 
+  const running = !isLoading && !error && data?.state === 'in_progress' && questions.length > 0;
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={backToTopic} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>Topic quiz</Text>
-        {data?.state === 'in_progress' && data.deadlineAt ? (
-          <View style={[styles.timer, timeUp && styles.timerUp]}>
-            <Timer size={14} color={timeUp ? Colors.error : Colors.onSurface} />
-            <Text style={[styles.timerText, timeUp && { color: Colors.error }]}>
-              {timeUp ? 'Time up' : timeText}
-            </Text>
-          </View>
-        ) : <View style={styles.back} />}
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Assignment"
+        onBack={() => (data?.topicId ? backToTopic() : goBack('/film-academy/learn'))}
+        onBell={() => router.push('/notifications')}
+      />
 
       {isLoading && (
-        <View style={styles.state}>
-          <ActivityIndicator color={Colors.primary} />
+        <View style={[base.empty, styles.pageState]}>
+          <ActivityIndicator color={T.primary} />
           <Text style={styles.stateText}>Opening your quiz…</Text>
         </View>
       )}
 
       {!!error && !isLoading && (
-        <View style={styles.state}>
+        <View style={[base.empty, styles.pageState]}>
           <Text style={styles.stateText}>Could not load this quiz attempt.</Text>
-          <Pressable onPress={() => refetch()} style={styles.retry}>
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
+          <Button title="Try again" variant="secondary" onPress={() => refetch()} />
         </View>
       )}
 
       {!isLoading && !error && showResult && data?.result && (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <ResultView result={data.result} outcomes={outcomes} />
+          <View style={base.body}>
+            <ResultView result={data.result} outcomes={outcomes} />
+          </View>
         </ScrollView>
       )}
 
-      {!isLoading && !error && data?.state === 'in_progress' && questions.length > 0 && (
+      {running && (
         <>
-          <ScrollView contentContainerStyle={styles.scroll}>
-            {timeUp && (
-              <View style={styles.expiredBanner}>
-                <Text style={styles.expiredText}>
-                  Time is up — your answers are frozen. Submit to record your result.
-                </Text>
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            <View style={base.body}>
+              <View style={base.between}>
+                <Chip label={`Attempt ${data!.attemptNumber}`} icon="assignments" />
+                {/* The kit chip, re-tinted — the countdown has no design precedent,
+                    but the chip shape does, so the well takes `accent`'s own wash and
+                    the metrics stay the design's (App.js:26). */}
+                <Chip
+                  label={timeUp ? 'Time up' : timeText}
+                  icon="clock"
+                  accent={timeUp ? RETAKE : undefined}
+                />
               </View>
-            )}
-            {questions.map((q, idx) => {
-              const picked = pickOf(q.attemptQuestionId);
-              return (
-                <View key={q.attemptQuestionId} style={styles.qCard}>
-                  <View style={styles.qHead}>
-                    <Text style={styles.qNum}>Question {idx + 1}</Text>
-                    <Text style={styles.qPts}>{q.points} pt{q.points === 1 ? '' : 's'}</Text>
-                  </View>
-                  <Text style={styles.qStem}>{q.stem}</Text>
-                  <View style={styles.options}>
-                    {q.options.map((o) => {
-                      const active = picked === o.presentationOptionId;
-                      return (
-                        <Pressable
+              <Spacer h={10} />
+              <Text accessibilityRole="header" style={base.title}>Mastery check</Text>
+              <Spacer />
+
+              {timeUp && (
+                <>
+                  <Notice tone="warn" text="Time is up — your answers are frozen. Submit to record your result." />
+                  <Spacer />
+                </>
+              )}
+
+              {questions.map((q, idx) => {
+                const picked = pickOf(q.attemptQuestionId);
+                return (
+                  <View key={q.attemptQuestionId} style={[base.box, styles.qCard]}>
+                    <View style={base.between}>
+                      <Text accessibilityRole="header" style={base.section}>Question {idx + 1}</Text>
+                      <Text style={base.muted}>{q.points} pt{q.points === 1 ? '' : 's'}</Text>
+                    </View>
+                    <Text style={styles.stem}>{q.stem}</Text>
+                    <View>
+                      {q.options.map((o) => (
+                        <ChoiceRow
                           key={o.presentationOptionId}
+                          label={o.text}
+                          selected={picked === o.presentationOptionId}
                           onPress={() => tapOption(q.attemptQuestionId, o.presentationOptionId)}
                           disabled={timeUp}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: active, disabled: timeUp }}
-                          style={[styles.option, active && styles.optionActive, timeUp && styles.optionFrozen]}
-                        >
-                          <View style={[styles.radio, active && styles.radioActive]} />
-                          <Text style={[styles.optionText, active && styles.optionTextActive]}>{o.text}</Text>
-                        </Pressable>
-                      );
-                    })}
+                        />
+                      ))}
+                    </View>
                   </View>
-                </View>
-              );
-            })}
+                );
+              })}
+            </View>
           </ScrollView>
 
-          <View style={styles.footer}>
-            <View style={styles.progressRow}>
-              <Clock size={12} color={Colors.onSurfaceVariant} />
-              <Text style={styles.meta}>
+          <StickyBar>
+            <View style={base.between}>
+              <Text style={base.muted}>
                 {answeredCount} of {questions.length} answered
                 {timeUp ? ' · time up' : ''}
               </Text>
+              {/* Same reading as the body pill: the docked line is the only copy
+                  visible once the paper scrolls, so it has to say the attempt is
+                  over rather than leave a bare `—` when there is no deadline. */}
+              <Text style={base.muted}>{timeUp ? 'Time up' : timeText}</Text>
             </View>
-            <Pressable
-              onPress={confirmSubmit}
+            <Button
+              title={submit.isPending ? 'Submitting…' : 'Submit quiz'}
+              onPress={() => { void confirmSubmit(); }}
               disabled={submit.isPending}
-              style={[styles.submitBar, submit.isPending && styles.submitDisabled]}
-            >
-              {submit.isPending
-                ? <ActivityIndicator color={Colors.black} />
-                : <Text style={styles.submitText}>Submit quiz</Text>}
-            </Pressable>
-          </View>
+            />
+          </StickyBar>
         </>
       )}
     </SafeAreaView>
   );
 }
 
+// Screen-local only where the prototype has no rule: the breathing room between
+// question cards. The countdown is the kit `Chip` with a state accent. The option rows are the kit `ChoiceRow`,
+// so their 9px rhythm is the design's own (`choice.marginBottom`, App.js:101)
+// rather than a second spacing rule stacked on top of it. Question copy, option
+// ids, the autosave tap and the server gate are untouched.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm, gap: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface, flexShrink: 1, flex: 1,
-                 textAlign: 'center' },
-  timer:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: Spacing.sm,
-                 paddingVertical: 4, borderRadius: Radius.sm, backgroundColor: Colors.surfaceVariant },
-  timerUp:     { backgroundColor: Colors.errorContainer },
-  timerText:   { ...Typography.labelSm, color: Colors.onSurface },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
+  scroll:      { paddingBottom: 8 },
+  pageState:   { paddingHorizontal: 18 },
+  stateText:   { ...base.muted, textAlign: 'center' },
 
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl,
-                 paddingHorizontal: Spacing.containerMargin },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-                 borderRadius: Radius.md, backgroundColor: Colors.surfaceVariant },
-  retryText:   { ...Typography.labelLg, color: Colors.onSurface },
-  meta:        { ...Typography.labelSm, color: Colors.onSurfaceVariant },
+  qCard:       { gap: 8, marginBottom: 12 },
+  stem:        { ...base.para, marginVertical: 0 },
 
-  qCard:       { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.sm },
-  qHead:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  qNum:        { ...Typography.titleMd, color: Colors.onSurface },
-  qPts:        { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  qStem:       { ...Typography.bodyMd, color: Colors.onSurface },
-  options:     { gap: Spacing.xs },
-  option:      { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md,
-                 borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.surfaceVariant,
-                 backgroundColor: Colors.background },
-  optionActive:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
-  optionFrozen:{ opacity: 0.7 },
-  expiredBanner: { borderRadius: Radius.md, padding: Spacing.md, backgroundColor: Colors.errorContainer },
-  expiredText: { ...Typography.labelSm, color: Colors.error, textAlign: 'center' },
-  radio:       { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: Colors.onSurfaceVariant },
-  radioActive: { borderColor: Colors.primary, backgroundColor: Colors.primary },
-  optionText:       { ...Typography.bodyMd, color: Colors.onSurfaceVariant, flex: 1 },
-  optionTextActive: { color: Colors.onSurface },
-
-  footer:      { flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.md,
-                 borderTopWidth: 1, borderTopColor: Colors.surfaceVariant, backgroundColor: Colors.surface },
-  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
-  submitBar:   { flex: 1, backgroundColor: Colors.gold, borderRadius: Radius.md,
-                 paddingVertical: Spacing.md, alignItems: 'center' },
-  submitDisabled: { opacity: 0.6 },
-  submitText:  { ...Typography.labelLg, color: Colors.black, fontWeight: '700' },
-
-  resultWrap:  { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  resultBadge: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.lg,
-                 paddingVertical: Spacing.md, borderRadius: Radius.lg },
-  resultVerdict: { ...Typography.titleMd },
-  resultScore: { ...Typography.headlineLg, color: Colors.onSurface },
-  objectivesCard: { alignSelf: 'stretch', backgroundColor: Colors.surface, borderRadius: Radius.lg,
-                    padding: Spacing.lg, gap: Spacing.sm, marginTop: Spacing.md },
-  objectivesHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  objectivesTitle:{ ...Typography.labelLg, color: Colors.onSurface },
-  objectiveRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.sm,
-                  borderTopWidth: 1, borderTopColor: Colors.surfaceVariant },
-  objectiveId: { ...Typography.labelMd, color: Colors.gold, fontWeight: '700' },
-  objectiveDesc: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  objectiveScore: { ...Typography.labelLg, color: Colors.onSurface },
-  primaryBtn:  { alignSelf: 'stretch', backgroundColor: Colors.gold, borderRadius: Radius.md,
-                 paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, alignItems: 'center',
-                 marginTop: Spacing.md },
-  primaryBtnText: { ...Typography.labelLg, color: Colors.black, fontWeight: '700' },
-  secondaryBtn: { paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg },
-  secondaryBtnText: { ...Typography.labelLg, color: Colors.onSurfaceVariant },
+  objectiveId: { ...base.label, color: T.pressed },
 });

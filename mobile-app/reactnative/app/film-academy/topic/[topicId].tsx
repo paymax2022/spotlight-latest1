@@ -9,19 +9,13 @@
 //
 // THE QUIZ IS A SEPARATE, SERVER-AUTHORITATIVE ATTEMPT. Starting it draws an
 // immutable form on the server; this screen only navigates to the runner.
+//
+// DESIGN: the prototype's `detail` page (App.js:58) gives the top — a full-bleed
+// still with bottom radii, then the page title, a chip row, the prose, and the
+// rows below; the classroom's module list (App.js:71) gives the section stacks.
+// Sections stay stacked rather than tabbed: this page's panels are gated
+// independently, and hiding one behind a tab would hide the reason it is closed.
 
-import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
-import Award from 'lucide-react-native/icons/award';
-import BookOpen from 'lucide-react-native/icons/book-open';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
-import ExternalLink from 'lucide-react-native/icons/external-link';
-import Layers from 'lucide-react-native/icons/layers';
-import Lock from 'lucide-react-native/icons/lock';
-import Play from 'lucide-react-native/icons/play';
-import Target from 'lucide-react-native/icons/target';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image, Linking,
@@ -30,10 +24,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { goBack } from '@/lib/navigation';
 import {
   getTopic,
   getPractical,
@@ -52,8 +43,16 @@ import { Lecture } from '@/features/filmAcademy/Lecture';
 import { InlineVideo } from '@/features/filmAcademy/InlineVideo';
 import { getErrorMessage } from '@/utils/errorMapper';
 import { secureRandomId } from '@/lib/secureRandom';
-import { HomeMenuButton } from '@/components/HomeMenu';
+import {
+  Button, Chip, Notice, Photo, Spacer, StatePill, StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
+import { T, base } from '@/features/filmAcademy/studio';
 import type { FilmTopicDetail, FilmTopicMediaAsset, FilmPracticalView } from '@/features/filmAcademy/types';
+
+/** See `path.tsx`: the studio palette carries no failure tint, so the one accent
+ *  a failing topic wears comes from the module that maps learner states. */
+const RETAKE = topicStateColor('REMEDIATION_REQUIRED');
 
 function formatDate(iso: string | null): string {
   if (!iso) return '—';
@@ -62,19 +61,30 @@ function formatDate(iso: string | null): string {
   return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** A two-line verdict panel: the design's notice box, the state accent on the
+ *  headline line, the detail in the notice's own 12/19 copy. */
+function ResultPanel({ ok, title, detail }: { ok: boolean; title: string; detail: string }) {
+  return (
+    <View style={[base.notice, !ok && styles.panelFail]}>
+      <Text style={[base.itemTitle, { color: ok ? T.green : RETAKE }]}>{title}</Text>
+      <Text style={base.noticeText}>{detail}</Text>
+    </View>
+  );
+}
+
 function MediaAsset({ asset }: { asset: FilmTopicMediaAsset }) {
   const title = asset.instructions || asset.mediaType;
   if (asset.mediaType === 'photo_or_diagram') {
     return (
       <View style={styles.mediaCard}>
-        <Text style={styles.mediaTitle}>{title}</Text>
+        <Text style={base.itemTitle}>{title}</Text>
         <Image
           source={{ uri: asset.url }}
           style={styles.mediaImage}
           resizeMode="cover"
           accessibilityLabel={asset.altText || title}
         />
-        {!!asset.altText && <Text style={styles.mediaMeta}>{asset.altText}</Text>}
+        {!!asset.altText && <Text style={base.muted}>{asset.altText}</Text>}
       </View>
     );
   }
@@ -87,13 +97,14 @@ function MediaAsset({ asset }: { asset: FilmTopicMediaAsset }) {
             onPress={() => void Linking.openURL(asset.captionsUrl).catch(() => {})}
             style={styles.mediaLink}
             accessibilityRole="link"
+            hitSlop={8}
           >
-            <ExternalLink size={14} color={Colors.gold} />
-            <Text style={styles.mediaLinkText}>Captions</Text>
+            <Glyph name="resources" size={15} color={T.pressed} />
+            <Text style={base.link}>Captions</Text>
           </Pressable>
         )}
         {!!asset.transcript && (
-          <Text style={styles.mediaMeta} numberOfLines={8}>{asset.transcript}</Text>
+          <Text style={base.muted} numberOfLines={8}>{asset.transcript}</Text>
         )}
       </View>
     );
@@ -101,23 +112,19 @@ function MediaAsset({ asset }: { asset: FilmTopicMediaAsset }) {
   return (
     <Pressable
       onPress={() => void Linking.openURL(asset.url).catch(() => {})}
-      style={styles.mediaCard}
+      style={({ pressed }) => [styles.mediaCard, styles.mediaRow, pressed && styles.pressed]}
       accessibilityRole="link"
     >
-      <View style={styles.mediaRow}>
-        <View style={styles.mediaIcon}>
-          <Play size={16} color={Colors.gold} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.mediaTitle}>{title}</Text>
-          <Text style={styles.mediaMeta}>
-            {asset.mediaType.toUpperCase()} — opens outside Spotlight
-          </Text>
-        </View>
-        <ExternalLink size={16} color={Colors.onSurfaceVariant} />
+      <Tile name="play" size={32} />
+      <View style={base.flex}>
+        <Text style={base.itemTitle}>{title}</Text>
+        <Text style={base.muted}>
+          {asset.mediaType.toUpperCase()} — opens outside Spotlight
+        </Text>
       </View>
+      <Glyph name="arrow" size={17} color={T.muted} />
       {!!asset.transcript && (
-        <Text style={styles.mediaMeta} numberOfLines={6}>{asset.transcript}</Text>
+        <Text style={styles.transcript} numberOfLines={6}>{asset.transcript}</Text>
       )}
     </Pressable>
   );
@@ -141,96 +148,74 @@ function QuizSection({ topic }: { topic: FilmTopicDetail }) {
   const color = topicStateColor(topic.state);
 
   return (
-    <View style={styles.card}>
-      <View style={styles.quizHead}>
-        <View style={styles.quizIcon}>
-          <Target size={18} color={Colors.gold} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle}>Mastery check</Text>
-          <Text style={styles.cardMeta}>
+    <View style={base.box}>
+      <View style={base.row}>
+        <Tile name="certificate" size={32} />
+        <View style={base.flex}>
+          <Text style={styles.headTitle}>Mastery check</Text>
+          <Text style={base.muted}>
             {topic.drawCount} questions · pass mark {topic.quizMinimumPercent}% · exact arithmetic
           </Text>
         </View>
-        <View style={[styles.statePill, { backgroundColor: color + '20' }]}>
-          <Text style={[styles.statePillText, { color }]}>{topicStateLabel(topic.state)}</Text>
-        </View>
+        {/* The kit owns the pill and its `${accent}20` wash; the row centres it,
+            exactly as `classBanner` centres the design's own `Enrolled` pill. */}
+        <StatePill label={topicStateLabel(topic.state)} accent={color} />
       </View>
 
       {passed && (
-        <View style={[styles.resultBox, { backgroundColor: Colors.iconBgGreen }]}>
-          <CircleCheck size={18} color={Colors.teal} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.resultTitle}>
-              {topic.state === 'MASTERED' ? 'Topic mastered' : 'Quiz passed — hold open'}
-            </Text>
-            <Text style={styles.cardMeta}>
-              Best score {Math.round(topic.bestScore ?? 0)}% · {topic.attemptsCount} attempt
-              {topic.attemptsCount === 1 ? '' : 's'}
-              {topic.masteredAt ? ` · mastered ${formatDate(topic.masteredAt)}` : ''}
-            </Text>
-            {topic.state === 'PASSED' && (
-              <Text style={styles.holdText}>
-                A practical or review hold must be cleared before the next topic unlocks.
-              </Text>
-            )}
-          </View>
-        </View>
+        <ResultPanel
+          ok
+          title={topic.state === 'MASTERED' ? 'Topic mastered' : 'Quiz passed — hold open'}
+          detail={`Best score ${Math.round(topic.bestScore ?? 0)}% · ${topic.attemptsCount} attempt${
+            topic.attemptsCount === 1 ? '' : 's'}${
+            topic.masteredAt ? ` · mastered ${formatDate(topic.masteredAt)}` : ''}`}
+        />
+      )}
+
+      {passed && topic.state === 'PASSED' && (
+        <Text style={base.muted}>
+          A practical or review hold must be cleared before the next topic unlocks.
+        </Text>
       )}
 
       {!passed && topic.lastResult && (
-        <View style={[styles.resultBox, { backgroundColor: Colors.errorContainer }]}>
-          <AlertTriangle size={18} color={Colors.error} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.resultTitle, { color: Colors.error }]}>
-              {topic.lastResult.percentage}% — below {topic.lastResult.threshold}%
-            </Text>
-            <Text style={styles.cardMeta}>
-              {topic.lastResult.earnedPoints} of {topic.lastResult.possiblePoints} points on{' '}
-              {formatDate(topic.lastResult.submittedAt)}. Revise the article and retake the quiz.
-            </Text>
-          </View>
-        </View>
+        <ResultPanel
+          ok={false}
+          title={`${topic.lastResult.percentage}% — below ${topic.lastResult.threshold}%`}
+          detail={`${topic.lastResult.earnedPoints} of ${topic.lastResult.possiblePoints} points on ${
+            formatDate(topic.lastResult.submittedAt)}. Revise the article and retake the quiz.`}
+        />
       )}
 
       {topic.canStartQuiz ? (
         <>
-          <Pressable
+          <Button
+            title={start.isPending
+              ? 'Starting…'
+              : topic.state === 'IN_PROGRESS'
+                ? 'Resume quiz'
+                : topic.state === 'REMEDIATION_REQUIRED'
+                  ? 'Retake quiz'
+                  : 'Start quiz'}
             onPress={() => { setError(null); start.mutate(); }}
             disabled={start.isPending}
-            accessibilityRole="button"
-            style={[styles.quizBtn, start.isPending && styles.quizBtnDisabled]}
-          >
-            {start.isPending ? (
-              <ActivityIndicator color={Colors.black} />
-            ) : (
-              <>
-                <Text style={styles.quizBtnText}>
-                  {topic.state === 'IN_PROGRESS'
-                    ? 'Resume quiz'
-                    : topic.state === 'REMEDIATION_REQUIRED'
-                      ? 'Retake quiz'
-                      : 'Start quiz'}
-                </Text>
-                <ChevronRight size={18} color={Colors.black} />
-              </>
-            )}
-          </Pressable>
-          <Text style={styles.cardMeta}>
+          />
+          <Text style={base.muted}>
             Your answers save as you go. The timer and the score run on the server —
             leaving this screen does not pause the attempt.
           </Text>
         </>
       ) : !passed ? (
-        <View style={styles.blockerBox}>
-          <Lock size={15} color={Colors.onSurfaceVariant} />
-          <Text style={styles.blockerText}>
-            {topic.blockerMessage || 'This topic quiz is not open yet.'}
-          </Text>
-        </View>
+        <Notice tone="info" text={topic.blockerMessage || 'This topic quiz is not open yet.'} />
       ) : null}
 
-      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!error && (
+        // The kit Notice carries the alert role; the live region rides on the
+        // wrapper so a refusal is still announced on a screen reader.
+        <View accessibilityLiveRegion="polite">
+          <Notice tone="warn" text={error} />
+        </View>
+      )}
     </View>
   );
 }
@@ -240,29 +225,25 @@ function PracticalSection({ practical }: { practical: FilmPracticalView }) {
   if (!assessment) return null;
   const { eligibility } = practical;
   const status = eligibility.passed
-    ? { label: 'Passed', color: Colors.teal, bg: Colors.iconBgGreen }
+    ? { label: 'Passed', color: T.green, tint: T.enrolledBg }
     : eligibility.inReview
-      ? { label: 'In review', color: Colors.onWarning, bg: Colors.iconBgGold }
+      ? { label: 'In review', color: topicStateColor('UNDER_REVIEW'), tint: T.lavender }
       : assessment.active
-        ? { label: 'Required', color: Colors.onSurfaceVariant, bg: Colors.surfaceVariant }
-        : { label: 'Not open', color: Colors.onSurfaceVariant, bg: Colors.surfaceVariant };
+        ? { label: 'Required', color: T.muted, tint: T.locked }
+        : { label: 'Not open', color: T.muted, tint: T.locked };
 
   return (
-    <View style={styles.card}>
-      <View style={styles.quizHead}>
-        <View style={styles.quizIcon}>
-          <ClipboardCheck size={18} color={Colors.gold} />
+    <View style={base.box}>
+      <View style={base.row}>
+        <Tile name="assignments" size={32} />
+        <View style={base.flex}>
+          <Text style={styles.headTitle}>Practical assessment</Text>
+          <Text style={base.muted}>{assessment.title}</Text>
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle}>Practical assessment</Text>
-          <Text style={styles.cardMeta}>{assessment.title}</Text>
-        </View>
-        <View style={[styles.statePill, { backgroundColor: status.bg }]}>
-          <Text style={[styles.statePillText, { color: status.color }]}>{status.label}</Text>
-        </View>
+        <StatePill label={status.label} accent={status.color} fill={status.tint} />
       </View>
 
-      <Text style={styles.cardMeta}>
+      <Text style={base.muted}>
         {eligibility.passed
           ? 'Your practical is passed. The topic completes once the quiz is also passed and no hold remains.'
           : eligibility.inReview
@@ -270,25 +251,17 @@ function PracticalSection({ practical }: { practical: FilmPracticalView }) {
             : `A reviewer marks your work against a published rubric. Pass mark ${assessment.passPercent}% · ${eligibility.attemptsUsed} of ${assessment.maxAttempts} attempts used.`}
       </Text>
 
-      <Pressable
+      <Button
+        title={eligibility.passed
+          ? 'View grade and feedback'
+          : eligibility.inReview
+            ? 'View submission'
+            : eligibility.draftSubmissionId
+              ? 'Continue practical'
+              : 'Open practical'}
+        variant={eligibility.passed ? 'secondary' : 'primary'}
         onPress={() => router.push(`/film-academy/practical/${practical.topicId}` as never)}
-        accessibilityRole="button"
-        style={eligibility.passed ? styles.practicalSecondary : styles.quizBtn}
-      >
-        <Text style={eligibility.passed ? styles.practicalSecondaryText : styles.quizBtnText}>
-          {eligibility.passed
-            ? 'View grade and feedback'
-            : eligibility.inReview
-              ? 'View submission'
-              : eligibility.draftSubmissionId
-                ? 'Continue practical'
-                : 'Open practical'}
-        </Text>
-        <ChevronRight
-          size={18}
-          color={eligibility.passed ? Colors.onSurface : Colors.black}
-        />
-      </Pressable>
+      />
     </View>
   );
 }
@@ -312,184 +285,198 @@ export default function FilmAcademyTopicScreen() {
 
   useMasteryEvents(!!data);
 
-  const color = data ? topicStateColor(data.state) : Colors.onSurfaceVariant;
+  const color = data ? topicStateColor(data.state) : T.muted;
   const media = (data?.mediaAssets ?? []).filter((asset) => asset.published && !!asset.url);
   const scoredAttempts = data?.attempts ?? [];
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.replace('/film-academy/path')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>{data?.title ?? 'Topic'}</Text>
-        <HomeMenuButton />
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title={data?.title ?? 'Topic'}
+        onBack={() => goBack('/film-academy/learn')}
+        onBell={() => router.push('/notifications')}
+      />
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={Colors.primary} />
+          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={T.primary} />
         }
       >
         {isLoading && (
-          <View style={styles.state}>
-            <ActivityIndicator color={Colors.primary} />
+          <View style={base.empty}>
+            <ActivityIndicator color={T.primary} />
             <Text style={styles.stateText}>Opening the topic…</Text>
           </View>
         )}
 
         {!!error && !isLoading && (
-          <View style={styles.state}>
+          <View style={base.empty}>
             <Text style={styles.stateText}>
               This topic could not be opened. It may not be part of your programme,
               or the academy is still preparing it.
             </Text>
-            <Pressable onPress={() => router.replace('/film-academy/path')} style={styles.retry}>
-              <Text style={styles.retryText}>Back to my path</Text>
-            </Pressable>
+            <Button
+              title="Back to my path"
+              variant="secondary"
+              onPress={() => router.replace('/film-academy/path')}
+            />
           </View>
         )}
 
         {!!data && (
           <>
-            <Text style={styles.eyebrow}>{data.stageLabel} · {data.courseTitle}</Text>
-            <Text style={styles.title}>{data.title}</Text>
-            {data.pilot && (
-              <View style={styles.pilotNote}>
-                <Text style={styles.pilotNoteText}>
-                  Pilot delivery — this lesson and its questions have not completed faculty or SME
-                  review yet. Your work counts toward unlocking the next topic, but it cannot earn a
-                  certificate.
-                </Text>
-              </View>
-            )}
-            <View style={styles.metaRow}>
-              <View style={[styles.statePill, { backgroundColor: color + '20' }]}>
-                <Text style={[styles.statePillText, { color }]}>{topicStateLabel(data.state)}</Text>
-              </View>
-              <Text style={styles.metaText}>
-                {data.approvedQuestionCount} approved questions
-              </Text>
-            </View>
+            <Photo slot={data.topicId} style={styles.hero} />
 
-            {data.outcomes.length > 0 && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <Layers size={17} color={Colors.gold} />
-                  <Text style={styles.cardTitle}>What you will be able to do</Text>
-                </View>
-                {data.outcomes.map((outcome) => (
-                  <View key={outcome.objective_id} style={styles.outcomeRow}>
-                    <Text style={styles.outcomeId}>{outcome.objective_id}</Text>
-                    <Text style={styles.outcomeText}>{outcome.description}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
+            <View style={base.body}>
+              {/* Title first, then its line, then the chips: `App.js:58` renders
+                  `<Title>` as the first thing in the body and puts everything else
+                  under it. An eyebrow above the heading is a different page's voice —
+                  the prototype never stacks one. */}
+              <Text accessibilityRole="header" style={base.title}>{data.title}</Text>
+              <Text style={base.muted}>{data.stageLabel} · {data.courseTitle}</Text>
 
-            {data.articleLocked || !data.article ? (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <Lock size={17} color={Colors.onSurfaceVariant} />
-                  <Text style={styles.cardTitle}>The lesson is not open yet</Text>
-                </View>
-                <Text style={styles.cardMeta}>
-                  {data.publicationBlockers[0]?.message
-                    || data.blockerMessage
-                    || 'This topic has not completed academic publication review.'}
-                </Text>
-                {data.publicationBlockers.length > 1 && (
-                  <View style={styles.blockerList}>
-                    {data.publicationBlockers.slice(1).map((blocker) => (
-                      <Text key={blocker.code} style={styles.cardMeta}>· {blocker.message}</Text>
+              <View style={base.chips}>
+                <StatePill label={topicStateLabel(data.state)} accent={color} />
+                <Chip label={`${data.approvedQuestionCount} approved questions`} icon="lessons" />
+                <Chip label={`Pass ${data.quizMinimumPercent}%`} icon="check" />
+              </View>
+
+              {data.pilot && (
+                <>
+                  <Spacer h={12} />
+                  <Notice
+                    tone="warn"
+                    text="Pilot delivery — this lesson and its questions have not completed faculty or SME review yet. Your work counts toward unlocking the next topic, but it cannot earn a certificate."
+                  />
+                </>
+              )}
+
+              {data.outcomes.length > 0 && (
+                <>
+                  <Spacer />
+                  <View style={base.box}>
+                    <Text accessibilityRole="header" style={base.section}>What you will be able to do</Text>
+                    <Spacer h={4} />
+                    {data.outcomes.map((outcome) => (
+                      <View key={outcome.objective_id} style={styles.outcomeRow}>
+                        <Text style={styles.outcomeId}>{outcome.objective_id}</Text>
+                        <Text style={styles.outcomeText}>{outcome.description}</Text>
+                      </View>
                     ))}
                   </View>
-                )}
-              </View>
-            ) : (
-              <View style={styles.articleCard}>
-                <Lecture markdown={data.article} />
-              </View>
-            )}
+                </>
+              )}
 
-            {media.length > 0 && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <BookOpen size={17} color={Colors.gold} />
-                  <Text style={styles.cardTitle}>Teaching media</Text>
-                </View>
-                {media.map((asset) => <MediaAsset key={asset.assetId} asset={asset} />)}
-              </View>
-            )}
-
-            {data.holds.length > 0 && (
-              <View style={[styles.card, { backgroundColor: Colors.errorContainer }]}>
-                <View style={styles.cardHead}>
-                  <AlertTriangle size={17} color={Colors.error} />
-                  <Text style={[styles.cardTitle, { color: Colors.error }]}>Academic hold</Text>
-                </View>
-                {data.holds.map((hold, index) => (
-                  <Text key={`${hold.type}-${index}`} style={styles.holdReason}>
-                    {hold.reason}
-                  </Text>
-                ))}
-                <Text style={styles.cardMeta}>
-                  A tutor or academy admin must clear this hold before the next topic opens.
-                </Text>
-              </View>
-            )}
-
-            <QuizSection topic={data} />
-
-            {practicalQuery.data && <PracticalSection practical={practicalQuery.data} />}
-
-            {scoredAttempts.length > 0 && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <Award size={17} color={Colors.gold} />
-                  <Text style={styles.cardTitle}>Your attempts</Text>
-                </View>
-                {scoredAttempts.map((attempt) => (
-                  <View key={attempt.attemptId} style={styles.attemptRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.attemptScore}>
-                        {attempt.earnedPoints} of {attempt.possiblePoints} points
-                      </Text>
-                      <Text style={styles.cardMeta}>
-                        {formatDate(attempt.submittedAt)} · pass mark {attempt.threshold}%
-                      </Text>
-                    </View>
-                    <View style={[styles.statePill, {
-                      backgroundColor: attempt.passed ? Colors.iconBgGreen : Colors.errorContainer,
-                    }]}>
-                      <Text style={[styles.statePillText, {
-                        color: attempt.passed ? Colors.teal : Colors.error,
-                      }]}>
-                        {attempt.passed ? 'Passed' : 'Not passed'}
+              <Spacer />
+              {data.articleLocked || !data.article ? (
+                <View style={base.box}>
+                  <View style={base.row}>
+                    <Tile name="locked" size={32} color={T.muted} background={T.locked} />
+                    <View style={base.flex}>
+                      <Text style={styles.headTitle}>The lesson is not open yet</Text>
+                      <Text style={base.muted}>
+                        {data.publicationBlockers[0]?.message
+                          || data.blockerMessage
+                          || 'This topic has not completed academic publication review.'}
                       </Text>
                     </View>
                   </View>
-                ))}
-              </View>
-            )}
+                  {data.publicationBlockers.length > 1 && (
+                    <View style={styles.blockerList}>
+                      {data.publicationBlockers.slice(1).map((blocker) => (
+                        <Text key={blocker.code} style={base.muted}>· {blocker.message}</Text>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View style={base.box}>
+                  <Lecture markdown={data.article} />
+                </View>
+              )}
 
-            {data.nextTopicId && data.state === 'MASTERED' && (
-              <Pressable
-                onPress={() => router.push(`/film-academy/topic/${data.nextTopicId}` as never)}
-                style={styles.nextBtn}
-              >
-                <Text style={styles.nextBtnText}>Next topic</Text>
-                <ChevronRight size={18} color={Colors.black} />
-              </Pressable>
-            )}
+              {media.length > 0 && (
+                <>
+                  <Spacer />
+                  <Text accessibilityRole="header" style={base.section}>Teaching media</Text>
+                  <Spacer h={9} />
+                  <View style={base.moduleList}>
+                    {media.map((asset) => <MediaAsset key={asset.assetId} asset={asset} />)}
+                  </View>
+                </>
+              )}
 
-            <Pressable
-              onPress={() => router.replace('/film-academy/path')}
-              style={styles.backBtn}
-            >
-              <Text style={styles.backBtnText}>Back to my path</Text>
-            </Pressable>
+              {data.holds.length > 0 && (
+                <>
+                  <Spacer />
+                  <View style={[base.notice, styles.panelFail]}>
+                    <Text style={[base.itemTitle, styles.failText]}>Academic hold</Text>
+                    {data.holds.map((hold, index) => (
+                      <Text key={`${hold.type}-${index}`} style={styles.holdReason}>
+                        {hold.reason}
+                      </Text>
+                    ))}
+                    <Text style={base.noticeText}>
+                      A tutor or academy admin must clear this hold before the next topic opens.
+                    </Text>
+                  </View>
+                </>
+              )}
+
+              <Spacer />
+              <QuizSection topic={data} />
+
+              {practicalQuery.data && (
+                <>
+                  <Spacer />
+                  <PracticalSection practical={practicalQuery.data} />
+                </>
+              )}
+
+              {scoredAttempts.length > 0 && (
+                <>
+                  <Spacer />
+                  <Text accessibilityRole="header" style={base.section}>Your attempts</Text>
+                  <Spacer h={9} />
+                  <View style={base.box}>
+                    {scoredAttempts.map((attempt) => (
+                      <View key={attempt.attemptId} style={base.summaryRow}>
+                        <View style={base.flex}>
+                          <Text style={base.label}>
+                            {attempt.earnedPoints} of {attempt.possiblePoints} points
+                          </Text>
+                          <Text style={base.muted}>
+                            {formatDate(attempt.submittedAt)} · pass mark {attempt.threshold}%
+                          </Text>
+                        </View>
+                        {attempt.passed
+                          ? <StatePill label="Passed" accent={T.green} fill={T.enrolledBg} />
+                          : <StatePill label="Not passed" accent={RETAKE} />}
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+
+              {data.nextTopicId && data.state === 'MASTERED' && (
+                <>
+                  <Spacer />
+                  <Button
+                    title="Next topic"
+                    icon="arrow"
+                    onPress={() => router.push(`/film-academy/topic/${data.nextTopicId}` as never)}
+                  />
+                </>
+              )}
+
+              <Spacer />
+              <Button
+                title="Back to my path"
+                variant="secondary"
+                onPress={() => router.replace('/film-academy/path')}
+              />
+            </View>
           </>
         )}
       </ScrollView>
@@ -497,87 +484,30 @@ export default function FilmAcademyTopicScreen() {
   );
 }
 
+// Screen-local only where the prototype has no rule: the hero height/radii come
+// from App.js:58 (205 / 15) but `base.hero` is the home page's 249px variant, and
+// the failure panel keeps the notice box shape with the app's own retake accent.
+// State pills, chip rows, tiles and prose all come from the kit.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm, gap: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.labelLg, color: Colors.onSurface, flex: 1, textAlign: 'center' },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
+  scroll:      { paddingBottom: 24 },
+  stateText:   { ...base.muted, textAlign: 'center' },
+  hero:        { height: 205, borderBottomLeftRadius: 15, borderBottomRightRadius: 15 },
 
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-                 borderRadius: Radius.md, backgroundColor: Colors.surfaceVariant },
-  retryText:   { ...Typography.labelLg, color: Colors.onSurface },
+  headTitle:   { ...base.label, marginBottom: 2 },
+  pressed:     base.pressed,
 
-  eyebrow:     { ...Typography.labelSm, color: Colors.onSurfaceVariant, textTransform: 'uppercase',
-                 letterSpacing: 0.5 },
-  title:       { ...Typography.headlineMd, color: Colors.onSurface },
-  pilotNote:   { backgroundColor: Colors.gold + '20', borderRadius: Radius.md, padding: Spacing.md,
-                 marginTop: Spacing.sm },
-  pilotNoteText: { ...Typography.bodySm, color: Colors.onWarning },
-  metaRow:     { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
-  metaText:    { ...Typography.labelSm, color: Colors.onSurfaceVariant },
+  outcomeRow:  { gap: 2, paddingVertical: 8, borderTopWidth: 1, borderTopColor: T.border },
+  outcomeId:   { ...base.muted, color: T.pressed, fontWeight: '700' },
+  outcomeText: { ...base.para, marginVertical: 0, color: T.ink },
 
-  card:        { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg,
-                 gap: Spacing.sm },
-  articleCard: { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg },
-  cardHead:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  cardTitle:   { ...Typography.titleMd, color: Colors.onSurface, flexShrink: 1 },
-  cardMeta:    { ...Typography.bodySm, color: Colors.onSurfaceVariant },
+  mediaCard:   { backgroundColor: T.bg, padding: 12, gap: 8, borderBottomWidth: 1, borderColor: T.border },
+  mediaRow:    { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  mediaImage:  { width: '100%', aspectRatio: 16 / 9, borderRadius: 11, backgroundColor: T.lavender },
+  mediaLink:   { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', minHeight: 44 },
+  transcript:  { ...base.muted, flexBasis: '100%' },
 
-  outcomeRow:  { gap: 2 },
-  outcomeId:   { ...Typography.labelSm, color: Colors.gold, fontWeight: '700' },
-  outcomeText: { ...Typography.bodyMd, color: Colors.onSurface },
-
-  mediaCard:   { backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.md,
-                 gap: Spacing.xs },
-  mediaRow:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  mediaIcon:   { width: 32, height: 32, borderRadius: Radius.sm, backgroundColor: Colors.iconBgGold,
-                 alignItems: 'center', justifyContent: 'center' },
-  mediaTitle:  { ...Typography.labelLg, color: Colors.onSurface },
-  mediaMeta:   { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  mediaImage:  { width: '100%', aspectRatio: 16 / 9, borderRadius: Radius.sm,
-                 backgroundColor: Colors.surfaceVariant },
-  mediaLink:   { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  mediaLinkText: { ...Typography.labelSm, color: Colors.onWarning },
-
-  statePill:   { borderRadius: Radius.sm, paddingHorizontal: Spacing.sm, paddingVertical: 3 },
-  statePillText: { ...Typography.labelSm, fontWeight: '700' },
-
-  quizHead:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  quizIcon:    { width: 32, height: 32, borderRadius: Radius.sm, backgroundColor: Colors.iconBgGold,
-                 alignItems: 'center', justifyContent: 'center' },
-  resultBox:   { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-                 padding: Spacing.md, borderRadius: Radius.md },
-  resultTitle: { ...Typography.labelLg, color: Colors.onSurface },
-  holdText:    { ...Typography.labelSm, color: Colors.onWarning, marginTop: 2 },
-
-  quizBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs,
-                 backgroundColor: Colors.gold, borderRadius: Radius.md, paddingVertical: Spacing.md },
-  quizBtnDisabled: { opacity: 0.6 },
-  quizBtnText: { ...Typography.labelLg, color: Colors.black, fontWeight: '700' },
-  practicalSecondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-                 gap: Spacing.xs, backgroundColor: Colors.surfaceVariant, borderRadius: Radius.md,
-                 paddingVertical: Spacing.md },
-  practicalSecondaryText: { ...Typography.labelLg, color: Colors.onSurface },
-
-  blockerBox:  { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-                 backgroundColor: Colors.surfaceVariant, borderRadius: Radius.md, padding: Spacing.md },
-  blockerText: { ...Typography.labelSm, color: Colors.onSurfaceVariant, flex: 1 },
-  blockerList: { gap: 2 },
-
-  holdReason:  { ...Typography.bodySm, color: Colors.error },
-
-  attemptRow:  { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-                 paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.surfaceVariant },
-  attemptScore:{ ...Typography.labelLg, color: Colors.onSurface },
-
-  nextBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs,
-                 backgroundColor: Colors.gold, borderRadius: Radius.md, paddingVertical: Spacing.md },
-  nextBtnText: { ...Typography.labelLg, color: Colors.black, fontWeight: '700' },
-  backBtn:     { alignItems: 'center', paddingVertical: Spacing.md },
-  backBtnText: { ...Typography.labelLg, color: Colors.onSurfaceVariant },
-  error:       { ...Typography.labelSm, color: Colors.error },
+  panelFail:   { backgroundColor: `${RETAKE}0D`, borderColor: `${RETAKE}33`, gap: 4 },
+  failText:    { color: RETAKE },
+  holdReason:  { ...base.noticeText, color: RETAKE },
+  blockerList: { gap: 2, marginTop: 6 },
 });

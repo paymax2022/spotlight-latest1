@@ -5,10 +5,7 @@
 
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { T, base, GAP } from './studio';
 
 /** Splits a line into runs, marking the **bold** ones. */
 function inline(text: string): Array<{ text: string; bold: boolean }> {
@@ -114,7 +111,7 @@ export function Lecture({ markdown }: { markdown: string }) {
   const blocks = useMemo(() => parse(markdown), [markdown]);
 
   return (
-    <View style={styles.wrap}>
+    <View>
       {blocks.map((b, i) => {
         switch (b.kind) {
           case 'h1': return <Rich key={i} text={b.text} style={styles.h1} />;
@@ -168,24 +165,56 @@ export function Lecture({ markdown }: { markdown: string }) {
   );
 }
 
+// Signature Studio only: the lesson body is the most-read surface in the academy,
+// so its prose, markers and metrics come from `studio.ts`, not from the app-wide
+// scales.
+//
+// RHYTHM: `base.para` is the design's prose — 14/22 in `T.body` with `marginVertical:
+// 14` (`para`, App.js:74) — and it is the ONLY margin in the article. The prototype
+// stacks `s.section` and `s.para` as bare siblings inside `s.body` with no spacers at
+// all, so this renderer adds no container gap and no heading margins either: a gap on
+// top of the paragraph margins would silently widen every prose break to 36px where
+// the design draws 28 (and 14 between a heading and its paragraph, which the design
+// also draws as 14). Where a run sits inside a row — a list item, a table cell — the
+// margin is zeroed, because there the rhythm belongs to the row.
+//
+// LADDER: measured against the content this renders. The five curriculum tiers hold
+// 148 `##` lines and ZERO `#` or `###` across 78 lesson bodies (each of which opens
+// with a `##`), and the seeded A04 lecture is the only text in the corpus with a `#`.
+// So `##` IS the design's article-heading voice — `s.section`, 18/800, the one the
+// prototype itself uses for a heading inside a card or lesson body (App.js:71/74/77) —
+// and `#` maps to the same voice rather than to a larger one the design never draws.
+// `base.title` (27/800) stays the page's voice: the lesson name the screen renders
+// above the still. `###` steps down to `s.label` (14/700 ink), the design's only other
+// in-body type voice, and takes no colour override of its own — every heading in
+// App.js is `T.ink`.
 const styles = StyleSheet.create({
-  wrap:  { gap: Spacing.sm },
-  h1:    { ...Typography.headlineMd, color: Colors.onSurface, marginTop: Spacing.sm },
-  h2:    { ...Typography.titleMd, color: Colors.onSurface, marginTop: Spacing.sm },
-  h3:    { ...Typography.labelLg, color: Colors.onSurface, marginTop: Spacing.xs },
-  p:     { ...Typography.bodyMd, color: Colors.onSurfaceVariant, lineHeight: 22 },
-  bold:  { color: Colors.onSurface, fontWeight: '700' },
-  list:  { gap: 4, paddingLeft: Spacing.xs },
-  li:    { flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start' },
-  bullet:{ ...Typography.bodyMd, color: Colors.onWarning, minWidth: 16 },
-  liText:{ ...Typography.bodyMd, color: Colors.onSurfaceVariant, flex: 1, lineHeight: 22 },
-  quote: { borderLeftWidth: 3, borderLeftColor: Colors.gold, paddingLeft: Spacing.sm,
+  h1:    base.section,
+  h2:    base.section,
+  h3:    base.label,
+  p:     base.para,
+  bold:  { color: T.ink, fontWeight: '700' },
+  list:  { gap: 4, paddingLeft: 4 },
+  li:    { flexDirection: 'row', gap: GAP.sm, alignItems: 'flex-start' },
+  // The design never renders a markdown list as markup — it writes its bullets
+  // INSIDE `s.para` ("• Clear visual intention\n• …", App.js:74) — so a marker here
+  // inherits the prose colour, which is what the prototype's literal bullet does.
+  bullet:{ ...base.para, marginVertical: 0, color: T.body, minWidth: 16 },
+  liText:{ ...base.para, marginVertical: 0, flex: 1 },
+  // Also no precedent: App.js contains no `borderLeft*` rule and never renders a
+  // blockquote, so the bar is this kit's own device for the one thing a lecture
+  // needs and the mock-up never drew. It takes the design's softest violet tint
+  // rather than `T.primary`, because nothing in the prototype paints prose chrome in
+  // brand violet — the violet is reserved for interactive and accent marks.
+  quote: { borderLeftWidth: 3, borderLeftColor: T.lavender, paddingLeft: GAP.sm,
            paddingVertical: 4 },
-  quoteText: { ...Typography.bodyMd, color: Colors.onSurfaceVariant, fontStyle: 'italic' },
-  table: { borderWidth: 1, borderColor: Colors.surfaceVariant, borderRadius: Radius.sm,
-           overflow: 'hidden' },
-  tr:    { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: Colors.surfaceVariant },
-  trHead:{ backgroundColor: Colors.surfaceVariant },
-  td:    { ...Typography.bodySm, color: Colors.onSurfaceVariant, flex: 1, padding: Spacing.sm },
-  th:    { ...Typography.labelSm, color: Colors.onSurface },
+  quoteText: { ...base.para, marginVertical: 0, fontStyle: 'italic' },
+  // A ruled, clipped stack of bordered rows is exactly what `base.moduleList`
+  // already describes, so the table borrows its border and radius (14) rather
+  // than the old 4px well.
+  table: { ...base.moduleList },
+  tr:    { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: T.border },
+  trHead:{ backgroundColor: T.lavender },
+  td:    { ...base.para, marginVertical: 0, flex: 1, padding: GAP.sm },
+  th:    base.label,
 });

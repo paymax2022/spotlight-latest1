@@ -6,6 +6,7 @@
 export { Button } from './Button';
 export { StickyBar } from './StickyBar';
 export { Chip } from './Chip';
+export { StatePill } from './StatePill';
 export { Tile } from './Tile';
 export { Photo } from './Photo';
 export { CohortCard } from './CohortCard';

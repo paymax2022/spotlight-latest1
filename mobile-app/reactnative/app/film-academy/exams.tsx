@@ -10,25 +10,18 @@
 // GATING MIRRORS THE SERVER. `canStart` and `blockerMessage` come straight from
 // examEligibility, so the button a learner sees disabled is disabled for the exact
 // reason the server would refuse the start — the app never invents its own gate.
+// DESIGN: the prototype's classroom module list (App.js:71) is the index shape —
+// `moduleList` of `module` rows with a 32px state tile, `itemTitle` and a muted
+// detail line — and an opened row expands the `assignment`-page shape (App.js:76)
+// beneath it: a kind chip, the title, the brief, and the facts in a `base.box`.
 
-import Award from 'lucide-react-native/icons/award';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import Clock from 'lucide-react-native/icons/clock';
-import FileText from 'lucide-react-native/icons/file-text';
-import Lock from 'lucide-react-native/icons/lock';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { goBack } from '@/lib/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
 import {
   getExams,
   startExamAttempt,
@@ -38,97 +31,79 @@ import { lockCopy } from '@/features/filmAcademy/lockCopy';
 import { getErrorMessage } from '@/utils/errorMapper';
 import { gateRefusal, gateRefusalMessage } from '@/features/filmAcademy/moduleGate';
 import { secureRandomId } from '@/lib/secureRandom';
-import { HomeMenuButton } from '@/components/HomeMenu';
+import { T, base } from '@/features/filmAcademy/studio';
+import {
+  Button, Chip, EmptyState, Notice, RowItem, Spacer, StickyBar, StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
 import type { FilmAcademyExamSummary } from '@/features/filmAcademy/types';
 
-function ExamCard({ exam }: { exam: FilmAcademyExamSummary }) {
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+/** '45 min · Pass 60% · 1/3 attempts' — the one muted line the design gives a row. */
+function rowDetail(exam: FilmAcademyExamSummary): string {
+  const attempts = exam.maxAttempts > 0
+    ? `${exam.attemptsUsed}/${exam.maxAttempts} attempts`
+    : `${exam.attemptsUsed} attempts`;
+  return `${exam.timeLimitMinutes} min · Pass ${exam.passMark}% · ${attempts}`;
+}
 
+function formatInstant(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
+
+/** The opened row: the `assignment` page's frame around the facts and the gate. */
+function ExamDetail({ exam, error }: { exam: FilmAcademyExamSummary; error: string | null }) {
   const attemptsLeft = exam.maxAttempts > 0 ? exam.maxAttempts - exam.attemptsUsed : null;
-
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      // A fresh key per tap. startExamAttempt is idempotent on the SERVER side for
-      // the same key, so a genuine double-submit of THIS tap can't spend two
-      // attempts, while a deliberate re-start after a refusal draws cleanly.
-      const attempt = await startExamAttempt(exam.id, secureRandomId());
-      await queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_EXAMS_KEY });
-      router.push(`/film-academy/exams/${attempt.attemptId}` as never);
-    } catch (e) {
-      // A module checkpoint quiz refused by the module gate gets plain copy, and
-      // the list is refreshed so the card shows the server's blocker instead.
-      const refusal = gateRefusal(e);
-      setError(refusal ? gateRefusalMessage(refusal) : getErrorMessage(e));
-      if (refusal) void queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_EXAMS_KEY });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <View style={styles.kindPill}>
-          <FileText size={11} color={Colors.primary} />
-          <Text style={styles.kindText}>{exam.kind}</Text>
-        </View>
-        <Text style={styles.cardTitle} numberOfLines={2}>{exam.title}</Text>
+    <View style={styles.detail}>
+      <View style={base.chips}>
+        <Chip label={exam.kind} />
+      </View>
+      <Text accessibilityRole="header" style={base.section}>{exam.title}</Text>
+      {!!exam.description && <Text style={base.para}>{exam.description}</Text>}
+
+      <View style={base.box}>
+        <RowItem label="Time limit" value={`${exam.timeLimitMinutes} min`} />
+        <RowItem label="Pass mark" value={`${exam.passMark}%`} />
+        <RowItem
+          label="Attempts"
+          value={exam.maxAttempts > 0
+            ? `${exam.attemptsUsed}/${exam.maxAttempts} used${attemptsLeft !== null ? ` · ${attemptsLeft} left` : ''}`
+            : `${exam.attemptsUsed} used`}
+        />
+        {(exam.opensAt || exam.closesAt) && (
+          <RowItem
+            label="Available"
+            value={exam.opensAt
+              ? `Opens ${formatInstant(exam.opensAt)}`
+              : `Open now${exam.closesAt ? ` · closes ${formatInstant(exam.closesAt)}` : ''}`}
+          />
+        )}
       </View>
 
-      {!!exam.description && <Text style={styles.body}>{exam.description}</Text>}
-
-      <View style={styles.metaRow}>
-        <Clock size={12} color={Colors.onSurfaceVariant} />
-        <Text style={styles.meta}>{exam.timeLimitMinutes} min</Text>
-        <Award size={12} color={Colors.teal} />
-        <Text style={styles.meta}>Pass {exam.passMark}%</Text>
-      </View>
-
-      <View style={styles.metaRow}>
-        <CircleCheck size={12} color={Colors.gold} />
-        <Text style={styles.meta}>
-          {exam.maxAttempts > 0
-            ? `${exam.attemptsUsed}/${exam.maxAttempts} attempts used${attemptsLeft !== null ? ` · ${attemptsLeft} left` : ''}`
-            : `${exam.attemptsUsed} attempts used`}
-        </Text>
-      </View>
-
-      {(exam.opensAt || exam.closesAt) ? (
-        <View style={styles.metaRow}>
-          <Clock size={12} color={Colors.onSurfaceVariant} />
-          <Text style={styles.meta}>
-            {exam.opensAt ? `Opens ${new Date(exam.opensAt).toLocaleString()}` : 'Open now'}
-            {exam.closesAt ? ` · Closes ${new Date(exam.closesAt).toLocaleString()}` : ''}
-          </Text>
-        </View>
-      ) : null}
-
-      {!!error && (
-        <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text>
+      {!exam.canStart && (
+        <>
+          <Spacer h={12} />
+          <Notice tone="info" text={exam.blockerMessage || 'Not available right now.'} />
+        </>
       )}
 
-      {exam.canStart ? (
-        <Pressable onPress={start} disabled={busy} style={[styles.startBtn, busy && styles.startBtnDisabled]}>
-          {busy
-            ? <ActivityIndicator color={Colors.black} />
-            : <Text style={styles.startBtnText}>Start exam</Text>}
-        </Pressable>
-      ) : (
-        <View style={styles.blocker}>
-          <Text style={styles.blockerText}>
-            {exam.blockerMessage || 'Not available right now.'}
-          </Text>
-        </View>
+      {!!error && (
+        <>
+          <Spacer h={12} />
+          {/* The kit Notice carries the alert role; the live region rides on the
+              wrapper so a refusal is still announced on a screen reader. */}
+          <View accessibilityLiveRegion="polite">
+            <Notice tone="warn" text={error} />
+          </View>
+        </>
       )}
     </View>
   );
 }
 
 export default function FilmAcademyExamsScreen() {
+  const queryClient = useQueryClient();
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: FILM_ACADEMY_EXAMS_KEY,
     queryFn: getExams,
@@ -137,96 +112,158 @@ export default function FilmAcademyExamsScreen() {
   const exams = data?.exams ?? [];
   const lock = lockCopy(data?.reason);
 
-  return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Exams</Text>
-        <HomeMenuButton />
-      </View>
+  // One opened row at a time — the design shows a single brief, not a wall of them.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [startError, setStartError] = useState<{ id: string; message: string } | null>(null);
 
+  const activeId = openId ?? exams.find((e) => e.canStart)?.id ?? exams[0]?.id ?? null;
+  const active = exams.find((e) => e.id === activeId) ?? null;
+
+  const start = async () => {
+    if (!active) return;
+    setBusy(true);
+    setStartError(null);
+    try {
+      // A fresh key per tap. startExamAttempt is idempotent on the SERVER side for
+      // the same key, so a genuine double-submit of THIS tap can't spend two
+      // attempts, while a deliberate re-start after a refusal draws cleanly.
+      const attempt = await startExamAttempt(active.id, secureRandomId());
+      await queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_EXAMS_KEY });
+      router.push(`/film-academy/exams/${attempt.attemptId}` as never);
+    } catch (e) {
+      // A module checkpoint quiz refused by the module gate gets plain copy, and
+      // the list is refreshed so the row shows the server's blocker instead.
+      const refusal = gateRefusal(e);
+      setStartError({
+        id: active.id,
+        message: refusal ? gateRefusalMessage(refusal) : getErrorMessage(e),
+      });
+      if (refusal) void queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_EXAMS_KEY });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader onBell={() => router.push('/notifications')} />
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={T.primary} />}
       >
-        {isLoading && (
-          <View style={styles.state}>
-            <ActivityIndicator color={Colors.primary} />
-            <Text style={styles.stateText}>Loading your exams…</Text>
-          </View>
-        )}
+        <View style={base.body}>
+          <Text accessibilityRole="header" style={base.title}>Exams</Text>
+          <Text style={base.muted}>Every paper your academy has opened for you.</Text>
+          <Spacer />
 
-        {!!error && !isLoading && (
-          <View style={styles.state}>
-            <Text style={styles.stateText}>Could not load your exams.</Text>
-            <Pressable onPress={() => refetch()} style={styles.retry}>
-              <Text style={styles.retryText}>Try again</Text>
-            </Pressable>
-          </View>
-        )}
+          {isLoading && (
+            <View style={base.empty}>
+              <ActivityIndicator color={T.primary} />
+              <Text style={styles.stateText}>Loading your exams…</Text>
+            </View>
+          )}
 
-        {!isLoading && !error && data?.locked && (
-          <View style={styles.state}>
-            <Lock size={28} color={Colors.onSurfaceVariant} />
-            <Text style={styles.lockTitle}>{lock.title}</Text>
-            <Text style={styles.stateText}>{lock.detail}</Text>
-            {!!lock.cta && (
-              <Pressable onPress={() => router.push(lock.cta!.route as never)} style={styles.retry}>
-                <Text style={styles.retryText}>{lock.cta.label}</Text>
+          {!!error && !isLoading && (
+            <View style={base.empty}>
+              <Text style={styles.stateText}>Could not load your exams.</Text>
+              <Pressable onPress={() => refetch()} hitSlop={10} accessibilityRole="button" style={styles.linkTap}>
+                <Text style={base.link}>Try again</Text>
               </Pressable>
-            )}
-          </View>
-        )}
+            </View>
+          )}
 
-        {!isLoading && !error && !data?.locked && exams.length === 0 && (
-          <View style={styles.state}>
-            <Text style={styles.stateText}>
-              No exams have been published for your programme yet. They will appear here once your academy opens them.
-            </Text>
-          </View>
-        )}
+          {!isLoading && !error && data?.locked && (
+            <EmptyState
+              title={lock.title}
+              body={lock.detail}
+              icon={<Tile name="locked" size={64} />}
+            />
+          )}
 
-        {!isLoading && !error && !data?.locked && exams.map((e) => <ExamCard key={e.id} exam={e} />)}
+          {!isLoading && !error && !data?.locked && exams.length === 0 && (
+            <EmptyState
+              title="No exams yet"
+              body="No exams have been published for your programme yet. They will appear here once your academy opens them."
+            />
+          )}
+
+          {!isLoading && !error && !data?.locked && exams.length > 0 && (
+            <View style={base.moduleList}>
+              {exams.map((exam) => {
+                const opened = exam.id === activeId;
+                return (
+                  <React.Fragment key={exam.id}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: opened }}
+                      onPress={() => setOpenId(exam.id)}
+                      style={[base.module, opened && styles.moduleOpen]}
+                    >
+                      <Tile
+                        size={32}
+                        background={exam.canStart ? T.lavender : T.locked}
+                        icon={(
+                          <Glyph
+                            name={exam.canStart ? 'play' : 'locked'}
+                            size={20}
+                            color={exam.canStart ? T.primary : T.muted}
+                          />
+                        )}
+                      />
+                      <View style={base.flex}>
+                        <Text style={base.itemTitle}>{exam.title}</Text>
+                        <Text style={base.muted}>{rowDetail(exam)}</Text>
+                      </View>
+                      <Glyph name="next" size={16} color={T.muted} />
+                    </Pressable>
+                    {opened && (
+                      <ExamDetail
+                        exam={exam}
+                        error={startError?.id === exam.id ? startError.message : null}
+                      />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </View>
+          )}
+        </View>
       </ScrollView>
+
+      {!isLoading && !error && data?.locked && lock.cta && (
+        <StickyBar>
+          <Button title={lock.cta.label} onPress={() => router.push(lock.cta!.route as never)} />
+        </StickyBar>
+      )}
+
+      {!isLoading && !error && !data?.locked && !!active && (
+        <StickyBar>
+          <Button
+            title={busy ? 'Starting…' : 'Start exam'}
+            onPress={() => { void start(); }}
+            disabled={!active.canStart || busy}
+          />
+        </StickyBar>
+      )}
     </SafeAreaView>
   );
 }
 
+// Screen-local only where the prototype has no rule: the opened cell continues the
+// active-row tint (`moduleActiveBg`) and drops its own hairline so the list still
+// reads as one bordered stack.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
-
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
-  lockTitle:   { ...Typography.titleMd, color: Colors.onSurface, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-                 borderRadius: Radius.md, backgroundColor: Colors.surfaceVariant },
-  retryText:   { ...Typography.labelLg, color: Colors.onSurface },
-
-  card:        { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.xs },
-  cardHead:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  cardTitle:   { ...Typography.titleMd, color: Colors.onSurface, flexShrink: 1 },
-  kindPill:    { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: Colors.iconBgPurple,
-                 paddingHorizontal: Spacing.sm, paddingVertical: 3, borderRadius: Radius.sm },
-  kindText:    { ...Typography.labelSm, color: Colors.primary },
-  metaRow:     { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  meta:        { ...Typography.labelSm, color: Colors.onSurfaceVariant, marginRight: Spacing.sm },
-  body:        { ...Typography.bodyMd, color: Colors.onSurfaceVariant, marginTop: Spacing.xs },
-
-  startBtn:       { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: Spacing.md,
-                    alignItems: 'center', marginTop: Spacing.sm },
-  startBtnDisabled: { opacity: 0.6 },
-  startBtnText:   { ...Typography.labelLg, color: Colors.black },
-
-  blocker:     { marginTop: Spacing.sm, borderRadius: Radius.md, padding: Spacing.md,
-                 backgroundColor: Colors.surfaceVariant },
-  blockerText: { ...Typography.labelSm, color: Colors.onSurfaceVariant, textAlign: 'center' },
-
-  error:       { ...Typography.labelSm, color: Colors.error },
+  scroll:      { paddingBottom: 24 },
+  stateText:   { ...base.muted, textAlign: 'center' },
+  // The design's own link is text-sized; padding brings the touch box to 44.
+  linkTap:     { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  moduleOpen:  { backgroundColor: T.moduleActiveBg, borderBottomWidth: 0 },
+  detail:      {
+    backgroundColor: T.moduleActiveBg,
+    paddingHorizontal: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderColor: T.border,
+  },
 });

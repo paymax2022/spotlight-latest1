@@ -5,29 +5,21 @@
 // learner can submit, freezes the rubric at submission, and computes the score.
 // The screen therefore mirrors `eligibility` verbatim and shows the reviewer's
 // feedback instead of inventing a result.
+//
+// DESIGN: the prototype's `assignment` page (App.js:77) — an exercise chip, the
+// brief title, the task in `para`, the assessment criteria inside a `box`, the
+// file/link affordance as a secondary button, and the submit CTA docked in the
+// sticky bar, disabled until the work is valid.
 
-import AlertTriangle from 'lucide-react-native/icons/triangle-exclamation-point';
-import Award from 'lucide-react-native/icons/award';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import ClipboardCheck from 'lucide-react-native/icons/clipboard-check';
-import Clock from 'lucide-react-native/icons/clock';
-import ExternalLink from 'lucide-react-native/icons/external-link';
-import FileText from 'lucide-react-native/icons/file-text';
-import Lock from 'lucide-react-native/icons/lock';
-import Send from 'lucide-react-native/icons/send';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextInput,
+  View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator,
   Alert, RefreshControl, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { goBack } from '@/lib/navigation';
 import {
   FILM_ACADEMY_PATH_KEY,
   filmAcademyPracticalKey,
@@ -39,11 +31,20 @@ import {
 import { Lecture } from '@/features/filmAcademy/Lecture';
 import { useMasteryEvents } from '@/features/filmAcademy/useMasteryEvents';
 import { getErrorMessage } from '@/utils/errorMapper';
-import { HomeMenuButton } from '@/components/HomeMenu';
+import { topicStateColor } from '@/features/filmAcademy/topicState';
+import {
+  Button, Chip, Notice, Spacer, StatePill, StickyBar, StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
+import { T, base } from '@/features/filmAcademy/studio';
 import type {
   FilmPracticalAssessment,
   FilmPracticalSubmission,
 } from '@/features/filmAcademy/types';
+
+/** The app's failure accent, asked of the module that maps learner states — the
+ *  studio palette has no red of its own (see `path.tsx`). */
+const RETAKE = topicStateColor('REMEDIATION_REQUIRED');
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -63,19 +64,26 @@ function SubmittedEvidence({ submission }: { submission: FilmPracticalSubmission
         <Text style={styles.submittedText} numberOfLines={8}>{submission.submissionText}</Text>
       )}
       {!!submission.mediaUrl && (
-        <Pressable
-          onPress={() => openLink(submission.mediaUrl)}
-          style={styles.linkRow}
-          accessibilityRole="link"
-        >
-          <ExternalLink size={14} color={Colors.onWarning} />
-          <Text style={styles.linkText}>View submitted media</Text>
-        </Pressable>
+        <PressableLink url={submission.mediaUrl} label="View submitted media" />
       )}
       {!!submission.mediaNote && (
-        <Text style={styles.cardMeta}>{submission.mediaNote}</Text>
+        <Text style={base.muted}>{submission.mediaNote}</Text>
       )}
     </>
+  );
+}
+
+function PressableLink({ url, label }: { url: string; label: string }) {
+  return (
+    <Pressable
+      onPress={() => openLink(url)}
+      style={styles.linkRow}
+      accessibilityRole="link"
+      hitSlop={8}
+    >
+      <Glyph name="resources" size={15} color={T.pressed} />
+      <Text style={base.link}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -90,31 +98,29 @@ function GradedAttempt({
   const labels = new Map(rubric.map((criterion) => [criterion.id, criterion.label]));
   return (
     <View style={styles.historyCard}>
-      <View style={styles.historyHead}>
-        <Text style={styles.historyTitle}>Attempt {submission.attemptNumber}</Text>
-        <View style={[styles.pill, {
-          backgroundColor: submission.passed ? Colors.iconBgGreen : Colors.errorContainer,
-        }]}>
-          <Text style={[styles.pillText, { color: submission.passed ? Colors.teal : Colors.error }]}>
-            {submission.passed ? 'Passed' : 'Not passed'}
-          </Text>
-        </View>
+      <View style={base.between}>
+        <Text style={base.label}>Attempt {submission.attemptNumber}</Text>
+        {submission.passed
+          ? <StatePill label="Passed" accent={T.green} fill={T.enrolledBg} />
+          : <StatePill label="Not passed" accent={RETAKE} />}
       </View>
-      <Text style={styles.cardMeta}>
+      <Text style={base.muted}>
         {submission.earnedPoints ?? 0} of {submission.possiblePoints ?? 0} points ·{' '}
         {Math.round(submission.percentage ?? 0)}% · graded {formatDate(submission.gradedAt)}
       </Text>
       {submission.rubricScores.map((score) => (
         <View key={score.criterionId} style={styles.scoreRow}>
-          <Text style={styles.scoreLabel}>{labels.get(score.criterionId) ?? score.criterionId}</Text>
-          <Text style={styles.scorePoints}>{score.points} pts</Text>
-          {!!score.comment && <Text style={styles.scoreComment}>{score.comment}</Text>}
+          <View style={base.flex}>
+            <Text style={base.label}>{labels.get(score.criterionId) ?? score.criterionId}</Text>
+            {!!score.comment && <Text style={base.muted}>{score.comment}</Text>}
+          </View>
+          <Text style={base.label}>{score.points} pts</Text>
         </View>
       ))}
       {!!submission.feedback && (
-        <View style={styles.feedbackBox}>
-          <Text style={styles.feedbackTitle}>Reviewer feedback</Text>
-          <Text style={styles.cardMeta}>{submission.feedback}</Text>
+        <View style={base.notice}>
+          <Text style={base.itemTitle}>Reviewer feedback</Text>
+          <Text style={base.noticeText}>{submission.feedback}</Text>
         </View>
       )}
       <SubmittedEvidence submission={submission} />
@@ -227,124 +233,114 @@ export default function FilmAcademyPracticalScreen() {
   const busy = save.isPending || submit.isPending;
   const canSubmit = data?.eligibility.canSubmit === true && !inReview && !passing;
   const reason = data?.eligibility.reason ?? null;
+  const showForm = !!data && !passing && !inReview && canSubmit;
+
+  const status = passing
+    ? { label: 'Passed', tint: T.enrolledBg, color: T.green }
+    : inReview
+      ? { label: 'In review', tint: T.lavender, color: T.purple }
+      : assessment?.active
+        ? { label: 'Practical required', tint: T.lavender, color: T.purple }
+        : { label: 'Not open', tint: T.locked, color: T.muted };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.replace(`/film-academy/topic/${topicId ?? ''}` as never)}
-          hitSlop={12}
-          style={styles.back}
-        >
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>Practical assessment</Text>
-        <HomeMenuButton />
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Assignment"
+        onBack={() => goBack('/film-academy/learn')}
+        onBell={() => router.push('/notifications')}
+      />
 
       <ScrollView
         contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={Colors.primary} />
+          <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={T.primary} />
         }
       >
         {isLoading && (
-          <View style={styles.state}>
-            <ActivityIndicator color={Colors.primary} />
+          <View style={base.empty}>
+            <ActivityIndicator color={T.primary} />
             <Text style={styles.stateText}>Opening the practical assessment…</Text>
           </View>
         )}
 
         {!!error && !isLoading && (
-          <View style={styles.state}>
+          <View style={base.empty}>
             <Text style={styles.stateText}>
               This practical could not be opened. It may not be part of your programme,
               or the academy is still preparing it.
             </Text>
-            <Pressable
+            <Button
+              title="Back to the topic"
+              variant="secondary"
               onPress={() => router.replace(`/film-academy/topic/${topicId ?? ''}` as never)}
-              style={styles.secondaryBtn}
-            >
-              <Text style={styles.secondaryBtnText}>Back to the topic</Text>
-            </Pressable>
+            />
           </View>
         )}
 
         {!!data && (
-          <>
-            <Text style={styles.eyebrow}>{data.topicTitle}</Text>
-            <Text style={styles.title}>{assessment?.title ?? 'Practical assessment'}</Text>
+          <View style={base.body}>
+            <Chip label="Practical exercise" icon="assignments" />
+            <Spacer h={10} />
+            <Text accessibilityRole="header" style={base.title}>{assessment?.title ?? 'Practical assessment'}</Text>
+            <Text style={base.muted}>{data.topicTitle}</Text>
+            <Spacer />
 
             {!assessment && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <Lock size={17} color={Colors.onSurfaceVariant} />
-                  <Text style={styles.cardTitle}>Not open yet</Text>
+              <View style={base.box}>
+                <View style={base.row}>
+                  <Tile name="locked" size={32} color={T.muted} background={T.locked} />
+                  <View style={base.flex}>
+                    <Text style={base.itemTitle}>Not open yet</Text>
+                    <Text style={base.muted}>
+                      {reason
+                        || 'The academy has not published a practical assessment for this topic yet.'}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.cardMeta}>
-                  {reason
-                    || 'The academy has not published a practical assessment for this topic yet.'}
-                </Text>
               </View>
             )}
 
             {!!assessment && (
               <>
-                <View style={styles.card}>
-                  <View style={styles.metaRow}>
-                    <View style={[styles.pill, {
-                      backgroundColor: passing
-                        ? Colors.iconBgGreen
-                        : inReview
-                          ? Colors.iconBgGold
-                          : Colors.surfaceVariant,
-                    }]}>
-                      <Text style={[styles.pillText, {
-                        color: passing ? Colors.teal : inReview ? Colors.onWarning : Colors.onSurfaceVariant,
-                      }]}>
-                        {passing
-                          ? 'Passed'
-                          : inReview
-                            ? 'In review'
-                            : assessment.active
-                              ? 'Practical required'
-                              : 'Not open'}
-                      </Text>
-                    </View>
-                    <Text style={styles.cardMeta}>
-                      Pass mark {assessment.passPercent}% · {data.eligibility.attemptsUsed} of{' '}
-                      {assessment.maxAttempts} attempts used
-                    </Text>
-                  </View>
+                <View style={base.between}>
+                  <StatePill label={status.label} accent={status.color} fill={status.tint} />
+                  <Text style={base.muted}>
+                    Pass mark {assessment.passPercent}% · {data.eligibility.attemptsUsed} of{' '}
+                    {assessment.maxAttempts} attempts used
+                  </Text>
+                </View>
 
-                  <View style={styles.cardHead}>
-                    <FileText size={17} color={Colors.gold} />
-                    <Text style={styles.cardTitle}>Your brief</Text>
-                  </View>
+                <Spacer />
+                <View style={base.box}>
+                  <Text accessibilityRole="header" style={base.section}>Your brief</Text>
+                  <Spacer h={6} />
                   <Lecture markdown={assessment.briefMarkdown} />
                   {!!assessment.submissionInstructions && (
-                    <Text style={styles.cardMeta}>{assessment.submissionInstructions}</Text>
+                    <Text style={base.muted}>{assessment.submissionInstructions}</Text>
                   )}
                 </View>
 
-                <View style={styles.card}>
-                  <View style={styles.cardHead}>
-                    <ClipboardCheck size={17} color={Colors.gold} />
-                    <Text style={styles.cardTitle}>How your work is marked</Text>
-                  </View>
-                  <Text style={styles.cardMeta}>
+                <Spacer />
+                {/* The prototype's `box` around the assessment criteria (App.js:77):
+                    the rubric is the grade contract, so it sits in one frame. */}
+                <View style={base.box}>
+                  <Text accessibilityRole="header" style={base.section}>How your work is marked</Text>
+                  <Spacer h={6} />
+                  <Text style={[base.muted, styles.rubricIntro]}>
                     A reviewer scores every line. Passing needs {assessment.passPercent}% or more;
                     the server adds the points and decides the result.
                   </Text>
                   {assessment.rubric.map((criterion) => (
-                    <View key={criterion.id} style={styles.rubricRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rubricLabel}>{criterion.label}</Text>
+                    <View key={criterion.id} style={base.summaryRow}>
+                      <View style={base.flex}>
+                        <Text style={base.label}>{criterion.label}</Text>
                         {!!criterion.description && (
-                          <Text style={styles.cardMeta}>{criterion.description}</Text>
+                          <Text style={base.muted}>{criterion.description}</Text>
                         )}
                       </View>
-                      <Text style={styles.rubricPoints}>{criterion.maxPoints} pts</Text>
+                      <Text style={base.label}>{criterion.maxPoints} pts</Text>
                     </View>
                   ))}
                 </View>
@@ -352,69 +348,73 @@ export default function FilmAcademyPracticalScreen() {
             )}
 
             {!!passing && (
-              <View style={[styles.card, { backgroundColor: Colors.iconBgGreen }]}>
-                <View style={styles.cardHead}>
-                  <CircleCheck size={18} color={Colors.teal} />
-                  <Text style={styles.cardTitle}>Practical passed</Text>
+              <>
+                <Spacer />
+                <View style={[base.notice, styles.passBox]}>
+                  <View style={base.row}>
+                    <Glyph name="done" size={18} color={T.green} />
+                    <Text style={[base.itemTitle, styles.passTitle]}>Practical passed</Text>
+                  </View>
+                  <Text style={base.noticeText}>
+                    {passing.earnedPoints} of {passing.possiblePoints} points ·{' '}
+                    {Math.round(passing.percentage ?? 0)}% · graded {formatDate(passing.gradedAt)}.
+                    {data.eligibility.passed
+                      ? ' This requirement is complete.'
+                      : ''}
+                  </Text>
+                  {!!passing.feedback && (
+                    <Text style={base.noticeText}>{passing.feedback}</Text>
+                  )}
                 </View>
-                <Text style={styles.cardMeta}>
-                  {passing.earnedPoints} of {passing.possiblePoints} points ·{' '}
-                  {Math.round(passing.percentage ?? 0)}% · graded {formatDate(passing.gradedAt)}.
-                  {data.eligibility.passed
-                    ? ' This requirement is complete.'
-                    : ''}
-                </Text>
-                {!!passing.feedback && (
-                  <Text style={styles.cardMeta}>{passing.feedback}</Text>
-                )}
-              </View>
+              </>
             )}
 
             {!passing && !!inReview && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <Clock size={17} color={Colors.gold} />
-                  <Text style={styles.cardTitle}>With a reviewer</Text>
+              <>
+                <Spacer />
+                <View style={base.box}>
+                  <Text accessibilityRole="header" style={base.section}>With a reviewer</Text>
+                  <Spacer h={6} />
+                  <Text style={base.muted}>
+                    Attempt {inReview.attemptNumber} was submitted on {formatDate(inReview.submittedAt)}.
+                    You will see the grade and feedback on this screen; the topic stays locked until
+                    the practical is passed.
+                  </Text>
+                  <Spacer h={6} />
+                  <SubmittedEvidence submission={inReview} />
                 </View>
-                <Text style={styles.cardMeta}>
-                  Attempt {inReview.attemptNumber} was submitted on {formatDate(inReview.submittedAt)}.
-                  You will see the grade and feedback on this screen; the topic stays locked until
-                  the practical is passed.
-                </Text>
-                <SubmittedEvidence submission={inReview} />
-              </View>
+              </>
             )}
 
             {!passing && !inReview && !!reason && (
-              <View style={styles.blockerBox}>
-                <AlertTriangle size={15} color={Colors.onSurfaceVariant} />
-                <Text style={styles.blockerText}>{reason}</Text>
-              </View>
+              <>
+                <Spacer />
+                <Notice tone="info" text={reason} />
+              </>
             )}
 
-            {!passing && !inReview && canSubmit && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <Award size={17} color={Colors.gold} />
-                  <Text style={styles.cardTitle}>
-                    {draft ? 'Finish your submission' : 'Submit your work'}
-                  </Text>
-                </View>
-                <Text style={styles.cardMeta}>
+            {showForm && (
+              <View style={base.box}>
+                <Text accessibilityRole="header" style={base.section}>
+                  {draft ? 'Finish your submission' : 'Submit your work'}
+                </Text>
+                <Spacer h={6} />
+                <Text style={base.muted}>
                   Write your work below, or paste an https link to the media you produced
                   (video, audio, photos). Add at least one of the two.
                 </Text>
+                <Spacer h={12} />
 
                 <Text style={styles.inputLabel}>Written work</Text>
                 <TextInput
                   value={text}
                   onChangeText={setText}
-                  style={[styles.input, styles.textArea]}
+                  style={[styles.field, styles.textArea]}
                   multiline
                   textAlignVertical="top"
                   maxLength={20_000}
                   placeholder="Write your submission here…"
-                  placeholderTextColor={Colors.onSurfaceVariant}
+                  placeholderTextColor={T.muted}
                   accessibilityLabel="Written practical submission"
                 />
 
@@ -422,13 +422,13 @@ export default function FilmAcademyPracticalScreen() {
                 <TextInput
                   value={mediaUrl}
                   onChangeText={setMediaUrl}
-                  style={styles.input}
+                  style={styles.field}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
                   maxLength={2_000}
                   placeholder="https://…"
-                  placeholderTextColor={Colors.onSurfaceVariant}
+                  placeholderTextColor={T.muted}
                   accessibilityLabel="Link to your practical media"
                 />
 
@@ -436,154 +436,99 @@ export default function FilmAcademyPracticalScreen() {
                 <TextInput
                   value={mediaNote}
                   onChangeText={setMediaNote}
-                  style={styles.input}
+                  style={styles.field}
                   maxLength={2_000}
                   placeholder="What should the reviewer know about the link?"
-                  placeholderTextColor={Colors.onSurfaceVariant}
+                  placeholderTextColor={T.muted}
                   accessibilityLabel="Note about the media link"
                 />
 
-                <View style={styles.actionRow}>
-                  <Pressable
-                    onPress={() => save.mutate()}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    style={[styles.secondaryBtn, busy && styles.disabled]}
-                  >
-                    {save.isPending ? (
-                      <ActivityIndicator color={Colors.onSurface} />
-                    ) : (
-                      <Text style={styles.secondaryBtnText}>Save draft</Text>
-                    )}
-                  </Pressable>
-                  <Pressable
-                    onPress={confirmSubmit}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    style={[styles.primaryBtn, busy && styles.disabled]}
-                  >
-                    {submit.isPending ? (
-                      <ActivityIndicator color={Colors.black} />
-                    ) : (
-                      <>
-                        <Send size={16} color={Colors.black} />
-                        <Text style={styles.primaryBtnText}>Submit for review</Text>
-                      </>
-                    )}
-                  </Pressable>
-                </View>
-
                 {!!notice && (
-                  <View style={styles.noticeBox}>
-                    <CircleCheck size={15} color={Colors.teal} />
-                    <Text style={styles.noticeText}>{notice}</Text>
-                  </View>
+                  <>
+                    <Spacer h={12} />
+                    <View accessibilityLiveRegion="polite">
+                      <Notice tone="success" text={notice} />
+                    </View>
+                  </>
                 )}
-                {!!formError && <Text style={styles.error}>{formError}</Text>}
+                {!!formError && (
+                  <>
+                    <Spacer h={12} />
+                    <View accessibilityLiveRegion="polite">
+                      <Notice tone="warn" text={formError} />
+                    </View>
+                  </>
+                )}
               </View>
             )}
 
             {graded.length > 0 && !!assessment && (
-              <View style={styles.card}>
-                <View style={styles.cardHead}>
-                  <ClipboardCheck size={17} color={Colors.gold} />
-                  <Text style={styles.cardTitle}>Your attempts</Text>
+              <>
+                <Spacer />
+                <Text accessibilityRole="header" style={base.section}>Your attempts</Text>
+                <Spacer h={9} />
+                <View style={styles.historyList}>
+                  {graded.map((submission) => (
+                    <GradedAttempt
+                      key={submission.id}
+                      submission={submission}
+                      assessment={assessment}
+                    />
+                  ))}
                 </View>
-                {graded.map((submission) => (
-                  <GradedAttempt
-                    key={submission.id}
-                    submission={submission}
-                    assessment={assessment}
-                  />
-                ))}
-              </View>
+              </>
             )}
 
-            <Pressable
+            <Spacer />
+            <Button
+              title="Back to the topic"
+              variant="secondary"
               onPress={() => router.replace(`/film-academy/topic/${topicId ?? ''}` as never)}
-              style={styles.backBtn}
-            >
-              <Text style={styles.backBtnText}>Back to the topic</Text>
-            </Pressable>
-          </>
+            />
+          </View>
         )}
       </ScrollView>
+
+      {showForm && (
+        <StickyBar>
+          <Button
+            title={submit.isPending ? 'Submitting…' : 'Submit for review'}
+            onPress={confirmSubmit}
+            disabled={busy}
+            icon="upload"
+          />
+          <Button
+            title={save.isPending ? 'Saving…' : 'Save draft'}
+            variant="secondary"
+            onPress={() => save.mutate()}
+            disabled={busy}
+          />
+        </StickyBar>
+      )}
     </SafeAreaView>
   );
 }
 
+// Screen-local only where the prototype has no rule: the field frame (the design
+// has one text field, `search`, and this form stacks labelled ones), the nested
+// attempt cards, and the success tint on the passed panel. Everything else — box,
+// notice, summaryRow, enrolled pill, section / label / muted type — is `base`.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm, gap: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.labelLg, color: Colors.onSurface, flex: 1, textAlign: 'center' },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
+  scroll:      { paddingBottom: 8 },
+  stateText:   { ...base.muted, textAlign: 'center' },
 
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
+  rubricIntro: { marginBottom: 4 },
 
-  eyebrow:     { ...Typography.labelSm, color: Colors.onSurfaceVariant, textTransform: 'uppercase',
-                 letterSpacing: 0.5 },
-  title:       { ...Typography.headlineMd, color: Colors.onSurface },
+  passBox:     { backgroundColor: T.successBg, borderColor: T.successBorder, gap: 4 },
+  passTitle:   { color: T.green, marginBottom: 0 },
 
-  card:        { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg,
-                 gap: Spacing.sm },
-  cardHead:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  cardTitle:   { ...Typography.titleMd, color: Colors.onSurface, flexShrink: 1 },
-  cardMeta:    { ...Typography.bodySm, color: Colors.onSurfaceVariant },
-  metaRow:     { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  historyList: { gap: 12 },
+  historyCard: { ...base.box, gap: 6 },
+  scoreRow:    { ...base.summaryRow, alignItems: 'flex-start', gap: 10 },
+  submittedText: { ...base.para, marginVertical: 4 },
+  linkRow:     { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', minHeight: 44 },
 
-  pill:        { borderRadius: Radius.sm, paddingHorizontal: Spacing.sm, paddingVertical: 3 },
-  pillText:    { ...Typography.labelSm, fontWeight: '700' },
-
-  rubricRow:   { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-                 paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.surfaceVariant },
-  rubricLabel: { ...Typography.labelLg, color: Colors.onSurface },
-  rubricPoints:{ ...Typography.labelSm, color: Colors.onWarning, fontWeight: '700' },
-
-  historyCard: { backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.md,
-                 gap: Spacing.xs },
-  historyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  historyTitle:{ ...Typography.labelLg, color: Colors.onSurface },
-  scoreRow:    { paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: Colors.surfaceVariant },
-  scoreLabel:  { ...Typography.labelSm, color: Colors.onSurface },
-  scorePoints: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  scoreComment:{ ...Typography.bodySm, color: Colors.onSurfaceVariant },
-  submittedText: { ...Typography.bodySm, color: Colors.onSurface },
-  linkRow:     { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  linkText:    { ...Typography.labelSm, color: Colors.onWarning },
-
-  feedbackBox: { backgroundColor: Colors.surface, borderRadius: Radius.sm, padding: Spacing.sm,
-                 gap: 2 },
-  feedbackTitle: { ...Typography.labelSm, color: Colors.onSurface, fontWeight: '700' },
-
-  inputLabel:  { ...Typography.labelSm, color: Colors.onSurfaceVariant, marginTop: Spacing.xs },
-  input:       { backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.md,
-                 ...Typography.bodyMd, color: Colors.onSurface, borderWidth: 1,
-                 borderColor: Colors.outlineVariant },
+  inputLabel:  { ...base.label, marginBottom: 6 },
+  field:       { ...base.search, flexDirection: 'column', alignItems: 'stretch', gap: 6, marginBottom: 12 },
   textArea:    { minHeight: 160 },
-
-  actionRow:   { flexDirection: 'row', gap: Spacing.sm, flexWrap: 'wrap', marginTop: Spacing.xs },
-  primaryBtn:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs,
-                 backgroundColor: Colors.gold, borderRadius: Radius.md, paddingVertical: Spacing.md,
-                 paddingHorizontal: Spacing.lg, flexGrow: 1 },
-  primaryBtnText: { ...Typography.labelLg, color: Colors.black, fontWeight: '700' },
-  secondaryBtn:{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs,
-                 backgroundColor: Colors.surfaceVariant, borderRadius: Radius.md,
-                 paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg },
-  secondaryBtnText: { ...Typography.labelLg, color: Colors.onSurface },
-  disabled:    { opacity: 0.6 },
-
-  noticeBox:   { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-                 backgroundColor: Colors.iconBgGreen, borderRadius: Radius.md, padding: Spacing.md },
-  noticeText:  { ...Typography.labelSm, color: Colors.onSurface, flex: 1 },
-
-  blockerBox:  { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-                 backgroundColor: Colors.surfaceVariant, borderRadius: Radius.md, padding: Spacing.md },
-  blockerText: { ...Typography.labelSm, color: Colors.onSurfaceVariant, flex: 1 },
-
-  backBtn:     { alignItems: 'center', paddingVertical: Spacing.md },
-  backBtnText: { ...Typography.labelLg, color: Colors.onSurfaceVariant },
-  error:       { ...Typography.labelSm, color: Colors.error },
 });

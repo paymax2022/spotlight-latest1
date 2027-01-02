@@ -4,26 +4,25 @@
 // and the web console can never disagree about whether tuition is payable.
 // Money note: every academy amount is in NAIRA, not kobo — these tables predate
 // the kobo convention used across finance. Do not multiply by 100.
+//
+// Design: the prototype's `result` page (App.js:65) for the outcome — the 85px
+// ring, one headline, one muted line, then hairline boxes of label→value rows —
+// and its `classroom` module list (App.js:70) for the tracker: 32px state-tinted
+// tiles inside one bordered, rounded stack.
 
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
-import CircleAlert from 'lucide-react-native/icons/circle-exclamation-point';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import Clock from 'lucide-react-native/icons/clock';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AcademyColors, Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { T, base } from '@/features/filmAcademy/studio';
+import { Glyph, type GlyphName } from '@/features/filmAcademy/icons';
+import {
+  Button, EmptyState, ProgressMeter, ResultState, RowItem, Spacer, StatePill, StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
 import { getApplicationStatus, FILM_ACADEMY_STATUS_KEY } from '@/features/filmAcademy/api';
-import { Button, EmptyState, ProgressMeter, RowItem, Tile } from '@/features/filmAcademy/components';
 import type { FilmAcademyAction, FilmAcademyTimelineEntry } from '@/features/filmAcademy/types';
-import { HomeMenuButton } from '@/components/HomeMenu';
 
 function formatNaira(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—';
@@ -38,24 +37,50 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 /**
+ * The design's three module-tile states (App.js:70): done, waiting, current, plus
+ * the refusal pair the prototype never needed. All four are kit tokens —
+ * `T.locked` is the waiting fill, `T.fail*` the alert hues `Notice` paints with —
+ * so the screen carries no hex of its own.
+ */
+const STEP: Record<'done' | 'waiting' | 'current' | 'fail', { bg: string; fg: string; icon: GlyphName }> = {
+  done: { bg: T.enrolledBg, fg: T.green, icon: 'done' },
+  waiting: { bg: T.locked, fg: T.muted, icon: 'clock' },
+  current: { bg: T.lavender, fg: T.primary, icon: 'clock' },
+  fail: { bg: T.failBg, fg: T.failText, icon: 'failed' },
+};
+
+/**
  * Status strings come from the database verbatim; this only affects presentation.
  * The pill keeps its own semantic tints: the kit Chip is deliberately decorative
  * (lavender/deep only), and an application verdict must not wear brand styling —
  * "Not successful" may never read like a promo pill. `approved` moved from teal
  * text to the dark-green token so the 14px label clears D4 on its tint.
+ * `tone`/`icon`/`iconColor` are the same reading, handed to the outcome ring.
  */
-function statusPresentation(status: string | null): { label: string; color: string; bg: string } {
+function statusPresentation(status: string | null): {
+  label: string; color: string; bg: string;
+  tone: 'success' | 'pending' | 'fail'; icon: GlyphName; iconColor: string;
+} {
   switch (status) {
     case 'approved':
-      return { label: 'Approved', color: Colors.tertiary, bg: Colors.iconBgGreen };
+      return { label: 'Approved', color: T.green, bg: T.successBg, tone: 'success', icon: 'done', iconColor: T.green };
     case 'rejected':
-      return { label: 'Not successful', color: Colors.error, bg: Colors.surfaceVariant };
+      return {
+        label: 'Not successful', color: T.failText, bg: T.failBg,
+        tone: 'fail', icon: 'failed', iconColor: T.failText,
+      };
     case 'under_review':
-      return { label: 'Under review', color: Colors.onWarning, bg: Colors.iconBgGold };
+      return {
+        label: 'Under review', color: T.warnText, bg: T.warnBg,
+        tone: 'pending', icon: 'clock', iconColor: T.primary,
+      };
     case 'waitlisted':
-      return { label: 'Waitlisted', color: Colors.onWarning, bg: Colors.iconBgGold };
+      return {
+        label: 'Waitlisted', color: T.warnText, bg: T.warnBg,
+        tone: 'pending', icon: 'clock', iconColor: T.primary,
+      };
     default:
-      return { label: 'Submitted', color: AcademyColors.ink, bg: AcademyColors.lavender };
+      return { label: 'Submitted', color: T.ink, bg: T.lavender, tone: 'pending', icon: 'clock', iconColor: T.primary };
   }
 }
 
@@ -83,50 +108,53 @@ function ActionCard({ action }: { action: FilmAcademyAction }) {
     action.key === 'pay_tuition' ||
     action.key === 'pay_application_fee' ||
     action.key === 'tuition_overdue';
+  const step = isPayment ? STEP.current : STEP.waiting;
 
   const body = (
-    <View style={[styles.actionCard, isPayment && styles.actionCardAccent]}>
+    <>
       <Tile
-        icon={isPayment
-          ? <CircleAlert size={18} color={AcademyColors.primary} />
-          : <Clock size={18} color={AcademyColors.muted} />}
-        size={36}
+        name={isPayment ? 'tuition' : step.icon}
+        size={32}
+        color={step.fg}
+        background={step.bg}
       />
-      <View style={styles.actionBody}>
-        <Text style={styles.actionLabel}>{action.label}</Text>
-        <Text style={styles.actionDetail}>{action.detail}</Text>
+      <View style={base.flex}>
+        <Text style={base.itemTitle}>{action.label}</Text>
+        <Text style={base.muted}>{action.detail}</Text>
         {action.amountNgn !== undefined && (
-          <Text style={styles.actionAmount}>
+          <Text style={styles.amount}>
             {formatNaira(action.amountNgn)}
             {action.dueDate ? `  ·  due ${formatDate(action.dueDate)}` : ''}
           </Text>
         )}
       </View>
-      {target && <ChevronRight size={18} color={AcademyColors.muted} />}
-    </View>
+      {target && <Glyph name="next" size={19} color={T.muted} />}
+    </>
   );
 
-  if (!target) return body;
+  if (!target) return <View style={styles.stepRow}>{body}</View>;
   return (
-    <Pressable onPress={() => router.push(target as never)} accessibilityRole="button">
+    <Pressable
+      onPress={() => router.push(target as never)}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.stepRow, styles.tappable, pressed && styles.pressed]}
+    >
       {body}
     </Pressable>
   );
 }
 
 function TimelineRow({ entry, isLast }: { entry: FilmAcademyTimelineEntry; isLast: boolean }) {
-  const { label } = statusPresentation(entry.new_status);
+  const { label, tone } = statusPresentation(entry.new_status);
+  const step = tone === 'success' ? STEP.done : tone === 'fail' ? STEP.fail : isLast ? STEP.current : STEP.waiting;
   return (
-    <View style={styles.timelineRow}>
-      <View style={styles.timelineGutter}>
-        <View style={styles.timelineDot} />
-        {!isLast && <View style={styles.timelineLine} />}
+    <View style={styles.stepRow}>
+      <Tile name={step.icon} size={32} color={step.fg} background={step.bg} />
+      <View style={base.flex}>
+        <Text style={base.itemTitle}>{label}</Text>
+        {!!entry.change_reason && <Text style={base.muted}>{entry.change_reason}</Text>}
       </View>
-      <View style={styles.timelineBody}>
-        <Text style={styles.timelineLabel}>{label}</Text>
-        {!!entry.change_reason && <Text style={styles.timelineReason}>{entry.change_reason}</Text>}
-        <Text style={styles.timelineDate}>{formatDate(entry.created_at)}</Text>
-      </View>
+      <Text style={base.muted}>{formatDate(entry.created_at)}</Text>
     </View>
   );
 }
@@ -143,205 +171,200 @@ export default function FilmAcademyStatusScreen() {
   const presentation = statusPresentation(application?.status ?? null);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={AcademyColors.ink} />
-        </Pressable>
-        <Text style={styles.headerTitle}>My application</Text>
-        <HomeMenuButton />
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Enrolment status"
+        onBack={() => goBack('/film-academy')}
+        onBell={() => router.push('/notifications')}
+      />
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={AcademyColors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={T.primary} />}
       >
-        {isLoading && (
-          <View style={styles.state}>
-            <ActivityIndicator color={AcademyColors.primary} />
-            <Text style={styles.stateText}>Loading your application…</Text>
-          </View>
-        )}
-
-        {!!error && !isLoading && (
-          <View style={styles.state}>
-            <Text style={styles.stateText}>Could not load your application.</Text>
-            <Button title="Try again" variant="ghost" onPress={() => refetch()} />
-          </View>
-        )}
-
-        {!isLoading && !error && !application && (
-          <EmptyState
-            title="No application yet"
-            body="You have not applied to a cohort yet."
-            action={<Button title="Browse cohorts" variant="ghost" onPress={() => router.replace('/film-academy')} />}
-          />
-        )}
-
-        {!!application && (
-          <>
-            <View style={styles.card}>
-              <View style={styles.cardHead}>
-                <Text style={styles.cardTitle}>
-                  {application.academy_batches?.batch_name ?? 'Film Academy'}
-                </Text>
-                <View style={[styles.pill, { backgroundColor: presentation.bg }]}>
-                  <Text style={[styles.pillText, { color: presentation.color }]}>
-                    {presentation.label}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.cardMeta}>Applied {formatDate(application.created_at)}</Text>
-              {!!application.academy_batches?.start_date && (
-                <Text style={styles.cardMeta}>
-                  Cohort starts {formatDate(application.academy_batches.start_date)}
-                </Text>
-              )}
+        <View style={base.body}>
+          {isLoading && (
+            <View style={styles.state}>
+              <ActivityIndicator color={T.primary} />
+              <Text style={base.muted}>Loading your application…</Text>
             </View>
+          )}
 
-            {/* The interest areas the applicant chose and are paying for, each with
-                the priced option they picked. Hidden on an older server that does
-                not return them. */}
-            {(data?.areas?.length ?? 0) > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Your areas of interest</Text>
-                <View style={styles.card}>
-                  {data!.areas.map((a) => (
-                    <View key={a.slug} style={styles.areaBlock}>
-                      <RowItem label={a.label} value={formatNaira(a.priceNgn)} />
-                      {!!a.optionLabel && <Text style={styles.areaOption}>{a.optionLabel}</Text>}
-                    </View>
-                  ))}
-                  <View style={styles.areaTotalRow}>
-                    <RowItem label="Total tuition" value={formatNaira(data!.tuitionTotalNgn)} strong />
-                  </View>
-                  <Text style={styles.cardMeta}>
-                    {data!.plan
-                      ? `${paidCount} of ${payments.length} instalment${payments.length === 1 ? '' : 's'} paid`
-                      : Number(application.application_fee_paid ?? 0) > 0 || application.payment_status === 'paid'
-                        ? 'Application fee paid — tuition payable once approved'
-                        : 'Application fee not yet confirmed'}
-                  </Text>
-                </View>
-              </View>
-            )}
+          {!!error && !isLoading && (
+            <View style={styles.state}>
+              <Text style={styles.stateText}>Could not load your application.</Text>
+              <Button title="Try again" variant="ghost" onPress={() => refetch()} />
+            </View>
+          )}
 
-            {(data?.actions.length ?? 0) > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>What happens next</Text>
-                {data!.actions.map((a) => <ActionCard key={a.key} action={a} />)}
-              </View>
-            )}
+          {!isLoading && !error && !application && (
+            <EmptyState
+              title="No application yet"
+              body="You have not applied to a cohort yet."
+              action={<Button title="Browse cohorts" variant="ghost" onPress={() => router.replace('/film-academy')} />}
+            />
+          )}
 
-            {/* Tuition is shown once a plan exists — i.e. only after approval.
-                Before that the applicant has paid the application fee only, and
-                showing a payable-looking tuition figure would misrepresent it. */}
-            {!!data?.plan && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Tuition</Text>
-                <View style={styles.card}>
-                  <RowItem
-                    label="Total tuition"
-                    value={formatNaira(data.plan.discounted_amount_ngn ?? data.plan.total_amount_ngn)}
-                    strong
+          {!!application && (
+            <>
+              <ResultState
+                icon={<Glyph name={presentation.icon} size={40} color={presentation.iconColor} />}
+                tone={presentation.tone}
+                title={presentation.label}
+                body={application.academy_batches?.batch_name ?? 'Film Academy'}
+              />
+
+              <View style={base.box}>
+                <View style={base.summaryRow}>
+                  <Text style={base.muted}>Status</Text>
+                  <StatePill
+                    label={presentation.label}
+                    accent={presentation.color}
+                    fill={presentation.bg}
                   />
-                  <Text style={styles.cardMeta}>
-                    {paidCount} of {payments.length} instalment{payments.length === 1 ? '' : 's'} paid
-                  </Text>
-                  {payments.length > 0 && <ProgressMeter value={paidCount} max={payments.length} />}
-                  {payments.map((p) => (
-                    <View key={p.id} style={styles.instalmentRow}>
-                      <Tile
-                        icon={p.status === 'paid'
-                          ? <CircleCheck size={16} color={AcademyColors.primary} />
-                          : <Clock size={16} color={AcademyColors.muted} />}
-                        size={30}
-                      />
-                      <Text style={styles.instalmentLabel}>
-                        Instalment {p.installment_number}
-                      </Text>
-                      <Text style={styles.instalmentMeta}>
-                        {p.status === 'paid' ? `Paid ${formatDate(p.paid_at)}` : `Due ${formatDate(p.due_date)}`}
-                      </Text>
-                      <Text style={styles.instalmentAmount}>{formatNaira(p.amount_ngn)}</Text>
-                    </View>
-                  ))}
                 </View>
+                <RowItem label="Applied" value={formatDate(application.created_at)} />
+                {!!application.academy_batches?.start_date && (
+                  <RowItem
+                    label="Cohort starts"
+                    value={formatDate(application.academy_batches.start_date)}
+                  />
+                )}
               </View>
-            )}
 
-            {(data?.timeline.length ?? 0) > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Progress</Text>
-                <View style={styles.card}>
-                  {data!.timeline.map((entry, i) => (
-                    <TimelineRow
-                      key={entry.id}
-                      entry={entry}
-                      isLast={i === data!.timeline.length - 1}
+              {/* The interest areas the applicant chose and are paying for, each with
+                  the priced option they picked. Hidden on an older server that does
+                  not return them. */}
+              {(data?.areas?.length ?? 0) > 0 && (
+                <>
+                  <Spacer h={20} />
+                  <Text accessibilityRole="header" style={base.section}>Your areas of interest</Text>
+                  <Spacer h={8} />
+                  <View style={base.box}>
+                    {data!.areas.map((a) => (
+                      <View key={a.slug}>
+                        <RowItem label={a.label} value={formatNaira(a.priceNgn)} />
+                        {!!a.optionLabel && <Text style={[base.muted, styles.option]}>{a.optionLabel}</Text>}
+                      </View>
+                    ))}
+                    <RowItem label="Total tuition" value={formatNaira(data!.tuitionTotalNgn)} strong />
+                    <Text style={[base.muted, styles.option]}>
+                      {data!.plan
+                        ? `${paidCount} of ${payments.length} instalment${payments.length === 1 ? '' : 's'} paid`
+                        : Number(application.application_fee_paid ?? 0) > 0 || application.payment_status === 'paid'
+                          ? 'Application fee paid — tuition payable once approved'
+                          : 'Application fee not yet confirmed'}
+                    </Text>
+                  </View>
+                </>
+              )}
+
+              {(data?.actions.length ?? 0) > 0 && (
+                <>
+                  <Spacer h={20} />
+                  <Text accessibilityRole="header" style={base.section}>What happens next</Text>
+                  <Spacer h={8} />
+                  <View style={base.moduleList}>
+                    {data!.actions.map((a) => <ActionCard key={a.key} action={a} />)}
+                  </View>
+                </>
+              )}
+
+              {/* Tuition is shown once a plan exists — i.e. only after approval.
+                  Before that the applicant has paid the application fee only, and
+                  showing a payable-looking tuition figure would misrepresent it. */}
+              {!!data?.plan && (
+                <>
+                  <Spacer h={20} />
+                  <Text accessibilityRole="header" style={base.section}>Tuition</Text>
+                  <Spacer h={8} />
+                  <View style={base.box}>
+                    <RowItem
+                      label="Total tuition"
+                      value={formatNaira(data.plan.discounted_amount_ngn ?? data.plan.total_amount_ngn)}
+                      strong
                     />
-                  ))}
-                </View>
-              </View>
-            )}
-          </>
-        )}
+                    <Text style={[base.muted, styles.option]}>
+                      {paidCount} of {payments.length} instalment{payments.length === 1 ? '' : 's'} paid
+                    </Text>
+                    {payments.length > 0 && <ProgressMeter value={paidCount} max={payments.length} />}
+                  </View>
+                  <Spacer h={12} />
+                  <View style={base.moduleList}>
+                    {payments.map((p) => {
+                      // A waiver settles an instalment without money — an admin
+                      // decision, not a debt — so it wears the settled tile, never
+                      // a due date. Same served status field the plan is built on.
+                      const settled = p.status === 'paid' || p.status === 'waived';
+                      const step = settled ? STEP.done : STEP.waiting;
+                      return (
+                        <View key={p.id} style={styles.stepRow}>
+                          <Tile
+                            name={step.icon}
+                            size={32}
+                            color={step.fg}
+                            background={step.bg}
+                          />
+                          <View style={base.flex}>
+                            <Text style={base.itemTitle}>Instalment {p.installment_number}</Text>
+                            <Text style={base.muted}>
+                              {p.status === 'waived'
+                                ? 'Waived'
+                                : p.status === 'paid'
+                                  ? `Paid ${formatDate(p.paid_at)}`
+                                  : `Due ${formatDate(p.due_date)}`}
+                            </Text>
+                          </View>
+                          <Text style={styles.amountValue}>{formatNaira(p.amount_ngn)}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              {(data?.timeline.length ?? 0) > 0 && (
+                <>
+                  <Spacer h={20} />
+                  <Text accessibilityRole="header" style={base.section}>Progress</Text>
+                  <Spacer h={8} />
+                  <View style={base.moduleList}>
+                    {data!.timeline.map((entry, i) => (
+                      <TimelineRow
+                        key={entry.id}
+                        entry={entry}
+                        isLast={i === data!.timeline.length - 1}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
+            </>
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-// Signature Studio kit pass: white cards on cloud, the summary/area/fee lines are
-// kit RowItems, instalment and action icons sit in kit Tile wells, and the
-// timeline wears brand violet on lavender. Verdict pills keep their semantic tints
-// (see statusPresentation); money emphasis is the kit's own strong-value violet.
+// Signature Studio kit pass: the verdict leads with the design's 85px outcome ring
+// over one headline, then hairline `box` tables of label→value RowItems; the next
+// steps and the instalment plan are the prototype's own module list — one bordered
+// stack of rows with 32px state-tinted tiles (settled green, waiting grey, current
+// lavender). Verdict pills keep their semantic tints (see statusPresentation); money
+// emphasis is the kit's own strong-value violet. No floating cards, no gradients.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: AcademyColors.cloud },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: AcademyColors.ink },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
+  scroll:      { paddingBottom: 24 },
+  state:       { alignItems: 'center', gap: 10, paddingVertical: 24 },
+  stateText:   { ...base.muted, textAlign: 'center' },
 
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  stateText:   { ...Typography.bodyMd, color: AcademyColors.muted, textAlign: 'center' },
+  option:      { marginTop: 4 },
+  amount:      { ...base.cohortPrice, marginTop: 2 },
+  amountValue: { ...base.cohortPrice },
 
-  // '#FFFFFF' card surface on cloud — the kit's own card colour (CohortCard).
-  card:        { backgroundColor: '#FFFFFF', borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.xs },
-  cardHead:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
-  cardTitle:   { ...Typography.titleMd, color: AcademyColors.ink, flexShrink: 1 },
-  cardMeta:    { ...Typography.bodySm, color: AcademyColors.muted },
-  pill:        { paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: Radius.full },
-  pillText:    { ...Typography.labelMd },
-
-  section:     { gap: Spacing.sm },
-  sectionTitle:{ ...Typography.labelMd, color: AcademyColors.muted },
-
-  actionCard:  { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 44,
-                 backgroundColor: '#FFFFFF', borderRadius: Radius.lg, padding: Spacing.md },
-  actionCardAccent: { borderWidth: 1, borderColor: AcademyColors.primary },
-  actionBody:  { flex: 1, gap: 2 },
-  actionLabel: { ...Typography.labelLg, color: AcademyColors.ink },
-  actionDetail:{ ...Typography.bodySm, color: AcademyColors.muted },
-  actionAmount:{ ...Typography.labelLg, color: AcademyColors.primary, marginTop: 2 },
-
-  areaBlock:   { gap: 0 },
-  areaOption:  { ...Typography.labelMd, color: AcademyColors.muted, marginTop: -6 },
-  areaTotalRow: { borderTopWidth: 1, borderTopColor: AcademyColors.lavender,
-                  marginTop: Spacing.xs, paddingTop: Spacing.xs },
-
-  instalmentRow:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 44,
-                     paddingTop: Spacing.sm },
-  instalmentLabel: { ...Typography.bodyMd, color: AcademyColors.ink },
-  instalmentMeta:  { ...Typography.bodySm, color: AcademyColors.muted, flex: 1 },
-  instalmentAmount:{ ...Typography.labelLg, color: AcademyColors.ink },
-
-  timelineRow:    { flexDirection: 'row', gap: Spacing.sm },
-  timelineGutter: { width: 16, alignItems: 'center' },
-  timelineDot:    { width: 10, height: 10, borderRadius: 5, backgroundColor: AcademyColors.primary, marginTop: 5 },
-  timelineLine:   { flex: 1, width: 2, backgroundColor: AcademyColors.lavender, marginVertical: 2 },
-  timelineBody:   { flex: 1, paddingBottom: Spacing.md, gap: 2 },
-  timelineLabel:  { ...Typography.labelLg, color: AcademyColors.ink },
-  timelineReason: { ...Typography.bodySm, color: AcademyColors.muted },
-  timelineDate:   { ...Typography.bodySm, color: AcademyColors.muted },
+  // One row of the prototype's module list; the last keeps its hairline, as the
+  // design's own list does.
+  stepRow:     { ...base.module },
+  tappable:    { minHeight: 44 },
+  pressed:     base.pressed,
 });

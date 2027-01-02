@@ -1,9 +1,11 @@
 // Topic-path presentation rules (src/features/filmAcademy/topicState.ts).
 // Two guarantees, both born of the AVAILABLE-label contrast fix (4695ecb6f):
 //   1. Each landed state's LABEL COLOUR is pinned twice over — to the exact hex
-//      it paints today AND to the `Colors.*` constant that supplies it — so a
-//      recolour in either direction (screen switch, token value) fails here
-//      instead of silently shipping a label nobody measured.
+//      it paints today AND to the constant that supplies it — so a recolour in
+//      either direction (screen switch, token value) fails here instead of
+//      silently shipping a label nobody measured. Four of the seven states are
+//      pinned to Signature Studio values (the design's green, violet and locked
+//      grey); the three the prototype never drew keep the app's semantic accents.
 //   2. The AVAILABLE label clears WCAG 1.4.3 (4.5:1) on BOTH surfaces it is
 //      painted on. The ratio is computed in-test from the sRGB channels, never
 //      pasted from a report, and the rejected `Colors.gold` is measured with the
@@ -14,6 +16,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AcademyColors, Colors } from '@/constants/tokens';
+import { T } from '@/features/filmAcademy/studio';
 import { topicStateColor } from '@/features/filmAcademy/topicState';
 import type { TopicLearnerState } from '@/features/filmAcademy/types';
 
@@ -51,20 +54,20 @@ const contrastRatio = (a: string, b: string): number => {
 const r3 = (n: number) => n.toFixed(3);
 
 test('topicStateColor pins every landed state to its specified token and hex', () => {
-  const expected: Record<TopicLearnerState, { token: keyof typeof Colors; hex: string }> = {
-    MASTERED: { token: 'teal', hex: '#48B8AC' },
-    PASSED: { token: 'onWarning', hex: '#8A6D00' },
-    AVAILABLE: { token: 'goldText', hex: '#A15C07' },
-    IN_PROGRESS: { token: 'primary', hex: '#340075' },
-    REMEDIATION_REQUIRED: { token: 'error', hex: '#BA1A1A' },
-    UNDER_REVIEW: { token: 'primary', hex: '#340075' },
-    LOCKED: { token: 'onSurfaceVariant', hex: '#4A4452' },
+  const expected: Record<TopicLearnerState, { from: string; hex: string; value: string }> = {
+    MASTERED: { from: 'T.green', hex: '#168562', value: T.green },
+    PASSED: { from: 'Colors.onWarning', hex: '#8A6D00', value: Colors.onWarning },
+    AVAILABLE: { from: 'Colors.goldText', hex: '#A15C07', value: Colors.goldText },
+    IN_PROGRESS: { from: 'T.primary', hex: '#6C3BFF', value: T.primary },
+    REMEDIATION_REQUIRED: { from: 'Colors.error', hex: '#BA1A1A', value: Colors.error },
+    UNDER_REVIEW: { from: 'T.primary', hex: '#6C3BFF', value: T.primary },
+    LOCKED: { from: 'T.muted', hex: '#667085', value: T.muted },
   };
   assert.deepEqual([...STATES], Object.keys(expected), 'the pin table covers every state the type admits');
   for (const state of STATES) {
-    const { token, hex } = expected[state];
+    const { from, hex, value } = expected[state];
     const colour = topicStateColor(state);
-    assert.equal(colour, Colors[token], `${state} must wear Colors.${token}`);
+    assert.equal(colour, value, `${state} must wear ${from}`);
     assert.equal(colour, hex, `${state} must stay ${hex}`);
   }
 });
@@ -74,17 +77,18 @@ test('topicStateColor pins every landed state to its specified token and hex', (
 test('the pinned tokens still carry the hexes the screens were measured on', () => {
   assert.equal(Colors.goldText, '#A15C07');
   assert.equal(Colors.gold, '#EAB308', 'the rejected accent keeps its identity as the contrast foil');
-  assert.equal(Colors.teal, '#48B8AC');
   assert.equal(Colors.onWarning, '#8A6D00');
-  assert.equal(Colors.primary, '#340075');
   assert.equal(Colors.error, '#BA1A1A');
-  assert.equal(Colors.onSurfaceVariant, '#4A4452');
+  assert.equal(T.primary, AcademyColors.primary, 'the studio accent is the approved brand violet');
+  assert.equal(T.primary, '#6C3BFF');
+  assert.equal(T.green, '#168562', 'the design\'s done mark (App.js:71) and Enrolled pill text');
+  assert.equal(T.muted, AcademyColors.muted, 'the design\'s locked treatment (App.js:71)');
   assert.equal(AcademyColors.cloud, '#F8F9FC', 'the second measured label surface');
 });
 
 test('the mapper is total: an unmapped state falls to the LOCKED treatment, never undefined', () => {
   for (const junk of ['NO_SUCH_STATE', '', 'locked', 'available'] as const) {
-    assert.equal(topicStateColor(junk as TopicLearnerState), Colors.onSurfaceVariant, junk);
+    assert.equal(topicStateColor(junk as TopicLearnerState), T.muted, junk);
   }
 });
 

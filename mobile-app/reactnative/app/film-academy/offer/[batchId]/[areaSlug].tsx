@@ -1,6 +1,12 @@
 // Signature Studio cohort detail: one training in one cohort, its public offer,
 // and the single action that is true for this learner right now (spec §6).
 //
+// DESIGN: the prototype's `detail` page (App.js:56) — a full-bleed film still with
+// the bottom corners cut at 15, then the 27/800 title, the chip row (duration ·
+// mode / start date / price, price on the solid field), the overview prose, the
+// four-tab bar with its violet underline, and a closing notice. Every metric comes
+// from `studio.ts`; the tab panels are `ListRow` lists.
+//
 // DATA: exactly one catalogue read — `getOverview()` under the hub's cache key, so
 // arriving from `film-academy/index` reuses the payload instead of asking again.
 // The offer, its batch and its area are all derived from that one payload; a
@@ -15,28 +21,27 @@
 // per-offer price is `fullPayPriceNgn` as served, and an instalment row states
 // the server's count and frequency without deriving an amount per payment.
 
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { AcademyColors, Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { goBack } from '@/lib/navigation';
 import { getApplicationStatus, getOverview, FILM_ACADEMY_STATUS_KEY } from '@/features/filmAcademy/api';
 import { FILM_ACADEMY_KEY } from '../../index';
 import { ctaMode, findOffer, formatNgn, seatsLabel } from '@/features/filmAcademy/direct';
 import type { PublicDirectOffer } from '@/features/filmAcademy/direct';
 import type { FilmAcademyBatch, FilmAcademyInterestArea } from '@/features/filmAcademy/types';
-import { Button, Chip, EmptyState, Notice, RowItem, StickyBar } from '@/features/filmAcademy/components';
+import { T, base } from '@/features/filmAcademy/studio';
+import {
+  Button, Chip, EmptyState, ListRow, Notice, Photo, Spacer, StickyBar, StudioHeader,
+} from '@/features/filmAcademy/components';
 import { useAuthStore } from '@/store/authStore';
-import { HomeMenuButton } from '@/components/HomeMenu';
 
-// The hub's academy photo. Reused rather than added per area: the storefront ships
-// no new assets (per-area imagery comes from the admin read when it exists).
-const HERO_URI = 'https://res.cloudinary.com/paymax/image/upload/v1792924527/Royal_Purple_Film_Academy_Hero_Banner_eahntm.png';
-
-const TABS = ['Overview', 'Curriculum', 'Instructor'] as const;
+// The design's four detail tabs. This screen has no module list (the classroom
+// does), so the fourth panel carries the faculty line the prototype draws and the
+// enrolment window the server actually serves.
+const TABS = ['Overview', 'Curriculum', 'Schedule', 'Instructor'] as const;
 type Tab = typeof TABS[number];
 
 function formatDate(iso: string | null | undefined): string {
@@ -57,66 +62,99 @@ function windowLabel(offer: PublicDirectOffer): string {
   return 'No dates set';
 }
 
-function TabBody({ tab, batch, area, offer }: {
+/** Duration + mode as one caption, the way the design's first chip states it. */
+function cohortMeta(batch: FilmAcademyBatch | undefined): string {
+  const parts = [
+    batch?.duration_weeks ? `${batch.duration_weeks} weeks` : '',
+    batch?.training_schedule ?? '',
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
+function TabBody({ tab, batch, area, offer, onTab }: {
   tab: Tab;
   batch: FilmAcademyBatch | undefined;
   area: FilmAcademyInterestArea | undefined;
   offer: PublicDirectOffer | undefined;
+  onTab: (next: Tab) => void;
 }) {
+  const formats = area?.pricing_options ?? [];
+
   if (tab === 'Curriculum') {
-    const formats = area?.pricing_options ?? [];
+    if (!formats.length) {
+      return <Text style={base.muted}>Training formats are set by the academy.</Text>;
+    }
     return (
-      <View style={styles.tabBody}>
-        <Text style={styles.section}>Schedule</Text>
-        <RowItem label="Training schedule" value={batch?.training_schedule || 'Set by the academy'} />
+      <View>
+        {formats.map((option) => (
+          <ListRow
+            key={option.key}
+            icon="lessons"
+            title={option.label}
+            detail={option.note || 'Available'}
+          />
+        ))}
+      </View>
+    );
+  }
+
+  if (tab === 'Schedule') {
+    return (
+      <View>
+        <ListRow
+          icon="calendar"
+          title="Training schedule"
+          detail={batch?.training_schedule || 'Set by the academy'}
+        />
         {!!batch?.duration_weeks && (
-          <RowItem label="Duration" value={`${batch.duration_weeks} weeks`} />
+          <ListRow icon="clock" title="Duration" detail={`${batch.duration_weeks} weeks`} />
         )}
-        {offer && <RowItem label="Enrolment window" value={windowLabel(offer)} />}
-        {formats.length > 0 && (
-          <>
-            <Text style={styles.section}>Training formats</Text>
-            {formats.map((option) => (
-              <RowItem key={option.key} label={option.label} value={option.note || 'Available'} />
-            ))}
-          </>
-        )}
+        {offer && <ListRow icon="calendar" title="Enrolment window" detail={windowLabel(offer)} />}
       </View>
     );
   }
 
   if (tab === 'Instructor') {
-    const line = batch?.description || area?.description;
     return (
-      <View style={styles.tabBody}>
-        {line
-          ? <Text style={styles.para}>{line}</Text>
-          : <Text style={styles.muted}>Faculty details are supplied by the academy.</Text>}
-      </View>
+      <ListRow icon="profile" title="Faculty" detail="Faculty details are supplied by the academy." />
     );
   }
 
+  // The design's default panel: the cohort's own facts, then three rows that jump
+  // to the other tabs — the prototype's Overview behaves exactly like this.
   return (
-    <View style={styles.tabBody}>
-      {!!area?.description && <Text style={styles.para}>{area.description}</Text>}
-      {!!batch && (
-        <>
-          <Text style={styles.section}>This cohort</Text>
-          <RowItem
-            label="Starts"
-            value={formatDate(batch.start_date) || 'Date to be announced'}
-          />
-          {!!batch.training_schedule && (
-            <RowItem label="Mode" value={batch.training_schedule} />
-          )}
-          {offer?.instalments && (
-            <RowItem
-              label="Instalments"
-              value={`${offer.instalments.count} ${offer.instalments.frequency} payments`}
-            />
-          )}
-        </>
+    <View>
+      {!!batch?.description && <Text style={base.para}>{batch.description}</Text>}
+      <ListRow
+        icon="calendar"
+        title="Starts"
+        detail={formatDate(batch?.start_date) || 'Date to be announced'}
+      />
+      {offer?.instalments && (
+        <ListRow
+          icon="tuition"
+          title="Instalments"
+          detail={`${offer.instalments.count} ${offer.instalments.frequency} payments`}
+        />
       )}
+      <ListRow
+        icon="clock"
+        title="Schedule"
+        detail={batch?.training_schedule || 'Set by the academy'}
+        onPress={() => onTab('Schedule')}
+      />
+      <ListRow
+        icon="lessons"
+        title="Curriculum"
+        detail={formats.length ? `${formats.length} training formats` : 'Set by the academy'}
+        onPress={() => onTab('Curriculum')}
+      />
+      <ListRow
+        icon="profile"
+        title="Instructor"
+        detail="Faculty details are supplied by the academy."
+        onPress={() => onTab('Instructor')}
+      />
     </View>
   );
 }
@@ -174,34 +212,36 @@ export default function FilmAcademyOfferDetailScreen() {
   const title = offer?.areaLabel ?? area?.label ?? 'This cohort';
 
   const shell = (children: React.ReactNode) => (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to academy">
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
-        <HomeMenuButton />
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Cohort details"
+        onBack={() => goBack('/film-academy/browse')}
+        onBell={() => router.push('/notifications')}
+      />
       {children}
     </SafeAreaView>
   );
 
   if (error && !data) {
     return shell(
-      <View style={styles.state}>
-        <Text style={styles.stateText}>Could not load this cohort.</Text>
-        <Pressable onPress={() => refetch()} style={styles.retry} accessibilityRole="button">
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
+      <View style={base.body}>
+        <View style={base.empty}>
+          <Text style={styles.stateText}>Could not load this cohort.</Text>
+          <Pressable accessibilityRole="button" onPress={() => refetch()} hitSlop={styles.linkSlop}>
+            <Text style={base.link}>Try again</Text>
+          </Pressable>
+        </View>
       </View>,
     );
   }
 
   if (!data || isLoading) {
     return shell(
-      <View style={styles.state}>
-        <ActivityIndicator color={AcademyColors.primary} />
-        <Text style={styles.stateText}>Loading cohort…</Text>
+      <View style={base.body}>
+        <View style={base.empty}>
+          <ActivityIndicator color={T.primary} />
+          <Text style={styles.stateText}>Loading cohort…</Text>
+        </View>
       </View>,
     );
   }
@@ -211,7 +251,7 @@ export default function FilmAcademyOfferDetailScreen() {
   // back — never an empty shell with an inert button.
   if (!listed && !offer) {
     return shell(
-      <View style={styles.emptyWrap}>
+      <View style={base.body}>
         <EmptyState
           title="Offer unavailable"
           body="This cohort is not open for direct enrolment right now."
@@ -232,80 +272,87 @@ export default function FilmAcademyOfferDetailScreen() {
   // touch. `apply` and `classroom` are untouched (neither pays), and a paused OFFER
   // read already holds the button for its own honest reason, so `degraded` wins there.
   const holdEnrolCta = !degraded && (mode === 'enrol' || mode === 'enrol_full') && entitlementUnknown;
-  const chips: Array<{ key: string; label: string }> = [];
+
+  // The design's chip row: how long and how it runs, when it starts, what it costs.
+  // The server's figure or no price chip at all: a price is never guessed client-side.
+  const meta = cohortMeta(batch);
   const start = formatDate(batch?.start_date);
-  if (start) chips.push({ key: 'dates', label: `Starts ${start}` });
-  if (batch?.training_schedule) chips.push({ key: 'mode', label: batch.training_schedule });
-  // The server's figure or no chip at all: a price is never guessed client-side.
-  if (offer) chips.push({ key: 'price', label: `₦${formatNgn(offer.fullPayPriceNgn)}` });
-  if (offer) chips.push({ key: 'seats', label: seatsLabel(offer.seatsLeft) });
 
   return shell(
     <>
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollBody}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refreshAll} tintColor={AcademyColors.primary} />}
+        style={base.flex}
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refreshAll} tintColor={T.primary} />}
       >
-        <View style={styles.hero}>
-          <Image source={{ uri: HERO_URI }} style={styles.heroImage} resizeMode="cover" accessibilityLabel={title} />
+        {/* Full-bleed still, cut at the bottom corners like the prototype's hero.
+            Slot is keyed on the area so this page and the cards that link here
+            show the same photograph. */}
+        <View accessible accessibilityLabel={title}>
+          <Photo slot={areaSlug ?? batchId} style={styles.hero} />
         </View>
 
-        <View style={styles.headBlock}>
-          <Text style={styles.title}>{title}</Text>
-          {!!batch?.batch_name && <Text style={styles.subtitle}>{batch.batch_name}</Text>}
-        </View>
+        <View style={base.body}>
+          <Text accessibilityRole="header" style={base.title}>{title}</Text>
+          {!!batch?.batch_name && <Text style={base.muted}>{batch.batch_name}</Text>}
 
-        {chips.length > 0 && (
-          <View style={styles.chips}>
-            {chips.map((chip) => (
-              <Chip key={chip.key} label={chip.label} tone={chip.key === 'price' ? 'solid' : 'default'} />
-            ))}
-          </View>
-        )}
+          {(!!meta || !!start || !!offer) && (
+            <View style={base.chips}>
+              {!!meta && <Chip icon="calendar" label={meta} />}
+              {!!start && <Chip icon="clock" label={`Starts ${start}`} />}
+              {offer && <Chip icon="tuition" tone="solid" label={`₦${formatNgn(offer.fullPayPriceNgn)}`} />}
+              {offer && <Chip label={seatsLabel(offer.seatsLeft)} />}
+            </View>
+          )}
 
-        {degraded && (
-          <Notice tone="warn" text="Live offer data is temporarily unavailable — enrolment is paused." />
-        )}
+          {!!area?.description && <Text style={base.para}>{area.description}</Text>}
 
-        {/* Only when the CTA below really is "Apply": the notice and the button must
-            never tell the learner two different things about their own state. */}
-        {!degraded && mode === 'apply' && (
-          <Notice tone="info" text="Direct enrolment is not open for this training — you can still apply." />
-        )}
+          {degraded && (
+            <Notice tone="warn" text="Live offer data is temporarily unavailable — enrolment is paused." />
+          )}
 
-        {/* Same pairing rule as the notice above, and placed like the degraded one: this
-            strip only ever accompanies the held `Checking your status…` button, and only
-            when the read FAILED — a merely in-flight read gets the button alone. */}
-        {holdEnrolCta && isStatusError && (
-          <Notice tone="info" text="We can't confirm your enrolment status right now — pull to refresh or try again shortly." />
-        )}
+          {/* Only when the CTA below really is "Apply": the notice and the button must
+              never tell the learner two different things about their own state. */}
+          {!degraded && mode === 'apply' && (
+            <Notice tone="info" text="Direct enrolment is not open for this training — you can still apply." />
+          )}
 
-        <View style={styles.card}>
-          <View style={styles.tabBar} accessibilityRole="tabbar">
+          {/* Same pairing rule as the notice above, and placed like the degraded one: this
+              strip only ever accompanies the held `Checking your status…` button, and only
+              when the read FAILED — a merely in-flight read gets the button alone. */}
+          {holdEnrolCta && isStatusError && (
+            <Notice tone="info" text="We can't confirm your enrolment status right now — pull to refresh or try again shortly." />
+          )}
+
+          <View style={base.tabs} accessibilityRole="tabbar">
             {TABS.map((name) => (
               <Pressable
                 key={name}
                 onPress={() => setTab(name)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: tab === name }}
-                style={[styles.tab, tab === name && styles.tabOn]}
+                // The design's tab is ~38px tall; slop carries it past 44 without
+                // moving the underline (same treatment the kit's Button uses).
+                hitSlop={{ top: 4, bottom: 4 }}
+                style={[base.tab, tab === name && styles.tabOn]}
               >
-                <Text style={[styles.tabText, tab === name && styles.tabTextOn]}>{name}</Text>
+                <Text style={[base.tabText, tab === name && styles.tabTextOn]}>{name}</Text>
               </Pressable>
             ))}
           </View>
-          <TabBody tab={tab} batch={batch} area={area} offer={offer} />
-        </View>
 
-        {/* What the enrolment binds: the offer's own seat verdict, never a cached
-            count from the browse screen the learner arrived from. */}
-        {offer && (
-          <Text style={styles.finePrint}>
-            Seats left are checked again when you pay. Tuition is ₦{formatNgn(offer.fullPayPriceNgn)}
-            {offer.instalments ? `, or in ${offer.instalments.count} ${offer.instalments.frequency} payments.` : '.'}
-          </Text>
-        )}
+          <TabBody tab={tab} batch={batch} area={area} offer={offer} onTab={setTab} />
+
+          <Spacer h={16} />
+
+          {/* What the enrolment binds: the offer's own seat verdict, never a cached
+              count from the browse screen the learner arrived from. */}
+          {offer && (
+            <Notice
+              text={`Seats left are checked again when you pay. Tuition is ₦${formatNgn(offer.fullPayPriceNgn)}${offer.instalments ? `, or in ${offer.instalments.count} ${offer.instalments.frequency} payments.` : '.'}`}
+            />
+          )}
+        </View>
       </ScrollView>
 
       <StickyBar>
@@ -314,7 +361,7 @@ export default function FilmAcademyOfferDetailScreen() {
             both buttons at once — one button leaves this bar, never zero or two. */}
         {!holdEnrolCta && !degraded && mode === 'enrol' && (
           <Button
-            title="Enrol & pay"
+            title={`Enrol & pay · ₦${formatNgn(offer!.fullPayPriceNgn)}`}
             onPress={() => router.push({ pathname: '/film-academy/enrol', params: { offerId: offer!.offerId } })}
           />
         )}
@@ -341,37 +388,14 @@ export default function FilmAcademyOfferDetailScreen() {
   );
 }
 
+/** Screen-only shapes. Anything the design has a value for lives in `base`. */
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: AcademyColors.cloud },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 gap: Spacing.sm, paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: AcademyColors.ink, fontSize: 18, lineHeight: 26,
-                 letterSpacing: 18 * -0.02, flexShrink: 1 },
-  scroll:      { flex: 1 },
-  scrollBody:  { padding: Spacing.containerMargin, gap: Spacing.md, paddingBottom: Spacing.xl },
-  hero:        { height: 170, borderRadius: Radius.xl, overflow: 'hidden', backgroundColor: AcademyColors.lavender },
-  heroImage:   { width: '100%', height: '100%' },
-  headBlock:   { gap: 4 },
-  title:       { ...Typography.headlineMd, color: AcademyColors.ink },
-  subtitle:    { ...Typography.bodyMd, color: AcademyColors.muted },
-  chips:       { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  card:        { backgroundColor: '#FFFFFF', borderRadius: Radius.lg, paddingHorizontal: Spacing.md },
-  tabBar:      { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: AcademyColors.lavender },
-  tab:         { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center',
-                 paddingVertical: Spacing.sm, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabOn:       { borderBottomColor: AcademyColors.primary },
-  tabText:     { ...Typography.labelMd, color: AcademyColors.muted },
-  tabTextOn:   { color: AcademyColors.primary },
-  tabBody:     { paddingVertical: Spacing.md, gap: 2 },
-  section:     { ...Typography.labelMd, color: AcademyColors.ink, marginTop: Spacing.sm },
-  para:        { ...Typography.bodyMd, color: AcademyColors.ink },
-  muted:       { ...Typography.bodyMd, color: AcademyColors.muted },
-  finePrint:   { ...Typography.caption, color: AcademyColors.muted },
-  emptyWrap:   { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.lg },
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xxl },
-  stateText:   { ...Typography.bodyMd, color: AcademyColors.muted, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: 8, borderRadius: Radius.md,
-                 backgroundColor: AcademyColors.lavender },
-  retryText:   { ...Typography.labelLg, color: AcademyColors.primary },
+  scroll:      { paddingBottom: 24 },
+  // App.js:58 — the detail hero is 205 tall with the bottom corners at 15.
+  hero:        { height: 205, borderBottomLeftRadius: 15, borderBottomRightRadius: 15 },
+  tabOn:       { borderBottomColor: T.primary },
+  tabTextOn:   { color: T.pressed },
+  stateText:   { ...base.muted, textAlign: 'center' },
+  // 44px rule: base.link is a 13px line (~18px tall), so the slop carries the target.
+  linkSlop:    { top: 14, bottom: 14, left: 8, right: 8 },
 });

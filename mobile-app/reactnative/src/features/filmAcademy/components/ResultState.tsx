@@ -20,7 +20,7 @@ export function ResultState({ icon, tone, title, body, children }: {
   return (
     <View style={styles.wrap}>
       <View style={[base.resultCircle, { backgroundColor: TONE_BG[tone] }]}>{icon}</View>
-      <Text style={base.title}>{title}</Text>
+      <Text accessibilityRole="header" style={base.title}>{title}</Text>
       <Text style={[base.muted, styles.body]}>{body}</Text>
       {children ? <View style={styles.actions}>{children}</View> : null}
     </View>

@@ -71,7 +71,7 @@ export default function FilmAcademyBrowseScreen() {
       />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={base.body}>
-          <Text style={base.title}>Find your next cohort</Text>
+          <Text accessibilityRole="header" style={base.title}>Find your next cohort</Text>
           <Text style={base.muted}>Learn by doing, with a scheduled class.</Text>
           <Spacer h={16} />
 
@@ -121,7 +121,7 @@ export default function FilmAcademyBrowseScreen() {
               : 'No matching cohorts. Try another search.'} />
           )}
 
-          {rows.map((b, i) => {
+          {rows.map((b) => {
             const batchOffer = directOffers.find((o) => o.batchId === b.id);
             const isApplied = applied.has(b.id);
             const meta = [`Starts ${formatDate(b.start_date)}`];
@@ -135,7 +135,7 @@ export default function FilmAcademyBrowseScreen() {
                   meta={meta}
                   priceNgn={batchOffer?.fullPayPriceNgn ?? b.training_fee_ngn}
                   seatsLeft={batchOffer?.seatsLeft}
-                  slot={i}
+                  slot={batchOffer?.areaSlug ?? b.id}
                   actionLabel={batchOffer ? 'View offer' : isApplied ? 'Open course' : 'View cohort'}
                   onPress={() => (batchOffer
                     ? router.push({ pathname: '/film-academy/offer/[batchId]/[areaSlug]', params: { batchId: batchOffer.batchId, areaSlug: batchOffer.areaSlug } })

@@ -9,10 +9,13 @@
 // profile by the server, so the next module does not ask for it either. The
 // email is never editable: it is the account's address, and the server uses the
 // session's own value regardless of what is posted.
+//
+// Design: the prototype's `checkout` page (App.js:59) — one page title, then
+// hairline boxes that hold labelled rows, a section head per field group, the
+// design's `search` field shape for a text input, `choice` rows for the selects,
+// and the CTA in the sticky dock, dead until the form is actually submittable.
 
-import Check from 'lucide-react-native/icons/check';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import React, { useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator,
@@ -21,18 +24,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { T, base } from '@/features/filmAcademy/studio';
+import { Glyph } from '@/features/filmAcademy/icons';
+import {
+  Button, ChoiceRow, Notice, RowItem, Spacer, StickyBar, StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
 import { getOverview, applyToBatch, FILM_ACADEMY_STATUS_KEY } from '@/features/filmAcademy/api';
 import { ACADEMY_PAYMENTS } from '@/features/filmAcademy/payments';
 import { alertAsync } from '@/lib/confirm';
 import { useAuthStore } from '@/store/authStore';
 import { normalizeAccountName } from '@/features/account/name';
-import AccountDetailsCard from '@/features/account/AccountDetailsCard';
 import { usePaystackGateway, PAYSTACK_PUBLIC_KEY, PAYSTACK_ALL_CHANNELS } from '@/features/payments';
-import { HomeMenuButton } from '@/components/HomeMenu';
 import { FILM_ACADEMY_KEY } from './index';
 
 export default function FilmAcademyApplyScreen() {
@@ -325,279 +327,380 @@ export default function FilmAcademyApplyScreen() {
     });
   };
 
+  // Read-only lines for what the account already holds — the same three rows the
+  // shared account card drew, and only the ones it had a value for.
+  const knownRows = [
+    { label: 'Name',  value: known.fullName },
+    { label: 'Email', value: known.email },
+    { label: 'Phone', value: known.phone },
+  ].filter((row) => Boolean(row.value));
+
+  // The sticky CTA opens only on a form the server would accept — the exact
+  // conditions onSubmit re-checks before it posts. Nothing is invented here: the
+  // gateway branch is included because submitting without it files nothing.
+  const canSubmit = Boolean(batchId) && Boolean(applicantEmail) && Boolean(applicantName)
+    && Boolean(applicantPhone) && selectedCount > 0 && selectedCount <= maxAreas
+    && !(hasStructure && Object.values(selections).some((k) => !k))
+    && Boolean(motivation.trim()) && !(payNow > 0 && !payReady);
+  const submitLabel = payNow > 0
+    ? `Pay ₦${payNow.toLocaleString('en-NG')} & apply`
+    : 'Submit application';
+  // DISPLAY ONLY. The CTA is inert until `canSubmit` holds, so a half-filled form
+  // would say nothing at all; this names the first condition still unmet, walking
+  // the same clauses of `canSubmit` in the same order from the same derivations.
+  // It gates nothing, submits nothing and changes no amount.
+  const waitingFor = !batchId
+    ? 'a selected cohort'
+    : !applicantName
+      ? 'your full name'
+      : !applicantPhone
+        ? 'your phone number'
+        : selectedCount === 0
+          ? 'a training and the format you want'
+          : selectedCount > maxAreas
+            ? `at most ${maxAreas} areas of interest`
+            : hasStructure && Object.values(selections).some((k) => !k)
+              ? 'a training format for each training you selected'
+              : !motivation.trim()
+                ? 'your motivation'
+                : payNow > 0 && !payReady
+                  ? 'the payment gateway to be available'
+                  : null;
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Apply</Text>
-        <HomeMenuButton />
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Enrolment"
+        onBack={() => goBack('/film-academy')}
+        onBell={() => router.push('/notifications')}
+      />
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {payNow > 0 && !payReady && (
-          <View style={styles.noticeBox}>
-            <Text style={styles.noticeText}>
-              The payment gateway is unavailable right now, so this application cannot be submitted yet.
-            </Text>
-          </View>
-        )}
-
-        {!!batch && (
-          <View style={styles.batchBox}>
-            <Text style={styles.batchLabel}>Applying to</Text>
-            <Text style={styles.batchName}>{batch.batch_name}</Text>
-          </View>
-        )}
-
-        {/* Your details, as the account already holds them — read-only. */}
-        <AccountDetailsCard
-          rows={[
-            { label: 'Name',  value: known.fullName },
-            { label: 'Email', value: known.email },
-            { label: 'Phone', value: known.phone },
-          ]}
-        />
-
-        {/* Only what the account could NOT supply. Answered once: the server
-            saves it to the profile, so no other module asks again. */}
-        {!known.fullName && (
-          <Field label="Full name" value={fullName} onChange={setFullName} placeholder="Your full name" />
-        )}
-        {!known.phone && (
-          <Field label="Phone number" value={phone} onChange={setPhone} placeholder="0801 234 5678"
-                 keyboardType="phone-pad" />
-        )}
-
-        <Text style={styles.label}>Areas of interest</Text>
-        <Text style={styles.totalNote}>
-          Tap a training to open it, then tap the training format you want.
-        </Text>
-        <Text style={[styles.noticeText, atLimit && styles.limitReached]}>
-          {atLimit
-            ? `You have chosen ${maxAreas} of ${maxAreas}. Deselect one to swap it.`
-            : `Choose up to ${maxAreas} for this batch — ${selectedCount} of ${maxAreas} selected.`}
-        </Text>
-        {interestAreas.length === 0 ? (
-          <Text style={styles.noticeText}>
-            No areas are available to choose right now. Please try again later.
+        <View style={base.body}>
+          <Text accessibilityRole="header" style={base.title}>Your application</Text>
+          <Text style={base.muted}>
+            Tell us who you are, which training you want, and why you want to join.
           </Text>
-        ) : (
-          <View style={styles.accList}>
-            {interestAreas.map((a) => {
-              const chosenKey = selections[a.slug];
-              const picked = chosenKey !== undefined;
-              const hasFormats = hasStructure && (a.pricing_options?.length ?? 0) > 0;
-              const isOpen = openSlug === a.slug;
-              const chosenOpt = hasFormats
-                ? (a.pricing_options ?? []).find((o) => o.key === chosenKey)
-                : undefined;
-              return (
-                <View key={a.slug} style={[styles.accItem, picked && styles.accItemOn]}>
-                  <Pressable
-                    onPress={() => (hasFormats ? setOpenSlug(isOpen ? null : a.slug) : toggleArea(a.slug))}
-                    disabled={!hasFormats && !picked && atLimit}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: isOpen, selected: picked }}
-                    accessibilityLabel={chosenOpt
-                      ? `${a.label}, ${chosenOpt.label} selected`
-                      : `${a.label}${picked ? ', selected' : ''}`}
-                    style={styles.accHeader}
-                  >
-                    {!hasFormats && (
-                      <View style={[styles.trainingCheck, picked && styles.trainingCheckOn]}>
-                        {picked && <Check size={13} color={Colors.black} />}
+          <Spacer h={16} />
+
+          {payNow > 0 && !payReady && (
+            <>
+              <Notice
+                tone="warn"
+                text="The payment gateway is unavailable right now, so this application cannot be submitted yet."
+              />
+              <Spacer h={16} />
+            </>
+          )}
+
+          {!!batch && (
+            <>
+              <View style={base.classBanner}>
+                <Tile name="film" size={40} background={T.tileDeep} />
+                <View style={base.flex}>
+                  <Text style={base.muted}>Applying to</Text>
+                  <Text style={base.itemTitle}>{batch.batch_name}</Text>
+                </View>
+              </View>
+              <Spacer h={20} />
+            </>
+          )}
+
+          {/* Your details, as the account already holds them — read-only. */}
+          <Text accessibilityRole="header" style={base.section}>Your details</Text>
+          <Spacer h={8} />
+          {/* The email is never an input here — it IS the account — so a visitor
+              who is not signed in gets the reason in the form, not a grey button.
+              Same sentence onSubmit already uses as its guard. */}
+          {!known.email && (
+            <>
+              <Notice tone="warn" text="Please sign in to apply." />
+              <Spacer h={12} />
+            </>
+          )}
+          {knownRows.length > 0 && (
+            <View style={base.box}>
+              {knownRows.map((row) => (
+                <RowItem key={row.label} label={row.label} value={row.value} />
+              ))}
+              <Text style={styles.note}>
+                Taken from your account. Update them in your profile if anything has changed.
+              </Text>
+            </View>
+          )}
+
+          {/* Only what the account could NOT supply. Answered once: the server
+              saves it to the profile, so no other module asks again. */}
+          {!known.fullName && (
+            <>
+              <Spacer h={12} />
+              <Field label="Full name" value={fullName} onChange={setFullName} placeholder="Your full name" />
+            </>
+          )}
+          {!known.phone && (
+            <>
+              <Spacer h={12} />
+              <Field label="Phone number" value={phone} onChange={setPhone} placeholder="0801 234 5678"
+                     keyboardType="phone-pad" />
+            </>
+          )}
+
+          <Spacer h={20} />
+          <Text accessibilityRole="header" style={base.section}>Areas of interest</Text>
+          <Spacer h={8} />
+          <Text style={base.muted}>
+            Tap a training to open it, then tap the training format you want.
+          </Text>
+          <Text style={[base.muted, styles.note, atLimit && styles.limitReached]}>
+            {atLimit
+              ? `You have chosen ${maxAreas} of ${maxAreas}. Deselect one to swap it.`
+              : `Choose up to ${maxAreas} for this batch — ${selectedCount} of ${maxAreas} selected.`}
+          </Text>
+          {interestAreas.length === 0 ? (
+            <Notice text="No areas are available to choose right now. Please try again later." />
+          ) : (
+            <View style={base.moduleList}>
+              {interestAreas.map((a) => {
+                const chosenKey = selections[a.slug];
+                const picked = chosenKey !== undefined;
+                const hasFormats = hasStructure && (a.pricing_options?.length ?? 0) > 0;
+                const isOpen = openSlug === a.slug;
+                const chosenOpt = hasFormats
+                  ? (a.pricing_options ?? []).find((o) => o.key === chosenKey)
+                  : undefined;
+                return (
+                  <View key={a.slug}>
+                    <Pressable
+                      onPress={() => (hasFormats ? setOpenSlug(isOpen ? null : a.slug) : toggleArea(a.slug))}
+                      disabled={!hasFormats && !picked && atLimit}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: isOpen, selected: picked }}
+                      accessibilityLabel={chosenOpt
+                        ? `${a.label}, ${chosenOpt.label} selected`
+                        : `${a.label}${picked ? ', selected' : ''}`}
+                      style={({ pressed }) => [
+                        styles.areaRow, picked && styles.areaRowOn, pressed && styles.pressed,
+                      ]}
+                    >
+                      {!hasFormats && (
+                        <View style={[base.check, picked && styles.boxOn]}>
+                          {picked && <Glyph name="check" size={17} color={T.white} />}
+                        </View>
+                      )}
+                      <View style={base.flex}>
+                        <Text style={base.itemTitle}>{a.label}</Text>
+                        {chosenOpt ? (
+                          // Format only — the programme tuition is flat, so the
+                          // per-format price figures are not shown.
+                          <Text style={base.muted}>{chosenOpt.label}</Text>
+                        ) : (
+                          !picked && !!a.description && (
+                            <Text style={base.muted} numberOfLines={1}>{a.description}</Text>
+                          )
+                        )}
+                      </View>
+                      {hasFormats && (
+                        <ChevronDown
+                          size={18}
+                          color={T.muted}
+                          style={{ transform: [{ rotate: isOpen ? '180deg' : '0deg' }] }}
+                        />
+                      )}
+                    </Pressable>
+                    {isOpen && hasFormats && (
+                      <View style={styles.subs}>
+                        {(a.pricing_options ?? []).map((o) => {
+                          const on = chosenKey === o.key;
+                          const blocked = !on && !picked && atLimit;
+                          return (
+                            <Pressable
+                              key={o.key}
+                              onPress={() => pickSub(a.slug, o.key)}
+                              disabled={blocked}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected: on, disabled: blocked }}
+                              accessibilityLabel={`${o.label}${o.note ? `, ${o.note}` : ''}`}
+                              style={({ pressed }) => [
+                                base.choice, styles.subRow, on && base.choiceOn,
+                                blocked && styles.blocked, pressed && styles.pressed,
+                              ]}
+                            >
+                              {/* The design's single-select rows carry the radio
+                                  glyph, filled when chosen — not an empty slot. */}
+                              <Glyph
+                                name={on ? 'radio' : 'radioOff'}
+                                size={19}
+                                color={T.primary}
+                              />
+                              <Text style={[base.label, styles.flex]}>
+                                {o.label}{o.note ? ` (${o.note})` : ''}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
                       </View>
                     )}
-                    <View style={styles.formatBody}>
-                      <Text style={[styles.chipText, picked && styles.chipTextOn]}>{a.label}</Text>
-                      {chosenOpt ? (
-                        // Format only — the programme tuition is flat, so the
-                        // per-format price figures are not shown.
-                        <Text style={styles.totalNote}>{chosenOpt.label}</Text>
-                      ) : (
-                        !picked && !!a.description && (
-                          <Text style={styles.totalNote} numberOfLines={1}>{a.description}</Text>
-                        )
-                      )}
-                    </View>
-                    {hasFormats && (
-                      <ChevronDown
-                        size={18}
-                        color={Colors.onSurfaceVariant}
-                        style={{ transform: [{ rotate: isOpen ? '180deg' : '0deg' }] }}
-                      />
-                    )}
-                  </Pressable>
-                  {isOpen && hasFormats && (
-                    <View style={styles.accSubs}>
-                      {(a.pricing_options ?? []).map((o) => {
-                        const on = chosenKey === o.key;
-                        const blocked = !on && !picked && atLimit;
-                        return (
-                          <Pressable
-                            key={o.key}
-                            onPress={() => pickSub(a.slug, o.key)}
-                            disabled={blocked}
-                            accessibilityRole="radio"
-                            accessibilityState={{ selected: on, disabled: blocked }}
-                            accessibilityLabel={`${o.label}${o.note ? `, ${o.note}` : ''}`}
-                            style={[styles.subRow, on && styles.subRowOn, blocked && styles.chipBlocked]}
-                          >
-                            {on
-                              ? <Check size={14} color={Colors.primary} />
-                              : <View style={styles.subDot} />}
-                            <Text style={[styles.subText, on && styles.chipTextOn]}>
-                              {o.label}{o.note ? ` (${o.note})` : ''}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
-
-        {/* What this application costs. Registration is free, so applying
-            charges nothing: the card states the programme's payment terms
-            instead of a charge. A paid registration (settings flipped back)
-            keeps the original pay-now breakdown. */}
-        {payNow > 0 ? (
-          <View style={styles.totalBox}>
-            <View style={[styles.totalRow, styles.totalRowGrand, { borderTopWidth: 0, marginTop: 0, paddingTop: 0 }]}>
-              <Text style={styles.totalGrandLabel}>Pay now</Text>
-              <Text style={styles.totalGrandValue}>₦{payNow.toLocaleString('en-NG')}</Text>
-            </View>
-            <Text style={styles.totalNote}>
-              {applicationFeeDue > 0
-                ? `Application fee ₦${applicationFeeDue.toLocaleString('en-NG')} (non-refundable) + `
-                : ''}
-              {instalmentCount > 1 ? 'first tuition instalment' : 'tuition'}. You start learning as soon as you pay.
-            </Text>
-
-            {tuitionTotal > 0 && (
-              <>
-                <View style={[styles.totalRow, styles.totalRowGrand]}>
-                  <Text style={styles.totalLabel}>
-                    Total tuition{instalmentCount > 1 ? ` (${instalmentCount} instalments)` : ''}
-                  </Text>
-                  <Text style={styles.totalValue}>₦{tuitionTotal.toLocaleString('en-NG')}</Text>
-                </View>
-                {selectedAreas
-                  .filter((a) => areaFee(a) > 0)
-                  .map((a) => (
-                    <View key={a.slug} style={styles.totalRow}>
-                      <Text style={styles.totalSubLabel}>
-                        {a.label}
-                        {hasStructure && selections[a.slug]
-                          ? ` — ${(a.pricing_options ?? []).find((o) => o.key === selections[a.slug])?.label ?? selections[a.slug]}`
-                          : ''}
-                      </Text>
-                      <Text style={styles.totalSubValue}>
-                        ₦{areaFee(a).toLocaleString('en-NG')}
-                      </Text>
-                    </View>
-                  ))}
-                {!hasStructure && areasTotal === 0 && selectedAreas.length > 0 && (
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalSubLabel}>Cohort tuition</Text>
-                    <Text style={styles.totalSubValue}>
-                      ₦{Number(batch?.training_fee_ngn ?? 0).toLocaleString('en-NG')}
-                    </Text>
                   </View>
-                )}
-                {balanceOutstanding > 0 && (
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalLabel}>
-                      {`Balance after today (${instalmentCount - 1} instalment${instalmentCount === 2 ? '' : 's'})`}
-                    </Text>
-                    <Text style={styles.totalValue}>₦{balanceOutstanding.toLocaleString('en-NG')}</Text>
-                  </View>
-                )}
-                <Text style={styles.totalNote}>
-                  {instalmentCount > 1
-                    ? 'The first instalment is paid now; the rest fall due on your plan. '
-                    : ''}
-                  Tuition excludes feeding and project fees
-                  (script print-out, make-up, props &amp; set design, location —
-                  ₦20,000 per movie project).
-                </Text>
-              </>
-            )}
-          </View>
-        ) : (
-          <View style={styles.totalBox}>
-            <View style={[styles.totalRow, styles.totalRowGrand, { borderTopWidth: 0, marginTop: 0, paddingTop: 0 }]}>
-              <Text style={styles.totalGrandLabel}>Programme tuition</Text>
-              <Text style={styles.totalGrandValue}>₦{ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')}</Text>
+                );
+              })}
             </View>
-            <Text style={styles.totalNote}>
-              {registrationPaid
-                ? 'Nothing is charged today.'
-                : 'Registration is free — nothing is charged to apply.'}
-            </Text>
-            <Text style={styles.totalNote}>
-              Tuition can be paid in instalments — ₦{ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly, at
-              the Film Academy venue or by bank transfer to {ACADEMY_PAYMENTS.bankName}, Account:{' '}
-              {ACADEMY_PAYMENTS.accountNumber}.
-            </Text>
-            <Text style={styles.totalNote}>
-              Tuition excludes feeding and project fees
-              (script print-out, make-up, props &amp; set design, location —
-              ₦20,000 per movie project).
-            </Text>
-          </View>
-        )}
+          )}
 
-        {/* What the tuition buys, and what it does not — server-owned copy so
-            the phone and the admin console cannot drift apart on promises. */}
-        {((data?.deliverables.length ?? 0) > 0 || (data?.feeExclusions.length ?? 0) > 0) && (
-          <View style={styles.noticeBox}>
-            <Text style={styles.noticeTitle}>Your tuition includes</Text>
-            {(data?.deliverables ?? []).map((d) => (
-              <Text key={d} style={styles.noticeText}>• {d}</Text>
-            ))}
-            <Text style={styles.noticeTitle}>Fees exclude</Text>
-            {(data?.feeExclusions ?? []).map((d) => (
-              <Text key={d} style={styles.noticeText}>• {d}</Text>
-            ))}
-          </View>
-        )}
-
-        <Field label="Why do you want to join?" value={motivation} onChange={setMotivation}
-               placeholder="A few sentences" multiline />
-        <Field label="Relevant experience (optional)" value={experience} onChange={setExperience}
-               placeholder="Any prior work or training" multiline />
-
-        <Text style={styles.label}>How would you like to pay?</Text>
-        <View style={styles.chips}>
-          {(['installment', 'one_off'] as const).map((p) => (
-            <Pressable key={p} onPress={() => setPref(p)} style={[styles.chip, pref === p && styles.chipOn]}>
-              <Text style={[styles.chipText, pref === p && styles.chipTextOn]}>
-                {p === 'installment' ? 'In instalments' : 'One-off'}
+          {/* What this application costs. Registration is free, so applying
+              charges nothing: the card states the programme's payment terms
+              instead of a charge. A paid registration (settings flipped back)
+              keeps the original pay-now breakdown. */}
+          <Spacer h={20} />
+          <Text accessibilityRole="header" style={base.section}>What this costs</Text>
+          <Spacer h={8} />
+          {payNow > 0 ? (
+            <View style={base.box}>
+              <RowItem label="Pay now" value={`₦${payNow.toLocaleString('en-NG')}`} strong />
+              <Text style={[base.muted, styles.note]}>
+                {applicationFeeDue > 0
+                  ? `Application fee ₦${applicationFeeDue.toLocaleString('en-NG')} (non-refundable) + `
+                  : ''}
+                {instalmentCount > 1 ? 'first tuition instalment' : 'tuition'}. You start learning as soon as you pay.
               </Text>
-            </Pressable>
+              <Spacer h={12} />
+
+              {tuitionTotal > 0 && (
+                <>
+                  <RowItem
+                    label={`Total tuition${instalmentCount > 1 ? ` (${instalmentCount} instalments)` : ''}`}
+                    value={`₦${tuitionTotal.toLocaleString('en-NG')}`}
+                  />
+                  {selectedAreas
+                    .filter((a) => areaFee(a) > 0)
+                    .map((a) => (
+                      <RowItem
+                        key={a.slug}
+                        label={a.label
+                          + (hasStructure && selections[a.slug]
+                            ? ` — ${(a.pricing_options ?? []).find((o) => o.key === selections[a.slug])?.label ?? selections[a.slug]}`
+                            : '')}
+                        value={`₦${areaFee(a).toLocaleString('en-NG')}`}
+                      />
+                    ))}
+                  {!hasStructure && areasTotal === 0 && selectedAreas.length > 0 && (
+                    <RowItem
+                      label="Cohort tuition"
+                      value={`₦${Number(batch?.training_fee_ngn ?? 0).toLocaleString('en-NG')}`}
+                    />
+                  )}
+                  {balanceOutstanding > 0 && (
+                    <RowItem
+                      label={`Balance after today (${instalmentCount - 1} instalment${instalmentCount === 2 ? '' : 's'})`}
+                      value={`₦${balanceOutstanding.toLocaleString('en-NG')}`}
+                    />
+                  )}
+                  <Text style={[base.muted, styles.note]}>
+                    {instalmentCount > 1
+                      ? 'The first instalment is paid now; the rest fall due on your plan. '
+                      : ''}
+                    Tuition excludes feeding and project fees
+                    (script print-out, make-up, props &amp; set design, location —
+                    ₦20,000 per movie project).
+                  </Text>
+                </>
+              )}
+            </View>
+          ) : (
+            <View style={base.box}>
+              <RowItem
+                label="Programme tuition"
+                value={`₦${ACADEMY_PAYMENTS.tuitionNgn.toLocaleString('en-NG')}`}
+                strong
+              />
+              <Text style={[base.muted, styles.note]}>
+                {registrationPaid
+                  ? 'Nothing is charged today.'
+                  : 'Registration is free — nothing is charged to apply.'}
+              </Text>
+              <Spacer h={10} />
+              <Text style={base.muted}>
+                Tuition can be paid in instalments — ₦{ACADEMY_PAYMENTS.weeklyNgn.toLocaleString('en-NG')} weekly, at
+                the Film Academy venue or by bank transfer to {ACADEMY_PAYMENTS.bankName}, Account:{' '}
+                {ACADEMY_PAYMENTS.accountNumber}.
+              </Text>
+              <Text style={base.muted}>
+                Tuition excludes feeding and project fees
+                (script print-out, make-up, props &amp; set design, location —
+                ₦20,000 per movie project).
+              </Text>
+            </View>
+          )}
+
+          {/* What the tuition buys, and what it does not — server-owned copy so
+              the phone and the admin console cannot drift apart on promises. */}
+          {((data?.deliverables.length ?? 0) > 0 || (data?.feeExclusions.length ?? 0) > 0) && (
+            <>
+              <Spacer h={16} />
+              <View style={base.notice}>
+                <Text style={base.label}>Your tuition includes</Text>
+                {(data?.deliverables ?? []).map((d) => (
+                  <Text key={d} style={base.noticeText}>• {d}</Text>
+                ))}
+                <Text style={[base.label, styles.note]}>Fees exclude</Text>
+                {(data?.feeExclusions ?? []).map((d) => (
+                  <Text key={d} style={base.noticeText}>• {d}</Text>
+                ))}
+              </View>
+            </>
+          )}
+
+          <Spacer h={20} />
+          <Text accessibilityRole="header" style={base.section}>Your motivation</Text>
+          <Spacer h={12} />
+          <Field label="Why do you want to join?" value={motivation} onChange={setMotivation}
+                 placeholder="A few sentences" multiline />
+          <Spacer h={12} />
+          <Field label="Relevant experience (optional)" value={experience} onChange={setExperience}
+                 placeholder="Any prior work or training" multiline />
+
+          <Spacer h={20} />
+          <Text accessibilityRole="header" style={base.section}>How would you like to pay?</Text>
+          <Spacer h={10} />
+          {(['installment', 'one_off'] as const).map((p) => (
+            <ChoiceRow
+              key={p}
+              label={p === 'installment' ? 'In instalments' : 'One-off'}
+              selected={pref === p}
+              onPress={() => setPref(p)}
+            />
           ))}
         </View>
-
-        {!!error && <Text style={styles.error}>{error}</Text>}
-
-        <Pressable style={[styles.submit, busy && styles.submitBusy]} onPress={onSubmit} disabled={busy}>
-          {busy ? <ActivityIndicator color="#FFFFFF" />
-                : <Text style={styles.submitText}>
-                    {payNow > 0
-                      ? `Pay ₦${payNow.toLocaleString('en-NG')} & apply`
-                      : 'Submit application'}
-                  </Text>}
-        </Pressable>
-
-        {/* Hosts the Paystack checkout WebView on native; renders nothing on web. */}
-        <gateway.Sheet />
       </ScrollView>
+
+      {/* Hosts the Paystack checkout WebView on native; renders nothing on web. */}
+      <gateway.Sheet />
+
+      {/* Outside the scroll and directly above the dock: a charge that failed at
+          the end of this form must not leave the reason below the fold. */}
+      {!!error && (
+        <View style={styles.errorDock}>
+          <Notice tone="warn" text={error} />
+        </View>
+      )}
+
+      <StickyBar>
+        {busy ? (
+          <View
+            style={base.button}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: true }}
+            accessibilityLabel={submitLabel}
+          >
+            <ActivityIndicator color={T.white} />
+            <Text style={base.buttonText}>{submitLabel}</Text>
+          </View>
+        ) : (
+          <Button title={submitLabel} onPress={onSubmit} disabled={!canSubmit} />
+        )}
+        {!busy && !!waitingFor && (
+          <Text style={base.muted}>Waiting for: {waitingFor}.</Text>
+        )}
+      </StickyBar>
     </SafeAreaView>
   );
 }
@@ -609,79 +712,45 @@ function Field(props: {
 }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{props.label}</Text>
-      <TextInput
-        style={[styles.input, props.multiline && styles.inputMulti]}
-        value={props.value}
-        onChangeText={props.onChange}
-        placeholder={props.placeholder}
-        placeholderTextColor={Colors.onSurfaceVariant}
-        multiline={props.multiline}
-        keyboardType={props.keyboardType ?? 'default'}
-        autoCapitalize={props.autoCapitalize ?? 'sentences'}
-      />
+      <Text style={base.label}>{props.label}</Text>
+      {/* The design composes a field as its `search` box — cloud fill, hairline
+          border, radius 12, 12 padding — WRAPPING an `inputFlex` input, so the
+          typed value renders at the design's 14px in T.ink instead of the
+          platform default. Same composition as `browse.tsx`. */}
+      <View style={base.search}>
+        <TextInput
+          style={[base.inputFlex, props.multiline && styles.inputMulti]}
+          value={props.value}
+          onChangeText={props.onChange}
+          placeholder={props.placeholder}
+          placeholderTextColor={T.muted}
+          multiline={props.multiline}
+          keyboardType={props.keyboardType ?? 'default'}
+          autoCapitalize={props.autoCapitalize ?? 'sentences'}
+        />
+      </View>
     </View>
   );
 }
 
+/** Screen-only shapes. Anything the design has a value for lives in `base`. */
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
-  batchBox:    { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg },
-  batchLabel:  { ...Typography.caption, color: Colors.onSurfaceVariant },
-  batchName:   { ...Typography.titleMd, color: Colors.onSurface },
-  field:       { gap: 6 },
-  label:       { ...Typography.labelMd, color: Colors.onSurface },
-  input:       { backgroundColor: Colors.surface, borderRadius: Radius.md, paddingHorizontal: Spacing.md,
-                 paddingVertical: 12, ...Typography.bodyMd, color: Colors.onSurface },
+  scroll:      { paddingBottom: 24 },
+  // The failure strip shares the body's 18px gutter but lives outside the scroll.
+  errorDock:   { paddingHorizontal: 18, paddingTop: 12 },
+  field:       { gap: 8 },
   inputMulti:  { minHeight: 96, textAlignVertical: 'top' },
-  chips:       { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
-  formats:     { gap: 6 },
-  formatBody:  { flex: 1, gap: 2 },
-  accList:     { gap: 6 },
-  accItem:     { borderRadius: Radius.md, backgroundColor: Colors.surface,
-                 borderWidth: 1, borderColor: Colors.surfaceContainerHigh },
-  accItemOn:   { borderColor: Colors.primary },
-  accHeader:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-                 paddingHorizontal: Spacing.md, paddingVertical: 12 },
-  accSubs:     { borderTopWidth: 1, borderTopColor: Colors.surfaceContainerHigh, padding: Spacing.sm, gap: 4 },
-  subRow:      { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-                 paddingHorizontal: Spacing.sm, paddingVertical: 10, borderRadius: Radius.sm },
-  subRowOn:    { backgroundColor: Colors.iconBgPurple },
-  subDot:      { width: 14, height: 14 },
-  subText:     { ...Typography.bodyMd, color: Colors.onSurfaceVariant, flex: 1 },
-  trainingCheck: { width: 18, height: 18, borderRadius: 9, borderWidth: 1,
-                   borderColor: Colors.onSurfaceVariant, alignItems: 'center', justifyContent: 'center' },
-  trainingCheckOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  chip:        { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8,
-                 borderRadius: Radius.md, backgroundColor: Colors.surface },
-  chipOn:      { backgroundColor: Colors.iconBgPurple },
-  chipBlocked: { opacity: 0.35 },
-  chipText:    { ...Typography.labelMd, color: Colors.onSurfaceVariant },
-  chipTextOn:  { color: Colors.primary },
-  chipFee:     { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  totalBox:    { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: 6 },
-  totalRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  totalRowGrand: { borderTopWidth: 1, borderTopColor: Colors.surfaceContainerHigh,
-                   paddingTop: 8, marginTop: 4 },
-  totalLabel:  { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
-  totalValue:  { ...Typography.bodyMd, color: Colors.onSurface },
-  totalGrandLabel: { ...Typography.labelLg, color: Colors.onSurface },
-  totalGrandValue: { ...Typography.titleMd, color: Colors.onSurface },
-  totalSubLabel: { ...Typography.caption, color: Colors.onSurfaceVariant, paddingLeft: 10 },
-  totalSubValue: { ...Typography.caption, color: Colors.onSurfaceVariant },
-  totalNote:     { ...Typography.caption, color: Colors.onSurfaceVariant, marginTop: 2 },
-  error:       { ...Typography.bodyMd, color: Colors.error },
-  noticeBox:   { backgroundColor: Colors.iconBgGold, borderRadius: Radius.lg, padding: Spacing.lg, gap: 4 },
-  noticeTitle: { ...Typography.labelLg, color: Colors.onSurface },
-  noticeText:  { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
-  limitReached: { color: Colors.onWarning },
-  submit:      { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: 14,
-                 alignItems: 'center', marginTop: Spacing.sm },
-  submitBusy:  { opacity: 0.7 },
-  submitText:  { ...Typography.labelLg, color: '#FFFFFF' },
+  note:        { marginTop: 4 },
+  areaRow:     { ...base.module },
+  areaRowOn:   { backgroundColor: T.moduleActiveBg },
+  // The design's own `choice` row carries a 9px bottom margin; inside an open
+  // accordion the stack is spaced by `gap` instead so the last row cannot pad
+  // the group twice.
+  subs:        { paddingHorizontal: 12, paddingBottom: 12, gap: 9 },
+  subRow:      { marginBottom: 0 },
+  flex:        { flex: 1 },
+  pressed:     base.pressed,
+  blocked:     base.disabledVeil,
+  boxOn:       { backgroundColor: T.primary, borderColor: T.primary },
+  limitReached: { color: T.warnText },
 });

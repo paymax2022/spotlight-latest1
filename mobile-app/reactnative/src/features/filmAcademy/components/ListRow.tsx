@@ -20,7 +20,7 @@ export function ListRow({ icon, title, detail, onPress }: {
       hitSlop={onPress ? { top: 4, bottom: 4 } : undefined}
       style={({ pressed }) => [base.item, pressed && styles.pressed]}
     >
-      <Tile icon={<Glyph name={icon} size={20} />} size={40} />
+      <Tile name={icon} size={40} />
       <View style={base.flex}>
         <Text style={base.itemTitle}>{title}</Text>
         {detail ? <Text style={base.muted}>{detail}</Text> : null}
@@ -31,5 +31,5 @@ export function ListRow({ icon, title, detail, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.78 },
+  pressed: base.pressed,
 });

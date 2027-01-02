@@ -38,5 +38,5 @@ const styles = StyleSheet.create({
   // The scrim itself comes from base.craftLabel; these are its contents.
   photo: { width: '100%', height: 102 },
   labelText: { fontSize: 13, color: T.white, fontWeight: '800', flexShrink: 1 },
-  pressed: { opacity: 0.85 },
+  pressed: base.pressed,
 });

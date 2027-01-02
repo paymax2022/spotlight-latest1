@@ -49,6 +49,6 @@ export function Button({ title, onPress, disabled, variant = 'primary', icon, st
 const styles = StyleSheet.create({
   hitSlop: { top: 6, bottom: 6, left: 6, right: 6 },
   lightText: { color: T.pressed },
-  pressed: { opacity: 0.78 },
-  disabled: { opacity: 0.45 },
+  pressed: base.pressed,
+  disabled: base.disabledVeil,
 });

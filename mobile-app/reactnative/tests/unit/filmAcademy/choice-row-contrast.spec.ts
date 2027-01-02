@@ -1,7 +1,7 @@
 // IM-4 (mobile half, final-review round): the selected ChoiceRow's SUB line is
-// 13px body text on the selected surface `AcademyColors.lavender`. Painted with
+// 13px body text on a lavender-tinted surface. Painted with
 // `AcademyColors.muted` it measures 4.272:1 — below the WCAG 1.4.3 4.5:1 floor
-// for normal text — so the selected row now paints it with a brand token
+// for normal text — so the selected row now paints it with the brand accent
 // (`primary`, measured 4.864:1; `deep` would pass too). ChoiceRow.tsx is a JSX
 // screen this `node --test` harness cannot import, so the fix is pinned the way
 // academy-theme.spec.ts reads source: regex on the component file, ratios
@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AcademyColors } from '@/constants/tokens';
+import { T } from '@/features/filmAcademy/studio';
 
 const SRC = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -49,15 +50,18 @@ const contrastRatio = (a: string, b: string): number => {
 
 const r3 = (n: number) => n.toFixed(3);
 
-test('the selected sub-line uses a brand token that clears 4.5:1 on lavender', () => {
-  const m = component.match(/subOn:\s*\{\s*color:\s*AcademyColors\.(\w+)\s*\}/);
-  assert.ok(m, 'ChoiceRow must define a `subOn` colour from an AcademyColors token');
-  const token = m![1]!;
+test('the selected sub-line uses the studio accent and clears 4.5:1 on lavender', () => {
+  // `T.*`, not `AcademyColors.*`: the studio barrel is the only colour import a kit
+  // component may take (spec §6), so the pin reads the spelling the kit uses.
+  const m = component.match(/subOn:\s*\{\s*color:\s*T\.(\w+)\s*\}/);
+  assert.ok(m, 'ChoiceRow must define a `subOn` colour from a studio token');
+  const token = m![1]! as keyof typeof T;
   assert.ok(token === 'primary' || token === 'deep', `subOn must be primary or deep, got ${token}`);
-  const ratio = contrastRatio(AcademyColors[token], AcademyColors.lavender);
+  assert.equal(T.primary, AcademyColors.primary, 'the studio accent is the approved brand violet');
+  const ratio = contrastRatio(T[token], AcademyColors.lavender);
   assert.ok(
     ratio >= AA_TEXT_RATIO,
-    `selected sub ${token} ${AcademyColors[token]} on lavender measures ${r3(ratio)}:1 — below the AA floor`,
+    `selected sub ${token} ${T[token]} on lavender measures ${r3(ratio)}:1 — below the AA floor`,
   );
 });
 

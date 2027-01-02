@@ -13,7 +13,7 @@ export function SectionRow({ title, actionLabel, onAction }: {
 }) {
   return (
     <View style={base.between}>
-      <Text style={base.section}>{title}</Text>
+      <Text accessibilityRole="header" style={base.section}>{title}</Text>
       {actionLabel && onAction ? (
         <Pressable accessibilityRole="button" onPress={onAction} hitSlop={10}>
           <Text style={base.link}>{actionLabel}</Text>

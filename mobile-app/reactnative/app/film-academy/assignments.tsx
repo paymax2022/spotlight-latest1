@@ -10,27 +10,19 @@
 // week 1 and later sends week 2 keeps both — before this the single
 // (assignment, learner) submission row meant the second upload overwrote the
 // first. An assignment with NO parts renders and submits exactly as before.
+// DESIGN: the brief list is the prototype's classroom module list (App.js:71) —
+// `moduleList` of `module` rows, a 32px tile whose fill carries the state, the
+// title in `itemTitle` and the due line muted. Opening a row expands the
+// `assignment` page (App.js:76): chip, headline, brief, criteria box, submission.
 
-import Award from 'lucide-react-native/icons/award';
-import CalendarDays from 'lucide-react-native/icons/calendar-days';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import Clock from 'lucide-react-native/icons/clock';
-import ExternalLink from 'lucide-react-native/icons/external-link';
-import Lock from 'lucide-react-native/icons/lock';
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
-  TextInput, RefreshControl, Linking,
+  View, Text, StyleSheet, ScrollView, TextInput, Pressable, ActivityIndicator,
+  RefreshControl, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { goBack } from '@/lib/navigation';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
 import {
   getAssignments,
   submitAssignment,
@@ -39,7 +31,11 @@ import {
 } from '@/features/filmAcademy/api';
 import { lockCopy } from '@/features/filmAcademy/lockCopy';
 import { getErrorMessage } from '@/utils/errorMapper';
-import { HomeMenuButton } from '@/components/HomeMenu';
+import { T, base } from '@/features/filmAcademy/studio';
+import {
+  Button, Chip, EmptyState, Notice, RowItem, Spacer, StickyBar, StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
 import type {
   FilmAcademyAssignment,
   FilmAcademyAssignmentPart,
@@ -55,53 +51,43 @@ function formatDate(iso: string | null): string {
   return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** Shared submission form — identical for a whole assignment and for one part. */
-function SubmissionForm({
-  submission, busy, error, onSend, sendLabel,
-}: {
-  submission: FilmAcademySubmission | null;
-  busy: boolean;
-  error: string | null;
-  onSend: (link: string, text: string) => void;
-  sendLabel: string;
-}) {
-  const [link, setLink] = useState(submission?.submission_link ?? '');
-  const [text, setText] = useState(submission?.submission_text ?? '');
-  const empty = !link.trim() && !text.trim();
+/** Nothing sent yet, or parts still owed — the row the learner still has to act on. */
+function needsWork(a: FilmAcademyAssignment): boolean {
+  return a.parts.length > 0 ? !a.partsComplete : !a.submission;
+}
 
+/** Shared submission fields — identical for a whole assignment and for one part. */
+function SubmissionFields({
+  link, text, onLink, onText,
+}: {
+  link: string;
+  text: string;
+  onLink: (v: string) => void;
+  onText: (v: string) => void;
+}) {
   return (
     <View style={styles.form}>
-      <Text style={styles.fieldLabel}>Link to your work</Text>
-      <TextInput
-        value={link}
-        onChangeText={setLink}
-        placeholder="https://…"
-        placeholderTextColor={Colors.onSurfaceVariant}
-        autoCapitalize="none"
-        keyboardType="url"
-        style={styles.input}
-      />
-      <Text style={styles.fieldLabel}>Or write your submission</Text>
+      <Text style={base.label}>Link to your work</Text>
+      <View style={base.search}>
+        <TextInput
+          value={link}
+          onChangeText={onLink}
+          placeholder="https://…"
+          placeholderTextColor={T.muted}
+          autoCapitalize="none"
+          keyboardType="url"
+          style={base.inputFlex}
+        />
+      </View>
+      <Text style={base.label}>Or write your submission</Text>
       <TextInput
         value={text}
-        onChangeText={setText}
+        onChangeText={onText}
         placeholder="Type your answer…"
-        placeholderTextColor={Colors.onSurfaceVariant}
+        placeholderTextColor={T.muted}
         multiline
-        style={[styles.input, styles.inputMultiline]}
+        style={styles.inputMultiline}
       />
-
-      {!!error && <Text style={styles.error}>{error}</Text>}
-
-      <Pressable
-        onPress={() => onSend(link.trim(), text.trim())}
-        disabled={busy || empty}
-        style={[styles.sendBtn, (busy || empty) && styles.sendBtnDisabled]}
-      >
-        {busy
-          ? <ActivityIndicator color={Colors.black} />
-          : <Text style={styles.sendBtnText}>{submission ? `Re${sendLabel.toLowerCase()}` : sendLabel}</Text>}
-      </Pressable>
     </View>
   );
 }
@@ -111,10 +97,12 @@ function SubmittedLink({ submission }: { submission: FilmAcademySubmission | nul
   return (
     <Pressable
       onPress={() => void Linking.openURL(submission.submission_link!).catch(() => {})}
+      accessibilityRole="button"
+      hitSlop={8}
       style={styles.linkRow}
     >
-      <ExternalLink size={14} color={Colors.gold} />
-      <Text style={styles.linkText} numberOfLines={1}>{submission.submission_link}</Text>
+      <Glyph name="resources" size={16} color={T.pressed} />
+      <Text style={[base.link, styles.linkText]} numberOfLines={1}>{submission.submission_link}</Text>
     </Pressable>
   );
 }
@@ -128,15 +116,17 @@ function PartRow({ part }: { part: FilmAcademyAssignmentPart }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [link, setLink] = useState(submission?.submission_link ?? '');
+  const [text, setText] = useState(submission?.submission_text ?? '');
 
-  const send = async (link: string, text: string) => {
+  const send = async () => {
     setBusy(true);
     setError(null);
     try {
       await submitAssignmentPart({
         partId: part.id,
-        submissionLink: link || undefined,
-        submissionText: text || undefined,
+        submissionLink: link.trim() || undefined,
+        submissionText: text.trim() || undefined,
       });
       await queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_ASSIGNMENTS_KEY });
       setOpen(false);
@@ -147,184 +137,164 @@ function PartRow({ part }: { part: FilmAcademyAssignmentPart }) {
     }
   };
 
+  const empty = !link.trim() && !text.trim();
+
   return (
-    <View style={styles.part}>
-      <View style={styles.partHead}>
-        <View style={styles.weekPill}>
-          <CalendarDays size={11} color={Colors.primary} />
-          <Text style={styles.weekText}>Week {part.week_number}</Text>
-        </View>
-        <Text style={styles.partTitle} numberOfLines={2}>
-          Part {part.part_number}: {part.title}
-        </Text>
-        {graded ? (
-          <View style={styles.gradedPill}>
-            <Award size={11} color={Colors.teal} />
-            <Text style={styles.gradedText}>
-              {submission!.score}{part.max_score ? `/${part.max_score}` : ''}
-            </Text>
-          </View>
-        ) : submission ? (
-          <View style={styles.submittedPill}>
-            <CircleCheck size={11} color={Colors.gold} />
-            <Text style={styles.submittedText}>Sent</Text>
-          </View>
-        ) : null}
+    <View style={[base.box, styles.part]}>
+      <View style={base.chips}>
+        <Chip label={`Week ${part.week_number}`} icon="calendar" />
+        {graded && (
+          <Chip
+            label={`${submission!.score}${part.max_score ? `/${part.max_score}` : ''}`}
+            tone="solid"
+          />
+        )}
+        {!graded && !!submission && <Chip label="Sent" />}
       </View>
 
-      <View style={styles.metaRow}>
-        <Clock size={11} color={Colors.onSurfaceVariant} />
-        <Text style={styles.meta}>
-          Due {formatDate(part.due_date)}{part.is_required ? '' : ' · optional'}
-        </Text>
-      </View>
+      <Text style={base.itemTitle}>Part {part.part_number}: {part.title}</Text>
+      <Text style={base.muted}>
+        Due {formatDate(part.due_date)}{part.is_required ? '' : ' · optional'}
+      </Text>
 
       {!!part.description && <Text style={styles.partBody}>{part.description}</Text>}
 
       {graded && !!submission?.feedback && (
-        <View style={styles.feedbackBox}>
-          <Text style={styles.feedbackLabel}>Tutor feedback</Text>
-          <Text style={styles.feedbackText}>{submission.feedback}</Text>
-        </View>
+        <Notice tone="success" text={`Tutor feedback: ${submission.feedback}`} />
       )}
 
       <SubmittedLink submission={submission} />
 
       {graded ? (
-        <Text style={styles.meta}>Graded — this part is closed.</Text>
+        <Text style={styles.closed}>Graded — this part is closed.</Text>
       ) : open ? (
-        <SubmissionForm
-          submission={submission}
-          busy={busy}
-          error={error}
-          onSend={send}
-          sendLabel="Submit"
-        />
+        <>
+          <SubmissionFields link={link} text={text} onLink={setLink} onText={setText} />
+          {!!error && (
+            <View accessibilityLiveRegion="polite">
+              <Notice tone="warn" text={error} />
+            </View>
+          )}
+          {/* A part's send stays with the part: each part is submitted on its own,
+              so there is no single page-level action it could belong to. */}
+          <Button
+            title={busy ? 'Sending…' : (submission ? 'Resubmit' : 'Submit')}
+            onPress={() => { void send(); }}
+            disabled={busy || empty}
+            style={styles.partSend}
+          />
+        </>
       ) : (
-        <Pressable onPress={() => setOpen(true)} style={styles.editBtn}>
-          <Text style={styles.editBtnText}>
-            {submission ? 'Change this part' : `Submit part ${part.part_number}`}
-          </Text>
-        </Pressable>
+        <Button
+          title={submission ? 'Change this part' : `Submit part ${part.part_number}`}
+          variant="secondary"
+          icon="upload"
+          onPress={() => setOpen(true)}
+        />
       )}
     </View>
   );
 }
 
-function AssignmentCard({ assignment }: { assignment: FilmAcademyAssignment }) {
-  const queryClient = useQueryClient();
+/** The opened row's body — the prototype's assignment page for one brief. */
+function AssignmentBody({
+  assignment, link, text, onLink, onText, formShown, onShowForm, error,
+}: {
+  assignment: FilmAcademyAssignment;
+  link: string;
+  text: string;
+  onLink: (v: string) => void;
+  onText: (v: string) => void;
+  formShown: boolean;
+  onShowForm: () => void;
+  error: string | null;
+}) {
   const submission = assignment.submission;
   const graded = submission?.status === 'graded';
-  const parts = assignment.parts ?? [];
-  const hasParts = parts.length > 0;
-
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(!submission);
-
-  const send = async (link: string, text: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await submitAssignment({
-        assignmentId: assignment.id,
-        submissionLink: link || undefined,
-        submissionText: text || undefined,
-      });
-      await queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_ASSIGNMENTS_KEY });
-      setOpen(false);
-    } catch (e) {
-      setError(getErrorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const progressPct = assignment.partsTotal > 0
-    ? Math.round((assignment.partsSubmitted / assignment.partsTotal) * 100)
-    : 0;
+  const parts = assignment.parts;
+  const stillToSent = assignment.partsTotal - assignment.partsSubmitted;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <Text style={styles.cardTitle}>{assignment.title}</Text>
-        {/* A multi-part brief's headline state is its progress, not one grade. */}
-        {hasParts ? (
-          <View style={assignment.partsComplete ? styles.gradedPill : styles.submittedPill}>
-            <Text style={assignment.partsComplete ? styles.gradedText : styles.submittedText}>
-              {assignment.partsSubmitted}/{assignment.partsTotal} parts
-            </Text>
-          </View>
-        ) : graded ? (
-          <View style={styles.gradedPill}>
-            <Award size={12} color={Colors.teal} />
-            <Text style={styles.gradedText}>
-              {submission!.score}
-              {assignment.max_score ? `/${assignment.max_score}` : ''}
-            </Text>
-          </View>
-        ) : submission ? (
-          <View style={styles.submittedPill}>
-            <CircleCheck size={12} color={Colors.gold} />
-            <Text style={styles.submittedText}>Submitted</Text>
-          </View>
-        ) : null}
+    <View style={styles.detail}>
+      <View style={base.chips}>
+        {!!assignment.week_number && <Chip label={`Week ${assignment.week_number}`} icon="calendar" />}
+        {!!assignment.submission_format && <Chip label={assignment.submission_format} />}
+        {graded && (
+          <Chip
+            label={`${submission!.score}${assignment.max_score ? `/${assignment.max_score}` : ''}`}
+            tone="solid"
+          />
+        )}
+        {!graded && !!submission && <Chip label="Submitted" />}
       </View>
 
-      <View style={styles.metaRow}>
-        <Clock size={12} color={Colors.onSurfaceVariant} />
-        <Text style={styles.meta}>
-          {assignment.week_number ? `Week ${assignment.week_number} · ` : ''}
-          Due {formatDate(assignment.due_date)}
-        </Text>
+      <Text accessibilityRole="header" style={base.section}>{assignment.title}</Text>
+      {!!assignment.description && <Text style={base.para}>{assignment.description}</Text>}
+
+      <View style={base.box}>
+        <RowItem label="Due" value={formatDate(assignment.due_date)} />
+        {/* The marking criteria are prose, not a value. The prototype's assignment page
+            (App.js:76) draws them as a `section` head over an unbounded `para` inside
+            the box, so a long rubric keeps its tail on the one screen whose job is to
+            say how the work is marked. */}
+        {!!assignment.rubric && (
+          <View style={styles.rubric}>
+            <Text accessibilityRole="header" style={base.section}>How it is marked</Text>
+            <Text style={base.para}>{assignment.rubric}</Text>
+          </View>
+        )}
+        {parts.length > 0 && (
+          <RowItem
+            label="Parts"
+            value={assignment.partsComplete
+              ? 'All parts submitted.'
+              : `${stillToSent} part${stillToSent === 1 ? '' : 's'} still to send.`}
+          />
+        )}
       </View>
 
-      {!!assignment.description && <Text style={styles.body}>{assignment.description}</Text>}
-      {!!assignment.rubric && (
-        <Text style={styles.rubric}>How it is marked: {assignment.rubric}</Text>
+      {parts.length > 0 && (
+        <>
+          <Text style={styles.subHead}>Parts</Text>
+          <Text style={styles.closed}>
+            Each part is sent on its own, from the button inside it.
+          </Text>
+          <View style={styles.partList}>{parts.map((p) => <PartRow key={p.id} part={p} />)}</View>
+        </>
       )}
 
-      {hasParts ? (
-        <>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
-          </View>
-          <Text style={styles.meta}>
-            {assignment.partsComplete
-              ? 'All parts submitted.'
-              : `${assignment.partsTotal - assignment.partsSubmitted} part${assignment.partsTotal - assignment.partsSubmitted === 1 ? '' : 's'} still to send.`}
-          </Text>
-          <View style={styles.partList}>
-            {parts.map((p) => <PartRow key={p.id} part={p} />)}
-          </View>
-        </>
-      ) : (
+      {parts.length === 0 && (
         <>
           {graded && (
-            <View style={styles.feedbackBox}>
-              <Text style={styles.feedbackLabel}>Tutor feedback</Text>
-              <Text style={styles.feedbackText}>
-                {submission!.feedback || 'No written feedback was left.'}
-              </Text>
-            </View>
+            <Notice
+              tone="success"
+              text={`Tutor feedback: ${submission!.feedback || 'No written feedback was left.'}`}
+            />
           )}
 
           <SubmittedLink submission={submission} />
 
           {graded ? (
-            <Text style={styles.meta}>This assignment has been graded and is now closed.</Text>
-          ) : open ? (
-            <SubmissionForm
-              submission={submission}
-              busy={busy}
-              error={error}
-              onSend={send}
-              sendLabel="Submit"
-            />
+            <Text style={styles.closed}>This assignment has been graded and is now closed.</Text>
+          ) : formShown ? (
+            <>
+              <SubmissionFields link={link} text={text} onLink={onLink} onText={onText} />
+              {!!error && (
+                <View accessibilityLiveRegion="polite">
+                  <Notice tone="warn" text={error} />
+                </View>
+              )}
+              <Text style={styles.closed}>
+                Your link and your note go to your tutor together — send from the bar below.
+              </Text>
+            </>
           ) : (
-            <Pressable onPress={() => setOpen(true)} style={styles.editBtn}>
-              <Text style={styles.editBtnText}>Change my submission</Text>
-            </Pressable>
+            <Button
+              title="Change my submission"
+              variant="secondary"
+              icon="upload"
+              onPress={onShowForm}
+            />
           )}
         </>
       )}
@@ -333,6 +303,7 @@ function AssignmentCard({ assignment }: { assignment: FilmAcademyAssignment }) {
 }
 
 export default function FilmAcademyAssignmentsScreen() {
+  const queryClient = useQueryClient();
   const {
     data, isLoading, error, refetch, isRefetching,
     fetchNextPage, hasNextPage, isFetchingNextPage,
@@ -353,156 +324,262 @@ export default function FilmAcademyAssignmentsScreen() {
   const total = first?.total ?? assignments.length;
   const lock = lockCopy(first?.reason);
 
-  return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Assignments</Text>
-        <HomeMenuButton />
-      </View>
+  // One opened brief at a time, so the dock always names the action for the brief on
+  // screen. It defaults to the first one the learner still owes, as the old always-
+  // open layout effectively did.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, { link: string; text: string }>>({});
+  const [formIds, setFormIds] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [sendError, setSendError] = useState<{ id: string; message: string } | null>(null);
 
+  const activeId = openId
+    ?? assignments.find(needsWork)?.id
+    ?? assignments[0]?.id
+    ?? null;
+  const active = assignments.find((a) => a.id === activeId) ?? null;
+
+  // Derived default: an unedited brief reads its own last submission back into the
+  // fields, which is what the old uncontrolled form seeded from.
+  const draftOf = (a: FilmAcademyAssignment) => drafts[a.id] ?? {
+    link: a.submission?.submission_link ?? '',
+    text: a.submission?.submission_text ?? '',
+  };
+  const setDraft = (a: FilmAcademyAssignment, key: 'link' | 'text', value: string) => {
+    const current = draftOf(a);
+    setDrafts((prev) => ({ ...prev, [a.id]: { ...current, [key]: value } }));
+  };
+
+  const send = async () => {
+    if (!active) return;
+    setBusy(true);
+    setSendError(null);
+    try {
+      const d = draftOf(active);
+      await submitAssignment({
+        assignmentId: active.id,
+        submissionLink: d.link.trim() || undefined,
+        submissionText: d.text.trim() || undefined,
+      });
+      await queryClient.invalidateQueries({ queryKey: FILM_ACADEMY_ASSIGNMENTS_KEY });
+      // The draft belonged to the send that just landed — drop it so the row reads
+      // back from the server's submission rather than a stale local copy.
+      const sentId = active.id;
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[sentId];
+        return next;
+      });
+      setFormIds((prev) => ({ ...prev, [sentId]: false }));
+    } catch (e) {
+      setSendError({ id: active.id, message: getErrorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The dock's one action, per page state — never a submit that cannot submit.
+  const dock: { title: string; onPress: () => void; disabled?: boolean } | null = (() => {
+    if (isLoading || error) return null;
+    if (first?.locked) {
+      return lock.cta
+        ? { title: lock.cta.label, onPress: () => router.push(lock.cta!.route as never) }
+        : null;
+    }
+    if (assignments.length === 0) {
+      return { title: 'Go to classroom', onPress: () => router.push('/film-academy/learn' as never) };
+    }
+    if (!active) return null;
+    const toClassroom = {
+      title: 'Back to classroom',
+      onPress: () => router.push('/film-academy/learn' as never),
+    };
+    if (active.parts.length > 0) return active.partsComplete ? toClassroom : null;
+    const graded = active.submission?.status === 'graded';
+    const draft = draftOf(active);
+    const formShown = formIds[active.id] ?? !active.submission;
+    // The prototype's own dock rule: once the brief is in, the action is leaving it.
+    // Graded is closed for good; a submitted-but-unmarked brief can still be
+    // replaced from the row's own "Change my submission" button.
+    if (graded || (active.submission && !formShown)) return toClassroom;
+    return {
+      title: busy ? 'Sending…' : (active.submission ? 'Resubmit' : 'Submit assignment'),
+      onPress: () => { void send(); },
+      disabled: busy || (!draft.link.trim() && !draft.text.trim()),
+    };
+  })();
+
+  return (
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader onBell={() => router.push('/notifications')} />
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={Colors.primary} />}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={T.primary} />}
       >
-        {isLoading && (
-          <View style={styles.state}>
-            <ActivityIndicator color={Colors.primary} />
-            <Text style={styles.stateText}>Loading your assignments…</Text>
-          </View>
-        )}
+        <View style={base.body}>
+          <Text accessibilityRole="header" style={base.title}>Assignments</Text>
+          <Text style={base.muted}>Every brief your tutors have set you.</Text>
+          <Spacer />
 
-        {!!error && !isLoading && (
-          <View style={styles.state}>
-            <Text style={styles.stateText}>Could not load your assignments.</Text>
-            <Pressable onPress={() => refetch()} style={styles.retry}>
-              <Text style={styles.retryText}>Try again</Text>
-            </Pressable>
-          </View>
-        )}
+          {isLoading && (
+            <View style={base.empty}>
+              <ActivityIndicator color={T.primary} />
+              <Text style={styles.stateText}>Loading your assignments…</Text>
+            </View>
+          )}
 
-        {!isLoading && !error && first?.locked && (
-          <View style={styles.state}>
-            <Lock size={28} color={Colors.onSurfaceVariant} />
-            <Text style={styles.lockTitle}>{lock.title}</Text>
-            <Text style={styles.stateText}>{lock.detail}</Text>
-            {!!lock.cta && (
-              <Pressable onPress={() => router.push(lock.cta!.route as never)} style={styles.retry}>
-                <Text style={styles.retryText}>{lock.cta.label}</Text>
+          {!!error && !isLoading && (
+            <View style={base.empty}>
+              <Text style={styles.stateText}>Could not load your assignments.</Text>
+              <Pressable onPress={() => refetch()} hitSlop={10} accessibilityRole="button" style={styles.linkTap}>
+                <Text style={base.link}>Try again</Text>
               </Pressable>
-            )}
-          </View>
-        )}
+            </View>
+          )}
 
-        {!isLoading && !error && !first?.locked && assignments.length === 0 && (
-          <View style={styles.state}>
-            <Text style={styles.stateText}>
-              No assignments have been set yet. They will appear here when your tutors publish them.
-            </Text>
-          </View>
-        )}
+          {!isLoading && !error && first?.locked && (
+            <EmptyState
+              title={lock.title}
+              body={lock.detail}
+              icon={<Tile name="locked" size={64} />}
+            />
+          )}
 
-        {!isLoading && !error && !first?.locked && assignments.length > 0 && (
-          <>
-            <Text style={styles.countLine}>
-              Showing {assignments.length} of {total}
-            </Text>
-            {assignments.map((a) => <AssignmentCard key={a.id} assignment={a} />)}
+          {!isLoading && !error && !first?.locked && assignments.length === 0 && (
+            <EmptyState
+              title="No assignments yet"
+              body="No assignments have been set yet. They will appear here when your tutors publish them."
+            />
+          )}
 
-            {hasNextPage ? (
-              <Pressable
-                onPress={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                style={[styles.moreBtn, isFetchingNextPage && styles.sendBtnDisabled]}
-              >
-                {isFetchingNextPage
-                  ? <ActivityIndicator color={Colors.onSurface} />
-                  : <Text style={styles.moreBtnText}>Load more</Text>}
-              </Pressable>
-            ) : (
-              <Text style={styles.endLine}>That is all of your assignments.</Text>
-            )}
-          </>
-        )}
+          {!isLoading && !error && !first?.locked && assignments.length > 0 && (
+            <>
+              <Text style={base.muted}>Showing {assignments.length} of {total}</Text>
+              <Spacer h={8} />
+              <View style={base.moduleList}>
+                {assignments.map((a) => {
+                  const opened = a.id === activeId;
+                  const graded = a.submission?.status === 'graded';
+                  const owed = needsWork(a);
+                  const d = draftOf(a);
+                  const id = a.id;
+                  return (
+                    <React.Fragment key={a.id}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: opened }}
+                        onPress={() => setOpenId(id)}
+                        style={[base.module, opened && styles.moduleOpen]}
+                      >
+                        <Tile
+                          size={32}
+                          background={graded ? T.enrolledBg : owed ? T.lavender : T.locked}
+                          icon={(
+                            <Glyph
+                              name={graded ? 'done' : owed ? 'upload' : 'clock'}
+                              size={20}
+                              color={graded ? T.green : owed ? T.primary : T.muted}
+                            />
+                          )}
+                        />
+                        <View style={base.flex}>
+                          <Text style={base.itemTitle}>{a.title}</Text>
+                          <Text style={base.muted}>
+                            {a.week_number ? `Week ${a.week_number} · ` : ''}
+                            {a.parts.length > 0
+                              ? `${a.partsSubmitted}/${a.partsTotal} parts · Due ${formatDate(a.due_date)}`
+                              : graded
+                                ? `Graded · Due ${formatDate(a.due_date)}`
+                                : `Due ${formatDate(a.due_date)}`}
+                          </Text>
+                        </View>
+                        <Glyph name="next" size={16} color={T.muted} />
+                      </Pressable>
+                      {opened && (
+                        <AssignmentBody
+                          assignment={a}
+                          link={d.link}
+                          text={d.text}
+                          onLink={(v) => setDraft(a, 'link', v)}
+                          onText={(v) => setDraft(a, 'text', v)}
+                          formShown={formIds[id] ?? !a.submission}
+                          onShowForm={() => setFormIds((prev) => ({ ...prev, [id]: true }))}
+                          error={sendError?.id === id ? sendError.message : null}
+                        />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+
+              <Spacer />
+              {hasNextPage ? (
+                <Button
+                  title={isFetchingNextPage ? 'Loading…' : 'Load more'}
+                  variant="secondary"
+                  onPress={() => { void fetchNextPage(); }}
+                  disabled={isFetchingNextPage}
+                />
+              ) : (
+                <Text style={[base.muted, styles.endLine]}>That is all of your assignments.</Text>
+              )}
+            </>
+          )}
+        </View>
       </ScrollView>
+
+      {!!dock && (
+        <StickyBar>
+          <Button
+            title={dock.title}
+            onPress={dock.onPress}
+            disabled={dock.disabled}
+            testID="film-academy-assignments-dock"
+          />
+        </StickyBar>
+      )}
     </SafeAreaView>
   );
 }
 
+// Screen-local only for what the prototype never had to draw: an opened cell that
+// continues the active-row tint inside the bordered list, and the multiline field
+// (the design has one single-line search field, so `base.search` is extended).
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
-
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
-  lockTitle:   { ...Typography.titleMd, color: Colors.onSurface, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-                 borderRadius: Radius.md, backgroundColor: Colors.surfaceVariant },
-  retryText:   { ...Typography.labelLg, color: Colors.onSurface },
-
-  countLine:   { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  endLine:     { ...Typography.labelSm, color: Colors.onSurfaceVariant, textAlign: 'center',
-                 paddingVertical: Spacing.sm },
-  moreBtn:     { borderRadius: Radius.md, paddingVertical: Spacing.md, alignItems: 'center',
-                 backgroundColor: Colors.surfaceVariant },
-  moreBtnText: { ...Typography.labelLg, color: Colors.onSurface },
-
-  card:        { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.xs },
-  cardHead:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
-  cardTitle:   { ...Typography.titleMd, color: Colors.onSurface, flexShrink: 1 },
-  metaRow:     { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  meta:        { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  body:        { ...Typography.bodyMd, color: Colors.onSurfaceVariant, marginTop: Spacing.xs },
-  rubric:      { ...Typography.bodySm, color: Colors.onSurfaceVariant, fontStyle: 'italic' },
-
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: Colors.surfaceVariant,
-                   overflow: 'hidden', marginTop: Spacing.sm },
-  progressFill:  { height: 6, borderRadius: 3, backgroundColor: Colors.gold },
-
-  partList:    { gap: Spacing.sm, marginTop: Spacing.sm },
-  part:        { backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.md,
-                 gap: 4, borderWidth: 1, borderColor: Colors.surfaceVariant },
-  partHead:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, flexWrap: 'wrap' },
-  partTitle:   { ...Typography.labelLg, color: Colors.onSurface, flexShrink: 1, flex: 1 },
-  partBody:    { ...Typography.bodySm, color: Colors.onSurfaceVariant },
-  weekPill:    { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: Colors.iconBgPurple,
-                 paddingHorizontal: Spacing.sm, paddingVertical: 3, borderRadius: Radius.sm },
-  weekText:    { ...Typography.labelSm, color: Colors.primary },
-
-  gradedPill:  { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.iconBgGreen,
-                 paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: Radius.sm },
-  gradedText:  { ...Typography.labelSm, color: Colors.teal },
-  submittedPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.iconBgGold,
-                   paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: Radius.sm },
-  submittedText: { ...Typography.labelSm, color: Colors.onWarning },
-
-  feedbackBox: { backgroundColor: Colors.iconBgGreen, borderRadius: Radius.md, padding: Spacing.md,
-                 marginTop: Spacing.xs, gap: 2 },
-  feedbackLabel: { ...Typography.labelSm, color: Colors.teal },
-  feedbackText:  { ...Typography.bodyMd, color: Colors.onSurface },
-
-  linkRow:     { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: Spacing.xs },
-  linkText:    { ...Typography.bodySm, color: Colors.onWarning, flex: 1 },
-
-  form:        { gap: Spacing.xs, marginTop: Spacing.sm },
-  fieldLabel:  { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  input:       { backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.md,
-                 color: Colors.onSurface, borderWidth: 1, borderColor: Colors.surfaceVariant,
-                 ...Typography.bodyMd },
-  inputMultiline: { minHeight: 88, textAlignVertical: 'top' },
-  error:       { ...Typography.bodySm, color: Colors.error },
-
-  sendBtn:     { backgroundColor: Colors.gold, borderRadius: Radius.md, paddingVertical: Spacing.md,
-                 alignItems: 'center', marginTop: Spacing.xs },
-  sendBtnDisabled: { opacity: 0.5 },
-  sendBtnText: { ...Typography.labelLg, color: Colors.black },
-  editBtn:     { paddingVertical: Spacing.sm, alignItems: 'center' },
-  editBtnText: { ...Typography.labelLg, color: Colors.onWarning },
+  scroll:         { paddingBottom: 24 },
+  stateText:      { ...base.muted, textAlign: 'center' },
+  // The design's own link is text-sized; padding brings the touch box to 44.
+  linkTap:        { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  endLine:        { textAlign: 'center', paddingVertical: 12 },
+  moduleOpen:     { backgroundColor: T.moduleActiveBg, borderBottomWidth: 0 },
+  detail:         {
+    backgroundColor: T.moduleActiveBg,
+    paddingHorizontal: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderColor: T.border,
+    gap: 2,
+  },
+  subHead:        { ...base.section, marginTop: 14, marginBottom: 8 },
+  // The rubric block is the prototype's box content (head over prose); it needs its
+  // own air above because the hairline summary row before it carries no bottom margin.
+  rubric:         { marginTop: 12 },
+  partList:       { gap: 12, marginTop: 10 },
+  part:           { gap: 2 },
+  partBody:       { ...base.muted, marginTop: 2 },
+  partSend:       { marginTop: 10 },
+  closed:         { ...base.muted, marginTop: 8 },
+  linkRow:        {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    minHeight: 44, paddingVertical: 8, marginTop: 4,
+  },
+  linkText:       { flex: 1, minWidth: 0 },
+  form:           { gap: 8, marginTop: 12 },
+  inputMultiline: {
+    ...base.search,
+    minHeight: 96,
+    alignItems: 'flex-start',
+    textAlignVertical: 'top',
+  },
 });

@@ -27,33 +27,40 @@
 // degrades to a replace to the academy hub when the href isn't on the stack (cold deep
 // link included). Every other panel leaves through "Back to academy" via `goBack`, the
 // shared cold-entry-safe back (a bare `router.back()` on a replace-arrived web deep link
-// does nothing).
+// does nothing). The primary exit sits in the sticky dock, as the design's result page
+// draws it; the panel keeps only what is not an exit — the live spinner, and approved's
+// secondary "Done".
+//
+// DESIGN: the prototype's `result` (App.js:65) — the centred block (85px ring, 27/800
+// title, muted body), then a `box` of receipt rows echoing what the server actually
+// returned, then the closing notice. Nothing here echoes the prototype's own closing
+// line: its "Simulated outcome — not a real transaction" would be a lie in this app,
+// where the charge is real, so the box states the identifiers instead.
 
-import CheckCircle2 from 'lucide-react-native/icons/circle-check';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import Clock from 'lucide-react-native/icons/clock';
-import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, AppState } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, AppState } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AcademyColors, Colors, Spacing, Typography } from '@/constants/tokens';
 import { goBack } from '@/lib/navigation';
 import { verifyDirectEnrolment } from '@/features/filmAcademy/api';
 import { enrolCopyFor } from '@/features/filmAcademy/direct';
+import { T, base, GAP } from '@/features/filmAcademy/studio';
 import {
   parseResultParams, isPollable, isStaffReviewFailure,
   RESULT_POLL_INTERVAL_MS, RESULT_MAX_VERIFY_TICKS,
   type ResultUiState,
 } from '@/features/filmAcademy/resultState';
-import { Button, Notice, ResultState } from '@/features/filmAcademy/components';
-import { HomeMenuButton } from '@/components/HomeMenu';
+import { Button, ListRow, Notice, ResultState, Spacer, StickyBar, StudioHeader } from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
 
-// Glyph pairings prescribed by ResultState's own doc-comment: functional tints, not
-// brand decoration — the ring colour plus this icon say what happened before any word.
-const ICON_SUCCESS = <CheckCircle2 size={36} color="#1E7A34" />;
-const ICON_PENDING = <Clock size={36} color={AcademyColors.primary} />;
-const ICON_FAIL = <XCircle size={36} color="#B42318" />;
+// Glyph pairings follow the prototype's result page (App.js:65): the 85px ring takes a
+// 43px glyph, green over the success tint when the enrolment landed, violet otherwise.
+// Pending and failed share the lavender ring and the violet glyph — the design separates
+// them by silhouette (clock vs alert) and by the headline, not by a red that appears
+// nowhere on this screen.
+const ICON_SUCCESS = <Glyph name="done" size={43} color={T.green} />;
+const ICON_PENDING = <Glyph name="clock" size={43} color={T.primary} />;
+const ICON_FAIL = <Glyph name="failed" size={43} color={T.primary} />;
 
 export default function FilmAcademyResultScreen() {
   const params = useLocalSearchParams<{ enrolmentId?: string; state?: string; reference?: string }>();
@@ -127,14 +134,18 @@ export default function FilmAcademyResultScreen() {
   }
 
   let panel: React.ReactNode;
+  // The design docks the one action a state has in the sticky bar; a panel with no
+  // honest action yet (an un-capped pending) simply gets no bar rather than a fake exit.
+  let cta: React.ReactNode = null;
   if (state === 'approved') {
+    cta = <Button title="Go to classroom" onPress={() => router.replace('/film-academy/learn')} testID="film-academy-result-classroom" />;
     panel = (
       <ResultState icon={ICON_SUCCESS} tone="success" title="You're in" body="Classroom unlocked.">
-        <Button title="Go to classroom" onPress={() => router.replace('/film-academy/learn')} testID="film-academy-result-classroom" />
         <Button title="Done" variant="ghost" onPress={done} testID="film-academy-result-done" />
       </ResultState>
     );
   } else if (state === 'pending') {
+    if (capped) cta = back;
     panel = (
       <ResultState
         icon={ICON_PENDING}
@@ -143,81 +154,85 @@ export default function FilmAcademyResultScreen() {
         body="This usually takes a moment — we verify every payment with Paystack before unlocking."
       >
         {capped ? (
-          <>
-            <Notice tone="info" text={`Still confirming — the payment may settle on its own. You can go back and check again later${tailPending}`} />
-            {back}
-          </>
+          <Notice tone="info" text={`Still confirming — the payment may settle on its own. You can go back and check again later${tailPending}`} />
         ) : (
           <View style={styles.checking}>
-            <ActivityIndicator color={AcademyColors.primary} />
+            <ActivityIndicator color={T.primary} />
             <Text style={styles.checkingText}>We're still checking with Paystack…</Text>
           </View>
         )}
       </ResultState>
     );
   } else if (state === 'declined') {
+    cta = back;
     panel = (
       <ResultState
         icon={ICON_FAIL}
         tone="fail"
         title="Payment not completed"
         body={`Paystack did not confirm this charge, so your seat was released. You can try again from the academy${tailDeclined}`}
-      >
-        {back}
-      </ResultState>
+      />
     );
   } else if (state === 'review') {
+    cta = back;
     panel = (
-      <ResultState icon={ICON_FAIL} tone="fail" title="Needs staff review" body={`Academy staff have been flagged — we'll email you${tailReview}`}>
-        {back}
-      </ResultState>
+      <ResultState icon={ICON_FAIL} tone="fail" title="Needs staff review" body={`Academy staff have been flagged — we'll email you${tailReview}`} />
     );
   } else if (state === 'already_enrolled' || state === 'window_closed' || state === 'no_offer') {
     // Refusal copy stays server-owned: these three arrived from an enrol-route code with
     // no enrolment to verify, so they are display-only (never poll an empty id).
+    cta = back;
     const copy = enrolCopyFor(state);
     panel = (
       <ResultState icon={state === 'already_enrolled' ? ICON_PENDING : ICON_FAIL}
         tone={state === 'already_enrolled' ? 'pending' : 'fail'}
-        title={copy.headline} body={copy.body}>
-        {back}
-      </ResultState>
+        title={copy.headline} body={copy.body} />
     );
   } else {
     // Cold entry or a state word we cannot decode without an id: the feature's own
     // unknown-code fallback, not an invented sentence.
+    cta = back;
     const copy = enrolCopyFor('unknown');
     panel = (
-      <ResultState icon={ICON_FAIL} tone="fail" title={copy.headline} body={copy.body}>
-        {back}
-      </ResultState>
+      <ResultState icon={ICON_FAIL} tone="fail" title={copy.headline} body={copy.body} />
     );
   }
 
+  // What the order actually is, in the design's receipt box. Both values come from the
+  // checkout's own navigation params; an absent one renders no row rather than a blank.
+  const echo = (
+    <View style={base.box}>
+      {!!enrolmentId && <ListRow icon="film" title="Enrolment" detail={enrolmentId} />}
+      {!!reference && <ListRow icon="receipts" title="Payment reference" detail={reference} />}
+    </View>
+  );
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityLabel="Back to academy" testID="film-academy-result-header-back">
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>Enrolment</Text>
-        <HomeMenuButton />
-      </View>
-      <ScrollView contentContainerStyle={styles.scrollBody}>
-        {panel}
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Enrolment status"
+        onBack={() => goBack('/film-academy')}
+        backTestID="film-academy-result-header-back"
+        onBell={() => router.push('/notifications')}
+      />
+      <ScrollView style={base.flex} contentContainerStyle={styles.scroll}>
+        <View style={base.body}>
+          {/* ResultState carries the design's own 24px vertical block, so the receipt box
+              follows it with no extra spacer — exactly how App.js:65 stacks them. */}
+          {panel}
+          {(enrolmentId || reference) && echo}
+          <Spacer h={16} />
+          <Notice text="Access follows the academy's own record of this payment — this page checks that record again while a payment is still confirming." />
+        </View>
       </ScrollView>
+      {cta && <StickyBar>{cta}</StickyBar>}
     </SafeAreaView>
   );
 }
 
+/** Screen-only shapes. Anything the design has a value for lives in `base`. */
 const styles = StyleSheet.create({
-  safe:         { flex: 1, backgroundColor: AcademyColors.cloud },
-  header:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                  gap: Spacing.sm, paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:         { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle:  { ...Typography.headlineMd, color: AcademyColors.ink, fontSize: 18, lineHeight: 26,
-                  letterSpacing: 18 * -0.02, flexShrink: 1 },
-  scrollBody:   { flexGrow: 1, justifyContent: 'center', padding: Spacing.containerMargin, paddingBottom: Spacing.xl },
-  checking:     { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs },
-  checkingText: { ...Typography.caption, color: AcademyColors.muted, textAlign: 'center' },
+  scroll:       { paddingBottom: 24 },
+  checking:     { alignItems: 'center', gap: GAP.sm },
+  checkingText: { ...base.muted, textAlign: 'center' },
 });

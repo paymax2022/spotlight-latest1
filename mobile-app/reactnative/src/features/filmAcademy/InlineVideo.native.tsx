@@ -7,10 +7,7 @@ import Play from 'lucide-react-native/icons/play';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Linking, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
+import { T, base, GAP } from './studio';
 import { youtubeEmbedUrl } from './youtube';
 import type { InlineVideoProps } from './InlineVideo';
 
@@ -21,7 +18,7 @@ function ExternalFallback({ url, label }: InlineVideoProps) {
       style={styles.fallback}
       accessibilityRole="link"
     >
-      <ExternalLink size={16} color={Colors.gold} />
+      <ExternalLink size={16} color={T.primary} />
       <Text style={styles.fallbackText} numberOfLines={2}>
         {label || 'Open resource'} — opens outside Spotlight
       </Text>
@@ -62,14 +59,14 @@ export function InlineVideo({ url, label }: InlineVideoProps) {
             />
             {loading && (
               <View style={styles.loading}>
-                <ActivityIndicator color={Colors.primary} />
+                <ActivityIndicator color={T.white} />
               </View>
             )}
           </>
         ) : (
           <Pressable onPress={() => setPlaying(true)} style={styles.poster} accessibilityRole="button">
             <View style={styles.playBadge}>
-              <Play size={22} color={Colors.black} />
+              <Play size={28} color={T.white} />
             </View>
             <Text style={styles.posterText}>Play here — you stay in Spotlight</Text>
           </Pressable>
@@ -79,19 +76,33 @@ export function InlineVideo({ url, label }: InlineVideoProps) {
   );
 }
 
+// Signature Studio only (`./studio`), and visually identical to the web twin in
+// InlineVideo.tsx — only the player element differs.
 const styles = StyleSheet.create({
-  wrap:   { gap: Spacing.xs, marginTop: Spacing.sm },
-  label:  { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  frame:  { width: '100%', aspectRatio: 16 / 9, borderRadius: Radius.md,
-            overflow: 'hidden', backgroundColor: Colors.surfaceVariant },
+  wrap:   { gap: 4, marginTop: GAP.sm },
+  label:  base.muted,
+  // `base.still`: clipped, deep-violet field, so an unloaded frame reads as brand
+  // colour rather than a grey well. 13px is the lesson still's corner (App.js:74).
+  // 16:9 keeps the player the shape of the video on every screen width.
+  frame:  { ...base.still, width: '100%', aspectRatio: 16 / 9, borderRadius: 13 },
   web:    { flex: 1, backgroundColor: 'transparent' },
-  loading:{ ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  poster: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm },
-  playBadge: { width: 52, height: 52, borderRadius: 26, backgroundColor: Colors.gold,
+  // The spinner is `T.white`, and a WebView that has not painted yet is not
+  // guaranteed transparent — Android hands back an opaque white surface, on which a
+  // white ring is 1.00:1. The overlay therefore carries the design's own film
+  // scrim (`T.scrim`, the craft-label veil): white on the scrim blended over white
+  // measures 5.97:1, and over the violet field it is darker still.
+  loading:{ ...StyleSheet.absoluteFillObject, backgroundColor: T.scrim,
+            alignItems: 'center', justifyContent: 'center' },
+  poster: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: GAP.sm },
+  // `base.playOverlay`'s control minus its absolute centring, which this poster's
+  // flex layout already does: a 56px `T.playDisc` disc under a 2px white ring.
+  playBadge: { width: 56, height: 56, borderRadius: 30, borderWidth: 2,
+               borderColor: T.white, backgroundColor: T.playDisc,
                alignItems: 'center', justifyContent: 'center' },
-  posterText: { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  fallback: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-              backgroundColor: Colors.surface, borderRadius: Radius.md,
-              padding: Spacing.lg, marginTop: Spacing.sm },
-  fallbackText: { ...Typography.labelLg, color: Colors.onWarning, flex: 1 },
+  // The caption sits on a film field, so it takes the design's sub-copy over film
+  // (`base.heroSub`) rather than the kit's `T.muted`, which is illegible there.
+  posterText: { ...base.heroSub, marginVertical: 0, textAlign: 'center' },
+  // The design's `box` carrying a `row`: hairline border, white fill, 13px inset.
+  fallback: { ...base.box, ...base.row, marginTop: GAP.sm },
+  fallbackText: { ...base.para, marginVertical: 0, flex: 1 },
 });

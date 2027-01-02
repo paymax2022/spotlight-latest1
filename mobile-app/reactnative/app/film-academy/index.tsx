@@ -130,7 +130,7 @@ export default function FilmAcademyScreen() {
             <Notice text="No cohorts are open right now. Check back soon." />
           )}
 
-          {batches.slice(0, HOME_COHORTS).map((b, i) => {
+          {batches.slice(0, HOME_COHORTS).map((b) => {
             // Built on the batch row's own copy. Seats appear ONLY when the server
             // lists a direct offer for the batch — application-mode cohorts have no
             // seat count to promise. The card lands on the cohort detail (which owns
@@ -155,7 +155,7 @@ export default function FilmAcademyScreen() {
                   meta={meta}
                   priceNgn={b.training_fee_ngn}
                   seatsLeft={batchOffer?.seatsLeft}
-                  slot={i}
+                  slot={batchOffer?.areaSlug ?? b.id}
                   actionLabel={batchOffer ? 'View offer' : 'View cohort'}
                   testID="film-academy-cohort"
                   onPress={() => {
@@ -169,7 +169,7 @@ export default function FilmAcademyScreen() {
           })}
 
           <Spacer h={20} />
-          <Text style={base.section}>Explore film crafts</Text>
+          <Text accessibilityRole="header" style={base.section}>Explore film crafts</Text>
           <Spacer h={12} />
           {catalogue.length > 0 ? (
             <View style={base.craftGrid}>

@@ -10,13 +10,12 @@
 // RESULT IS A DIFFERENT VIEW OF THE SAME ROUTE. Once the attempt is scored (or
 // expired without a submit), getAttempt returns the result / an empty question
 // set, and this screen renders the receipt instead of a live paper.
+// DESIGN: the prototype keeps a working screen quiet (App.js:73, 76) — one page
+// headline, the prompt as prose and the options as `choice` rows. The countdown,
+// the answered count and the progress meter are muted lines in the sticky dock —
+// never a pill, and never inside the scroll: on a long paper the learner must see
+// time remaining while they answer, because the deadline is the server's.
 
-import Award from 'lucide-react-native/icons/award';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import CircleCheck from 'lucide-react-native/icons/circle-check';
-import Clock from 'lucide-react-native/icons/clock';
-import Timer from 'lucide-react-native/icons/timer';
-import XCircle from 'lucide-react-native/icons/circle-x';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator,
@@ -24,10 +23,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Colors } from '@/constants/tokens';
-import { Typography } from '@/constants/tokens';
-import { Spacing } from '@/constants/tokens';
-import { Radius } from '@/constants/tokens';
 import { confirmAsync, alertAsync } from '@/lib/confirm';
 import {
   getAttempt,
@@ -38,6 +33,12 @@ import {
 } from '@/features/filmAcademy/api';
 import { getErrorMessage } from '@/utils/errorMapper';
 import { displayPercent } from '@/features/filmAcademy/moduleGate';
+import { T, base } from '@/features/filmAcademy/studio';
+import {
+  Button, ChoiceRow, Notice, ProgressMeter, ResultState, RowItem, Spacer, StickyBar,
+  StudioHeader,
+} from '@/features/filmAcademy/components';
+import { Glyph } from '@/features/filmAcademy/icons';
 import type {
   FilmAcademyExamResult,
   FilmAcademyAttemptView,
@@ -69,34 +70,28 @@ function useCountdown(deadlineAt: string | null): { text: string; remainingMs: n
 }
 
 function ResultView({ result }: { result: FilmAcademyExamResult }) {
-  const bg = result.passed ? Colors.iconBgGreen : Colors.errorContainer;
-  const fg = result.passed ? Colors.teal : Colors.error;
   // Shown from points and rounded down, so 84.6% never reads as 85%. The verdict
   // above is the server's `passed`, never derived from this number.
   const pct = displayPercent(result.earnedPoints, result.maxPoints) ?? Math.floor(result.scorePercent);
   return (
-    <View style={styles.resultWrap}>
-      <View style={[styles.resultBadge, { backgroundColor: bg }]}>
-        {result.passed
-          ? <Award size={30} color={fg} />
-          : <XCircle size={30} color={fg} />}
-        <Text style={[styles.resultVerdict, { color: fg }]}>
-          {result.passed ? 'Passed' : 'Not passed'}
-        </Text>
+    <ResultState
+      icon={(
+        <Glyph
+          name={result.passed ? 'done' : 'failed'}
+          size={43}
+          color={result.passed ? T.green : T.primary}
+        />
+      )}
+      tone={result.passed ? 'success' : 'fail'}
+      title={result.passed ? 'Passed' : 'Not passed'}
+      body="Your result is recorded. A tutor or your academy can tell you what happens next."
+    >
+      <View style={base.box}>
+        <RowItem label="Score" value={`${pct}%`} strong />
+        <RowItem label="Points" value={`${result.earnedPoints} of ${result.maxPoints}`} />
+        <RowItem label="Answered" value={`${result.answeredCount} of ${result.totalCount}`} />
       </View>
-
-      <Text style={styles.resultScore}>{pct}%</Text>
-      <Text style={styles.meta}>
-        {result.earnedPoints} of {result.maxPoints} points · {result.answeredCount} of {result.totalCount} answered
-      </Text>
-      <Text style={styles.stateText}>
-        Your result is recorded. A tutor or your academy can tell you what happens next.
-      </Text>
-
-      <Pressable onPress={() => router.replace('/film-academy/exams')} style={styles.doneBtn}>
-        <Text style={styles.doneBtnText}>Back to exams</Text>
-      </Pressable>
-    </View>
+    </ResultState>
   );
 }
 
@@ -166,163 +161,128 @@ export default function FilmAcademyAttemptScreen() {
   };
 
   const showResult = !!data && (!!data.result || (data.state !== 'in_progress' && questions.length === 0));
+  const pct = questions.length > 0 ? Math.round((answeredCount / questions.length) * 100) : 0;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.replace('/film-academy/exams')} hitSlop={12} style={styles.back}>
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>Exam</Text>
-        {data?.state === 'in_progress' && data.deadlineAt ? (
-          <View style={[styles.timer, timeUp && styles.timerUp]}>
-            <Timer size={14} color={timeUp ? Colors.error : Colors.onSurface} />
-            <Text style={[styles.timerText, timeUp && { color: Colors.error }]}>{timeUp ? 'Time up' : timeText}</Text>
-          </View>
-        ) : <View style={styles.back} />}
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Exam"
+        onBack={() => router.replace('/film-academy/exams')}
+        onBell={() => router.push('/notifications')}
+      />
 
       {isLoading && (
-        <View style={styles.state}>
-          <ActivityIndicator color={Colors.primary} />
+        <View style={[base.empty, styles.state]}>
+          <ActivityIndicator color={T.primary} />
           <Text style={styles.stateText}>Opening your exam…</Text>
         </View>
       )}
 
       {!!error && !isLoading && (
-        <View style={styles.state}>
+        <View style={[base.empty, styles.state]}>
           <Text style={styles.stateText}>Could not load this exam.</Text>
-          <Pressable onPress={() => refetch()} style={styles.retry}>
-            <Text style={styles.retryText}>Try again</Text>
+          <Pressable onPress={() => refetch()} hitSlop={10} accessibilityRole="button" style={styles.linkTap}>
+            <Text style={base.link}>Try again</Text>
           </Pressable>
         </View>
       )}
 
       {!isLoading && !error && showResult && data?.result && (
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <ResultView result={data.result} />
-        </ScrollView>
+        <>
+          <ScrollView contentContainerStyle={styles.scroll}>
+            <View style={base.body}>
+              <ResultView result={data.result} />
+            </View>
+          </ScrollView>
+
+          <StickyBar>
+            <Button
+              title="Back to exams"
+              onPress={() => router.replace('/film-academy/exams')}
+              testID="film-academy-attempt-back"
+            />
+          </StickyBar>
+        </>
       )}
 
       {!isLoading && !error && data?.state === 'in_progress' && questions.length > 0 && (
         <>
-          <ScrollView contentContainerStyle={styles.scroll}>
-            {data.expired && (
-              <View style={styles.expiredBanner}>
-                <Text style={styles.expiredText}>
-                  Time is up — your answers are frozen. Submit to record your result.
-                </Text>
-              </View>
-            )}
-            {questions.map((q, idx) => {
-              const picked = pickOf(q.attemptQuestionId);
-              return (
-                <View key={q.attemptQuestionId} style={styles.qCard}>
-                  <View style={styles.qHead}>
-                    <Text style={styles.qNum}>Question {idx + 1}</Text>
-                    <Text style={styles.qPts}>{q.points} pt{q.points === 1 ? '' : 's'}</Text>
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            <View style={base.body}>
+              <Text accessibilityRole="header" style={base.title}>Your exam</Text>
+              <Spacer h={8} />
+
+              {data.expired && (
+                <>
+                  <Notice tone="warn" text="Time is up — your answers are frozen. Submit to record your result." />
+                  <Spacer h={14} />
+                </>
+              )}
+
+              {questions.map((q, idx) => {
+                const picked = pickOf(q.attemptQuestionId);
+                return (
+                  <View key={q.attemptQuestionId} style={styles.question}>
+                    <Text style={base.muted}>
+                      Question {idx + 1} of {questions.length} · {q.points} pt{q.points === 1 ? '' : 's'}
+                    </Text>
+                    <Text style={styles.stem}>{q.stem}</Text>
+                    {q.options.map((o) => (
+                      <ChoiceRow
+                        key={o.presentationOptionId}
+                        label={o.text}
+                        selected={picked === o.presentationOptionId}
+                        onPress={() => tapOption(q.attemptQuestionId, o.presentationOptionId)}
+                        // A frozen paper carries real disabled state, not a dim veil: the
+                        // server refuses a late save, and the stem keeps its contrast.
+                        disabled={data.expired}
+                      />
+                    ))}
                   </View>
-                  <Text style={styles.qStem}>{q.stem}</Text>
-                  <View style={styles.options}>
-                    {q.options.map((o) => {
-                      const active = picked === o.presentationOptionId;
-                      return (
-                        <Pressable
-                          key={o.presentationOptionId}
-                          onPress={() => tapOption(q.attemptQuestionId, o.presentationOptionId)}
-                          disabled={data.expired}
-                          accessibilityRole="radio"
-                          accessibilityState={{ checked: active, disabled: data.expired }}
-                          style={[styles.option, active && styles.optionActive, data.expired && styles.optionFrozen]}
-                        >
-                          <View style={[styles.radio, active && styles.radioActive]} />
-                          <Text style={[styles.optionText, active && styles.optionTextActive]}>{o.text}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              );
-            })}
+                );
+              })}
+            </View>
           </ScrollView>
 
-          <View style={styles.footer}>
-            <View style={styles.progressRow}>
-              <Clock size={12} color={Colors.onSurfaceVariant} />
-              <Text style={styles.meta}>
-                {answeredCount} of {questions.length} answered
-                {data.expired ? ' · time up' : ''}
+          <StickyBar>
+            {/* The clock rides in the dock, above the one action, so it stays on screen
+                however long the paper gets — the server refuses a submit past the
+                deadline, so hiding it in the scroll body would strand the learner. */}
+            <View style={base.between}>
+              <Text style={[base.muted, base.flex]}>
+                {timeUp ? 'Time up' : `Time left ${timeText}`} · {answeredCount} of {questions.length} answered · answers save as you tap
               </Text>
+              <Text style={styles.pct}>{pct}%</Text>
             </View>
-            <Pressable
-              onPress={confirmSubmit}
+            <ProgressMeter value={answeredCount} max={questions.length} />
+            <Button
+              title={submit.isPending ? 'Submitting…' : 'Submit exam'}
+              onPress={() => { void confirmSubmit(); }}
               disabled={submit.isPending}
-              style={[styles.submitBar, submit.isPending && styles.submitDisabled]}
-            >
-              {submit.isPending
-                ? <ActivityIndicator color={Colors.black} />
-                : <Text style={styles.submitText}>Submit exam</Text>}
-            </Pressable>
-          </View>
+              testID="film-academy-attempt-submit"
+            />
+          </StickyBar>
         </>
       )}
     </SafeAreaView>
   );
 }
 
+// Screen-local only for what the prototype never drew: the rhythm between questions
+// (a hairline, as in its row lists), the question prompt as prose at the body size
+// without the design's `para` block margins, and the dock meter's inline percent.
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: Colors.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm, gap: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: Colors.onSurface, flexShrink: 1, flex: 1, textAlign: 'center' },
-  timer:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: Spacing.sm,
-                 paddingVertical: 4, borderRadius: Radius.sm, backgroundColor: Colors.surfaceVariant },
-  timerUp:     { backgroundColor: Colors.errorContainer },
-  timerText:   { ...Typography.labelSm, color: Colors.onSurface },
-  scroll:      { padding: Spacing.containerMargin, paddingBottom: Spacing.xl * 2, gap: Spacing.md },
-
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl,
-                 paddingHorizontal: Spacing.containerMargin },
-  stateText:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-                 borderRadius: Radius.md, backgroundColor: Colors.surfaceVariant },
-  retryText:   { ...Typography.labelLg, color: Colors.onSurface },
-  meta:        { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-
-  qCard:       { backgroundColor: Colors.surface, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.sm },
-  qHead:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  qNum:        { ...Typography.titleMd, color: Colors.onSurface },
-  qPts:        { ...Typography.labelSm, color: Colors.onSurfaceVariant },
-  qStem:       { ...Typography.bodyMd, color: Colors.onSurface },
-  options:     { gap: Spacing.xs },
-  option:      { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md,
-                 borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.surfaceVariant,
-                 backgroundColor: Colors.background },
-  optionActive:{ borderColor: Colors.primary, backgroundColor: Colors.primaryFixed },
-  optionFrozen:{ opacity: 0.7 },
-  expiredBanner: { borderRadius: Radius.md, padding: Spacing.md, backgroundColor: Colors.errorContainer },
-  expiredText: { ...Typography.labelSm, color: Colors.error, textAlign: 'center' },
-  radio:       { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: Colors.onSurfaceVariant },
-  radioActive: { borderColor: Colors.primary, backgroundColor: Colors.primary },
-  optionText:       { ...Typography.bodyMd, color: Colors.onSurfaceVariant, flex: 1 },
-  optionTextActive: { color: Colors.onSurface },
-
-  footer:      { flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-                 paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.md,
-                 borderTopWidth: 1, borderTopColor: Colors.surfaceVariant, backgroundColor: Colors.surface },
-  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
-  submitBar:   { flex: 1, backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: Spacing.md,
-                 alignItems: 'center' },
-  submitDisabled: { opacity: 0.6 },
-  submitText:  { ...Typography.labelLg, color: Colors.black },
-
-  resultWrap:  { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  resultBadge: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.lg,
-                 paddingVertical: Spacing.md, borderRadius: Radius.lg },
-  resultVerdict: { ...Typography.titleMd },
-  resultScore: { ...Typography.headlineMd, color: Colors.onSurface, fontSize: 40 },
-  doneBtn:     { marginTop: Spacing.md, backgroundColor: Colors.primary, borderRadius: Radius.md,
-                 paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, alignItems: 'center' },
-  doneBtnText: { ...Typography.labelLg, color: Colors.black },
+  scroll:    { flexGrow: 1, paddingBottom: 24 },
+  state:     { paddingTop: 48, paddingHorizontal: 18 },
+  stateText: { ...base.muted, textAlign: 'center' },
+  linkTap:   { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  pct:       { fontSize: 12, fontWeight: '700', color: T.primary },
+  question:  {
+    paddingBottom: 16,
+    marginBottom: 16,
+    borderBottomWidth: 1,
+    borderColor: T.border,
+    gap: 2,
+  },
+  stem:      { ...base.para, marginTop: 6, marginBottom: 10 },
 });

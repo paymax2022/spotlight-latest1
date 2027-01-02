@@ -28,7 +28,7 @@ export function CheckRow({ checked, onPress, label }: {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, minHeight: 44, paddingVertical: 8 },
-  pressed: { opacity: 0.78 },
+  pressed: base.pressed,
   boxOn: { backgroundColor: T.primary, borderColor: T.primary },
   label: { flex: 1, color: T.muted, fontSize: 12, lineHeight: 18 },
 });

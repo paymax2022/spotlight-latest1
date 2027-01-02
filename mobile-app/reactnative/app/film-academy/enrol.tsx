@@ -2,6 +2,12 @@
 // being bought, accept the terms AS SERVED, pick a payment plan, pay once on the shared
 // Paystack rails.
 //
+// DESIGN: this screen carries the prototype's `checkout` (App.js:59) and `payment` (62)
+// pages as one flow, because this app charges once, on the plan picked here. So: the
+// review box with its class banner and summary rows (checkout), then the details box,
+// the agreement row and the single-select rows (payment), each block separated by the
+// design's own spacers, with the money named in the sticky label.
+//
 // DATA: exactly one catalogue read — `getOverview()` under the hub's cache key, so the
 // offer, its batch and its terms version all come from the payload the learner arrived on.
 // The offer is derived per render, which is what lets a `terms_stale` refusal show the NEW
@@ -18,22 +24,23 @@
 // opening a second transaction; switching the plan is a different amount owed and therefore
 // a new attempt, which is the only thing that clears the key.
 
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { AcademyColors, Colors, Radius, Spacing, Typography } from '@/constants/tokens';
 import { goBack } from '@/lib/navigation';
 import { promptSignIn } from '@/lib/authRedirect';
 import { useAuthStore } from '@/store/authStore';
 import { getOverview, startDirectEnrolment, verifyDirectEnrolment } from '@/features/filmAcademy/api';
 import { newIdempotencyKey, enrolCopyFor, formatNgn, type ApiFail } from '@/features/filmAcademy/direct';
-import { Button, CheckRow, ChoiceRow, Chip, EmptyState, Notice, RowItem, StickyBar } from '@/features/filmAcademy/components';
+import { T, base } from '@/features/filmAcademy/studio';
+import {
+  Button, CheckRow, ChoiceRow, Chip, EmptyState, ListRow, Notice, RowItem, Spacer, StickyBar,
+  StudioHeader, Tile,
+} from '@/features/filmAcademy/components';
 import { usePaystackGateway, PAYSTACK_PUBLIC_KEY, PAYSTACK_ALL_CHANNELS } from '@/features/payments';
 import { getErrorMessage } from '@/utils/errorMapper';
-import { HomeMenuButton } from '@/components/HomeMenu';
 import { FILM_ACADEMY_KEY } from './index';
 
 /** The two plans a learner can buy on. Mirrors `startDirectEnrolment`'s `paymentMode`. */
@@ -87,6 +94,11 @@ export default function FilmAcademyEnrolScreen() {
   const returnTo = offerId
     ? `/film-academy/enrol?offerId=${encodeURIComponent(offerId)}`
     : '/film-academy/enrol';
+  // The design's checkout backs onto the cohort page it came from. Only once the
+  // offer resolves can that href be named; otherwise the academy hub is the parent.
+  const backTo = offer
+    ? `/film-academy/offer/${encodeURIComponent(offer.batchId)}/${encodeURIComponent(offer.areaSlug)}`
+    : '/film-academy';
 
   useEffect(() => {
     if (!initialized) return;
@@ -256,14 +268,12 @@ export default function FilmAcademyEnrolScreen() {
   }
 
   const shell = (children: React.ReactNode) => (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => goBack('/film-academy')} hitSlop={12} style={styles.back} accessibilityLabel="Back to academy">
-          <ChevronLeft size={24} color={Colors.onSurface} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>Checkout</Text>
-        <HomeMenuButton />
-      </View>
+    <SafeAreaView style={base.root} edges={['top']}>
+      <StudioHeader
+        title="Enrolment"
+        onBack={() => goBack(backTo)}
+        onBell={() => router.push('/notifications')}
+      />
       {children}
     </SafeAreaView>
   );
@@ -272,7 +282,7 @@ export default function FilmAcademyEnrolScreen() {
   // than rendering a CTA that could only be refused.
   if (initialized && !account) {
     return shell(
-      <View style={styles.emptyWrap}>
+      <View style={base.body}>
         <EmptyState
           title="Sign in to enrol"
           body="Enrolment is tied to your account, so you need to be signed in to pay for a place. Taking you to sign in now."
@@ -284,20 +294,24 @@ export default function FilmAcademyEnrolScreen() {
 
   if (error && !data) {
     return shell(
-      <View style={styles.state}>
-        <Text style={styles.stateText}>Could not load this checkout.</Text>
-        <Pressable onPress={() => refetch()} style={styles.retry}>
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
+      <View style={base.body}>
+        <View style={base.empty}>
+          <Text style={styles.stateText}>Could not load this checkout.</Text>
+          <Pressable accessibilityRole="button" onPress={() => refetch()} hitSlop={styles.linkSlop}>
+            <Text style={base.link}>Try again</Text>
+          </Pressable>
+        </View>
       </View>,
     );
   }
 
   if (!data || isLoading) {
     return shell(
-      <View style={styles.state}>
-        <ActivityIndicator color={AcademyColors.primary} />
-        <Text style={styles.stateText}>Preparing your checkout…</Text>
+      <View style={base.body}>
+        <View style={base.empty}>
+          <ActivityIndicator color={T.primary} />
+          <Text style={styles.stateText}>Preparing your checkout…</Text>
+        </View>
       </View>,
     );
   }
@@ -307,7 +321,7 @@ export default function FilmAcademyEnrolScreen() {
   // what stops "unavailable" from reading as a decision about this learner.
   if (!offer) {
     return shell(
-      <View style={styles.emptyWrap}>
+      <View style={base.body}>
         <EmptyState
           title={degraded ? 'Enrolment paused' : 'Offer unavailable'}
           body={degraded
@@ -327,22 +341,51 @@ export default function FilmAcademyEnrolScreen() {
     : mode === 'instalments' && instal
       ? `₦${formatNgn(perNgn)} × ${instal.count} · ${instal.frequency}`
       : `₦${formatNgn(fullNgn)}`;
-  const ctaTitle = mode === null ? 'Choose a payment plan' : `Pay ₦${formatNgn(mode === 'instalments' ? perNgn : fullNgn)}`;
+  const ctaTitle = mode === null ? 'Choose a payment plan' : `Pay · ₦${formatNgn(mode === 'instalments' ? perNgn : fullNgn)}`;
+  // Duration · mode under the cohort name, the way the design's class banner states it.
+  const bannerMeta = [
+    batch?.duration_weeks ? `${batch.duration_weeks} weeks` : '',
+    batch?.training_schedule ?? '',
+  ].filter(Boolean).join(' · ');
 
   return shell(
     <>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollBody}>
-        <Text style={styles.section}>Review your enrolment</Text>
-        <View style={styles.card}>
-          <RowItem label="Cohort" value={batch?.batch_name || 'This cohort'} />
-          <RowItem label="Starts" value={formatDate(batch?.start_date) || 'Date to be announced'} />
-          {/* Only shown when the plan can differ from it — otherwise it repeats the total. */}
-          {instal && <RowItem label="Total tuition" value={`₦${formatNgn(fullNgn)}`} />}
-          <RowItem label="Amount due" value={amountDue} strong />
-        </View>
+      <ScrollView style={base.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={base.body}>
+          <Text accessibilityRole="header" style={base.title}>Review your enrolment</Text>
+          <Text style={base.muted}>Confirm your cohort and tuition.</Text>
+          <Spacer h={16} />
 
-        <Text style={styles.section}>Terms</Text>
-        <View style={styles.card}>
+          {/* The design's checkout box: the cohort banner, then the read-only summary
+              rows, the last of which carries the 21px violet total. */}
+          <View style={base.box}>
+            <View style={base.classBanner}>
+              <Tile name="film" size={40} background={T.tileDeep} />
+              <View style={base.flex}>
+                <Text style={base.itemTitle}>{batch?.batch_name || 'This cohort'}</Text>
+                {!!bannerMeta && <Text style={base.muted}>{bannerMeta}</Text>}
+              </View>
+            </View>
+            <RowItem label="Starts" value={formatDate(batch?.start_date) || 'Date to be announced'} />
+            {/* Only shown when the plan can differ from it — otherwise it repeats the total. */}
+            {instal && <RowItem label="Total tuition" value={`₦${formatNgn(fullNgn)}`} />}
+            <RowItem label="Amount due" value={amountDue} strong />
+          </View>
+
+          <Spacer h={16} />
+          <Text accessibilityRole="header" style={base.section}>Your details</Text>
+          <Spacer h={8} />
+          <View style={base.box}>
+            <ListRow
+              icon="profile"
+              title={account?.fullName || 'Spotlight account'}
+              detail={account?.email || 'Enrolment is tied to your account.'}
+            />
+          </View>
+
+          <Spacer h={16} />
+          <Text accessibilityRole="header" style={base.section}>Terms</Text>
+          <Spacer h={8} />
           <CheckRow
             checked={termsChecked}
             onPress={toggleTerms}
@@ -350,14 +393,15 @@ export default function FilmAcademyEnrolScreen() {
           />
           {/* The version they are accepting, as served. A stale one fails `terms_stale`
               rather than binding them to text that has since changed. */}
-          <View style={styles.chips}>
+          <View style={base.chips}>
             <Chip label={offer.termsVersion ?? 'current'} />
           </View>
-        </View>
 
-        <Text style={styles.section}>Payment plan</Text>
-        <View style={styles.choices}>
+          <Spacer h={16} />
+          <Text accessibilityRole="header" style={base.section}>Payment plan</Text>
+          <Spacer h={10} />
           <ChoiceRow
+            icon="tuition"
             label="Full payment"
             sub={`One charge of ₦${formatNgn(fullNgn)}`}
             selected={mode === 'full'}
@@ -365,25 +409,32 @@ export default function FilmAcademyEnrolScreen() {
           />
           {instal && (
             <ChoiceRow
+              icon="tuition"
               label="Instalments"
               sub={`₦${formatNgn(perNgn)} × ${instal.count} · ${instal.frequency}`}
               selected={mode === 'instalments'}
               onPress={() => chooseMode('instalments')}
             />
           )}
+
+          {!payReady && (
+            <>
+              <Spacer h={8} />
+              <Notice tone="warn" text="The payment gateway is unavailable right now, so this enrolment cannot be paid for yet." />
+            </>
+          )}
+          {/* The kit ships info / success / warn only — a refusal is `warn`, never a red
+              tone invented here. Every notice says what happened and what to do next. */}
+          {!!notice && (
+            <>
+              <Spacer h={8} />
+              <Notice tone="warn" text={notice} />
+            </>
+          )}
+
+          <Spacer h={16} />
+          <Notice text="Seats are checked again when you pay, and nothing is charged until you complete the Paystack checkout. Your place is confirmed once the payment settles." />
         </View>
-
-        {!payReady && (
-          <Notice tone="warn" text="The payment gateway is unavailable right now, so this enrolment cannot be paid for yet." />
-        )}
-        {/* The kit ships info / success / warn only — a refusal is `warn`, never a red
-            tone invented here. Every notice says what happened and what to do next. */}
-        {!!notice && <Notice tone="warn" text={notice} />}
-
-        <Text style={styles.finePrint}>
-          Seats are checked again when you pay, and nothing is charged until you complete the
-          Paystack checkout. Your place is confirmed once the payment settles.
-        </Text>
       </ScrollView>
 
       <StickyBar>
@@ -401,25 +452,10 @@ export default function FilmAcademyEnrolScreen() {
   );
 }
 
+/** Screen-only shapes. Anything the design has a value for lives in `base`. */
 const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: AcademyColors.cloud },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                 gap: Spacing.sm, paddingHorizontal: Spacing.containerMargin, paddingVertical: Spacing.sm },
-  back:        { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { ...Typography.headlineMd, color: AcademyColors.ink, fontSize: 18, lineHeight: 26,
-                 letterSpacing: 18 * -0.02, flexShrink: 1 },
-  scroll:      { flex: 1 },
-  scrollBody:  { padding: Spacing.containerMargin, gap: Spacing.md, paddingBottom: Spacing.xl },
-  section:     { ...Typography.labelMd, color: AcademyColors.muted },
-  card:        { backgroundColor: '#FFFFFF', borderRadius: Radius.lg, paddingHorizontal: Spacing.md,
-                 paddingVertical: Spacing.xs, gap: Spacing.xs },
-  chips:       { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingBottom: Spacing.sm },
-  choices:     { gap: Spacing.sm },
-  finePrint:   { ...Typography.caption, color: AcademyColors.muted },
-  emptyWrap:   { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.lg },
-  state:       { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xxl },
-  stateText:   { ...Typography.bodyMd, color: AcademyColors.muted, textAlign: 'center' },
-  retry:       { paddingHorizontal: Spacing.lg, paddingVertical: 8, borderRadius: Radius.md,
-                 backgroundColor: AcademyColors.lavender },
-  retryText:   { ...Typography.labelLg, color: AcademyColors.primary },
+  scroll:      { paddingBottom: 24 },
+  stateText:   { ...base.muted, textAlign: 'center' },
+  // 44px rule: base.link is a 13px line (~18px tall), so the slop carries the target.
+  linkSlop:    { top: 14, bottom: 14, left: 8, right: 8 },
 });
