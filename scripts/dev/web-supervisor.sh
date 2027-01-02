@@ -35,6 +35,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # breaking a real checkout (WEB_DIR=/tmp/empty scripts/dev/web-supervisor.sh).
 WEB_DIR="${WEB_DIR:-$REPO/frontend-web}"
 STATE_CLI="$REPO/scripts/dev/web-server-state.mjs"
+TRUNK_CLI="$REPO/scripts/dev/trunk-freshness.mjs"
 WEB_PORT="${WEB_PORT:-3000}"
 RETRY_DELAY="${RETRY_DELAY:-3}"
 FAST_FAILURE_SECONDS="${FAST_FAILURE_SECONDS:-10}"
@@ -67,6 +68,33 @@ if dev_server_state; then
   exit 0
 fi
 
+# A port is a promise about the SCREENS, not just the socket. On 2027-01-02 a
+# healthy :3000/:8083 pair served feat/mobile-menu-visibility — 4094 commits
+# behind trunk — so code that had already landed was simply absent from what the
+# browser received, and nothing looked broken. Ask the shared guard the one
+# directional question (does this tree contain trunk?) before owning the port.
+#
+# Checked ONCE, here rather than only in the `predev` hook: a hook that fails
+# inside the loop below reads as a crash, and the give-up text would blame a
+# broken checkout — the same misdiagnosis the duplicate-server note above exists
+# to prevent.
+tree_fresh() {
+  local out code
+  out="$(node "$TRUNK_CLI" --check --root "$REPO" --app-dir "$WEB_DIR" 2>&1)"
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    printf '%s\n' "$out"
+  fi
+  return "$code"
+}
+
+if ! tree_fresh; then
+  echo "    frontend-web: not serving a checkout that predates trunk."
+  echo "    Fix: git -C $REPO merge origin/main   (or run the canonical ports from a worktree at trunk)"
+  echo "    Deliberately reviewing an older branch? ALLOW_STALE_TREE=1 make dev"
+  exit 1
+fi
+
 fails=0
 while :; do
   started_at=$(date +%s)
@@ -95,7 +123,7 @@ while :; do
 
   if [ "$fails" -ge "$MAX_FAST_FAILURES" ]; then
     echo "    frontend-web: $fails exits in under ${FAST_FAILURE_SECONDS}s — giving up."
-    echo "    Two things do this, and the first is the one that fakes a crash:"
+    echo "    Three things do this, and the first is the one that fakes a crash:"
     echo "      1. another dev server owns this checkout. Next's refusal to share it looks"
     echo "         exactly like a crash and finishes in seconds. Ask again:"
     echo "         node scripts/dev/web-server-state.mjs --web-dir $WEB_DIR --port $WEB_PORT"
@@ -104,6 +132,9 @@ while :; do
     echo "         cd $WEB_DIR && npm install"
     echo "      and in a fresh worktree, copy the gitignored .env.local from a checkout"
     echo "      that already has one."
+    echo "      3. trunk moved while this server was up, and the restart's predev freshness"
+    echo "         hook refused to serve screens that no longer match trunk. Ask:"
+    echo "         node scripts/dev/trunk-freshness.mjs --audit"
     exit 1
   fi
 
