@@ -1,23 +1,26 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { AcademyColors } from '@/constants/tokens';
+import { T, base } from '../studio';
 
 /**
- * Rounded lavender well that carries an icon — the small square next to a module
- * row, the banner glyph. The icon element keeps its own colour so one component
- * serves done / locked / active states without extra props.
+ * The prototype's `Tile`: a rounded well that carries a glyph. Default fill is
+ * the lavender `T.lavender`; the classroom module list paints it per state
+ * (done green-tint, locked grey-tint) through `background`, and the icon element
+ * keeps its own colour so one component serves done / locked / active without
+ * more props.
  */
-export function Tile({ icon, size = 44 }: { icon: React.ReactNode; size?: number }) {
+export function Tile({ icon, size = 40, background }: {
+  icon: React.ReactNode;
+  size?: number;
+  background?: string;
+}) {
   return (
-    <View style={[styles.base, { width: size, height: size }]}>{icon}</View>
+    <View style={[styles.base, { width: size, height: size }, background && { backgroundColor: background }]}>
+      {icon}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  base: {
-    borderRadius: 11,
-    backgroundColor: AcademyColors.lavender,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  base: { ...base.tile, backgroundColor: T.lavender },
 });

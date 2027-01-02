@@ -1,25 +1,20 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { AcademyColors } from '@/constants/tokens';
+import { View } from 'react-native';
+import { base } from '../studio';
 
 /**
- * Bottom action dock for the academy screens: the CTA stays on screen while the
- * body scrolls. Not itself touchable, so the role is explicitly `none` and the
- * children (Buttons) carry their own roles.
+ * Bottom action dock — the prototype's `sticky`: a white bar with a hairline
+ * top border, 15px padding, holding one full-width CTA. The bar itself is not
+ * touchable; the Button inside carries the role.
  */
 export function StickyBar({ children }: { children: React.ReactNode }) {
-  return <View accessibilityRole="none" style={styles.bar}>{children}</View>;
+  return (
+    <View accessibilityRole="none" style={[base.sticky, styles.gap]}>
+      {children}
+    </View>
+  );
 }
 
-const styles = StyleSheet.create({
-  bar: {
-    backgroundColor: AcademyColors.cloud,
-    borderTopWidth: 1,
-    borderTopColor: AcademyColors.lavender,
-    padding: 16,
-    paddingBottom: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-});
+const styles = {
+  gap: { gap: 10 },
+} as const;

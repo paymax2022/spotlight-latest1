@@ -1,61 +1,45 @@
 import React from 'react';
 import { Pressable, View, Text, StyleSheet } from 'react-native';
-import Check from 'lucide-react-native/icons/check';
 import { AcademyColors } from '@/constants/tokens';
+import { T, base } from '../studio';
+import { Glyph, type GlyphName } from '../icons';
 
-/** Single-select option (plan / payment method / format). */
-export function ChoiceRow({ label, sub, selected, onPress }: {
-  label: string; sub?: string; selected: boolean; onPress: () => void;
+/**
+ * The design's single-select row (`s.choice` / `s.choiceOn`): 12 padding, radius
+ * 12, `T.border` hairline, 10 gap, 9 bottom margin, 48 min height; the selected
+ * row lifts to `T.choiceOnBg` with a primary border and a filled radio at the
+ * trailing edge — exactly the payment-method and outcome rows on the prototype's
+ * Pay-tuition screen. `icon` adds the leading glyph the method rows carry.
+ */
+export function ChoiceRow({ label, sub, selected, onPress, icon }: {
+  label: string; sub?: string; selected: boolean; onPress: () => void; icon?: GlyphName;
 }) {
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityState={{ checked: selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed, selected && styles.selected]}
+      style={({ pressed }) => [base.choice, pressed && styles.pressed, selected && base.choiceOn]}
     >
-      <View style={[styles.circle, selected && styles.circleOn]}>
-        {selected ? <Check size={14} color="#FFFFFF" /> : null}
-      </View>
+      {icon ? <Glyph name={icon} size={19} color={selected ? T.pressed : T.muted} /> : null}
       <View style={styles.copy}>
-        <Text style={styles.label}>{label}</Text>
+        <Text style={base.label}>{label}</Text>
         {sub ? <Text style={[styles.sub, selected && styles.subOn]}>{sub}</Text> : null}
       </View>
+      <Glyph name={selected ? 'radio' : 'radioOff'} size={19} color={T.primary} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 44,
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: AcademyColors.lavender,
-  },
-  selected: { borderColor: AcademyColors.primary, backgroundColor: AcademyColors.lavender },
-  pressed: { backgroundColor: AcademyColors.cloud },
-  circle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: AcademyColors.muted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  circleOn: { borderColor: AcademyColors.primary, backgroundColor: AcademyColors.primary },
-  copy: { flex: 1, minWidth: 0 },
-  label: { color: AcademyColors.ink, fontSize: 15, fontWeight: '600' },
-  sub: { color: AcademyColors.muted, fontSize: 13, marginTop: 2 },
-  // IM-4 (WCAG 1.4.3): the sub line is 13px normal text, and over the selected
-  // surface `lavender` the muted token measures 4.272:1 — below the 4.5:1 floor.
-  // Selected rows paint it primary instead (4.864:1 on lavender). Unselected rows
-  // keep muted on the white card, which measures above the floor. Pinned by
-  // tests/unit/filmAcademy/choice-row-contrast.spec.ts.
+  pressed: { opacity: 0.85 },
+  copy: { flex: 1, minWidth: 0, gap: 2 },
+  sub: { color: T.muted, fontSize: 12, lineHeight: 17 },
+  // IM-4 (WCAG 1.4.3): the sub line is small normal text, and `T.muted` over the
+  // selected surface measures under the 4.5:1 floor, so a selected row paints it
+  // with the brand token instead. The design's selected fill (T.choiceOnBg,
+  // #FAF8FF) is lighter than the lavender this was first pinned against, so the
+  // pair clears the floor with more room than before; the guard in
+  // tests/unit/filmAcademy/choice-row-contrast.spec.ts still holds.
   subOn: { color: AcademyColors.primary },
 });

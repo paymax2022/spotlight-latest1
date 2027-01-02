@@ -1,11 +1,14 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { AcademyColors } from '@/constants/tokens';
+import { T, base } from '../studio';
 import { Button } from './Button';
 
 /**
- * Deep-violet promo panel. The action is the shared ghost Button so it inherits
- * the same 44px target and pressed state as every other CTA.
+ * Featured-open-offer panel. The prototype has no promo strip on the entry
+ * screen (spec §6 adds this one because this app sells a real cohort), so it
+ * borrows the design's own parts rather than inventing new ones: the `box`
+ * radius and padding, the deep violet the hero sits on, lavender body copy, and
+ * the secondary button used inside every card.
  */
 export function OfferBanner({ title, body, actionLabel, onAction }: {
   title: string; body: string; actionLabel?: string; onAction?: () => void;
@@ -18,7 +21,7 @@ export function OfferBanner({ title, body, actionLabel, onAction }: {
       </View>
       {actionLabel ? (
         <View style={styles.action}>
-          <Button title={actionLabel} variant="ghost" onPress={onAction} />
+          <Button title={actionLabel} variant="secondary" icon="arrow" onPress={onAction} style={styles.cta} />
         </View>
       ) : null}
     </View>
@@ -30,12 +33,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 20,
-    padding: 20,
-    backgroundColor: AcademyColors.deep,
+    borderRadius: 15,
+    padding: 15,
+    backgroundColor: T.purple,
   },
-  copy: { flex: 1, gap: 6, minWidth: 0 },
-  title: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-  body: { color: AcademyColors.lavender, fontSize: 13, lineHeight: 19 },
+  copy: { flex: 1, gap: 5, minWidth: 0 },
+  title: { color: T.white, fontSize: 16, fontWeight: '800', letterSpacing: -0.3 },
+  body: { color: T.heroSub, fontSize: 12, lineHeight: 18 },
   action: { alignItems: 'flex-end' },
+  cta: { minHeight: 37, padding: 8 },
 });

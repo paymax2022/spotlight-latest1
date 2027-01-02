@@ -1,41 +1,34 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { AcademyColors } from '@/constants/tokens';
+import { T, base } from '../studio';
 
-// Functional tints (not brand decoration): the ring says what happened before any
-// word is read. Screens pair the glyph with it — CheckCircle2 in #1E7A34, Clock in
-// AcademyColors.primary, XCircle in #B42318.
+// The prototype paints the 85px circle with two fills only: the success tint
+// (#E6F7EE — the palette's successBg) and lavender for everything else, with the
+// glyph in green or violet. Screens pair the glyph with the tone, so the ring
+// says what happened before any word is read.
 const TONE_BG = {
-  success: '#EAF6EC',
-  pending: AcademyColors.lavender,
-  fail: '#FDECEC',
+  success: T.successBg,
+  pending: T.lavender,
+  fail: T.lavender,
 } as const;
 
-/** Full-panel outcome for payment / verification screens, with its actions below. */
+/** Full-panel outcome for the payment / verification screens, actions below. */
 export function ResultState({ icon, tone, title, body, children }: {
   icon: React.ReactNode; tone: 'success' | 'pending' | 'fail';
   title: string; body: string; children?: React.ReactNode;
 }) {
   return (
     <View style={styles.wrap}>
-      <View style={[styles.circle, { backgroundColor: TONE_BG[tone] }]}>{icon}</View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.body}>{body}</Text>
+      <View style={[base.resultCircle, { backgroundColor: TONE_BG[tone] }]}>{icon}</View>
+      <Text style={base.title}>{title}</Text>
+      <Text style={[base.muted, styles.body]}>{body}</Text>
       {children ? <View style={styles.actions}>{children}</View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', paddingVertical: 32, paddingHorizontal: 20, gap: 10 },
-  circle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { color: AcademyColors.ink, fontSize: 20, fontWeight: '700', textAlign: 'center' },
-  body: { color: AcademyColors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  actions: { marginTop: 24, alignSelf: 'stretch', gap: 12 },
+  wrap: { alignItems: 'center', paddingVertical: 24, gap: 12 },
+  body: { textAlign: 'center', alignSelf: 'stretch' },
+  actions: { marginTop: 12, alignSelf: 'stretch', gap: 10 },
 });

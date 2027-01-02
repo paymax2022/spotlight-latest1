@@ -1,65 +1,55 @@
 import React from 'react';
-import { Pressable, View, Text, StyleSheet } from 'react-native';
-import { AcademyColors } from '@/constants/tokens';
-import { formatNgn } from '../direct';
-import { Chip } from './Chip';
+import { View, Text, StyleSheet } from 'react-native';
+import { formatNgn, seatsLabel } from '../direct';
+import { base } from '../studio';
+import { Button } from './Button';
+import { Photo } from './Photo';
 
 /**
- * One cohort in the browse / offer lists: copy on the left, price and the seats
- * verdict on the right. Sold out reads as a solid chip so it never looks like a
- * discount badge.
+ * The storefront's cohort card, shaped as the design draws it: a film still on
+ * the left 44%, then title (17/800), the muted caption lines, the fee in deep
+ * violet, and a secondary "View cohort" button. The card is a container, not a
+ * second button — one touch target per cohort, matching the prototype.
  */
-export function CohortCard({ title, meta, priceNgn, seatsLeft, onPress, testID }: {
-  title: string; meta: string[]; priceNgn?: number | null;
-  seatsLeft?: number | null; onPress?: () => void; testID?: string;
+export function CohortCard({ title, meta, priceNgn, seatsLeft, onPress, actionLabel = 'View cohort', slot = 0, image, testID }: {
+  title: string;
+  meta: string[];
+  priceNgn?: number | null;
+  seatsLeft?: number | null;
+  onPress?: () => void;
+  actionLabel?: string;
+  /** Photo slot — the design's sprite index, kept as a number for parity. */
+  slot?: number | string;
+  /** A real image URL (server-supplied) wins over the slot. */
+  image?: string | null;
+  testID?: string;
 }) {
+  const lines = seatsLeft == null ? meta : [...meta, seatsLabel(seatsLeft)];
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      testID={testID}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-    >
-      <View style={styles.copy}>
-        <Text style={styles.title}>{title}</Text>
-        {meta.map((line, i) => (
-          <Text key={i} style={styles.metaLine}>{line}</Text>
+    <View style={base.cohortCard}>
+      <Photo slot={slot} uri={image} style={styles.thumb} borderRadius={11} />
+      <View style={[base.flex, styles.copy]}>
+        <Text style={base.cohortTitle}>{title}</Text>
+        {lines.map((line, i) => (
+          <Text key={i} style={base.muted}>{line}</Text>
         ))}
+        {priceNgn != null && priceNgn > 0 ? (
+          <Text style={base.cohortPrice}>₦{formatNgn(priceNgn)}</Text>
+        ) : null}
+        <Button
+          title={actionLabel}
+          variant="secondary"
+          icon="arrow"
+          onPress={onPress}
+          testID={testID}
+          style={base.cohortAction}
+        />
       </View>
-      {(priceNgn != null || seatsLeft != null) && (
-        <View style={styles.aside}>
-          {priceNgn != null && <Text style={styles.price}>₦{formatNgn(priceNgn)}</Text>}
-          {seatsLeft != null && (
-            <Chip
-              label={seatsLeft > 0 ? seatsLeft + ' seats left' : 'Sold out'}
-              tone={seatsLeft > 0 ? 'default' : 'solid'}
-            />
-          )}
-        </View>
-      )}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 44,
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    shadowColor: AcademyColors.ink,
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 6 },
-    shadowRadius: 16,
-    elevation: 2,
-  },
-  pressed: { backgroundColor: AcademyColors.cloud },
-  copy: { flex: 1, gap: 4, minWidth: 0 },
-  title: { color: AcademyColors.ink, fontSize: 16, fontWeight: '700' },
-  metaLine: { color: AcademyColors.muted, fontSize: 13 },
-  aside: { alignItems: 'flex-end', gap: 8 },
-  price: { color: AcademyColors.primary, fontSize: 15, fontWeight: '800' },
+  thumb: { width: '44%', height: 115 },
+  copy: { gap: 5 },
 });
